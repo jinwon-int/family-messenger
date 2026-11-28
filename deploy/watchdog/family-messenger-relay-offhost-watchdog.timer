@@ -1,12 +1,14 @@
-# 1분 주기, 3회 연속 확정 → 다운 감지 ≤3분(#897 수용 기준). 기존 릴레이 워치독 타이머와 같은 설정.
+# 벽시계 고정 30초 주기(매분 :00·:30, 지터 없음) × 3회 연속 확정 → 다운 감지 최악 ≈ 30 + 2×30 = 90초
+# (+프로브 시간, 직결·엣지 각 --timeout 10초)로 #897 수용 기준 ≤180초에 여유를 둔다.
+# 이전 OnUnitActiveSec=1min + AccuracySec=10s + RandomizedDelaySec=10 은 직전 실행부터 다시 세며 지터가 쌓여
+# 실측 틱 간격이 61~72초였고(최악 ≈ 3×80 = 240초), 2026-11-29 relay 드릴에서 relay_down 이 198초 걸려 미달했다.
+# 대가: 오탐 내성이 「약 2분 넘게 연속 실패」에서 「60초 넘게 연속 실패」로 줄어든다.
 [Unit]
-Description=Family messenger relay watchdog off the active relay host (every minute)
+Description=Family messenger relay watchdog off the active relay host (every 30s, wall-clock)
 
 [Timer]
-OnBootSec=2min
-OnUnitActiveSec=1min
-AccuracySec=10s
-RandomizedDelaySec=10
+OnCalendar=*-*-* *:*:00,30
+AccuracySec=1s
 Persistent=false
 Unit=family-messenger-relay-offhost-watchdog.service
 

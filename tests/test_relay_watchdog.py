@@ -575,6 +575,19 @@ class UnitTemplateTest(unittest.TestCase):
         self.assertIn(' /opt/family-messenger/scripts/relay_watchdog.py ', execstart[0])
         self.assertNotIn('family-messenger-tuwunel', execstart[0])
 
+    def test_offhost_timer_fixed_wall_clock_cadence(self):
+        # #897 drill 2026-11-29: OnUnitActiveSec=1min + AccuracySec=10s + RandomizedDelaySec=10 drifted to 61-72s
+        # ticks, so 3 consecutive probes took 198s (> 180s criterion). A fixed :00/:30 calendar with no jitter keeps
+        # the worst case at ~90s plus probe time.
+        timer = (PKG / 'family-messenger-relay-offhost-watchdog.timer').read_text(encoding='utf-8')
+        directives = [line.strip() for line in timer.splitlines() if line.strip() and not line.startswith('#')]
+        self.assertIn('OnCalendar=*-*-* *:*:00,30', directives)
+        self.assertIn('AccuracySec=1s', directives)
+        self.assertIn('Persistent=false', directives)
+        self.assertIn('Unit=family-messenger-relay-offhost-watchdog.service', directives)
+        for drifting in ('OnUnitActiveSec', 'RandomizedDelaySec', 'OnBootSec'):
+            self.assertFalse([d for d in directives if d.startswith(drifting + '=')], drifting)
+
 
 class OffHostFenceTest(unittest.TestCase):
     """#897: a watcher on another node follows the fence to the active relay host."""
