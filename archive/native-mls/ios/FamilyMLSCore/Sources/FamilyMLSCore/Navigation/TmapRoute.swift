@@ -39,6 +39,23 @@ public enum TmapRoute {
         return set
     }()
 
+    /// #911 후속: 근처 우선 검색 — 현재 위치를 얻으면 그 주변 반경(m)을 검색 범위로 준다(MapKit은 범위 밖도 낼 수 있다 = 우선일 뿐).
+    /// 위치를 못 얻으면(거부·제한·시간 초과) 전국 검색 그대로.
+    public static let nearbyRadiusMeters = 20_000.0
+    /// 위치를 기다리는 시간(초). 권한을 아직 묻지 않았으면(첫 실행) 오너가 권한 창에 답할 시간을 준다.
+    public static let locationWait = 2.5
+    public static let locationPromptWait = 15.0
+
+    /// 권한 상태에 따른 대기 시간. `asking` = 권한 창이 뜰 상태(notDetermined). 쓸 수 없으면(denied·restricted) nil = 기다리지 않는다.
+    public enum LocationAccess: Equatable { case asking, allowed, unavailable }
+    public static func locationTimeout(_ access: LocationAccess) -> Double? {
+        switch access {
+        case .asking: return locationPromptWait
+        case .allowed: return locationWait
+        case .unavailable: return nil
+        }
+    }
+
     /// Siri·단축어가 보이고 읽는 문장.
     public static func opening(_ name: String) -> String { "\(name)(으)로 티맵 길안내를 엽니다." }
     public static let badQuery = "목적지를 알아듣지 못했어요. 장소 이름을 다시 말해 주세요."

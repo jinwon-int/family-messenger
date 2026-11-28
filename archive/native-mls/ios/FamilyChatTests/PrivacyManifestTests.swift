@@ -101,6 +101,20 @@ final class PrivacyManifestTests: XCTestCase {
         XCTAssertNil(app.object(forInfoDictionaryKey: "NSPhotoLibraryUsageDescription"))
     }
 
+    /// #911 후속: 「길안내」의 근처 우선 검색은 「앱을 사용하는 동안」 위치만 쓴다. 「항상」 위치 문구는 없어야 한다
+    /// (docs/hande/app-store-review.md §1 Location 줄 — 수집 없음, 기기 안 접근만).
+    func testLocationUsageIsWhenInUseOnly() throws {
+        let project = try String(contentsOf: Self.iosDir.appendingPathComponent("project.yml"), encoding: .utf8)
+        XCTAssertTrue(project.contains("\n        NSLocationWhenInUseUsageDescription: "), "project.yml FamilyChat info.properties")
+        XCTAssertFalse(project.contains("NSLocationAlwaysAndWhenInUseUsageDescription:"), "always access must not be declared")
+        XCTAssertFalse(project.contains("NSLocationAlwaysUsageDescription:"), "always access must not be declared")
+        let app = Bundle.main
+        try XCTSkipUnless(app.bundleURL.pathExtension == "app", "hosted test only (Bundle.main = \(app.bundleURL.lastPathComponent))")
+        let purpose = try XCTUnwrap(app.object(forInfoDictionaryKey: "NSLocationWhenInUseUsageDescription") as? String)
+        XCTAssertFalse(purpose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        XCTAssertNil(app.object(forInfoDictionaryKey: "NSLocationAlwaysAndWhenInUseUsageDescription"))
+    }
+
     func testPolicyLinksAreTheCanonicalPagesURLs() {
         XCTAssertEqual(PolicyLinks.site.absoluteString, "https://jinwon-int.github.io/family-messenger/hande/")
         XCTAssertEqual(PolicyLinks.privacy.absoluteString, "https://jinwon-int.github.io/family-messenger/hande/privacy/")

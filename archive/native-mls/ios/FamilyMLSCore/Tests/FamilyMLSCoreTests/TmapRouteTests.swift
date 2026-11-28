@@ -47,6 +47,14 @@ final class TmapRouteTests: XCTestCase {
         XCTAssertEqual(TmapRoute.coordinate(-0.1234567), "-0.123457")
     }
 
+    func testTheLocationWaitDependsOnTheAccessState() {
+        XCTAssertEqual(TmapRoute.locationTimeout(.asking), TmapRoute.locationPromptWait, "the first run waits for the prompt")
+        XCTAssertEqual(TmapRoute.locationTimeout(.allowed), TmapRoute.locationWait)
+        XCTAssertNil(TmapRoute.locationTimeout(.unavailable), "denied or restricted: search nationwide at once")
+        XCTAssertLessThan(TmapRoute.locationWait, TmapRoute.locationPromptWait)
+        XCTAssertEqual(TmapRoute.nearbyRadiusMeters, 20_000)
+    }
+
     func testTheOpeningSentenceNamesThePlace() {
         XCTAssertEqual(TmapRoute.opening("코엑스"), "코엑스(으)로 티맵 길안내를 엽니다.")
     }
