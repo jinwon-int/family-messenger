@@ -253,6 +253,10 @@ systemctl daemon-reload && systemctl enable --now family-messenger-relay-watchdo
 
 - **유닛**: `family-messenger-relay-offhost-watchdog.service`·`.timer`, env `relay-offhost-watchdog.env.example`.
   상태 파일은 `relay-offhost-state.json`으로 기존 워치독과 나눈다.
+- **주기**: 타이머는 벽시계 고정 30초(`OnCalendar=*-*-* *:*:00,30`, `AccuracySec=1s`, 지터 없음)다. 3회 연속 확정이면
+  다운·복구 감지가 최악 약 90초(+프로브 시간)다. 위쪽 워치독들의 「1분 × 3 = ≤3분」은 주기가 정확히 60초일 때만
+  맞는 산식이다. `OnUnitActiveSec=1min`에 `AccuracySec`·`RandomizedDelaySec`이 붙으면 직전 실행부터 다시 세면서
+  지터가 쌓인다. 2026-11-29 relay 드릴에서 실측 주기가 61~72초였고, `relay_down`은 198초로 기준 180초를 넘었다.
 - **펜스 추종**: `--fence-record`가 매 실행 활성 호스트를 읽고, `--host-map`으로 사설 주소를 찾아
   `--direct-template`의 `{host}` 자리에 넣는다. 펜스를 못 읽으면 직전 호스트(`fence.host`)를 쓰고(`stale`),
   직전 호스트도 없으면 그 실행은 판정을 진행하지 않는다(DoH 장애 ≠ 릴레이 장애). 매핑에 없는 호스트는 exit 1.
