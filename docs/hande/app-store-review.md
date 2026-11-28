@@ -27,7 +27,8 @@ Apple 정의(「App privacy details on the App Store」): **「수집」= 기기
 | User Content › **Other User Content** | 예 | 예 | 아니오 | App Functionality | 대화방 이름(사용자가 지음, 평문) · 참여 목록 · 읽음 위치 · 발신 시각 = 서버가 읽는 메타데이터 |
 | User Content › **Emails or Text Messages** | **ⓐ 신고하지 않음**(아래) | — | — | — | 내용은 MLS E2EE — 서버·운영자가 읽을 수 없음. 메타데이터는 위 「Other User Content」로 신고 |
 | Photos or Videos · Audio · Files | 신고하지 않음 | | | | 첨부 바이트·파일 키 모두 E2EE. 사진 라이브러리 **읽기** 접근 없음(보낼 사진은 시스템 선택기로 사용자가 고른 것만). 받은 사진을 공유 시트의 「이미지 저장」으로 사진 앱에 넣을 때만 **추가 전용** 권한(`NSPhotoLibraryAddUsageDescription`, #862)을 쓴다 — 앱은 보관함을 읽지 않는다 |
-| Location · Contacts · Health · Financial · Sensitive · Browsing/Search History · Purchases | 아니오 | | | | 수집·접근 없음 |
+| Location | 아니오 | | | | **수집 없음, 기기 안 접근만**(#911 후속): Siri·단축어 「길안내」가 「앱을 사용하는 동안」 현재 위치를 MapKit 검색 범위로만 쓴다(`NSLocationWhenInUseUsageDescription`). 한데 서버로 보내지 않는다. Apple 지도 검색 요청에 위치가 실리는 점이 라벨 「수집」에 드는지는 **확인 필요** |
+| Contacts · Health · Financial · Sensitive · Browsing/Search History · Purchases | 아니오 | | | | 수집·접근 없음 |
 | Usage Data · Diagnostics(Crash/Performance) | 아니오 | | | | 분석·크래시 SDK 없음. 서버 요청 로그는 기기 ID(위 Device ID)와 경로뿐 |
 
 **ⓐ 주의 — 「Emails or Text Messages」.** Apple 「Additional guidance」는 「앱 안에서 사용자 간 비 SMS 메시지를 제공하면 Emails or Text Messages 를 신고하라」고 적는다. 한데는 메시지 **내용**을 개발자가 읽을 수 없으므로 「수집」 정의(개발자가 접근 가능한 형태)에 들지 않는다고 판단해 신고하지 않는다 — 이것이 오너 결정 사항이다(Signal 등 E2EE 메신저의 라벨과 같은 입장). 보수적으로 가려면 「Emails or Text Messages — Linked, App Functionality」를 **추가**하고 방침 2-1 에 「서버는 암호문과 메타데이터만 보관」을 그대로 둔다. 어느 쪽이든 방침 문구와 라벨이 모순되지 않는다.
