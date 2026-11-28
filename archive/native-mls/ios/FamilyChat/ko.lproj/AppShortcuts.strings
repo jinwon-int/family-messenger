@@ -5,3 +5,5 @@
 "${applicationName}에서 에이전트에게 묻기" = "${applicationName}에서 에이전트에게 묻기";
 "${applicationName}에서 공명에게 기록 맡기기" = "${applicationName}에서 공명에게 기록 맡기기";
 "${applicationName}에서 공명에게 기록하기" = "${applicationName}에서 공명에게 기록하기";
+"${applicationName}에서 길안내" = "${applicationName}에서 길안내";
+"${applicationName}로 길안내" = "${applicationName}로 길안내";
