@@ -75,5 +75,9 @@ struct HandeAppShortcuts: AppShortcutsProvider {
             "\(.applicationName)에서 공명에게 기록 맡기기",
             "\(.applicationName)에서 공명에게 기록하기",
         ])
+        AppShortcut(intent: NavigateIntent(), phrases: [  // #911: 목적지는 「어디로 갈까요?」로 묻는다
+            "\(.applicationName)에서 길안내",
+            "\(.applicationName)로 길안내",
+        ])
     }
 }

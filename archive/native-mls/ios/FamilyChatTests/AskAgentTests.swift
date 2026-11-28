@@ -159,7 +159,7 @@ final class AskAgentTests: XCTestCase {
         XCTAssertEqual(AgentAsk.replyTimeout, 20)
     }
 
-    func testAppShortcutsCoverAskAndRecord() {
-        XCTAssertEqual(HandeAppShortcuts.appShortcuts.count, 2)
+    func testAppShortcutsCoverAskRecordAndNavigate() {  // #911: 「한데에서 길안내」가 세 번째
+        XCTAssertEqual(HandeAppShortcuts.appShortcuts.count, 3)
     }
 }

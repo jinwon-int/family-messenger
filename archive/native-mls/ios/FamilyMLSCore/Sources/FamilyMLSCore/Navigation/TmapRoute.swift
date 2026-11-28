@@ -1,0 +1,47 @@
+// #911 Siri·단축어 「길안내」의 순수 규칙 — 말한 목적지를 검색어로 다듬고, 고른 장소를 티맵 길안내 URL로 만든다.
+// URL 형식 `tmap://route?goalname=<이름>&goalx=<경도>&goaly=<위도>`는 공식 문서가 아니라 커뮤니티 보고 형식이다
+// (SK open API Q&A 2026-11-12). iPhone에서 목적지 1곳이 잡히는 것은 2026-11-29 단축어로 확인했다
+// (iphone-agent-cast docs/shortcuts/tmap-route.md, 서울역). 경유지는 반영되지 않는다는 보고가 있어 쓰지 않는다.
+import Foundation
+
+public enum TmapRoute {
+    /// 검색어 최대 길이(글자). 장소 이름 한두 마디를 넘는 말은 받아쓰기 잡음일 가능성이 크다.
+    public static let queryMax = 60
+
+    /// 말한 목적지 → 검색어. 앞뒤 공백·줄바꿈을 지우고 안쪽 공백을 하나로 줄인다. 비었거나 `queryMax`를 넘으면 nil.
+    public static func query(_ spoken: String) -> String? {
+        let words = spoken.split(whereSeparator: { $0.isWhitespace || $0.isNewline })
+        let joined = words.joined(separator: " ")
+        guard !joined.isEmpty, joined.count <= queryMax else { return nil }
+        return joined
+    }
+
+    /// 고른 장소의 이름·좌표 → 티맵 길안내 URL. 이름이 비었거나 좌표가 범위 밖이면 nil.
+    /// 이름의 `&`·`=`·`+`·`#`·`?`·`/`도 인코딩한다(`URLComponents.queryItems`는 값 안의 `&`를 그대로 둔다).
+    public static func url(name: String, latitude: Double, longitude: Double) -> URL? {
+        guard latitude.isFinite, longitude.isFinite,
+              (-90.0...90.0).contains(latitude), (-180.0...180.0).contains(longitude) else { return nil }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: valueAllowed) else {
+            return nil
+        }
+        return URL(string: "tmap://route?goalname=\(encoded)&goalx=\(coordinate(longitude))&goaly=\(coordinate(latitude))")
+    }
+
+    /// 좌표 문자열 — 소수 6자리(약 0.1 m), 로캘과 무관하게 점(.)을 쓴다.
+    static func coordinate(_ value: Double) -> String {
+        String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), value)
+    }
+
+    static let valueAllowed: CharacterSet = {
+        var set = CharacterSet.urlQueryAllowed
+        set.remove(charactersIn: "&=+#?/")
+        return set
+    }()
+
+    /// Siri·단축어가 보이고 읽는 문장.
+    public static func opening(_ name: String) -> String { "\(name)(으)로 티맵 길안내를 엽니다." }
+    public static let badQuery = "목적지를 알아듣지 못했어요. 장소 이름을 다시 말해 주세요."
+    public static let notFound = "그 장소를 찾지 못했어요. 지점 이름까지 조금 더 자세히 말해 주세요."
+    public static let cannotOpen = "티맵을 열 수 없어요. 티맵이 설치돼 있는지 확인해 주세요."
+}
