@@ -1,4 +1,5 @@
 // #911 Siri·단축어 「길안내」 — 말한 목적지를 지도에서 찾아(첫 결과) 티맵 길안내로 연다. 메시지·에이전트 방과 무관(보내기 없음).
+// 결정(후속): 결과가 2곳 이상이면 앞의 최대 3곳을 「이름 · 주소」로 보여 주고 `requestDisambiguation`으로 고르게 한다(말·터치).
 // 결정(후속): 「앱을 사용하는 동안」 위치로 근처 우선 검색 — 현재 위치 주변 반경 `TmapRoute.nearbyRadiusMeters`를 검색 범위로 준다.
 // 위치를 못 얻으면(거부·제한·시간 초과) 전국 검색 그대로. 위치는 기기 안에서 MapKit 검색 범위로만 쓰고 한데 서버로 보내지 않는다.
 // `openAppWhenRun = true`: 앱 프로세스에서 `UIApplication.open`으로 연다 — 최소 iOS 16이라 `OpenURLIntent`(iOS 18+)를 쓰지 않는다.
@@ -31,8 +32,18 @@ struct NavigateIntent: AppIntent {
             let span = TmapRoute.nearbyRadiusMeters * 2
             request.region = MKCoordinateRegion(center: here, latitudinalMeters: span, longitudinalMeters: span)
         }
-        guard let item = (try? await MKLocalSearch(request: request).start())?.mapItems.first else {
-            throw NavigateFailure(reason: TmapRoute.notFound)
+        let found = (try? await MKLocalSearch(request: request).start())?.mapItems ?? []
+        let candidates = Array(found.prefix(TmapRoute.candidateMax))
+        guard !candidates.isEmpty else { throw NavigateFailure(reason: TmapRoute.notFound) }
+        let item: MKMapItem
+        if candidates.count == 1 {
+            item = candidates[0]  // 1곳이면 묻지 않는다
+        } else {
+            let labels = TmapRoute.labels(candidates.map { ($0.name ?? query, Self.address($0)) })
+            let picked = try await $destination.requestDisambiguation(
+                among: labels, dialog: IntentDialog(stringLiteral: TmapRoute.chooseDialog))
+            guard let index = labels.firstIndex(of: picked) else { throw NavigateFailure(reason: TmapRoute.notFound) }
+            item = candidates[index]
         }
         let coordinate = item.placemark.coordinate
         let name = item.name ?? query
@@ -41,6 +52,16 @@ struct NavigateIntent: AppIntent {
         }
         guard await UIApplication.shared.open(url, options: [:]) else { throw NavigateFailure(reason: TmapRoute.cannotOpen) }
         return .result(dialog: IntentDialog(stringLiteral: TmapRoute.opening(name)))
+    }
+}
+
+extension NavigateIntent {
+    /// 후보 라벨의 주소 — 도로명 + 번지, 없으면 동네(시·구), 없으면 nil.
+    static func address(_ item: MKMapItem) -> String? {
+        let placemark = item.placemark
+        let street = [placemark.thoroughfare, placemark.subThoroughfare].compactMap { $0 }.joined(separator: " ")
+        if !street.isEmpty { return street }
+        return placemark.subLocality ?? placemark.locality
     }
 }
 

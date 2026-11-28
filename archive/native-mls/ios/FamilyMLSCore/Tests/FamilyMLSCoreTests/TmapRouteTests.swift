@@ -55,6 +55,23 @@ final class TmapRouteTests: XCTestCase {
         XCTAssertEqual(TmapRoute.nearbyRadiusMeters, 20_000)
     }
 
+    func testCandidateLabelsAreNameAndAddressAtMostThree() {
+        let labels = TmapRoute.labels([("스타벅스 삼성역점", "영동대로 513"), ("스타벅스 코엑스몰점", " 봉은사로 524 "),
+                                       ("스타벅스 무역센터점", "테헤란로 517"), ("스타벅스 넷째", "어딘가")])
+        XCTAssertEqual(labels, ["스타벅스 삼성역점 · 영동대로 513", "스타벅스 코엑스몰점 · 봉은사로 524", "스타벅스 무역센터점 · 테헤란로 517"])
+        XCTAssertEqual(TmapRoute.candidateMax, 3)
+    }
+
+    func testAMissingOrRepeatedAddressGivesTheNameAlone() {
+        XCTAssertEqual(TmapRoute.labels([("서울역", nil), ("코엑스", ""), ("코엑스", "코엑스")]), ["서울역", "코엑스", "코엑스 (2)"])
+    }
+
+    func testRepeatedLabelsStayDistinct() {
+        let labels = TmapRoute.labels([("스타벅스", "강남"), ("스타벅스", "강남"), ("스타벅스", "강남")])
+        XCTAssertEqual(labels, ["스타벅스 · 강남", "스타벅스 · 강남 (2)", "스타벅스 · 강남 (3)"])
+        XCTAssertEqual(Set(labels).count, 3, "each pick maps back to one place")
+    }
+
     func testTheOpeningSentenceNamesThePlace() {
         XCTAssertEqual(TmapRoute.opening("코엑스"), "코엑스(으)로 티맵 길안내를 엽니다.")
     }

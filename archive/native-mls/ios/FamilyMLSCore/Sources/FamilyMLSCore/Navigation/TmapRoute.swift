@@ -56,8 +56,25 @@ public enum TmapRoute {
         }
     }
 
+    /// #911 후속: 후보 고르기 — 검색 결과 앞의 최대 `candidateMax`곳을 「이름 · 주소」로 보여 주고 고르게 한다(1곳이면 묻지 않는다).
+    public static let candidateMax = 3
+
+    /// 후보 라벨. 주소가 없거나 이름과 같으면 이름만. 같은 라벨이 겹치면 뒤의 것에 「(2)」「(3)」을 붙여 고른 것을 되찾을 수 있게 한다.
+    public static func labels(_ places: [(name: String, detail: String?)]) -> [String] {
+        var seen: [String: Int] = [:]
+        return places.prefix(candidateMax).map { place in
+            let name = place.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let detail = (place.detail ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let base = detail.isEmpty || detail == name ? name : "\(name) · \(detail)"
+            let n = (seen[base] ?? 0) + 1
+            seen[base] = n
+            return n == 1 ? base : "\(base) (\(n))"
+        }
+    }
+
     /// Siri·단축어가 보이고 읽는 문장.
     public static func opening(_ name: String) -> String { "\(name)(으)로 티맵 길안내를 엽니다." }
+    public static let chooseDialog = "어느 곳으로 갈까요?"
     public static let badQuery = "목적지를 알아듣지 못했어요. 장소 이름을 다시 말해 주세요."
     public static let notFound = "그 장소를 찾지 못했어요. 지점 이름까지 조금 더 자세히 말해 주세요."
     public static let cannotOpen = "티맵을 열 수 없어요. 티맵이 설치돼 있는지 확인해 주세요."
