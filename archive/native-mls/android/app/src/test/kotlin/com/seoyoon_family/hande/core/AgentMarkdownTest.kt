@@ -39,6 +39,7 @@ class AgentMarkdownTest {
             "table" -> Block.Table(strings(v["header"]), (v["rows"] as List<*>).map(::strings))
             "code" -> Block.Code(v["text"] as String)
             "quote" -> Block.Quote(v["text"] as String)
+            "ask" -> Block.Ask(v["text"] as String)
             "rule" -> Block.Rule
             else -> fail("unknown block type $type")
         }
@@ -93,6 +94,19 @@ class AgentMarkdownTest {
             // 화면이 쓰는 한 번짜리 판정도 같은 답이고, 서식 글이면 parseBlocks 와 같은 블록을 돌려준다.
             assertEquals(if (c["expected"] as Boolean) AgentMarkdown.parseBlocks(text) else null, AgentMarkdown.blocksIfMarkdown(text), c["name"] as String)
         }
+    }
+
+    /** #913: 「직접 답변」 줄 — 웹 `#913 askText` 시험과 같은 사례. 블록 사례는 공유 벡터(blocks 의 「ask #913」)가 고정한다. */
+    @Test fun askTextOnlyAtLineStartAndStripsOuterBold() {
+        assertEquals("서버 주소는?", AgentMarkdown.askText("**[직접 답변]** 서버 주소는?"))
+        assertEquals("서버 주소는?", AgentMarkdown.askText("__[직접 답변]__ 서버 주소는?"))
+        assertEquals("서버 주소는?", AgentMarkdown.askText("[직접 답변] 서버 주소는?"))
+        assertEquals("서버 주소는?", AgentMarkdown.askText("**[직접 답변] 서버 주소는?**"))
+        assertEquals("host?", AgentMarkdown.askText("**[DIRECT ANSWER]** host?"))
+        assertEquals("", AgentMarkdown.askText("**[직접 답변]**"))
+        assertNull(AgentMarkdown.askText("참고: **[직접 답변]** 아님"))
+        assertNull(AgentMarkdown.askText("**[답변 필요]** 하나만 선택"), "choice-card header is not an ask")
+        assertNull(AgentMarkdown.askText("[직접답변] 띄어쓰기 없음"), "only the exact marker")
     }
 
     @Test fun sourceLimitFallsBackToPlainText() {

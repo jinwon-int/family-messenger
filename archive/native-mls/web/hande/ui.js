@@ -701,6 +701,11 @@ function markdownBlock(block, links = AGENT_LINKS) {
       return el('pre', { class: 'md-code' }, el('code', {}, block.text));
     case 'quote':
       return el('blockquote', { class: 'md-quote' }, inline(block.text));
+    case 'ask':
+      // #913: 선택지 없는 필수 질문 — 라벨 + 질문(굵게 + 밑줄, styles.css .md-ask-q).
+      return el('p', { class: 'md-ask' },
+        el('span', { class: 'md-ask-label' }, strings.chat.directAnswerLabel),
+        el('span', { class: 'md-ask-q' }, inline(block.text)));
     case 'rule':
       return el('hr', { class: 'md-rule' });
     default:

@@ -2,7 +2,7 @@
 // 파서(`core/AgentMarkdown`)가 돌려준 문자열을 Text 로만 그린다: 받은 글을 HTML·그림으로 해석하지 않고, 링크는 파서가 걸러 준 http(s) 주소뿐이다.
 // 큰 글자 설정에서 잘리지 않게 높이를 고정하지 않는다(#886) — 글자 크기는 sp, 간격만 dp. 낮불은 투명도 없이 선·면으로 구분한다.
 // 범위(#887): 1단계 = 제목 · 문단 · 목록 · 인용 · 구분선 · 코드 블록 · 줄 안 굵게/기울임/취소선/코드/링크. 2단계 = 표(열 너비를 내용에 맞추고 넘치면 가로 스크롤).
-// 스킬 칩은 3단계.
+// 스킬 칩은 3단계. #913: 「직접 답변」 블록(라벨 + 굵게·밑줄 질문).
 package com.seoyoon_family.hande.ui
 
 import androidx.compose.foundation.background
@@ -43,6 +43,7 @@ import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -99,6 +100,8 @@ internal fun AgentMarkdownBody(blocks: List<AgentMarkdown.Block>, modifier: Modi
                     Modifier.drawBehind { drawRect(colors.agent, size = Size(3.dp.toPx(), size.height)) }.padding(start = 12.dp),
                     color = colors.inkDim, style = base,
                 )
+                // #913: 선택지 없는 필수 질문 — 라벨(에이전트 글자색 · 굵게) + 질문(굵게 + 밑줄). 웹 `.md-ask` 와 같이 한 글로 이어 그린다(질문이 여러 줄이어도 라벨 뒤에서 흐른다).
+                is AgentMarkdown.Block.Ask -> Text(remember(block, colors) { askLine(block.text, colors) }, color = textColor, style = base)
                 AgentMarkdown.Block.Rule -> Box(Modifier.fillMaxWidth().height(colors.lineWidth).background(colors.stroke))
                 is AgentMarkdown.Block.Code -> CodeBlock(block.text, colors, textColor)
                 is AgentMarkdown.Block.Table -> TableBlock(block, colors, textColor)
@@ -131,17 +134,33 @@ private fun CodeBlock(text: String, colors: HandeColors, textColor: Color) {
 /** 글 한 덩어리(문단·제목·목록 항목·인용·표 칸) → 서식과 링크를 입힌 글. 토막 나누기는 `AgentMarkdown.runs`(순수 로직, JVM 테스트). */
 private fun inlineText(text: String, colors: HandeColors): AnnotatedString = buildAnnotatedString { appendRuns(text, colors) }
 
-private fun AnnotatedString.Builder.appendRuns(text: String, colors: HandeColors) {
+/**
+ * #913 「직접 답변」 블록: 라벨 + 질문. 질문 전체가 굵게 + 밑줄(줄 안 코드는 고정폭 그대로, 취소선은 밑줄과 함께 긋는다).
+ * 글꼴은 본문과 같은 `FontFamily.Default`(Roboto + Noto Sans KR — 굵은 글자가 있는 시스템 고딕)라 따로 바꾸지 않는다.
+ * 웹은 굵은 글자 없는 글꼴을 대비해 시스템 산세리프로 바꾼다(styles.css `.md-ask-q`) — 여기는 처음부터 시스템 산세리프다.
+ */
+private fun askLine(text: String, colors: HandeColors): AnnotatedString = buildAnnotatedString {
+    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = colors.agentText)) { append(Strings.directAnswerLabel) }
+    append(' ')
+    appendRuns(text, colors, ask = true)
+}
+
+private fun AnnotatedString.Builder.appendRuns(text: String, colors: HandeColors, ask: Boolean = false) {
     for (run in AgentMarkdown.runs(text)) {
         if (run.text.isEmpty()) continue
         val start = length
         append(run.text)
-        if (run.strong || run.em || run.del || run.code) {
+        if (ask || run.strong || run.em || run.del || run.code) {
             addStyle(
                 SpanStyle(
-                    fontWeight = if (run.strong) FontWeight.Bold else null,
+                    fontWeight = if (ask || run.strong) FontWeight.Bold else null,
                     fontStyle = if (run.em) FontStyle.Italic else null,
-                    textDecoration = if (run.del) TextDecoration.LineThrough else null,
+                    textDecoration = when {
+                        ask && run.del -> TextDecoration.combine(listOf(TextDecoration.Underline, TextDecoration.LineThrough))
+                        ask -> TextDecoration.Underline
+                        run.del -> TextDecoration.LineThrough
+                        else -> null
+                    },
                     color = if (run.del) colors.inkDim else Color.Unspecified,
                     fontFamily = if (run.code) FontFamily.Monospace else null,
                     // 줄 안 코드는 면으로 구분(낮불 #E9E4DA 불투명 · 밤 흰 13%).

@@ -1,5 +1,5 @@
 // 에이전트 답장의 마크다운 → 블록(#405 P1). 순수 Swift(Linux `swift test`).
-// 블록(제목·문단·목록·표·코드·인용·구분선)만 여기서 나누고, 굵게·기울임·`코드` 같은 줄 안 서식은
+// 블록(제목·문단·목록·표·코드·인용·직접 답변(#913)·구분선)만 여기서 나누고, 굵게·기울임·`코드` 같은 줄 안 서식은
 // 화면이 `AttributedString(markdown:, .inlineOnlyPreservingWhitespace)` 로 그린다.
 // 웹 `rich-text.js` 와 같은 원칙: 받은 글은 신뢰하지 않는다 — 원격 이미지·링크 이동은 화면에서 끈다(텍스트로만 보임).
 import Foundation
@@ -14,6 +14,8 @@ public enum AgentMarkdown {
         case table(header: [String], rows: [[String]])
         case code(String)
         case quote(String)
+        /// #913 「직접 답변」 줄 — 선택지 없이 오너가 직접 답해야 하는 필수 질문(표시는 뗀 질문 글, 줄바꿈 그대로). 화면은 라벨 + 굵게·밑줄.
+        case ask(String)
         case rule
     }
 
@@ -109,12 +111,54 @@ public enum AgentMarkdown {
                 i += 1
                 continue
             }
+            // #913: 「직접 답변」 줄은 따로 한 블록(화면이 굵게 + 밑줄). 표시 뒤가 비면 다음 줄부터 빈 줄 전까지가 질문이다.
+            if let ask = askText(trimmed) {
+                flushAll()
+                i += 1
+                var text = ask
+                if text.isEmpty {
+                    var body: [String] = []
+                    while i < lines.count {
+                        let next = lines[i].trimmingCharacters(in: .whitespaces)
+                        if next.isEmpty || next.hasPrefix("```") { break }
+                        body.append(next); i += 1
+                    }
+                    text = body.joined(separator: "\n")
+                }
+                blocks.append(text.isEmpty ? .paragraph(line) : .ask(text))
+                continue
+            }
             flushList(); flushQuote()
             paragraph.append(line)
             i += 1
         }
         flushAll()
         return blocks
+    }
+
+    /// #913 「직접 답변」 줄(ccc-node#2971 에이전트 형식 `**[직접 답변]** 질문`) — 웹 `agent-markdown.js` `askText`(ASK_RE)와 같은 판정.
+    /// 앞뒤 공백을 뺀 줄이 `[직접 답변]`(영문 `[direct answer]`, 대소문자 무시)으로 시작하면 — 바깥 `**`·`__` 은 걷어낸다 — 표시 뒤 글을
+    /// 돌려준다(빈 글일 수 있다). 아니면 nil. `[답변 필요]` 는 선택지 카드 머리줄(agent-choices §5)이라 여기서 보지 않는다.
+    public static func askText(_ trimmed: String) -> String? {
+        var rest = Substring(trimmed)
+        let wrappers = ["**", "__"]
+        let opener = wrappers.first(where: { rest.hasPrefix($0) })
+        if let opener { rest = rest.dropFirst(opener.count) }
+        let korean = "[직접 답변]"
+        let english = "[direct answer]"
+        if rest.hasPrefix(korean) {
+            rest = rest.dropFirst(korean.count)
+        } else if rest.prefix(english.count).lowercased() == english {
+            rest = rest.dropFirst(english.count)
+        } else {
+            return nil
+        }
+        let closer = wrappers.first(where: { rest.hasPrefix($0) })
+        if let closer { rest = rest.dropFirst(closer.count) }
+        rest = rest.drop(while: { $0 == " " || $0 == "\t" })
+        // 줄 전체를 굵게 감싼 꼴(`**[직접 답변] 질문**`): 여는 기호만 있고 닫는 기호가 끝에 있으면 끝의 짝을 뗀다.
+        if let opener, closer == nil, rest.hasSuffix(opener) { rest = rest.dropLast(opener.count) }
+        return rest.trimmingCharacters(in: .whitespaces)
     }
 
     /// 줄 안 서식이 하나라도 있는가(화면이 AttributedString 변환을 건너뛸지 판단).

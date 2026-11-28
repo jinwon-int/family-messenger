@@ -78,6 +78,42 @@ final class AgentMarkdownTests: XCTestCase {
         }
         XCTAssertFalse(AgentMarkdown.hasMarkdown("# 제목\n" + String(repeating: "가", count: AgentMarkdown.maxSource)))
     }
+
+    /// #913 「직접 답변」 줄 — 공유 벡터(tests/fixtures/agent-markdown-vectors.json 「ask #913 …」)의 대표 사례를 옮겼다(웹·Android 와 같은 결과).
+    func testDirectAnswerLineBecomesAskBlock() {
+        XCTAssertEqual(AgentMarkdown.parse("**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요."),
+                       [.ask("정부24 신청내역의 처리 상태를 알려 주세요.")])
+        XCTAssertEqual(AgentMarkdown.parse("확인을 마쳤습니다.\n\n**[직접 답변]**\n서버 주소가 무엇인가요?\n포트도 함께 알려 주세요.\n\n나머지는 그대로입니다."),
+                       [.paragraph("확인을 마쳤습니다."), .ask("서버 주소가 무엇인가요?\n포트도 함께 알려 주세요."), .paragraph("나머지는 그대로입니다.")])
+        XCTAssertEqual(AgentMarkdown.parse("**[Direct answer]** Which host should I use?"), [.ask("Which host should I use?")])
+        XCTAssertEqual(AgentMarkdown.parse("**[직접 답변] 처리 상태는 무엇인가요?**"), [.ask("처리 상태는 무엇인가요?")])
+        XCTAssertEqual(AgentMarkdown.parse("[직접 답변] 고7에 설치된 빌드 번호는?"), [.ask("고7에 설치된 빌드 번호는?")])
+        XCTAssertEqual(AgentMarkdown.parse("앞 문단 한 줄\n**[직접 답변]** 어느 저장소인가요?"),
+                       [.paragraph("앞 문단 한 줄"), .ask("어느 저장소인가요?")])
+        XCTAssertEqual(AgentMarkdown.parse("**[직접 답변]** 첫 번째 질문?\n**[직접 답변]** 두 번째 질문?"),
+                       [.ask("첫 번째 질문?"), .ask("두 번째 질문?")])
+        XCTAssertEqual(AgentMarkdown.parse("**[직접 답변]** `ccc-node` 체크아웃 경로는?"), [.ask("`ccc-node` 체크아웃 경로는?")])
+        XCTAssertEqual(AgentMarkdown.parse("**[직접 답변]** 서버 주소는?\n\n**[답변 필요]** 하나만 선택\n1. (권장) A\n2. B"), [
+            .ask("서버 주소는?"), .paragraph("**[답변 필요]** 하나만 선택"),
+            .list([AgentMarkdown.ListItem(level: 0, marker: "1.", text: "(권장) A"), AgentMarkdown.ListItem(level: 0, marker: "2.", text: "B")]),
+        ])
+        XCTAssertTrue(AgentMarkdown.hasMarkdown("[직접 답변] 질문 하나"))
+    }
+
+    /// #913: 표시만 있고 질문이 없거나, 줄 가운데·울타리·목록·인용 안의 표시는 「직접 답변」이 아니다.
+    func testDirectAnswerMarkerOutsideLineStartStaysAsIs() {
+        XCTAssertEqual(AgentMarkdown.parse("**[직접 답변]**"), [.paragraph("**[직접 답변]**")])
+        XCTAssertEqual(AgentMarkdown.parse("참고: **[직접 답변]** 표시는 줄 맨 앞에만 씁니다."),
+                       [.paragraph("참고: **[직접 답변]** 표시는 줄 맨 앞에만 씁니다.")])
+        XCTAssertEqual(AgentMarkdown.parse("```\n**[직접 답변]** 예시\n```"), [.code("**[직접 답변]** 예시")])
+        XCTAssertEqual(AgentMarkdown.parse("- **[직접 답변]** 목록 안은 목록\n- 둘째"), [
+            .list([AgentMarkdown.ListItem(level: 0, marker: nil, text: "**[직접 답변]** 목록 안은 목록"),
+                   AgentMarkdown.ListItem(level: 0, marker: nil, text: "둘째")]),
+        ])
+        XCTAssertEqual(AgentMarkdown.parse("> **[직접 답변]** 인용 안은 인용"), [.quote("**[직접 답변]** 인용 안은 인용")])
+        XCTAssertNil(AgentMarkdown.askText("[답변 필요] 하나만 선택"))
+        XCTAssertEqual(AgentMarkdown.askText("__[직접 답변]__"), "")
+    }
 }
 
 final class AgentConversationTests: XCTestCase {

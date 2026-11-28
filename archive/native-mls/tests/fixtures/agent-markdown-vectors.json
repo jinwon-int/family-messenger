@@ -1045,6 +1045,192 @@
      ]
     }
    ]
+  },
+  {
+   "name": "ask #913: same line after marker",
+   "text": "**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+   "blocks": [
+    {
+     "type": "ask",
+     "text": "정부24 신청내역의 처리 상태를 알려 주세요."
+    }
+   ]
+  },
+  {
+   "name": "ask #913: question on following lines until blank",
+   "text": "확인을 마쳤습니다.\n\n**[직접 답변]**\n서버 주소가 무엇인가요?\n포트도 함께 알려 주세요.\n\n나머지는 그대로입니다.",
+   "blocks": [
+    {
+     "type": "paragraph",
+     "text": "확인을 마쳤습니다."
+    },
+    {
+     "type": "ask",
+     "text": "서버 주소가 무엇인가요?\n포트도 함께 알려 주세요."
+    },
+    {
+     "type": "paragraph",
+     "text": "나머지는 그대로입니다."
+    }
+   ]
+  },
+  {
+   "name": "ask #913: english marker, case-insensitive",
+   "text": "**[Direct answer]** Which host should I use?",
+   "blocks": [
+    {
+     "type": "ask",
+     "text": "Which host should I use?"
+    }
+   ]
+  },
+  {
+   "name": "ask #913: whole line wrapped in strong",
+   "text": "**[직접 답변] 처리 상태는 무엇인가요?**",
+   "blocks": [
+    {
+     "type": "ask",
+     "text": "처리 상태는 무엇인가요?"
+    }
+   ]
+  },
+  {
+   "name": "ask #913: plain marker without strong",
+   "text": "[직접 답변] 고7에 설치된 빌드 번호는?",
+   "blocks": [
+    {
+     "type": "ask",
+     "text": "고7에 설치된 빌드 번호는?"
+    }
+   ]
+  },
+  {
+   "name": "ask #913: closes the paragraph above it",
+   "text": "앞 문단 한 줄\n**[직접 답변]** 어느 저장소인가요?",
+   "blocks": [
+    {
+     "type": "paragraph",
+     "text": "앞 문단 한 줄"
+    },
+    {
+     "type": "ask",
+     "text": "어느 저장소인가요?"
+    }
+   ]
+  },
+  {
+   "name": "ask #913: consecutive ask lines are separate blocks",
+   "text": "**[직접 답변]** 첫 번째 질문?\n**[직접 답변]** 두 번째 질문?",
+   "blocks": [
+    {
+     "type": "ask",
+     "text": "첫 번째 질문?"
+    },
+    {
+     "type": "ask",
+     "text": "두 번째 질문?"
+    }
+   ]
+  },
+  {
+   "name": "ask #913: inline code stays inside the question",
+   "text": "**[직접 답변]** `ccc-node` 체크아웃 경로는?",
+   "blocks": [
+    {
+     "type": "ask",
+     "text": "`ccc-node` 체크아웃 경로는?"
+    }
+   ]
+  },
+  {
+   "name": "ask #913: marker alone with no question stays a paragraph",
+   "text": "**[직접 답변]**",
+   "blocks": [
+    {
+     "type": "paragraph",
+     "text": "**[직접 답변]**"
+    }
+   ]
+  },
+  {
+   "name": "ask #913: marker mid-line is not an ask",
+   "text": "참고: **[직접 답변]** 표시는 줄 맨 앞에만 씁니다.",
+   "blocks": [
+    {
+     "type": "paragraph",
+     "text": "참고: **[직접 답변]** 표시는 줄 맨 앞에만 씁니다."
+    }
+   ]
+  },
+  {
+   "name": "ask #913: inside a fence stays code",
+   "text": "```\n**[직접 답변]** 예시\n```",
+   "blocks": [
+    {
+     "type": "code",
+     "text": "**[직접 답변]** 예시"
+    }
+   ]
+  },
+  {
+   "name": "ask #913: inside a list item stays list",
+   "text": "- **[직접 답변]** 목록 안은 목록\n- 둘째",
+   "blocks": [
+    {
+     "type": "list",
+     "items": [
+      {
+       "level": 0,
+       "marker": null,
+       "text": "**[직접 답변]** 목록 안은 목록"
+      },
+      {
+       "level": 0,
+       "marker": null,
+       "text": "둘째"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "ask #913: inside a quote stays quote",
+   "text": "> **[직접 답변]** 인용 안은 인용",
+   "blocks": [
+    {
+     "type": "quote",
+     "text": "**[직접 답변]** 인용 안은 인용"
+    }
+   ]
+  },
+  {
+   "name": "ask #913: next to an [답변 필요] choice block",
+   "text": "**[직접 답변]** 서버 주소는?\n\n**[답변 필요]** 하나만 선택\n1. (권장) A\n2. B",
+   "blocks": [
+    {
+     "type": "ask",
+     "text": "서버 주소는?"
+    },
+    {
+     "type": "paragraph",
+     "text": "**[답변 필요]** 하나만 선택"
+    },
+    {
+     "type": "list",
+     "items": [
+      {
+       "level": 0,
+       "marker": "1.",
+       "text": "(권장) A"
+      },
+      {
+       "level": 0,
+       "marker": "2.",
+       "text": "B"
+      }
+     ]
+    }
+   ]
   }
  ],
  "inline": [
@@ -1751,6 +1937,11 @@
   {
    "name": "second paragraph has markup",
    "text": "평문\n\n그리고 *기울임*",
+   "expected": true
+  },
+  {
+   "name": "ask #913: plain marker line is markdown",
+   "text": "[직접 답변] 질문 하나",
    "expected": true
   }
  ],
