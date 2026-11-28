@@ -126,6 +126,8 @@ object Strings {
     const val agentBadge = "불지기"
     /** #887 3단계 · #834: 답 아래 스킬 칩 줄의 접근성 문구 — 웹 `strings.chat.skillsLabel`(「사용한 스킬」)에 이름을 이어 읽는다. */
     fun skillsLabel(skills: List<String>): String = "사용한 스킬: ${skills.joinToString(", ")}"
+    /** #913: 에이전트 「직접 답변」 줄(선택지 없는 필수 질문) 앞 라벨 — 웹 `strings.chat.directAnswerLabel` · iOS `Strings.directAnswerLabel` 과 같은 말. */
+    const val directAnswerLabel = "직접 답변"
     /** x.com 링크 미리보기 카드(#683 2단계)의 탭 동작 접근성 문구. */
     const val linkPreviewOpen = "링크 열기"
     const val keyCustody = "키 보관"

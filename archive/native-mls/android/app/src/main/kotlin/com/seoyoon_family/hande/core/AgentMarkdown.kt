@@ -22,6 +22,8 @@ object AgentMarkdown {
         data class Table(val header: List<String>, val rows: List<List<String>>) : Block
         data class Code(val text: String) : Block
         data class Quote(val text: String) : Block
+        /** #913 「직접 답변」 줄 — 선택지 없이 오너가 직접 답해야 하는 필수 질문(웹 `ask` 블록). */
+        data class Ask(val text: String) : Block
         data object Rule : Block
     }
 
@@ -110,6 +112,25 @@ object AgentMarkdown {
                 i += 1
                 continue
             }
+            // #913: 「직접 답변」 줄은 따로 한 블록(화면이 굵게 + 밑줄). 표시 뒤가 비면 다음 줄부터 빈 줄 전까지가 질문이다.
+            val ask = askText(trimmed)
+            if (ask != null) {
+                flushAll()
+                i += 1
+                var text = ask
+                if (text.isEmpty()) {
+                    val body = ArrayList<String>()
+                    while (i < lines.size) {
+                        val next = trimWs(lines[i])
+                        if (next.isEmpty() || next.startsWith("```")) break
+                        body += next
+                        i += 1
+                    }
+                    text = body.joinToString("\n")
+                }
+                blocks += if (text.isEmpty()) Block.Paragraph(line) else Block.Ask(text)
+                continue
+            }
             flushList(); flushQuote()
             paragraph += line
             i += 1
@@ -117,6 +138,31 @@ object AgentMarkdown {
         flushAll()
         return blocks
     }
+
+    /**
+     * #913 「직접 답변」 줄: 선택지 없이 오너가 직접 답해야 하는 필수 질문(ccc-node#2971 에이전트 형식 `**[직접 답변]** 질문`). 웹 `askText` 와 같다.
+     * 앞뒤 공백을 뺀 줄([trimmed])이 `[직접 답변]`(영문 `[direct answer]`, 대소문자 무시)으로 시작하면 — 바깥 `**`·`__` 은 걷어낸다 — 표시 뒤 글을
+     * 돌려준다(빈 글일 수 있다). 아니면 null. `[답변 필요]` 는 카드 머리줄(agent-choices §5)이라 여기서 보지 않는다.
+     */
+    fun askText(trimmed: String): String? {
+        val m = ASK.matcher(trimmed)
+        if (!m.matches()) return null
+        val open = m.group(1)
+        var rest = m.group(3)
+        // 줄 전체를 굵게 감싼 꼴(`**[직접 답변] 질문**`): 여는 기호만 있고 닫는 기호가 끝에 있으면 끝의 짝을 뗀다.
+        if (open != null && m.group(2) == null && rest.endsWith(open)) rest = rest.substring(0, rest.length - open.length)
+        return trimWs(rest)
+    }
+
+    /**
+     * 웹 `/^(\*\*|__)?\[(?:직접 답변|direct answer)\](\*\*|__)?[ \t]*(.*)$/i` 와 같다. 웹의 `.` 는 `\n` `\r` U+2028 U+2029 를 뺀 글자라
+     * (Java 의 `.` 는 U+0085 도 빼고, `$` 는 끝 줄바꿈 앞에서도 맞는다) 문자 집합으로 적고 [java.util.regex.Matcher.matches] 로 끝까지 맞춘다.
+     * 대소문자 무시는 ASCII 만(웹 `i` 도 영문 표시에서는 같은 결과).
+     */
+    private val ASK: Pattern = Pattern.compile(
+        "(\\*\\*|__)?\\[(?:직접 답변|direct answer)\\](\\*\\*|__)?[ \\t]*([^\\n\\r\\u2028\\u2029]*)",
+        Pattern.CASE_INSENSITIVE,
+    )
 
     /**
      * 블록으로 나눌 가치가 있으면 그 블록들, 아니면 null — 평범한 대화(서식 없음)·빈 글·[MAX_SOURCE] 를 넘는 글은 지금처럼 한 덩어리 평문으로 둔다.

@@ -2,7 +2,7 @@
 // 앞 다섯 개는 iOS AgentConversationTests.swift 의 AgentMarkdownTests 를 그대로 옮긴 것 — 두 화면이 같은 글을 같게 나눈다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseBlocks, inlineSpans, hasMarkdown, MAX_ROWS, MAX_SOURCE } from '../agent-markdown.js';
+import { parseBlocks, inlineSpans, hasMarkdown, askText, MAX_ROWS, MAX_SOURCE } from '../agent-markdown.js';
 
 const P = (text) => ({ type: 'paragraph', text });
 
@@ -202,4 +202,17 @@ test('공유 벡터: splitSkills', () => {
   assert.equal(vectors.skills.max_skills, MAX_SKILLS);
   assert.ok(vectors.skills.cases.length >= 25);
   for (const c of vectors.skills.cases) assert.deepEqual(splitSkills(c.text), { body: c.body, skills: c.skills }, c.name);
+});
+
+// #913: 「직접 답변」 줄 — 선택지 없는 필수 질문(ccc-node#2971 형식). 블록 사례는 공유 벡터(blocks 의 「ask #913」)가 고정한다.
+test('#913 askText: 줄 맨 앞 표시만, 바깥 굵게는 걷어낸다', () => {
+  assert.equal(askText('**[직접 답변]** 서버 주소는?'), '서버 주소는?');
+  assert.equal(askText('__[직접 답변]__ 서버 주소는?'), '서버 주소는?');
+  assert.equal(askText('[직접 답변] 서버 주소는?'), '서버 주소는?');
+  assert.equal(askText('**[직접 답변] 서버 주소는?**'), '서버 주소는?');
+  assert.equal(askText('**[DIRECT ANSWER]** host?'), 'host?');
+  assert.equal(askText('**[직접 답변]**'), '');
+  assert.equal(askText('참고: **[직접 답변]** 아님'), null);
+  assert.equal(askText('**[답변 필요]** 하나만 선택'), null, 'choice-card header is not an ask');
+  assert.equal(askText('[직접답변] 띄어쓰기 없음'), null, 'only the exact marker');
 });

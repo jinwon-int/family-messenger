@@ -21,8 +21,24 @@ const trimWs = (s) => s.replace(/^[ \t]+|[ \t]+$/g, '');
  *   | {type:'table', header:string[], rows:string[][]}
  *   | {type:'code', text:string}
  *   | {type:'quote', text:string}
+ *   | {type:'ask', text:string}
  *   | {type:'rule'}} Block
  */
+
+/**
+ * #913 「직접 답변」 줄: 선택지 없이 오너가 직접 답해야 하는 필수 질문(ccc-node#2971 에이전트 형식 `**[직접 답변]** 질문`).
+ * 앞 공백을 뺀 줄이 `[직접 답변]`(영문 `[direct answer]`, 대소문자 무시)으로 시작하면 — 바깥 `**`·`__` 은 걷어낸다 — 표시 뒤 글을
+ * 돌려준다(빈 글일 수 있다). 아니면 null. `[답변 필요]` 는 카드 머리줄(agent-choices §5)이라 여기서 보지 않는다.
+ */
+const ASK_RE = /^(\*\*|__)?\[(?:직접 답변|direct answer)\](\*\*|__)?[ \t]*(.*)$/i;
+export function askText(trimmed) {
+  const m = ASK_RE.exec(trimmed);
+  if (!m) return null;
+  let rest = m[3];
+  // 줄 전체를 굵게 감싼 꼴(`**[직접 답변] 질문**`): 여는 기호만 있고 닫는 기호가 끝에 있으면 끝의 짝을 뗀다.
+  if (m[1] && !m[2] && rest.endsWith(m[1])) rest = rest.slice(0, -m[1].length);
+  return trimWs(rest);
+}
 
 /** @returns {Block[]} */
 export function parseBlocks(source) {
@@ -98,6 +114,20 @@ export function parseBlocks(source) {
       const last = list.pop();
       list.push({ ...last, text: `${last.text}\n${trimmed}` });
       i += 1;
+      continue;
+    }
+    // #913: 「직접 답변」 줄은 따로 한 블록(화면이 굵게 + 밑줄). 표시 뒤가 비면 다음 줄부터 빈 줄 전까지가 질문이다.
+    const ask = askText(trimmed);
+    if (ask !== null) {
+      flushAll();
+      i += 1;
+      let text = ask;
+      if (text === '') {
+        const body = [];
+        while (i < lines.length && trimWs(lines[i]) !== '' && !trimWs(lines[i]).startsWith('```')) { body.push(trimWs(lines[i])); i += 1; }
+        text = body.join('\n');
+      }
+      blocks.push(text === '' ? { type: 'paragraph', text: line } : { type: 'ask', text });
       continue;
     }
     flushList(); flushQuote();

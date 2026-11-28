@@ -1525,6 +1525,33 @@
     "mode": "many",
     "explicit": true
    }
+  },
+  {
+   "name": "#913: a [직접 답변] line above a numbered list is not a card header",
+   "text": "**[직접 답변]** 어느 쪽으로 할까요?\n1. A\n2. B",
+   "expected": null
+  },
+  {
+   "name": "#913: [직접 답변] line before a real [답변 필요] block keeps that block",
+   "text": "**[직접 답변]** 서버 주소는?\n\n**[답변 필요]** 하나만 선택\n1. (권장) A\n2. B",
+   "expected": {
+    "items": [
+     {
+      "number": 1,
+      "label": "(권장) A"
+     },
+     {
+      "number": 2,
+      "label": "B"
+     }
+    ],
+    "recommended": 1,
+    "recommendedNumbers": [
+     1
+    ],
+    "mode": "one",
+    "explicit": true
+   }
   }
  ],
  "toggle": [

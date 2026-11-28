@@ -90,6 +90,8 @@ struct SkillChipsRow: View {
 struct MarkdownBlocksView: View {
     let blocks: [AgentMarkdown.Block]
     @Environment(\.hande) private var p
+    /// 사람 말풍선이면 그 말풍선의 허용 호스트 — 「직접 답변」 질문을 `InlineMarkdown.text` 로 직접 그릴 때 넘긴다(#913).
+    @Environment(\.markdownPersonHosts) private var personHosts
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -130,9 +132,19 @@ struct MarkdownBlocksView: View {
                 RoundedRectangle(cornerRadius: 1).fill(p.agent.opacity(0.6)).frame(width: 3)
                 InlineMarkdown(text).font(.callout).foregroundStyle(.secondary)
             }
+        case .ask(let text):
+            askView(text)
         case .rule:
             Divider()
         }
+    }
+
+    /// #913: 「직접 답변」 — 라벨(굵게 · 에이전트 글자색) + 질문 전체 굵게 + 밑줄(웹 `.md-ask`). 한 `Text` 로 이어 붙여 줄바꿈이 자연스럽다.
+    /// `.callout` 은 시스템 산세리프(고딕)라 굵게가 늘 그려진다 — 따로 글꼴을 바꾸지 않는다.
+    private func askView(_ text: String) -> Text {
+        let label = Text(Strings.directAnswerLabel).bold().foregroundColor(p.agentText)
+        let question = InlineMarkdown.text(text, personHosts: personHosts).bold().underline()
+        return Text("\(label) \(question)").font(.callout)
     }
 }
 

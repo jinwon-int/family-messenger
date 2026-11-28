@@ -30,6 +30,11 @@ class StringsTest {
         assertEquals("사용한 스킬: one", Strings.skillsLabel(listOf("one")))
     }
 
+    /** #913: 「직접 답변」 블록 라벨 — 웹 `strings.chat.directAnswerLabel` · iOS `Strings.directAnswerLabel` 과 같은 말. */
+    @Test fun directAnswerLabel() {
+        assertEquals("직접 답변", Strings.directAnswerLabel)
+    }
+
     /** #549 · #715 순서 편집 — iOS `Strings.orderUp`/`orderDown`/`orderPinTop` 와 같은 말. */
     @Test fun roomOrderLabels() {
         assertEquals("zz-room 위로", Strings.orderUp("zz-room"), "모르는 방은 ID 그대로")
