@@ -70,8 +70,21 @@ public enum TmapRoute {
         return korea.contains(latitude: latitude, longitude: longitude)
     }
     /// 위치를 기다리는 시간(초). 권한을 아직 묻지 않았으면(첫 실행) 오너가 권한 창에 답할 시간을 준다.
-    public static let locationWait = 2.5
+    /// 권한이 이미 있을 때 새 위치를 기다리는 시간. 2.5 s였을 때 2026-11-29 실기기(권한 「사용하는 동안」)에서 위치를 못 얻고
+    /// 범위 없이 검색했다(#911 코멘트) — `requestLocation`은 정확도를 채울 때까지 몇 초 걸릴 수 있다.
+    public static let locationWait = 6.0
     public static let locationPromptWait = 15.0
+
+    /// 최근 위치 재사용 — 기기가 이미 가진 위치(`CLLocationManager.location`)가 충분히 새롭고 정확하면 기다리지 않고 바로 쓴다.
+    /// 근처 우선 반경(`nearbyRadiusMeters` 20 km)에 비해 10분 · 1 km 오차는 작다.
+    public static let cachedLocationMaxAge = 600.0
+    public static let cachedLocationMaxError = 1_000.0
+
+    /// `age` = 지금 − 위치 시각(초), `horizontalError` = 수평 오차(m, 음수 = 잘못된 위치). 둘 다 범위 안이어야 쓴다.
+    public static func usableCachedLocation(age: Double, horizontalError: Double) -> Bool {
+        guard age.isFinite, horizontalError.isFinite else { return false }
+        return (0...cachedLocationMaxAge).contains(age) && (0...cachedLocationMaxError).contains(horizontalError)
+    }
 
     /// 권한 상태에 따른 대기 시간. `asking` = 권한 창이 뜰 상태(notDetermined). 쓸 수 없으면(denied·restricted) nil = 기다리지 않는다.
     public enum LocationAccess: Equatable { case asking, allowed, unavailable }
