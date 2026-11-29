@@ -49,14 +49,14 @@ struct NavigateIntent: AppIntent {
         if candidates.count == 1 {
             item = candidates[0]  // 1곳이면 묻지 않는다
         } else {
-            let labels = TmapRoute.labels(candidates.map { ($0.name ?? query, Self.address($0)) })
+            let labels = TmapRoute.labels(candidates.map { (TmapRoute.candidateName($0.name, query: query), Self.address($0)) })
             let picked = try await $destination.requestDisambiguation(
                 among: labels, dialog: IntentDialog(stringLiteral: TmapRoute.chooseDialog))
             guard let index = labels.firstIndex(of: picked) else { throw NavigateFailure(reason: TmapRoute.notFound) }
             item = candidates[index]
         }
         let coordinate = item.placemark.coordinate
-        let name = item.name ?? query
+        let name = TmapRoute.goalName(item.name, query: query)  // 한글 이름이 없는 장소는 말한 검색어로(#911)
         guard let url = TmapRoute.url(name: name, latitude: coordinate.latitude, longitude: coordinate.longitude) else {
             throw NavigateFailure(reason: TmapRoute.notFound)
         }
