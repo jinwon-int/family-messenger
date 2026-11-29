@@ -101,7 +101,7 @@ final class PrivacyManifestTests: XCTestCase {
         XCTAssertNil(app.object(forInfoDictionaryKey: "NSPhotoLibraryUsageDescription"))
     }
 
-    /// #911 후속: 「길안내」의 근처 우선 검색은 「앱을 사용하는 동안」 위치만 쓴다. 「항상」 위치 문구는 없어야 한다
+    /// #911 후속: 「목적지 찾기」의 근처 우선 검색은 「앱을 사용하는 동안」 위치만 쓴다. 「항상」 위치 문구는 없어야 한다
     /// (docs/hande/app-store-review.md §1 Location 줄 — 수집 없음, 기기 안 접근만).
     func testLocationUsageIsWhenInUseOnly() throws {
         let project = try String(contentsOf: Self.iosDir.appendingPathComponent("project.yml"), encoding: .utf8)

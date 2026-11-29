@@ -41,7 +41,7 @@ Cloudflare Access(로그인 창)는 Google 계정 이메일·로그인 시각을
 ### 2-3. 수집하지 않는 것
 - **메시지·첨부 내용**: 운영자도 볼 수 없다(종단간 암호화). 서버에는 암호문만 있다.
 - **분석(애널리틱스)·크래시 리포팅·광고 SDK 없음**, 광고 식별자 없음, 추적(트래킹) 없음, 제3자 데이터 판매·공유 없음.
-- **연락처·사진·마이크 접근 없음**(첨부는 사용자가 고른 파일만 암호화해 전송). Android 앱 권한은 인터넷 하나다. iOS 는 알림 권한(선택)을 묻고, Siri·단축어 「길안내」를 쓸 때만 「앱을 사용하는 동안」 **위치**(선택)를 묻는다 — 위치는 기기 안에서 지도 검색 범위로만 쓰고 운영자 서버로 보내지 않는다.
+- **연락처·사진·마이크 접근 없음**(첨부는 사용자가 고른 파일만 암호화해 전송). Android 앱 권한은 인터넷 하나다. iOS 는 알림 권한(선택)을 묻고, Siri·단축어 「목적지 찾기」를 쓸 때만 「앱을 사용하는 동안」 **위치**(선택)를 묻는다 — 위치는 기기 안에서 지도 검색 범위로만 쓰고 운영자 서버로 보내지 않는다.
 - 연령·성별·결제 정보를 받지 않는다. 유료 기능·인앱 결제 없음.
 
 ## 3. 이용 목적
@@ -79,6 +79,6 @@ Cloudflare Access(로그인 창)는 Google 계정 이메일·로그인 시각을
 - The app talks only to the server you choose on the first screen. This policy covers the server operated by us (`relay.seoyoon-family.com`); another operator's server is covered by that operator's policy.
 - **Stored on our server:** your login identity (the Cloudflare Access subject, an email address), a device record (app-generated device ID, your display name, public signing key, fingerprint, active/revoked state), pending device-approval requests (deleted after 10 minutes), room metadata (room name, members, sequence numbers, timestamps), read cursors/read positions, **ciphertext** of messages and attachments plus their metadata (sender device, sequence, time, hash), public MLS key packages, iOS APNs push tokens, and request logs (path, status, device ID; no content, no tokens).
 - **Retention:** message ciphertext up to 30 days (attachments 60 days) after all members fetched it; key packages 7/30 days; approval requests 10 minutes; logs 30 days; off-host backups up to 30 days. The device-policy chain is append-only: a revoked device stays as a tombstone (device ID, public key, fingerprint, subject).
-- **Not collected:** message or attachment plaintext (end-to-end encrypted; the operator cannot read it), analytics, crash reports, advertising identifiers, tracking, location, contacts, photos, microphone, age, payment data. (On iOS, the Siri/Shortcuts 「길안내」 action may use your location while the app is in use, on the device only, to search places nearby; it is not sent to us.)
+- **Not collected:** message or attachment plaintext (end-to-end encrypted; the operator cannot read it), analytics, crash reports, advertising identifiers, tracking, location, contacts, photos, microphone, age, payment data. (On iOS, the Siri/Shortcuts 「목적지 찾기」 action may use your location while the app is in use, on the device only, to search places nearby; it is not sent to us.)
 - **Third parties:** Cloudflare (edge transport, Access login logs), Google (identity provider for the login), Apple (APNs, no content).
 - **Your rights:** wipe this device in-app (Settings → "Wipe this device"); ask us at support@rnmaru.com to revoke a device, delete room data, or remove your login — handled within 7 days. See the [account and data deletion page](delete-account.md).

@@ -1,4 +1,4 @@
-// #911 Siri·단축어 「길안내」 — 말한 목적지를 지도에서 찾아(첫 결과) 티맵 길안내로 연다. 메시지·에이전트 방과 무관(보내기 없음).
+// #911 Siri·단축어 「목적지 찾기」(처음 이름 「길안내」) — 말한 목적지를 지도에서 찾아 티맵 길안내로 연다. 메시지·에이전트 방과 무관(보내기 없음).
 // 결정(후속): 결과가 2곳 이상이면 앞의 최대 3곳을 「이름 · 주소」로 보여 주고 `requestDisambiguation`으로 고르게 한다(말·터치).
 // 결정(후속): 「앱을 사용하는 동안」 위치로 근처 우선 검색 — 현재 위치 주변 반경 `TmapRoute.nearbyRadiusMeters`를 검색 범위로 준다.
 // 위치를 못 얻으면(거부·제한·시간 초과) 전국 검색 그대로. 위치는 기기 안에서 MapKit 검색 범위로만 쓰고 한데 서버로 보내지 않는다.
@@ -11,16 +11,16 @@ import MapKit
 import UIKit
 
 struct NavigateIntent: AppIntent {
-    static var title: LocalizedStringResource = "길안내"
+    static var title: LocalizedStringResource = "목적지 찾기"
     static var description = IntentDescription(
-        "말한 목적지를 지도에서 찾아 티맵 길안내로 엽니다. 위치 권한 없이 전국에서 찾으므로 지점 이름까지 말하면 더 정확합니다.")
+        "말한 목적지를 지도에서 찾아 티맵으로 엽니다. 위치 권한 없이 전국에서 찾으므로 지점 이름까지 말하면 더 정확합니다.")
     static var openAppWhenRun: Bool = true
 
     @Parameter(title: "목적지", requestValueDialog: "어디로 갈까요?")
     var destination: String
 
     static var parameterSummary: some ParameterSummary {
-        Summary("\(\.$destination)(으)로 길안내")
+        Summary("\(\.$destination) 찾아 티맵으로 열기")
     }
 
     @MainActor
