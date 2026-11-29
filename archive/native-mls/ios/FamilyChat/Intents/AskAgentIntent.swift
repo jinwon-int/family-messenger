@@ -75,9 +75,11 @@ struct HandeAppShortcuts: AppShortcutsProvider {
             "\(.applicationName)에서 공명에게 기록 맡기기",
             "\(.applicationName)에서 공명에게 기록하기",
         ])
-        AppShortcut(intent: NavigateIntent(), phrases: [  // #911: 목적지는 「어디로 갈까요?」로 묻는다
-            "\(.applicationName)에서 길안내",
-            "\(.applicationName)로 길안내",
+        // #911: 목적지는 「어디로 갈까요?」로 묻는다. 「길안내」·「안내」·「길찾기」는 Siri가 기본 지도 길안내로 먼저 잡는다
+        // (2026-11-29 0.1.0 (140): 「한데에서 길안내」 → 「대한민국에서는 지도 길안내 기능을 지원하지 않습니다」) → 그 말을 쓰지 않는다.
+        AppShortcut(intent: NavigateIntent(), phrases: [
+            "\(.applicationName)에서 목적지 찾기",
+            "\(.applicationName)로 갈 곳 찾기",
         ])
     }
 }

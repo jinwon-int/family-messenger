@@ -1,4 +1,4 @@
-// #911 Siri·단축어 「길안내」의 순수 규칙 — 말한 목적지를 검색어로 다듬고, 고른 장소를 티맵 길안내 URL로 만든다.
+// #911 Siri·단축어 「목적지 찾기」(처음 이름 「길안내」)의 순수 규칙 — 말한 목적지를 검색어로 다듬고, 고른 장소를 티맵 길안내 URL로 만든다.
 // URL 형식 `tmap://route?goalname=<이름>&goalx=<경도>&goaly=<위도>`는 공식 문서가 아니라 커뮤니티 보고 형식이다
 // (SK open API Q&A 2026-11-12). iPhone에서 목적지 1곳이 잡히는 것은 2026-11-29 단축어로 확인했다
 // (iphone-agent-cast docs/shortcuts/tmap-route.md, 서울역). 경유지는 반영되지 않는다는 보고가 있어 쓰지 않는다.
@@ -73,7 +73,7 @@ public enum TmapRoute {
     }
 
     /// Siri·단축어가 보이고 읽는 문장.
-    public static func opening(_ name: String) -> String { "\(name)(으)로 티맵 길안내를 엽니다." }
+    public static func opening(_ name: String) -> String { "\(name)(으)로 티맵을 엽니다." }
     public static let chooseDialog = "어느 곳으로 갈까요?"
     public static let badQuery = "목적지를 알아듣지 못했어요. 장소 이름을 다시 말해 주세요."
     public static let notFound = "그 장소를 찾지 못했어요. 지점 이름까지 조금 더 자세히 말해 주세요."

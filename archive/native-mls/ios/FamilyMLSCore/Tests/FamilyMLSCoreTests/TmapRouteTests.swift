@@ -1,7 +1,7 @@
 import XCTest
 @testable import FamilyMLSCore
 
-/// #911: 「길안내」의 검색어 다듬기와 티맵 URL.
+/// #911: 「목적지 찾기」의 검색어 다듬기와 티맵 URL.
 final class TmapRouteTests: XCTestCase {
     func testTheQueryIsTrimmedAndItsSpacesCollapsed() {
         XCTAssertEqual(TmapRoute.query("  서울역  "), "서울역")
@@ -73,6 +73,6 @@ final class TmapRouteTests: XCTestCase {
     }
 
     func testTheOpeningSentenceNamesThePlace() {
-        XCTAssertEqual(TmapRoute.opening("코엑스"), "코엑스(으)로 티맵 길안내를 엽니다.")
+        XCTAssertEqual(TmapRoute.opening("코엑스"), "코엑스(으)로 티맵을 엽니다.")
     }
 }

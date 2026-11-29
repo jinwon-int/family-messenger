@@ -159,7 +159,22 @@ final class AskAgentTests: XCTestCase {
         XCTAssertEqual(AgentAsk.replyTimeout, 20)
     }
 
-    func testAppShortcutsCoverAskRecordAndNavigate() {  // #911: 「한데에서 길안내」가 세 번째
+    func testAppShortcutsCoverAskRecordAndNavigate() {  // #911: 「한데에서 목적지 찾기」가 세 번째
         XCTAssertEqual(HandeAppShortcuts.appShortcuts.count, 3)
+    }
+
+    /// #911: Siri가 기본 기능으로 먼저 잡는 말은 문구에 쓰지 않는다 — 「한데에서 길안내」가 Apple 지도 길안내로 넘어가
+    /// 「대한민국에서는 지도 길안내 기능을 지원하지 않습니다」가 나왔다(2026-11-29, 0.1.0 (140)). 한국어 문구 파일(Siri가 읽는 쪽)로 확인한다.
+    func testShortcutPhrasesAvoidSiriBuiltInNavigationWords() throws {
+        let ios = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let strings = try String(contentsOf: ios.appendingPathComponent("FamilyChat/ko.lproj/AppShortcuts.strings"), encoding: .utf8)
+        let phrases = strings.split(separator: "\n").filter { $0.hasPrefix("\"") }
+        XCTAssertFalse(phrases.isEmpty)
+        for phrase in phrases {
+            for word in ["길안내", "안내", "길찾기", "경로"] {
+                XCTAssertFalse(phrase.contains(word), "\(phrase) contains \(word)")
+            }
+        }
+        XCTAssertTrue(strings.contains("에서 목적지 찾기"))
     }
 }
