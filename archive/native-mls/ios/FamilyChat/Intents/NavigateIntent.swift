@@ -1,7 +1,7 @@
 // #911 Siri·단축어 「목적지 찾기」(처음 이름 「길안내」) — 말한 목적지를 지도에서 찾아 티맵 길안내로 연다. 메시지·에이전트 방과 무관(보내기 없음).
 // 결정(후속): 결과가 2곳 이상이면 앞의 최대 3곳을 「이름 · 주소」로 보여 주고 `requestDisambiguation`으로 고르게 한다(말·터치).
 // 결정(후속): 「앱을 사용하는 동안」 위치로 근처 우선 검색 — 현재 위치 주변 반경 `TmapRoute.nearbyRadiusMeters`를 검색 범위로 준다.
-// 위치를 못 얻으면(거부·제한·시간 초과) 전국 검색 그대로. 위치는 기기 안에서 MapKit 검색 범위로만 쓰고 한데 서버로 보내지 않는다.
+// 위치를 못 얻으면(거부·제한·시간 초과) 대한민국 전체 범위(`TmapRoute.korea`)로 찾고, 국외 결과는 늘 뺀다(티맵은 국내만). 위치는 기기 안에서 MapKit 검색 범위로만 쓰고 한데 서버로 보내지 않는다.
 // `openAppWhenRun = true`: 앱 프로세스에서 `UIApplication.open`으로 연다 — 최소 iOS 16이라 `OpenURLIntent`(iOS 18+)를 쓰지 않는다.
 // 규칙(검색어·URL·문장)은 Core `TmapRoute`(Linux 테스트). 이 파일은 Linux 스모크 복사 대상이 아니다 — AppIntents·MapKit·UIKit은 Apple 전용.
 import AppIntents
@@ -13,7 +13,7 @@ import UIKit
 struct NavigateIntent: AppIntent {
     static var title: LocalizedStringResource = "목적지 찾기"
     static var description = IntentDescription(
-        "말한 목적지를 지도에서 찾아 티맵으로 엽니다. 위치 권한 없이 전국에서 찾으므로 지점 이름까지 말하면 더 정확합니다.")
+        "말한 목적지를 지도에서 찾아 티맵으로 엽니다. 현재 위치 근처를 먼저 찾고, 위치가 없으면 국내 전체에서 찾습니다. 지점 이름까지 말하면 더 정확합니다.")
     static var openAppWhenRun: Bool = true
 
     @Parameter(title: "목적지", requestValueDialog: "어디로 갈까요?")
@@ -31,9 +31,19 @@ struct NavigateIntent: AppIntent {
         if let here = await OneShotLocation.current() {
             let span = TmapRoute.nearbyRadiusMeters * 2
             request.region = MKCoordinateRegion(center: here, latitudinalMeters: span, longitudinalMeters: span)
+        } else {
+            let area = TmapRoute.korea  // 위치가 없으면 대한민국 전체(범위를 비우면 미국 결과가 나왔다, #911)
+            request.region = MKCoordinateRegion(
+                center: CLLocationCoordinate2D(latitude: area.latitude, longitude: area.longitude),
+                span: MKCoordinateSpan(latitudeDelta: area.latitudeDelta, longitudeDelta: area.longitudeDelta))
         }
         let found = (try? await MKLocalSearch(request: request).start())?.mapItems ?? []
-        let candidates = Array(found.prefix(TmapRoute.candidateMax))
+        // 범위는 우선일 뿐이라 MapKit이 밖의 장소도 낸다 → 티맵이 못 가는 국외 결과는 뺀다.
+        let domestic = found.filter {
+            let at = $0.placemark.coordinate
+            return TmapRoute.domestic(countryCode: $0.placemark.countryCode, latitude: at.latitude, longitude: at.longitude)
+        }
+        let candidates = Array(domestic.prefix(TmapRoute.candidateMax))
         guard !candidates.isEmpty else { throw NavigateFailure(reason: TmapRoute.notFound) }
         let item: MKMapItem
         if candidates.count == 1 {
@@ -72,7 +82,7 @@ struct NavigateFailure: Error, CustomLocalizedStringResourceConvertible {
 }
 
 /// 현재 위치 한 번(근처 우선 검색용). 권한을 아직 묻지 않았으면 「앱을 사용하는 동안」을 묻는다.
-/// 거부·제한이면 바로 nil, 그 밖에는 `TmapRoute.locationTimeout` 안에 못 얻으면 nil(= 전국 검색).
+/// 거부·제한이면 바로 nil, 그 밖에는 `TmapRoute.locationTimeout` 안에 못 얻으면 nil(= 대한민국 전체 범위).
 @MainActor
 final class OneShotLocation: NSObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
