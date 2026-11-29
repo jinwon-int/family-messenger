@@ -104,6 +104,11 @@ final class OneShotLocation: NSObject, CLLocationManagerDelegate {
     private func run() async -> CLLocationCoordinate2D? {
         let status = manager.authorizationStatus
         guard let timeout = TmapRoute.locationTimeout(Self.access(status)) else { return nil }
+        // 권한이 있고 기기가 최근 위치를 이미 갖고 있으면 기다리지 않는다(#911: 새 위치 대기가 시간을 넘겼다).
+        if Self.access(status) == .allowed, let last = manager.location,
+           TmapRoute.usableCachedLocation(age: -last.timestamp.timeIntervalSinceNow, horizontalError: last.horizontalAccuracy) {
+            return last.coordinate
+        }
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
         return await withCheckedContinuation { continuation in

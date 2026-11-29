@@ -55,6 +55,27 @@ final class TmapRouteTests: XCTestCase {
         XCTAssertEqual(TmapRoute.nearbyRadiusMeters, 20_000)
     }
 
+    func testTheAllowedWaitIsLongerThanTheFirstDeviceTry() {
+        // 2026-11-29 실기기: 2.5 s 안에 위치를 못 얻었다(권한 「사용하는 동안」).
+        XCTAssertGreaterThanOrEqual(TmapRoute.locationWait, 6.0)
+    }
+
+    func testARecentAccurateCachedLocationIsUsedAtOnce() {
+        XCTAssertTrue(TmapRoute.usableCachedLocation(age: 0, horizontalError: 0))
+        XCTAssertTrue(TmapRoute.usableCachedLocation(age: 120, horizontalError: 65))
+        XCTAssertTrue(TmapRoute.usableCachedLocation(age: TmapRoute.cachedLocationMaxAge,
+                                                     horizontalError: TmapRoute.cachedLocationMaxError))
+    }
+
+    func testAStaleVagueOrInvalidCachedLocationIsNotUsed() {
+        XCTAssertFalse(TmapRoute.usableCachedLocation(age: TmapRoute.cachedLocationMaxAge + 1, horizontalError: 10), "too old")
+        XCTAssertFalse(TmapRoute.usableCachedLocation(age: 30, horizontalError: TmapRoute.cachedLocationMaxError + 1), "too vague")
+        XCTAssertFalse(TmapRoute.usableCachedLocation(age: 30, horizontalError: -1), "negative accuracy = invalid fix")
+        XCTAssertFalse(TmapRoute.usableCachedLocation(age: -5, horizontalError: 10), "a timestamp in the future")
+        XCTAssertFalse(TmapRoute.usableCachedLocation(age: .nan, horizontalError: 10))
+        XCTAssertFalse(TmapRoute.usableCachedLocation(age: 30, horizontalError: .infinity))
+    }
+
     func testTheKoreaAreaCoversTheMainlandAndTheFarIslands() {
         let places: [(String, Double, Double)] = [
             ("서울역", 37.5547, 126.9707), ("부산", 35.1796, 129.0756), ("마라도", 33.1142, 126.2669),
