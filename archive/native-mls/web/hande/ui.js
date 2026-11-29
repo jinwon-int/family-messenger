@@ -703,8 +703,10 @@ function markdownBlock(block, links = AGENT_LINKS) {
       return el('blockquote', { class: 'md-quote' }, inline(block.text));
     case 'ask':
       // #913: 선택지 없는 필수 질문 — 라벨 + 질문(굵게 + 밑줄, styles.css .md-ask-q).
+      // 라벨과 질문 사이는 여백이 아니라 실제 공백 글자다 — 복사·붙여넣기에서 「직접 답변바로…」처럼 붙지 않게(iOS·Android 와 같다).
       return el('p', { class: 'md-ask' },
         el('span', { class: 'md-ask-label' }, strings.chat.directAnswerLabel),
+        ' ',
         el('span', { class: 'md-ask-q' }, inline(block.text)));
     case 'rule':
       return el('hr', { class: 'md-rule' });

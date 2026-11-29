@@ -977,7 +977,7 @@ main.shell[data-view="room"] .pane-list { display: none; }
 .body.md .md-quote { padding: var(--space-1) var(--space-3); border-left: 3px solid var(--agent-stroke); color: var(--text-2); }
 /* #913 「직접 답변」: 선택지 없는 필수 질문 — 굵게 + 밑줄. 굵은 글자가 없는 글꼴이면 시스템 고딕(산세리프)으로 바꿔 굵게(오너 2026-11-29). */
 .body.md .md-ask { white-space: pre-wrap; overflow-wrap: anywhere; }
-.body.md .md-ask-label { font-weight: 700; color: var(--agent-text); margin-right: 0.4em; }
+.body.md .md-ask-label { font-weight: 700; color: var(--agent-text); }
 .body.md .md-ask-q, .body.md .md-ask-q * { font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; font-weight: 700; color: var(--text); text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
 .body.md .md-ask-q code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "D2Coding", monospace; }
 .body.md .md-code { padding: var(--space-2) var(--space-3); background: var(--code-bg); border: 1px solid var(--line); border-radius: var(--radius-s); font-size: var(--text-s); line-height: 1.5; white-space: pre; overflow-x: auto; max-height: 50vh; }
