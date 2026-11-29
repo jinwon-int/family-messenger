@@ -168,4 +168,41 @@ final class TmapRouteTests: XCTestCase {
         ])
         XCTAssertEqual(labels, ["신세계 백화점 (Shinsegae) · 중구", "신세계 백화점 (Shinsegae) · 중구 (2)"])
     }
+
+    // #911 후속: 다시 말하기(2026-11-29 「남천자이」 → 「남천타이」).
+    func testTheRetryOptionIsAddedOnlyWhileRetriesRemain() {
+        XCTAssertEqual(TmapRoute.choices(["가", "나"], retriesLeft: 2), ["가", "나", TmapRoute.retryOption])
+        XCTAssertEqual(TmapRoute.choices(["가"], retriesLeft: 1), ["가", TmapRoute.retryOption])
+        XCTAssertEqual(TmapRoute.choices(["가", "나"], retriesLeft: 0), ["가", "나"])
+    }
+
+    func testAPlaceLabelledLikeTheRetryOptionKeepsTheListUnambiguous() {
+        XCTAssertEqual(TmapRoute.choices([TmapRoute.retryOption, "나"], retriesLeft: 2), [TmapRoute.retryOption, "나"])
+    }
+
+    func testOnePlaceIsAskedOnlyWhileRetriesRemain() {
+        XCTAssertTrue(TmapRoute.shouldAsk(candidates: 1, retriesLeft: 1))
+        XCTAssertFalse(TmapRoute.shouldAsk(candidates: 1, retriesLeft: 0))
+        XCTAssertTrue(TmapRoute.shouldAsk(candidates: 3, retriesLeft: 0))
+        XCTAssertFalse(TmapRoute.shouldAsk(candidates: 0, retriesLeft: 2))
+    }
+
+    func testTheRetryLimitIsSmall() {
+        XCTAssertGreaterThan(TmapRoute.retryMax, 0)
+        XCTAssertLessThanOrEqual(TmapRoute.retryMax, 2)
+    }
+
+    func testTheChooseQuestionShowsWhatWasHeardWithTheRightParticle() {
+        XCTAssertEqual(TmapRoute.chooseDialog(heard: "남천타이"), "「남천타이」로 찾았어요. 어느 곳으로 갈까요?")
+        XCTAssertEqual(TmapRoute.chooseDialog(heard: "서울역"), "「서울역」으로 찾았어요. 어느 곳으로 갈까요?")
+        XCTAssertEqual(TmapRoute.chooseDialog(heard: "신세계 백화점"), "「신세계 백화점」으로 찾았어요. 어느 곳으로 갈까요?")
+        XCTAssertEqual(TmapRoute.chooseDialog(heard: "광안리 해변길"), "「광안리 해변길」로 찾았어요. 어느 곳으로 갈까요?")
+        XCTAssertEqual(TmapRoute.chooseDialog(heard: "CGV"), "「CGV」(으)로 찾았어요. 어느 곳으로 갈까요?")
+    }
+
+    func testTheNotFoundQuestionShowsWhatWasHeardWithTheRightParticle() {
+        XCTAssertEqual(TmapRoute.notFoundRetryDialog(heard: "남천타이"), "「남천타이」를 찾지 못했어요. 다시 말해 주세요.")
+        XCTAssertEqual(TmapRoute.notFoundRetryDialog(heard: "서울역"), "「서울역」을 찾지 못했어요. 다시 말해 주세요.")
+        XCTAssertEqual(TmapRoute.notFoundRetryDialog(heard: "IKEA"), "「IKEA」을(를) 찾지 못했어요. 다시 말해 주세요.")
+    }
 }
