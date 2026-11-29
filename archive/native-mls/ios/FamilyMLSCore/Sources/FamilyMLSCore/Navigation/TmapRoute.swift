@@ -40,8 +40,35 @@ public enum TmapRoute {
     }()
 
     /// #911 후속: 근처 우선 검색 — 현재 위치를 얻으면 그 주변 반경(m)을 검색 범위로 준다(MapKit은 범위 밖도 낼 수 있다 = 우선일 뿐).
-    /// 위치를 못 얻으면(거부·제한·시간 초과) 전국 검색 그대로.
+    /// 위치를 못 얻으면(거부·제한·시간 초과) `korea` 범위로 검색한다 — 범위를 비우면 MapKit이 한국을 우선하지 않는다
+    /// (2026-11-29 실기기 「스타벅스」 후보 3개가 모두 미국 캘리포니아였다, #911 시험 코멘트).
     public static let nearbyRadiusMeters = 20_000.0
+
+    /// 검색 범위(위도·경도 중심과 폭, 도). MapKit `MKCoordinateRegion`으로 그대로 옮긴다.
+    public struct SearchArea: Equatable {
+        public let latitude: Double
+        public let longitude: Double
+        public let latitudeDelta: Double
+        public let longitudeDelta: Double
+
+        public func contains(latitude lat: Double, longitude lon: Double) -> Bool {
+            guard lat.isFinite, lon.isFinite else { return false }
+            return abs(lat - latitude) <= latitudeDelta / 2 && abs(lon - longitude) <= longitudeDelta / 2
+        }
+    }
+
+    /// 대한민국 전체를 덮는 검색 범위(위도 33.0–38.7, 경도 124.5–132.0) — 마라도·백령도·독도까지. 직사각형이라
+    /// 후쿠오카·쓰시마 같은 이웃 땅도 들어온다 → 국내 판정은 `domestic`(나라 코드 우선)으로 한다.
+    public static let korea = SearchArea(latitude: 35.85, longitude: 128.25, latitudeDelta: 5.7, longitudeDelta: 7.5)
+
+    /// 티맵은 국내 길안내만 하므로 위치가 있든 없든 국외 검색 결과는 후보에서 뺀다.
+    /// 나라 코드(ISO, 예 `KR`)가 있으면 그것만 보고, 없을 때만 `korea` 범위로 어림한다.
+    public static func domestic(countryCode: String?, latitude: Double, longitude: Double) -> Bool {
+        if let code = countryCode?.trimmingCharacters(in: .whitespacesAndNewlines), !code.isEmpty {
+            return code.uppercased() == "KR"
+        }
+        return korea.contains(latitude: latitude, longitude: longitude)
+    }
     /// 위치를 기다리는 시간(초). 권한을 아직 묻지 않았으면(첫 실행) 오너가 권한 창에 답할 시간을 준다.
     public static let locationWait = 2.5
     public static let locationPromptWait = 15.0

@@ -50,9 +50,42 @@ final class TmapRouteTests: XCTestCase {
     func testTheLocationWaitDependsOnTheAccessState() {
         XCTAssertEqual(TmapRoute.locationTimeout(.asking), TmapRoute.locationPromptWait, "the first run waits for the prompt")
         XCTAssertEqual(TmapRoute.locationTimeout(.allowed), TmapRoute.locationWait)
-        XCTAssertNil(TmapRoute.locationTimeout(.unavailable), "denied or restricted: search nationwide at once")
+        XCTAssertNil(TmapRoute.locationTimeout(.unavailable), "denied or restricted: search the Korea area at once")
         XCTAssertLessThan(TmapRoute.locationWait, TmapRoute.locationPromptWait)
         XCTAssertEqual(TmapRoute.nearbyRadiusMeters, 20_000)
+    }
+
+    func testTheKoreaAreaCoversTheMainlandAndTheFarIslands() {
+        let places: [(String, Double, Double)] = [
+            ("서울역", 37.5547, 126.9707), ("부산", 35.1796, 129.0756), ("마라도", 33.1142, 126.2669),
+            ("백령도", 37.9670, 124.6800), ("독도", 37.2417, 131.8667), ("고성 통일전망대", 38.5870, 128.3740),
+        ]
+        for (name, lat, lon) in places {
+            XCTAssertTrue(TmapRoute.korea.contains(latitude: lat, longitude: lon), name)
+            XCTAssertTrue(TmapRoute.domestic(countryCode: nil, latitude: lat, longitude: lon), name)
+            XCTAssertTrue(TmapRoute.domestic(countryCode: "KR", latitude: lat, longitude: lon), name)
+        }
+    }
+
+    func testTheCountryCodeDecidesWhenPresent() {
+        // 2026-11-29 실기기 시험의 미국 캘리포니아 후보 — 나라 코드가 있으면 그것만 본다.
+        XCTAssertFalse(TmapRoute.domestic(countryCode: "US", latitude: 33.6510, longitude: -117.7430))
+        // 범위 직사각형 안이지만 일본인 후쿠오카 · 쓰시마도 코드로 걸러진다.
+        XCTAssertFalse(TmapRoute.domestic(countryCode: "JP", latitude: 33.5902, longitude: 130.4017))
+        XCTAssertFalse(TmapRoute.domestic(countryCode: "JP", latitude: 34.2000, longitude: 129.2900))
+        XCTAssertTrue(TmapRoute.domestic(countryCode: " kr ", latitude: 0, longitude: 0), "the code wins over coordinates")
+    }
+
+    func testWithoutACodePlacesFarAbroadAreNotDomestic() {
+        let places: [(String, Double, Double)] = [
+            ("Irvine Center Dr", 33.6510, -117.7430), ("Long Beach", 33.7701, -118.1937),
+            ("도쿄", 35.6762, 139.6503), ("베이징", 39.9042, 116.4074), ("상하이", 31.2304, 121.4737),
+        ]
+        for (name, lat, lon) in places {
+            XCTAssertFalse(TmapRoute.domestic(countryCode: nil, latitude: lat, longitude: lon), name)
+            XCTAssertFalse(TmapRoute.domestic(countryCode: "", latitude: lat, longitude: lon), name)
+        }
+        XCTAssertFalse(TmapRoute.domestic(countryCode: nil, latitude: .nan, longitude: 127))
     }
 
     func testCandidateLabelsAreNameAndAddressAtMostThree() {

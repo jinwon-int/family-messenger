@@ -31,9 +31,19 @@ struct NavigateIntent: AppIntent {
         if let here = await OneShotLocation.current() {
             let span = TmapRoute.nearbyRadiusMeters * 2
             request.region = MKCoordinateRegion(center: here, latitudinalMeters: span, longitudinalMeters: span)
+        } else {
+            let area = TmapRoute.korea  // 위치가 없으면 대한민국 전체(범위를 비우면 미국 결과가 나왔다, #911)
+            request.region = MKCoordinateRegion(
+                center: CLLocationCoordinate2D(latitude: area.latitude, longitude: area.longitude),
+                span: MKCoordinateSpan(latitudeDelta: area.latitudeDelta, longitudeDelta: area.longitudeDelta))
         }
         let found = (try? await MKLocalSearch(request: request).start())?.mapItems ?? []
-        let candidates = Array(found.prefix(TmapRoute.candidateMax))
+        // 범위는 우선일 뿐이라 MapKit이 밖의 장소도 낸다 → 티맵이 못 가는 국외 결과는 뺀다.
+        let domestic = found.filter {
+            let at = $0.placemark.coordinate
+            return TmapRoute.domestic(countryCode: $0.placemark.countryCode, latitude: at.latitude, longitude: at.longitude)
+        }
+        let candidates = Array(domestic.prefix(TmapRoute.candidateMax))
         guard !candidates.isEmpty else { throw NavigateFailure(reason: TmapRoute.notFound) }
         let item: MKMapItem
         if candidates.count == 1 {
