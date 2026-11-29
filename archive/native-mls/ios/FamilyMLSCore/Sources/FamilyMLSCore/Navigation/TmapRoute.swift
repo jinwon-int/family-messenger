@@ -112,6 +112,34 @@ public enum TmapRoute {
         }
     }
 
+    /// #911 후속: 장소 이름 한글 우선 — MapKit은 한글 이름이 없는 장소를 영어 이름으로 준다(2026-11-29 실기기 「신세계 백화점」 →
+    /// 후보 `Shinsegae…`, 고르면 티맵 목적지 이름도 영어). 앱 언어(`CFBundleDevelopmentRegion: ko`)와 무관하다.
+    /// 길안내는 좌표로 잡으므로 이름은 화면에 보이는 표지일 뿐이다.
+    public static func hasHangul(_ text: String) -> Bool {
+        text.unicodeScalars.contains { scalar in
+            switch scalar.value {
+            case 0xAC00...0xD7A3, 0x1100...0x11FF, 0x3130...0x318F: return true
+            default: return false
+            }
+        }
+    }
+
+    /// 티맵 목적지 이름. 장소 이름에 한글이 있거나 검색어에도 한글이 없으면(영어로 말한 경우) 장소 이름,
+    /// 장소 이름이 한글 없이 오고 검색어가 한글이면 오너가 말한 검색어를 쓴다. 장소 이름이 비면 검색어.
+    public static func goalName(_ placeName: String?, query: String) -> String {
+        let name = (placeName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return query }
+        return hasHangul(name) || !hasHangul(query) ? name : query
+    }
+
+    /// 후보 라벨의 이름 부분. `goalName`이 검색어로 바뀌었으면 지점을 구별할 수 있게 원래 이름을 괄호로 붙인다
+    /// (예 「신세계 백화점 (Shinsegae Gangnam)」).
+    public static func candidateName(_ placeName: String?, query: String) -> String {
+        let name = (placeName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let goal = goalName(placeName, query: query)
+        return name.isEmpty || goal == name ? goal : "\(goal) (\(name))"
+    }
+
     /// Siri·단축어가 보이고 읽는 문장.
     public static func opening(_ name: String) -> String { "\(name)(으)로 티맵을 엽니다." }
     public static let chooseDialog = "어느 곳으로 갈까요?"

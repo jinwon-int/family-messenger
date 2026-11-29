@@ -129,4 +129,43 @@ final class TmapRouteTests: XCTestCase {
     func testTheOpeningSentenceNamesThePlace() {
         XCTAssertEqual(TmapRoute.opening("코엑스"), "코엑스(으)로 티맵을 엽니다.")
     }
+
+    // #911 후속: 장소 이름 한글 우선(2026-11-29 「신세계 백화점」 → `Shinsegae…`).
+    func testHangulIsDetectedInSyllablesAndJamo() {
+        XCTAssertTrue(TmapRoute.hasHangul("신세계 백화점"))
+        XCTAssertTrue(TmapRoute.hasHangul("CGV 용산"))
+        XCTAssertTrue(TmapRoute.hasHangul("ㅎㅎ"))
+        XCTAssertFalse(TmapRoute.hasHangul("Shinsegae Department Store"))
+        XCTAssertFalse(TmapRoute.hasHangul("新世界"))
+        XCTAssertFalse(TmapRoute.hasHangul(""))
+    }
+
+    func testAKoreanPlaceNameIsKept() {
+        XCTAssertEqual(TmapRoute.goalName("신세계백화점 강남점", query: "신세계 백화점"), "신세계백화점 강남점")
+        XCTAssertEqual(TmapRoute.goalName("CGV 용산아이파크몰", query: "씨지브이"), "CGV 용산아이파크몰")
+    }
+
+    func testAnEnglishOnlyPlaceNameGivesTheSpokenKoreanQuery() {
+        XCTAssertEqual(TmapRoute.goalName("Shinsegae Department Store", query: "신세계 백화점"), "신세계 백화점")
+        XCTAssertEqual(TmapRoute.goalName(nil, query: "서울역"), "서울역")
+        XCTAssertEqual(TmapRoute.goalName("  ", query: "서울역"), "서울역")
+    }
+
+    func testAnEnglishQueryKeepsThePlaceName() {
+        XCTAssertEqual(TmapRoute.goalName("Starbucks Gangnam", query: "Starbucks"), "Starbucks Gangnam")
+    }
+
+    func testAReplacedCandidateNameKeepsTheOriginalInBrackets() {
+        XCTAssertEqual(TmapRoute.candidateName("Shinsegae Gangnam", query: "신세계 백화점"), "신세계 백화점 (Shinsegae Gangnam)")
+        XCTAssertEqual(TmapRoute.candidateName("신세계백화점 본점", query: "신세계 백화점"), "신세계백화점 본점")
+        XCTAssertEqual(TmapRoute.candidateName(nil, query: "서울역"), "서울역")
+    }
+
+    func testReplacedCandidatesStillGetDistinctLabels() {
+        let labels = TmapRoute.labels([
+            (TmapRoute.candidateName("Shinsegae", query: "신세계 백화점"), "중구"),
+            (TmapRoute.candidateName("Shinsegae", query: "신세계 백화점"), "중구"),
+        ])
+        XCTAssertEqual(labels, ["신세계 백화점 (Shinsegae) · 중구", "신세계 백화점 (Shinsegae) · 중구 (2)"])
+    }
 }
