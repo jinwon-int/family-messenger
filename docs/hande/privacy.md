@@ -5,7 +5,7 @@
 - 앱 이름: **한데**(Hande) — Android `com.seoyoon_family.hande` · iOS `com.seoyoon-family.hande`
 - 개발·운영 주체(개인정보처리자): **rnmaru.com 을 운영하는 법인**(Apple Developer Program·Google Play 개발자 계정의 조직 명의와 동일. 법인명·주소는 스토어 등록 명의와 같게 기입: 주식회사 진원인터내셔널)
 - 문의·요청 연락처: **support@rnmaru.com**
-- 시행일(최종 수정일): **2026-10-29**
+- 시행일(최종 수정일): **2026-11-30**
 - 적용 범위: 한데 Android·iOS 앱과, 위 운영 주체가 운영하는 한데 릴레이 서버(`relay.seoyoon-family.com`)·한데 웹(`hande.seoyoon-family.com`)
 
 ## 0. 먼저 알아 둘 것 — 서버는 운영자마다 다르다
@@ -41,7 +41,8 @@ Cloudflare Access(로그인 창)는 Google 계정 이메일·로그인 시각을
 ### 2-3. 수집하지 않는 것
 - **메시지·첨부 내용**: 운영자도 볼 수 없다(종단간 암호화). 서버에는 암호문만 있다.
 - **분석(애널리틱스)·크래시 리포팅·광고 SDK 없음**, 광고 식별자 없음, 추적(트래킹) 없음, 제3자 데이터 판매·공유 없음.
-- **연락처·사진·마이크 접근 없음**(첨부는 사용자가 고른 파일만 암호화해 전송). Android 앱 권한은 인터넷 하나다. iOS 는 알림 권한(선택)을 묻고, Siri·단축어 「목적지 찾기」를 쓸 때만 「앱을 사용하는 동안」 **위치**(선택)를 묻는다 — 위치는 기기 안에서 지도 검색 범위로만 쓰고 운영자 서버로 보내지 않는다.
+- **연락처·마이크 접근 없음, 사진 보관함 읽기 없음**(첨부는 사용자가 고른 파일만 암호화해 전송). Android 앱 권한은 인터넷 하나다. iOS 는 알림 권한(선택), 받은 사진을 사진 앱에 저장할 때만 **사진 추가 전용** 권한(선택 — 보관함의 사진을 읽지 못한다), 단축어·Siri 「목적지 찾기」를 쓸 때만 「앱을 사용하는 동안」 **위치**(선택)를 묻는다.
+- **「목적지 찾기」(iOS)**: 입력하거나 말한 목적지 이름과 검색 범위(위치를 허용하면 현재 위치 주변, 허용하지 않으면 대한민국 전체)는 장소 후보를 찾기 위해 기기에서 **Apple 지도 검색**으로 바로 보내고, 고른 장소의 이름·좌표는 길안내를 위해 기기의 **티맵 앱**으로 넘긴다. 운영자 서버로 보내지 않고 앱에 저장하지도 않는다. 그 뒤의 처리는 Apple·티맵모빌리티 정책을 따른다.
 - 연령·성별·결제 정보를 받지 않는다. 유료 기능·인앱 결제 없음.
 
 ## 3. 이용 목적
@@ -53,6 +54,8 @@ Cloudflare Access(로그인 창)는 Google 계정 이메일·로그인 시각을
 | Cloudflare, Inc. | 서버 앞단(터널·TLS) 경유 트래픽(암호문·메타데이터), Access 로그인(Google 계정 이메일·로그인 시각) | 로그인 보호·네트워크 전달 |
 | Google LLC | Google 계정 로그인(Cloudflare Access 의 신원 제공자) — 로그인 시 Google 이 보는 정보는 Google 정책 적용 | 로그인 신원 확인 |
 | Apple Inc. | iOS 푸시 알림(APNs 토큰, 알림 내용 없음 — 대화방·순번만) | 새 메시지 알림 |
+| Apple Inc. (지도 검색) | iOS 「목적지 찾기」의 목적지 이름·검색 범위 — 운영자를 거치지 않고 기기에서 바로 | 장소 후보 찾기 |
+| 티맵모빌리티(티맵 앱) | 고른 장소의 이름·좌표 — 기기 안에서 티맵 앱으로 넘김 | 길안내 |
 
 그 외 제공 없음. 법령에 따른 요구가 있어도 서버에는 암호문과 위 표의 메타데이터만 있다. 국외 이전: Cloudflare·Google·Apple 의 처리 위치는 각 사 정책을 따르며, 릴레이 서버의 위치는 운영자 문서(Family Wiki)에 적는다.
 
@@ -74,11 +77,11 @@ Cloudflare Access(로그인 창)는 Google 계정 이메일·로그인 시각을
 ---
 
 ## English summary
-**Hande** (Android `com.seoyoon_family.hande`, iOS `com.seoyoon-family.hande`) is a family messenger with end-to-end encryption (IETF MLS). Developer/operator: the company operating **rnmaru.com**; contact **support@rnmaru.com**. Last updated 2026-10-29.
+**Hande** (Android `com.seoyoon_family.hande`, iOS `com.seoyoon-family.hande`) is a family messenger with end-to-end encryption (IETF MLS). Developer/operator: the company operating **rnmaru.com**; contact **support@rnmaru.com**. Last updated 2026-11-30.
 
 - The app talks only to the server you choose on the first screen. This policy covers the server operated by us (`relay.seoyoon-family.com`); another operator's server is covered by that operator's policy.
 - **Stored on our server:** your login identity (the Cloudflare Access subject, an email address), a device record (app-generated device ID, your display name, public signing key, fingerprint, active/revoked state), pending device-approval requests (deleted after 10 minutes), room metadata (room name, members, sequence numbers, timestamps), read cursors/read positions, **ciphertext** of messages and attachments plus their metadata (sender device, sequence, time, hash), public MLS key packages, iOS APNs push tokens, and request logs (path, status, device ID; no content, no tokens).
 - **Retention:** message ciphertext up to 30 days (attachments 60 days) after all members fetched it; key packages 7/30 days; approval requests 10 minutes; logs 30 days; off-host backups up to 30 days. The device-policy chain is append-only: a revoked device stays as a tombstone (device ID, public key, fingerprint, subject).
-- **Not collected:** message or attachment plaintext (end-to-end encrypted; the operator cannot read it), analytics, crash reports, advertising identifiers, tracking, location, contacts, photos, microphone, age, payment data. (On iOS, the Siri/Shortcuts 「목적지 찾기」 action may use your location while the app is in use, on the device only, to search places nearby; it is not sent to us.)
-- **Third parties:** Cloudflare (edge transport, Access login logs), Google (identity provider for the login), Apple (APNs, no content).
+- **Not collected:** message or attachment plaintext (end-to-end encrypted; the operator cannot read it), analytics, crash reports, advertising identifiers, tracking, location, contacts, photos, microphone, age, payment data. On iOS the app may ask for add-only Photos access to save a received photo (it cannot read your library). The iOS Siri/Shortcuts 「목적지 찾기」 action sends the place name you enter or say, and a search area (around your current location if you allow location while the app is in use, otherwise South Korea), from your device directly to Apple Maps search, then hands the chosen place's name and coordinates to the TMAP app on your device; none of it is sent to or stored by us.
+- **Third parties:** Cloudflare (edge transport, Access login logs), Google (identity provider for the login), Apple (APNs, no content; Maps search for 「목적지 찾기」), TMAP Mobility (the TMAP app, for navigation to the place you chose).
 - **Your rights:** wipe this device in-app (Settings → "Wipe this device"); ask us at support@rnmaru.com to revoke a device, delete room data, or remove your login — handled within 7 days. See the [account and data deletion page](delete-account.md).
