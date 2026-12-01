@@ -238,7 +238,12 @@ struct InlineMarkdown: View {
     /// 사람 말풍선의 서식 글이면 그 말풍선의 허용 호스트(`markdownPersonHosts`), 에이전트 카드면 nil.
     @Environment(\.markdownPersonHosts) private var personHosts
 
-    var body: some View { Self.text(source, personHosts: personHosts) }
+    var body: some View {
+        let parts = Self.segments(source, personHosts: personHosts)
+        // #927 C안(측정): 접근성 라벨은 평문 한 번(`Text(verbatim:)`) — 보조 기술 순회가 구간마다 LocalizedStringKey 보간 ·
+        // 링크 회전자를 다시 풀지 않게. 화면에 그리는 글과 요소 구조는 그대로(라벨 앞부분도 같아 UI 테스트의 BEGINSWITH 가 맞는다).
+        Self.joined(parts).accessibilityLabel(Text(verbatim: parts.map(\.text).joined()))
+    }
 
     /// #711: 해석된 한 구간과 그 서식. 실기기(iOS 27)에서 `Text(AttributedString)`이 굵게만 그리고 기울임·코드는
     /// 기호만 지운 채 일반 글씨로 그려서, 서식을 SwiftUI 기본 처리에 맡기지 않고 구간마다 직접 건다.
@@ -283,7 +288,12 @@ struct InlineMarkdown: View {
 
     /// 구간을 이어 붙인 한 `Text` — 바깥 `.font(...)`(본문·제목·표 크기)를 그대로 물려받는다.
     static func text(_ source: String, personHosts: Set<String>? = nil) -> Text {
-        segments(source, personHosts: personHosts).reduce(Text(verbatim: "")) { joined, segment in
+        joined(segments(source, personHosts: personHosts))
+    }
+
+    /// 나눈 구간을 이어 붙인다(`text(_:personHosts:)` 와 같은 결과 — 본문은 구간을 한 번만 풀려고 이쪽을 쓴다).
+    static func joined(_ parts: [Segment]) -> Text {
+        parts.reduce(Text(verbatim: "")) { joined, segment in
             Text("\(joined)\(piece(segment))")
         }
     }
