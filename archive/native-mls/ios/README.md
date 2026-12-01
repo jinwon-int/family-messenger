@@ -75,7 +75,7 @@ App Store Connect 쪽 답(App Privacy·심사 노트·수출 규정)은 [`docs/h
    디렉터리째 rename, `item.json` 이 완성 표시). 여기서 확장이 죽어도 앱이 보낸다.
 2. **그 다음 직접 보낸다**(#669, #664 결정 D-A1·A4·A5 — `ShareDirectEnvironment`·`ShareDirectSender`·Core `ShareDirectSend`): 확장은 NSE 와 **같은 조립**
    (App Group 의 MLS 상태·messages.db, flock 단일 작성자, `_identity` 시드, 기기 ID·자격증명은 읽기만, `ownPending` = 같은 DB)으로 `RoomSyncEngine` 을 열어
-   조각(글 → 파일 순)을 보낸다. **문턱(D-A4 초안, Core 상수 한 곳)**: 파일당 ≤ 8 MiB · 묶음 ≤ 24 MiB, 첫 부적격 조각부터는 그 뒤 전부 앱에(순서 보존).
+   조각(글 → 파일 순)을 보낸다. **문턱(D-A4, P3 #664 2026-12-01 묶음 상향 — Core 상수 한 곳)**: 파일당 ≤ 8 MiB · 묶음 ≤ 48 MiB, 첫 부적격 조각부터는 그 뒤 전부 앱에(순서 보존).
    조각이 처리되면 `sent-<조각>` 표시(sent/queued/refused)를 디렉터리에 남기고, 보내는 동안 `sending.json` 임대(120 s)를 둬 앱이 같은 맡김을 건드리지 않게 한다.
    - `.sent` → 표시 · `.queued`(릴레이에 닿지 않음) → 표시하고 **맡기지 않는다**(outbox 가 같은 바이트를 쥐고 있어 앱 `flushOutbox` 가 보내고 #665 재료로 기록),
      알림 「연결되면 한데가 보냅니다」 · 영구 거절(413 등) → 그 조각만 refused 로 닫고 다음 조각, 화면에 사유(수치 없음) · 참여 전·정지·등록 대기·락 대기 초과·
