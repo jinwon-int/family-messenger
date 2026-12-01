@@ -1,13 +1,15 @@
-# 1분 주기. 3회 연속 확정이므로 다운 감지 지연은 ≤3분(수용 기준). 놓친 실행을 몰아서 돌릴 이유가
-# 없어 Persistent=false, 기본 AccuracySec(1분)이 1분 주기를 흐트러뜨리지 않도록 10초로 조인다.
+# 벽시계 고정 30초 주기(매분 :00·:30, 지터 없음) × 3회 연속 확정 → 다운 감지 최악 ≈ 30 + 2×30 = 90초
+# (+프로브 시간, 외부·사설망 각 --timeout 10초)로 수용 기준 ≤3분에 여유를 둔다(#917).
+# 이전 OnUnitActiveSec=1min + AccuracySec=10s + RandomizedDelaySec=10 은 직전 실행부터 다시 세며 지터가 쌓여
+# 실측 틱 간격이 61~72초였다(#897 relay 드릴, 같은 설정의 릴레이 워치독에서 down 198초). 「1분 × 3 = ≤3분」 미성립.
+# 대가: 오탐 내성이 「약 2분 넘게 연속 실패」에서 「60초 넘게 연속 실패」로 줄어든다.
+# 놓친 실행을 몰아서 돌릴 이유가 없어 Persistent=false.
 [Unit]
-Description=Family messenger off-host homeserver watchdog (every minute)
+Description=Family messenger off-host homeserver watchdog (every 30s, wall-clock)
 
 [Timer]
-OnBootSec=2min
-OnUnitActiveSec=1min
-AccuracySec=10s
-RandomizedDelaySec=10
+OnCalendar=*-*-* *:*:00,30
+AccuracySec=1s
 Persistent=false
 Unit=family-messenger-watchdog.service
 
