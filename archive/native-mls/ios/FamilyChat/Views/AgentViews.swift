@@ -283,8 +283,10 @@ struct InlineMarkdown: View {
 
     /// 구간을 이어 붙인 한 `Text` — 바깥 `.font(...)`(본문·제목·표 크기)를 그대로 물려받는다.
     static func text(_ source: String, personHosts: Set<String>? = nil) -> Text {
+        // #927 F안(측정): 구간을 `Text + Text` 로 잇는다 — 종전 `Text("\(앞)\(조각)")` 보간은 구간마다 LocalizedStringKey(번역 키)로
+        // 풀려 접근성 순회 때 `NSBundle localizedStringForKey` 까지 내려갔다(#927 충돌 스택).
         segments(source, personHosts: personHosts).reduce(Text(verbatim: "")) { joined, segment in
-            Text("\(joined)\(piece(segment))")
+            joined + piece(segment)
         }
     }
 
