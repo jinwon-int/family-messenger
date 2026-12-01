@@ -81,5 +81,10 @@ struct HandeAppShortcuts: AppShortcutsProvider {
             "\(.applicationName)에서 목적지 찾기",
             "\(.applicationName)로 갈 곳 찾기",
         ])
+        // #934: 한국어 Siri AI(베타)가 「한데」를 다른 말로 들은 사례가 있어(2026-11-29) 문구를 둘 둔다 — 실기기에서 잘 듣는 쪽을 남긴다.
+        AppShortcut(intent: DictateIntoComposerIntent(), phrases: [
+            "\(.applicationName)에 말로 입력",
+            "\(.applicationName)에서 받아 적기",
+        ])
     }
 }

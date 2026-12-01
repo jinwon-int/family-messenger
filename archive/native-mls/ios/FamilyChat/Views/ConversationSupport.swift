@@ -142,6 +142,16 @@ enum FirstResponderText {
         return fullText(input) != before
     }
 
+    /// #934 커서 앞 글(선택 영역이면 그 시작 앞) — 「말로 입력」이 띄어쓰기를 앞에 둘지 정한다. 조합 중인 글자는 먼저 확정한다
+    /// (`insert` 와 같은 규칙). 입력칸이 없으면 nil.
+    static func textBeforeCursor() -> String? {
+        guard let input = current() as? (UIResponder & UITextInput) else { return nil }
+        if input.markedTextRange != nil { input.unmarkText() }
+        guard let selection = input.selectedTextRange,
+              let range = input.textRange(from: input.beginningOfDocument, to: selection.start) else { return nil }
+        return input.text(in: range)
+    }
+
     /// 입력칸에 아직 확정되지 않은 조합 글자(한글 등)가 있는가.
     static var hasMarkedText: Bool {
         (current() as? (UIResponder & UITextInput))?.markedTextRange != nil

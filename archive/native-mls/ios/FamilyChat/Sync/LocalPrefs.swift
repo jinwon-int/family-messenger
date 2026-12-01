@@ -16,6 +16,8 @@ final class LocalPrefs: ObservableObject {
     static let draftKey = "hande.drafts"
     /// 글자 상한 — 한 방의 초안이 설정 저장소를 독차지하지 않게(웹 `DRAFT_LIMIT`).
     static let draftLimit = 20_000
+    /// #934 마지막으로 연 방 — 「말로 입력」이 화면에 떠 있는 방이 없을 때(앱이 막 켜졌을 때 등) 넣을 방.
+    static let lastRoomKey = "hande.lastRoom"
 
     private let defaults: ScopedDefaults
 
@@ -23,6 +25,8 @@ final class LocalPrefs: ObservableObject {
     @Published private(set) var roomOrder: [RoomID]
     /// `@Published` 가 아니다 — 글자마다 바뀌므로 방 목록 등 다른 화면을 다시 그리지 않게 한다. 방 화면이 열릴 때 한 번 읽는다.
     private var drafts: [RoomID: String]
+    /// #934 마지막으로 연 방(그리지 않으므로 `@Published` 아님). 평문이 아니라 기기 지우기(`clearDrafts`)에서도 둔다.
+    private(set) var lastRoom: RoomID?
 
     init(defaults: ScopedDefaults) {
         self.defaults = defaults
@@ -32,6 +36,7 @@ final class LocalPrefs: ObservableObject {
         }
         roomOrder = defaults.stringArray(forKey: Self.orderKey) ?? []
         drafts = (defaults.dictionary(forKey: Self.draftKey) ?? [:]).compactMapValues { $0 as? String }
+        lastRoom = defaults.string(forKey: Self.lastRoomKey)
     }
 
     convenience init(defaults: UserDefaults = .standard) { self.init(defaults: ScopedDefaults(defaults)) }
@@ -61,6 +66,13 @@ final class LocalPrefs: ObservableObject {
             drafts[room] = value
         }
         if drafts.isEmpty { defaults.removeObject(forKey: Self.draftKey) } else { defaults.set(drafts, forKey: Self.draftKey) }
+    }
+
+    /// #934 방 화면이 열릴 때 부른다(`AppModel.roomShown`). 같은 값이면 저장하지 않는다.
+    func setLastRoom(_ room: RoomID) {
+        guard lastRoom != room else { return }
+        lastRoom = room
+        defaults.set(room, forKey: Self.lastRoomKey)
     }
 
     /// 기기 지우기: 메시지 저장소와 함께 쓰다 만 글(평문)도 남기지 않는다. 읽음 위치·방 순서는 표시 설정이라 그대로 둔다.

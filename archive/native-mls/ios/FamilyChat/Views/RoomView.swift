@@ -557,6 +557,12 @@ struct RoomView: View {
                 }
                 // 방을 나갔다 오거나 앱을 다시 켜도 쓰던 글이 남는다(웹 drafts.js · 패밀리챗과 같음). 저장분은 이 방이 열릴 때 한 번 채운다.
                 .onAppear(perform: restoreDraft)
+                // #934 「말로 입력」: 이 방이 떠 있을 때 Siri가 받아쓴 글을 커서 자리에 넣는다(보내지 않음). 입력칸에 못 넣으면 끝에 붙인다.
+                .onChange(of: model.composerInsert) { insert in
+                    guard let insert, insert.room == room else { return }
+                    model.consumeComposerInsert(insert.id)
+                    insertDictation(insert.text)
+                }
                 .onChange(of: draft) { new in
                     prefs.setDraft(new, for: room)
                     // 저장분을 채운 것뿐이면 「입력중…」 신호·키 판정을 하지 않는다(사용자가 친 글이 아니다).
@@ -878,6 +884,20 @@ struct RoomView: View {
                                           sinceDrag: Date().timeIntervalSince(tracking.lastDrag)) else { return }
         followLatest = true
         hasNewBelow = false
+    }
+
+    /// #934 받아쓴 글을 작성창 커서 자리에 넣는다(붙여넣기 `.pasteToComposer` 와 같은 길: 포커스 → 잠시 뒤 커서 자리 넣기, 안 되면 끝에).
+    /// 진단 기록에는 글자 수만 남긴다(평문 없음).
+    private func insertDictation(_ text: String) {
+        composerFocused = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            let before = FirstResponderText.textBeforeCursor() ?? draft
+            let piece = ComposerDictation.insertion(after: before, text: text)
+            guard !piece.isEmpty else { return }
+            let inserted = FirstResponderText.insert(piece)
+            if !inserted { draft = ComposerDictation.merged(draft: draft, text: text) }
+            model.noteKey("dictate len=\(text.count) inserted=\(inserted)")
+        }
     }
 
     /// 이 방에 쓰다 만 글을 작성창에 채운다. 이미 글이 있으면(사진 보기에서 돌아온 경우 등) 그대로 둔다.

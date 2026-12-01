@@ -117,6 +117,10 @@ enum Strings {
     static let shortcutEmpty = "보낼 내용이 비어 있습니다."
     static func shortcutUnknownRoom(_ room: String) -> String { "이 기기에는 '\(room)' 대화방이 없습니다. 한데에서 그 방에 초대받았는지 확인해 주세요." }
     static func shortcutSent(_ room: String) -> String { "\(roomLabel(room))에게 보냈습니다. 답은 한데 대화방으로 옵니다." }
+    /// #934 단축어 「말로 입력」(DictateIntoComposerIntent) — AppModel.dictateIntoComposer 가 쓰므로 여기(Linux 스모크 복사 파일)에 둔다.
+    static let dictateEmpty = "넣을 내용이 비어 있습니다."
+    static let dictateNoRoom = "넣을 대화방이 없습니다. 한데에서 대화방을 한 번 연 뒤 다시 해 주세요."
+    static func dictateInserted(_ room: String) -> String { "「\(roomLabel(room))」 입력칸에 넣었습니다. 확인하고 보내 주세요." }
     static func shortcutQueued(_ room: String) -> String { "\(roomLabel(room))에게 보낼 글을 보관했습니다. 연결되면 그대로 보냅니다." }
     /// #643 공유 확장 맡김 전달(AppModel.deliverPendingShares) — Linux 스모크 복사 파일이라 여기에 둔다.
     static func shareRoomGone(_ room: String) -> String { "공유한 내용을 보내지 못했습니다: 이 기기에 「\(roomLabel(room))」 대화방이 없습니다." }

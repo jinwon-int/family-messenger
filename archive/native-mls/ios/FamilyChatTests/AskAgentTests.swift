@@ -159,8 +159,8 @@ final class AskAgentTests: XCTestCase {
         XCTAssertEqual(AgentAsk.replyTimeout, 20)
     }
 
-    func testAppShortcutsCoverAskRecordAndNavigate() {  // #911: 「한데에서 목적지 찾기」가 세 번째
-        XCTAssertEqual(HandeAppShortcuts.appShortcuts.count, 3)
+    func testAppShortcutsCoverAskRecordNavigateAndDictate() {  // #911: 「한데에서 목적지 찾기」가 세 번째 · #934: 「한데에 말로 입력」이 네 번째
+        XCTAssertEqual(HandeAppShortcuts.appShortcuts.count, 4)
     }
 
     /// #911: Siri가 기본 기능으로 먼저 잡는 말은 문구에 쓰지 않는다 — 「한데에서 길안내」가 Apple 지도 길안내로 넘어가
