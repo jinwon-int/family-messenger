@@ -2246,6 +2246,8 @@ struct SwipeReplyHarness: View {
     private var agentMode: Bool { ProcessInfo.processInfo.arguments.contains("-swipeReplyAgent") }
     /// `-swipeReplyLinks`(#927): 카드마다 링크 문단을 하나 더 — 접근성 순회의 링크 회전자 비용까지 재현(`A11yTraversalUITests`).
     private var linksMode: Bool { ProcessInfo.processInfo.arguments.contains("-swipeReplyLinks") }
+    /// `-swipeReplyLazy`(#927 E안 측정): 행을 `LazyVStack` 으로 — 진입 때 전부 만들지 않으면 접근성 순회가 얼마나 주는지.
+    private var lazyMode: Bool { ProcessInfo.processInfo.arguments.contains("-swipeReplyLazy") }
     private static let roster = AgentRoster(actors: ["sogyo"])
 
     private static func agentBody(_ n: Int, links: Bool = false) -> String {
@@ -2281,6 +2283,18 @@ struct SwipeReplyHarness: View {
         }
     }
 
+    @ViewBuilder private var harnessRows: some View {
+        ForEach(items) { item in
+            MessageRow(item: item, mine: item.record.senderDevice == "me-phone",
+                       // 실제 방처럼 묶음의 마지막 행만 시각(에이전트 모드) — 최신 행과 그 위 행의 모양 차이를 그대로 둔다.
+                       time: !agentMode || item.id == Int64(rows) ? item.record.receivedAt : nil,
+                       roster: Self.roster,
+                       reply: { replied = String(item.id) })
+                .id(item.id)
+        }
+        Color.clear.frame(height: 1).id(Int64(-2))
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             Text("replied:\(replied)")
@@ -2298,18 +2312,13 @@ struct SwipeReplyHarness: View {
             }
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(items) { item in
-                            MessageRow(item: item, mine: item.record.senderDevice == "me-phone",
-                                       // 실제 방처럼 묶음의 마지막 행만 시각(에이전트 모드) — 최신 행과 그 위 행의 모양 차이를 그대로 둔다.
-                                       time: !agentMode || item.id == Int64(rows) ? item.record.receivedAt : nil,
-                                       roster: Self.roster,
-                                       reply: { replied = String(item.id) })
-                                .id(item.id)
-                        }
-                        Color.clear.frame(height: 1).id(Int64(-2))
+                    if lazyMode {
+                        LazyVStack(alignment: .leading, spacing: 8) { harnessRows }
+                            .padding()
+                    } else {
+                        VStack(alignment: .leading, spacing: 8) { harnessRows }
+                            .padding()
                     }
-                    .padding()
                 }
                 .coordinateSpace(name: "timeline")
                 .modifier(BottomAnchoredTimeline())
