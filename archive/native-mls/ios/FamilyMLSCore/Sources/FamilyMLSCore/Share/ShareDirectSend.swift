@@ -21,8 +21,9 @@ public protocol ShareDirectSending {
 public enum ShareDirectSend {
     /// D-A4 초안: 파일 하나 ≤ 8 MiB(file-v2 봉인은 평문+암호문+업로드 본문 ≈ 3배 → ~25 MB, 확장 한도 안).
     public static let maxDirectFileBytes = 8 * 1024 * 1024
-    /// D-A4 초안: 한 맡김에서 직접 보내는 파일 합계 ≤ 24 MiB. 실기기 측정(TestFlight, 사진 10장) 뒤 P3 에서 확정.
-    public static let maxDirectBatchBytes = 24 * 1024 * 1024
+    /// D-A4 · P3(#664, 2026-12-01): 한 맡김에서 직접 보내는 파일 합계 ≤ 48 MiB. 조각은 하나씩 차례로 봉인 · 송신하므로 메모리는 묶음이 아니라
+    /// 가장 큰 파일을 따른다 — 실기기(0.1.0 (142), 사진 10장 20.3 MB) 최고 32.7 MB / 한도 220 MB, 0.54 s/MB. 48 MiB ≈ 27 s(`sending.json` 임대 120 s 안).
+    public static let maxDirectBatchBytes = 48 * 1024 * 1024
 
     /// 어떤 조각을 확장이 직접 보내고(`direct`, 순서대로) 어떤 조각을 앱에 미루나(`deferred`).
     public struct Plan: Equatable {

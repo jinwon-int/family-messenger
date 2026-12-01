@@ -1,5 +1,5 @@
 // #669 공유 확장 직접 송신(ShareDirectSend.swift + ShareHandoff 조각 표시·임대) — #664 결정의 검증 가능 형태:
-// D-A4 문턱(8 MiB / 24 MiB, prefix) · D-A3 표시 뒤 앱 claim 은 나머지만 · D-A5 queued 는 맡기지 않음·refused 는 닫고 계속 ·
+// D-A4 문턱(8 MiB / 48 MiB, prefix) · D-A3 표시 뒤 앱 claim 은 나머지만 · D-A5 queued 는 맡기지 않음·refused 는 닫고 계속 ·
 // D-A1 폴백 사유마다 표시 없이 멈추고 그 조각부터 앱에 · 임대 안에서는 앱이 건너뛰고 지나면 이어받음.
 import XCTest
 @testable import FamilyMLSCore
@@ -61,9 +61,10 @@ final class ShareDirectSendTests: XCTestCase {
     }
 
     func testPlanBatchCapIsAPrefixOfTheFiles() {
-        let plan = ShareDirectSend.plan(item(text: nil, files: ["0-a", "1-b", "2-c", "3-d"])) { _ in 8 * mib }
-        XCTAssertEqual(plan.direct, [.file("0-a"), .file("1-b"), .file("2-c")], "3 × 8 MiB = 24 MiB fits")
-        XCTAssertEqual(plan.deferred, [.file("3-d")])
+        let names = (0..<7).map { "\($0)-f" }
+        let plan = ShareDirectSend.plan(item(text: nil, files: names)) { _ in 8 * mib }
+        XCTAssertEqual(plan.direct, names.prefix(6).map { .file($0) }, "6 × 8 MiB = 48 MiB fits")
+        XCTAssertEqual(plan.deferred, [.file("6-f")])
     }
 
     func testPlanUnknownFileSizeDefersFromThere() {
