@@ -234,9 +234,10 @@ struct RoomListView: View {
                             .accessibilityLabel(Strings.orderEditLabel)
                     }
                     // #521: 🔔 받은 초대 수를 배지로(웹 `bellButton`). 오너 기기의 자동 참여 실패도 여기 남는다. #574: 승인 대기 새 기기·형제 초대 알림도 센다.
+                    // 오너 2026-12-01: 알림 표시는 `bell.badge` 심볼에 든 점 하나만. 덧붙인 `InviteCountBadge`(테두리 점)를 함께 두면
+                    // 종 위에 점이 둘로 보여 뺐다. 수는 접근성 라벨(「알림 n건」)이 말한다. 설정 화면의 배지는 그대로 둔다.
                     Button { showNotifications = true } label: {
                         Image(systemName: model.notificationCount == 0 ? "bell" : "bell.badge")
-                            .overlay(alignment: .topTrailing) { InviteCountBadge(count: model.notificationCount) }
                             .handeToolbarIcon()
                     }
                     .accessibilityLabel(Strings.notifyButton(model.notificationCount))
