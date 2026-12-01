@@ -2244,13 +2244,17 @@ struct SwipeReplyHarness: View {
 
     /// `-swipeReplyAgent`: 모든 행을 표·목록이 든 에이전트 카드로(오너가 주로 답하는 보고서 모양).
     private var agentMode: Bool { ProcessInfo.processInfo.arguments.contains("-swipeReplyAgent") }
+    /// `-swipeReplyLinks`(#927): 카드마다 링크 문단을 하나 더 — 접근성 순회의 링크 회전자 비용까지 재현(`A11yTraversalUITests`).
+    private var linksMode: Bool { ProcessInfo.processInfo.arguments.contains("-swipeReplyLinks") }
     private static let roster = AgentRoster(actors: ["sogyo"])
 
-    private static func agentBody(_ n: Int) -> String {
-        """
+    private static func agentBody(_ n: Int, links: Bool = false) -> String {
+        // 링크를 끄면 글이 종전과 바이트까지 같다(기존 SwipeReply 테스트의 재현 조건 유지).
+        let linkLine = links ? "\n\n참고 [문서 \(n)](https://example.com/doc/\(n)) · https://example.org/r/\(n) 를 보세요." : ""
+        return """
         ## 보고 \(n)
 
-        첫 문단 \(n)입니다. 밀어서 답장 재현용 글.
+        첫 문단 \(n)입니다. 밀어서 답장 재현용 글.\(linkLine)
 
         | 항목 | 값 | 비고 |
         |---|---|---|
@@ -2270,7 +2274,7 @@ struct SwipeReplyHarness: View {
             let record = MessageRecord(room: "harness", seq: Int64(n),
                                        senderDevice: agentMode ? "sogyo-bot" : (mine ? "me-phone" : "mom-phone"),
                                        clientId: "c\(n)", kind: .text,
-                                       body: agentMode ? Self.agentBody(n) : "메시지 \(n) — 밀어서 답장 재현용 문장입니다",
+                                       body: agentMode ? Self.agentBody(n, links: linksMode) : "메시지 \(n) — 밀어서 답장 재현용 문장입니다",
                                        attachment: nil, receivedAt: Date(timeIntervalSince1970: 1_800_000_000 + Double(n) * 60),
                                        decryptedBy: .app)
             return AppModel.TimelineItem(record: record, attachmentBytes: 0)
