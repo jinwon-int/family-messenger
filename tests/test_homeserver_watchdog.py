@@ -501,10 +501,15 @@ class UnitTemplatesTest(unittest.TestCase):
         self.assertNotIn('family-messenger-tuwunel', execstart[0])
 
     def test_timer_shape(self):
+        # #917: fixed :00/:30 wall-clock cadence with no jitter (worst case ~90s for 3 confirmations). The old
+        # OnUnitActiveSec=1min + RandomizedDelaySec=10 re-counted from the previous run and drifted to 61-72s ticks.
         timer = (PKG / 'family-messenger-watchdog.timer').read_text(encoding='utf-8')
-        for directive in ('OnBootSec=2min', 'OnUnitActiveSec=1min', 'RandomizedDelaySec=10', 'Persistent=false',
+        directives = [line.strip() for line in timer.splitlines() if line.strip() and not line.startswith('#')]
+        for directive in ('OnCalendar=*-*-* *:*:00,30', 'AccuracySec=1s', 'Persistent=false',
                           'Unit=family-messenger-watchdog.service', 'WantedBy=timers.target'):
-            self.assertIn(directive, timer, directive)
+            self.assertIn(directive, directives, directive)
+        for drifting in ('OnUnitActiveSec', 'RandomizedDelaySec', 'OnBootSec'):
+            self.assertFalse([d for d in directives if d.startswith(drifting + '=')], drifting)
 
     def test_no_real_hosts_or_secrets(self):
         for name in ('family-messenger-watchdog.service', 'family-messenger-watchdog.timer', 'watchdog.env.example'):

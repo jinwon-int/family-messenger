@@ -7,7 +7,7 @@ ccc push spool → Telegram 브리지)로 오너에게 알린다. 스크립트�
 | 파일 | 용도 |
 |---|---|
 | `family-messenger-watchdog.service` | 원샷 유닛. 외부·사설망 프로브 → 판정 → spool 알림. root 실행, `StateDirectory=family-messenger-watchdog`(0700) |
-| `family-messenger-watchdog.timer` | 1분 주기(`OnBootSec=2min`, `AccuracySec=10s`, `RandomizedDelaySec=10`, `Persistent=false`) |
+| `family-messenger-watchdog.timer` | 벽시계 고정 30초 주기(`OnCalendar=*-*-* *:*:00,30`, `AccuracySec=1s`, 지터 없음, `Persistent=false`) |
 | `watchdog.env.example` | `/etc/family-messenger/watchdog.env` 예시 — 사설 주소·노드명·추가 인자(호스트별 값, 코드에 박지 않음) |
 
 이 디렉터리는 코드·문서만이다. 실제 도메인의 기본값은 스크립트에만 있고, 사설 주소·터널 ID·토큰은 어디에도 쓰지 않는다.
@@ -40,7 +40,8 @@ Matrix 브리지로 보내므로, 호스트가 꺼지면 프로브와 알림 경
 
 ## 디바운스와 상태 파일
 
-- 같은 판정이 `--threshold`(기본 3)회 **연속**이어야 확정 전환. 1분 타이머 × 3 = 다운 감지 ≤3분.
+- 같은 판정이 `--threshold`(기본 3)회 **연속**이어야 확정 전환. 30초 고정 타이머 × 3 → 다운 감지 최악 약 90초
+  (+프로브 시간). 이전 「1분 타이머 × 3 = ≤3분」은 지터가 쌓여 성립하지 않았다(#917, 아래 오프호스트 절 「주기」).
 - `--state`(기본 `/var/lib/family-messenger-watchdog/state.json`, 0600): 최근 관측, 확정 상태와 시작 시각
   `since`, 상태별 마지막 알림 시각 `last_alert`, 실패해 재시도할 `pending` 알림. 파일이 없거나 깨져 있으면
   빈 상태로 시작한다(실패하지 않음).
@@ -106,7 +107,7 @@ spool 디렉터리 `/root/.claude/state/telegram-spool` 는 그 노드의 ccc �
 
 | 드릴 | 절차 | 기대 |
 |---|---|---|
-| 홈서버 다운 | 육손에서 `systemctl stop tuwunel.service`(승인) → 대기 | ≤3분 안에 서서 Telegram 에 `homeserver_edge`(호스트는 살아 있으므로 **edge** 분류). 호스트 전체 재부팅이면 `homeserver_down` |
+| 홈서버 다운 | 육손에서 `systemctl stop tuwunel.service`(승인) → 대기 | ≤3분(최악 약 90초+프로브) 안에 서서 Telegram 에 `homeserver_edge`(호스트는 살아 있으므로 **edge** 분류). 호스트 전체 재부팅이면 `homeserver_down` |
 | 복구 | `systemctl start tuwunel.service` | 3회 연속 up 뒤 `homeserver_recovered`(지속 시간 포함) |
 | 터널만 정지 | 육손에서 `systemctl stop family-messenger-tunnel.service`(승인) | ≤3분 안에 `homeserver_edge`; `host` 프로브는 ok 로 기록 |
 | 6h 재알림 억제 | 나쁜 상태 유지(또는 상태 파일 `last_alert` 를 조작한 드라이런) | 6h 안에는 두 번째 레코드 없음, 6h 경과 후 `kind: realert` 1건 |
@@ -131,7 +132,7 @@ spool 디렉터리 `/root/.claude/state/telegram-spool` 는 그 노드의 ccc �
 | 파일 | 용도 |
 |---|---|
 | `family-messenger-relay-watchdog.service` | 원샷 유닛. 직결·엣지 프로브 → 판정 → spool 알림. 상태 `/var/lib/family-messenger-watchdog/relay-state.json` |
-| `family-messenger-relay-watchdog.timer` | 1분 주기(홈서버 워치독 타이머와 같은 설정) |
+| `family-messenger-relay-watchdog.timer` | 벽시계 고정 30초 주기(홈서버 워치독·오프호스트 워치독 타이머와 같은 설정) |
 | `relay-watchdog.env.example` | `/etc/family-messenger/relay-watchdog.env` 예시 — 직결 URL·엣지 URL·노드명·spool·추가 인자 |
 
 ## 프로브와 판정
@@ -151,7 +152,7 @@ spool 디렉터리 `/root/.claude/state/telegram-spool` 는 그 노드의 ccc �
 | up | down | `edge` | `relay_edge` | 터널/Cloudflare 만 문제 — 노드 봇은 정상, 오너 앱(웹·iOS·Android)은 끊김 |
 | down | any | `relay_down` | `relay_down` | 릴레이 프로세스 또는 그 호스트 불통 — 봇·앱 모두 끊김 |
 
-디바운스 3회 × 60s(≤3분), 6h 재알림, spool 실패 시 `pending` 재시도, 첫 `up` 무음은 홈서버 워치독과 같다.
+디바운스 3회 × 30초 고정 주기(최악 약 90초), 6h 재알림, spool 실패 시 `pending` 재시도, 첫 `up` 무음은 홈서버 워치독과 같다.
 레코드는 `health-alert-relay_<…>-<epoch_ms>.json`, `dedup` 은 `relay-watchdog:<code>:<since>:<transition|epoch>`.
 
 ### 알림 등급과 해소 표식 (#426)
@@ -233,7 +234,7 @@ systemctl daemon-reload && systemctl enable --now family-messenger-relay-watchdo
 
 | 드릴 | 절차 | 기대 |
 |---|---|---|
-| 릴레이 다운 | 활성 릴레이 호스트(현재 순욱)에서 `systemctl stop native-relay.service`(승인 — 한데 전체 정지) | ≤3분 안에 서서 Telegram(설치했으면 진군 Matrix 도)에 `relay_down` |
+| 릴레이 다운 | 활성 릴레이 호스트(현재 순욱)에서 `systemctl stop native-relay.service`(승인 — 한데 전체 정지) | ≤3분(최악 약 90초+프로브) 안에 서서 Telegram(설치했으면 진군 Matrix 도)에 `relay_down` |
 | 복구 | `systemctl start native-relay.service` | 3회 연속 up 뒤 `relay_recovered`(지속 시간 포함) |
 | 터널만 정지 | 활성 릴레이 호스트의 한데 터널(현재 순욱 `cloudflared-relay-standby.service`) 정지(승인) | authed 모드: ≤3분 `relay_edge`. edge-only 모드: 감지 못함(위 한계) |
 | 6h 재알림 억제 | 나쁜 상태 유지 또는 상태 파일 `last_alert` 조작 드라이런 | 6h 안 두 번째 레코드 없음, 경과 후 `kind: realert` 1건 |
@@ -254,8 +255,8 @@ systemctl daemon-reload && systemctl enable --now family-messenger-relay-watchdo
 - **유닛**: `family-messenger-relay-offhost-watchdog.service`·`.timer`, env `relay-offhost-watchdog.env.example`.
   상태 파일은 `relay-offhost-state.json`으로 기존 워치독과 나눈다.
 - **주기**: 타이머는 벽시계 고정 30초(`OnCalendar=*-*-* *:*:00,30`, `AccuracySec=1s`, 지터 없음)다. 3회 연속 확정이면
-  다운·복구 감지가 최악 약 90초(+프로브 시간)다. 위쪽 워치독들의 「1분 × 3 = ≤3분」은 주기가 정확히 60초일 때만
-  맞는 산식이다. `OnUnitActiveSec=1min`에 `AccuracySec`·`RandomizedDelaySec`이 붙으면 직전 실행부터 다시 세면서
+  다운·복구 감지가 최악 약 90초(+프로브 시간)다. 예전 「1분 × 3 = ≤3분」은 주기가 정확히 60초일 때만
+  맞는 산식이었다(위쪽 두 워치독 타이머도 #917에서 같은 고정 주기로 바꿨다). `OnUnitActiveSec=1min`에 `AccuracySec`·`RandomizedDelaySec`이 붙으면 직전 실행부터 다시 세면서
   지터가 쌓인다. 2026-11-29 relay 드릴에서 실측 주기가 61~72초였고, `relay_down`은 198초로 기준 180초를 넘었다.
 - **펜스 추종**: `--fence-record`가 매 실행 활성 호스트를 읽고, `--host-map`으로 사설 주소를 찾아
   `--direct-template`의 `{host}` 자리에 넣는다. 펜스를 못 읽으면 직전 호스트(`fence.host`)를 쓰고(`stale`),

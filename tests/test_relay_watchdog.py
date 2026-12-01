@@ -558,7 +558,6 @@ class UnitTemplateTest(unittest.TestCase):
         self.assertIn('EnvironmentFile=/etc/family-messenger/relay-watchdog.env', service)
         self.assertIn('--state /var/lib/family-messenger-watchdog/relay-state.json', service)
         self.assertIn('StateDirectory=family-messenger-watchdog', service)
-        self.assertIn('OnUnitActiveSec=1min', timer)
         self.assertIn('Unit=family-messenger-relay-watchdog.service', timer)
         for key in ('RELAY_WATCHDOG_DIRECT_URL', 'RELAY_WATCHDOG_EDGE_URL', 'RELAY_WATCHDOG_NODE',
                     'RELAY_WATCHDOG_SPOOL', 'RELAY_WATCHDOG_EXTRA_ARGS'):
@@ -575,18 +574,20 @@ class UnitTemplateTest(unittest.TestCase):
         self.assertIn(' /opt/family-messenger/scripts/relay_watchdog.py ', execstart[0])
         self.assertNotIn('family-messenger-tuwunel', execstart[0])
 
-    def test_offhost_timer_fixed_wall_clock_cadence(self):
+    def test_timers_fixed_wall_clock_cadence(self):
         # #897 drill 2026-11-29: OnUnitActiveSec=1min + AccuracySec=10s + RandomizedDelaySec=10 drifted to 61-72s
         # ticks, so 3 consecutive probes took 198s (> 180s criterion). A fixed :00/:30 calendar with no jitter keeps
-        # the worst case at ~90s plus probe time.
-        timer = (PKG / 'family-messenger-relay-offhost-watchdog.timer').read_text(encoding='utf-8')
-        directives = [line.strip() for line in timer.splitlines() if line.strip() and not line.startswith('#')]
-        self.assertIn('OnCalendar=*-*-* *:*:00,30', directives)
-        self.assertIn('AccuracySec=1s', directives)
-        self.assertIn('Persistent=false', directives)
-        self.assertIn('Unit=family-messenger-relay-offhost-watchdog.service', directives)
-        for drifting in ('OnUnitActiveSec', 'RandomizedDelaySec', 'OnBootSec'):
-            self.assertFalse([d for d in directives if d.startswith(drifting + '=')], drifting)
+        # the worst case at ~90s plus probe time. #916 fixed the off-host timer; #917 the on-host relay timer.
+        for name in ('family-messenger-relay-offhost-watchdog', 'family-messenger-relay-watchdog'):
+            with self.subTest(name=name):
+                timer = (PKG / (name + '.timer')).read_text(encoding='utf-8')
+                directives = [line.strip() for line in timer.splitlines() if line.strip() and not line.startswith('#')]
+                self.assertIn('OnCalendar=*-*-* *:*:00,30', directives)
+                self.assertIn('AccuracySec=1s', directives)
+                self.assertIn('Persistent=false', directives)
+                self.assertIn('Unit=%s.service' % name, directives)
+                for drifting in ('OnUnitActiveSec', 'RandomizedDelaySec', 'OnBootSec'):
+                    self.assertFalse([d for d in directives if d.startswith(drifting + '=')], drifting)
 
 
 class OffHostFenceTest(unittest.TestCase):
