@@ -251,6 +251,76 @@ final class OutgoingTests: XCTestCase {
         XCTAssertEqual(model.messages(room: "jingun").first?.outgoing, .queued)
     }
 
+    // MARK: - #934 Siri·단축어 「말로 입력」(dictateIntoComposer) — 넣기만, 보내지 않음. 규칙은 ComposerDictationTests.
+
+    /// 참여한 방(`jingun`)이 있는 준비된 모델. 표시 설정(초안·마지막 방)은 테스트마다 따로 둔 저장소에 쓴다.
+    private func dictateModel(login: Bool = true) async -> AppModel {
+        let relay = InMemoryRelay()
+        var deps = AppModel.Dependencies(
+            engineFactory: AnyFactory(MemberFakeFactory()), stateStore: InMemoryStateStore(),
+            messageStore: InMemoryMessageStore(seedRooms: [RoomRecord(room: "jingun", epoch: 0, revision: 0, haltedReason: nil, displayOrder: 0)]),
+            outbox: InMemoryOutboxStore(), cursors: InMemoryCursorStore(),
+            identityProvider: { "owner-iphone-a1b2c3" }, expectedDecryptFormat: { 2 }, makeTransport: { _ in relay })
+        let suite = "hande.tests.dictate.\(UUID().uuidString)"
+        deps.localDefaults = ScopedDefaults(UserDefaults(suiteName: suite)!)
+        let model = AppModel(dependencies: deps)
+        if login { await model.bootstrap(); model.login(.bearer("t")); await model.refresh() }
+        return model
+    }
+
+    func testDictateIntoTheVisibleRoomAsksThatComposerAndSendsNothing() async {
+        let model = await dictateModel()
+        model.roomShown("jingun")
+        let result = await model.dictateIntoComposer(text: "  반가워  ")
+        XCTAssertEqual(result, .inserted("jingun"))
+        XCTAssertEqual(model.composerInsert?.room, "jingun")
+        XCTAssertEqual(model.composerInsert?.text, "반가워", "trimmed; the room screen puts it at the cursor")
+        XCTAssertEqual(model.localPrefs.draft(for: "jingun"), "", "the open composer owns the text — no draft write")
+        XCTAssertNil(model.requestedRoom, "already on screen")
+        XCTAssertTrue(model.messages(room: "jingun").isEmpty, "never sends")
+        XCTAssertNil(model.outgoing["jingun"])
+        let id = model.composerInsert!.id
+        model.consumeComposerInsert(id)
+        XCTAssertNil(model.composerInsert)
+    }
+
+    func testDictateWithNoVisibleRoomAppendsToTheLastRoomDraftAndOpensIt() async {
+        let model = await dictateModel()
+        model.roomShown("jingun")
+        model.roomHidden("jingun")   // 목록으로 돌아갔다 — 마지막으로 연 방은 남는다
+        model.localPrefs.setDraft("안녕", for: "jingun")
+        let result = await model.dictateIntoComposer(text: "반가워")
+        XCTAssertEqual(result, .inserted("jingun"))
+        XCTAssertEqual(model.localPrefs.draft(for: "jingun"), "안녕 반가워", "kept the old draft, one space between")
+        XCTAssertEqual(model.requestedRoom, "jingun", "open it — the room fills its composer from the draft")
+        XCTAssertNil(model.composerInsert)
+        XCTAssertTrue(model.messages(room: "jingun").isEmpty, "never sends")
+        XCTAssertNil(model.outgoing["jingun"])
+    }
+
+    func testDictateWithoutAnyRoomToTargetIsRefused() async {
+        let model = await dictateModel()
+        let result = await model.dictateIntoComposer(text: "반가워")
+        XCTAssertEqual(result, .failed(Strings.dictateNoRoom))
+        XCTAssertNil(model.requestedRoom)
+        XCTAssertNil(model.composerInsert)
+    }
+
+    func testDictateEmptyTextIsRefusedBeforeAnything() async {
+        let model = await dictateModel()
+        model.roomShown("jingun")
+        let result = await model.dictateIntoComposer(text: " \n ")
+        XCTAssertEqual(result, .failed(Strings.dictateEmpty))
+        XCTAssertNil(model.composerInsert)
+        XCTAssertEqual(model.localPrefs.draft(for: "jingun"), "")
+    }
+
+    func testDictateBeforeLoginReportsNotReady() async {
+        let model = await dictateModel(login: false)
+        let result = await model.dictateIntoComposer(text: "반가워")
+        XCTAssertEqual(result, .failed(Strings.notReady))
+    }
+
     // MARK: - Siri·단축어 「공명에게 묻기」 — 내 글 seq · 에이전트 답 찾기 · 기다리기(AskAgentIntent, 규칙은 AskAgentTests)
 
     /// 공명 방(`family-acc`)에 참여한 준비된 모델과 그 저장소(에이전트 답을 직접 넣는다). 에이전트 = 기본 roster `bot`.

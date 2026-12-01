@@ -1140,7 +1140,7 @@ final class AppModel: ObservableObject {
     /// 이 세션에서 바퀴가 "변화 없음"으로 건너뛴 방 GET 수(진단·테스트).
     private(set) var skippedRoomSyncs = 0
 
-    func roomShown(_ room: RoomID) { visibleRoom = room; donateShareSuggestion(room) }
+    func roomShown(_ room: RoomID) { visibleRoom = room; localPrefs.setLastRoom(room); donateShareSuggestion(room) }
     func roomHidden(_ room: RoomID) { if visibleRoom == room { visibleRoom = nil } }
 
     /// 송신 1건의 계측을 진단 기록에 한 줄로(평문 없음): 전체 ms · 송신 직전 동기화(생략/ms) · POST ms · 409 재시도.
@@ -1802,6 +1802,42 @@ final class AppModel: ObservableObject {
     /// 배너 탭: 그 알림의 방을 열어 달라고 적어 둔다(열기는 화면 — `NotificationRoute`).
     func requestOpen(room: RoomID) { requestedRoom = room }
     func consumeRequestedRoom() { requestedRoom = nil }
+
+    // MARK: - #934 「말로 입력」(Siri 받아쓰기 → 현재 방 작성창, 보내지 않음)
+
+    /// 화면에 떠 있는 방 작성창에 넣어 달라는 요청 — 그 방 `RoomView` 가 커서 자리에 넣고 `consumeComposerInsert` 로 지운다.
+    struct ComposerInsert: Equatable {
+        let id = UUID()
+        let room: RoomID
+        let text: String
+    }
+    @Published private(set) var composerInsert: ComposerInsert?
+    func consumeComposerInsert(_ id: UUID) { if composerInsert?.id == id { composerInsert = nil } }
+
+    enum DictateResult: Equatable {
+        case inserted(RoomID)
+        case failed(String)
+    }
+
+    /// 단축어 「말로 입력」(App Intent, `openAppWhenRun`)이 부른다. 넣을 방(`ComposerDictation.target`)이 화면에 떠 있으면 그 작성창
+    /// 커서 자리에 넣어 달라고 적고, 아니면 그 방 초안 끝에 붙인 뒤 그 방을 열어 달라고 적는다(방이 열릴 때 초안을 채운다).
+    /// **보내지 않는다** — 송신 경로(`send`)를 타지 않으므로 MLS 상태·릴레이를 건드리지 않는다.
+    func dictateIntoComposer(text: String) async -> DictateResult {
+        let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !body.isEmpty else { return .failed(Strings.dictateEmpty) }
+        await bootstrap()
+        if !isEnrolledPhase || awaitingFirstRound { await refresh() }
+        guard isEnrolledPhase else { return .failed(Strings.notReady) }
+        guard let room = ComposerDictation.target(visible: visibleRoom, last: localPrefs.lastRoom, known: rooms.map(\.room))
+        else { return .failed(Strings.dictateNoRoom) }
+        if visibleRoom == room {
+            composerInsert = ComposerInsert(room: room, text: body)
+        } else {
+            localPrefs.setDraft(ComposerDictation.merged(draft: localPrefs.draft(for: room), text: body), for: room)
+            requestOpen(room: room)
+        }
+        return .inserted(room)
+    }
 
     private var isEnrolledPhase: Bool {
         switch phase { case .ready, .halted: return true; default: return false }
