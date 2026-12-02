@@ -13,9 +13,9 @@ final class A11yTraversalUITests: XCTestCase {
         continueAfterFailure = true
     }
 
-    private func traverse(rows: Int) {
+    private func traverse(rows: Int, extra: [String] = [], tag: String = "") {
         let app = XCUIApplication()
-        app.launchArguments = ["-swipeReplyHarness", "-swipeReplyRows", String(rows), "-swipeReplyAgent", "-swipeReplyLinks"]
+        app.launchArguments = ["-swipeReplyHarness", "-swipeReplyRows", String(rows), "-swipeReplyAgent", "-swipeReplyLinks"] + extra
         app.launch()
         XCTAssertTrue(app.staticTexts["harness-replied"].waitForExistence(timeout: 30), "harness did not appear")
         for run in 1...3 {
@@ -24,10 +24,10 @@ final class A11yTraversalUITests: XCTestCase {
                 let snapshot = try app.snapshot()
                 let seconds = Date().timeIntervalSince(start)
                 let elements = Self.count(snapshot)
-                print("[a11y] rows=\(rows) run=\(run) elements=\(elements) seconds=\(String(format: "%.3f", seconds))")
+                print("[a11y] rows=\(rows)\(tag) run=\(run) elements=\(elements) seconds=\(String(format: "%.3f", seconds))")
             } catch {
                 let seconds = Date().timeIntervalSince(start)
-                print("[a11y] rows=\(rows) run=\(run) error=\(String(describing: error).prefix(160)) seconds=\(String(format: "%.3f", seconds))")
+                print("[a11y] rows=\(rows)\(tag) run=\(run) error=\(String(describing: error).prefix(160)) seconds=\(String(format: "%.3f", seconds))")
             }
         }
         app.terminate()
