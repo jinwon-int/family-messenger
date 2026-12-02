@@ -44,4 +44,9 @@ final class A11yTraversalUITests: XCTestCase {
     func testTraversalTimeOneTwentyAgentRows() {
         traverse(rows: 120)
     }
+
+    /// #927 E2안: 같은 120행에서 최근 30행보다 오래된 행을 `accessibilityHidden` 으로(배치는 그대로, 트리에서만 뺀다).
+    func testTraversalTimeOneTwentyAgentRowsA11yWindow() {
+        traverse(rows: 120, extra: ["-swipeReplyA11yWindow"], tag: " a11y-window30")
+    }
 }

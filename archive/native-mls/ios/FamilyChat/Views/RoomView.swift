@@ -2246,6 +2246,8 @@ struct SwipeReplyHarness: View {
     private var agentMode: Bool { ProcessInfo.processInfo.arguments.contains("-swipeReplyAgent") }
     /// `-swipeReplyLinks`(#927): 카드마다 링크 문단을 하나 더 — 접근성 순회의 링크 회전자 비용까지 재현(`A11yTraversalUITests`).
     private var linksMode: Bool { ProcessInfo.processInfo.arguments.contains("-swipeReplyLinks") }
+    /// `-swipeReplyA11yWindow`(#927 E2안 측정): 최근 30행보다 오래된 행을 접근성 트리에서 뺀다(`accessibilityHidden`) — 화면 배치는 그대로.
+    private var a11yWindowMode: Bool { ProcessInfo.processInfo.arguments.contains("-swipeReplyA11yWindow") }
     private static let roster = AgentRoster(actors: ["sogyo"])
 
     private static func agentBody(_ n: Int, links: Bool = false) -> String {
@@ -2305,6 +2307,7 @@ struct SwipeReplyHarness: View {
                                        time: !agentMode || item.id == Int64(rows) ? item.record.receivedAt : nil,
                                        roster: Self.roster,
                                        reply: { replied = String(item.id) })
+                                .accessibilityHidden(a11yWindowMode && item.id <= Int64(rows - 30))
                                 .id(item.id)
                         }
                         Color.clear.frame(height: 1).id(Int64(-2))
