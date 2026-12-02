@@ -132,6 +132,22 @@ final class ScrollFollowTests: XCTestCase {
         XCTAssertEqual(TimelineTail.start(ids: [], anchor: nil), 0)
     }
 
+    /// #927 E2: 최근 `accessibleRows` 행만 접근성 트리에 남고, 그보다 오래된 행은 숨긴다 — 새 글이 오면 경계가 한 칸씩 따라간다.
+    func testAccessibilityWindowKeepsOnlyTheNewestRows() {
+        let n = TimelineTail.accessibleRows
+        let ids = Array(Int64(1)...Int64(TimelineTail.rows))
+        let hidden = TimelineTail.accessibilityHidden(ids: ids)
+        XCTAssertEqual(hidden.count, TimelineTail.rows - n)
+        XCTAssertFalse(hidden.contains(ids.last!), "the newest row stays accessible")
+        XCTAssertFalse(hidden.contains(ids[ids.count - n]), "the oldest of the newest `n` rows stays accessible")
+        XCTAssertTrue(hidden.contains(ids[ids.count - n - 1]), "one row older is hidden")
+        let grown = TimelineTail.accessibilityHidden(ids: ids + [Int64(TimelineTail.rows + 1)])
+        XCTAssertTrue(grown.contains(ids[ids.count - n]), "a new row pushes the boundary by one")
+        XCTAssertTrue(TimelineTail.accessibilityHidden(ids: Array(Int64(1)...Int64(n))).isEmpty, "short room: nothing hidden")
+        XCTAssertTrue(TimelineTail.accessibilityHidden(ids: []).isEmpty)
+        XCTAssertLessThan(n, TimelineTail.rows, "the window is smaller than the eager tail")
+    }
+
     /// #497 A6: 진입 때 보이는 기본 창(`AppModel.timelineLimit` 행)은 전부 꼬리(실제 높이) — LazyVStack 미배치 행 추정치가 없다.
     /// lazy 부분은 #472 페이징으로 과거 글을 위에 붙인 뒤에만 생긴다.
     func testDefaultWindowIsEntirelyEager() {

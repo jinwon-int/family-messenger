@@ -150,6 +150,19 @@ enum TimelineTail {
         if let anchor, let index = ids.firstIndex(of: anchor) { return index }
         return max(0, ids.count - rows)
     }
+
+    /// #927 E2(오너 결정 2026-12-02): 접근성 트리에 남기는 최근 행 수.
+    ///
+    /// 꼬리는 진입 때 120행을 lazy 없이 모두 만든다(위 `rows`, #497 A6). 앱 밖 보조 기술이 접근성 트리를 훑을 때 주 스레드가 그 120행의
+    /// 글(링크·표·목록)을 전부 풀어 0x8BADF00D 로 강제 종료됐다(빌드 142, 3건). 화면 배치는 그대로 두고 최근 `accessibleRows` 행보다
+    /// 오래된 행만 트리에서 뺀다(`accessibilityHidden`) — #497 의 실제 높이 꼬리는 유지된다. 대가: VoiceOver 로는 최근 30행보다 위를
+    /// 읽을 수 없다(터치·복사·답장 등 일반 조작은 그대로).
+    static let accessibleRows = 30
+
+    /// 접근성 트리에서 뺄 행 id — `ids`(화면 순서, 끝이 최신)에서 끝의 `accessibleRows` 행을 뺀 나머지.
+    static func accessibilityHidden(ids: [Int64]) -> Set<Int64> {
+        Set(ids.dropLast(accessibleRows))
+    }
 }
 
 /// 스크롤 중 **프레임마다** 바뀌는 값과 스크롤 명령 합치기 상태. `@State` 값으로 두면 매 프레임 방 화면 body 를 다시 계산한다

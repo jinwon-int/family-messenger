@@ -105,6 +105,8 @@ struct RoomView: View {
               VStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
+                        // #927 E2: 최근 `TimelineTail.accessibleRows` 행보다 오래된 행은 접근성 트리에서 뺀다(배치는 그대로).
+                        let a11yHidden = TimelineTail.accessibilityHidden(ids: messages.map(\.id))
                         // #472: 맨 위 표지의 **실제** 위치 — 위로 읽으러 올라와 표지가 가까워지면 과거 글을 더 읽는다(onAppear 는 삽입 때 한 번만
                         // 불려 쓸 수 없다; 바닥 표지와 같은 preference 실측).
                         Color.clear.frame(height: 1).id(Self.topSentinelID)
@@ -118,6 +120,7 @@ struct RoomView: View {
                             ForEach(messages.prefix(tailStart)) { item in
                                 // 2차 계측: 손을 댄 직후 lazy 행이 새로 만들어지면(=새 측정 → 추정치 변동) 그 사실을 남긴다.
                                 Group { row(item, proxy) }
+                                    .accessibilityHidden(a11yHidden.contains(item.id))
                                     .onAppear {
                                         let sinceDrag = Date().timeIntervalSince(tracking.lastDrag)
                                         if sinceDrag < 3 { model.noteScroll("\(room) lazy-appear \(item.id) sinceDrag=\(Int(sinceDrag * 1000))ms") }
@@ -126,7 +129,9 @@ struct RoomView: View {
                         }
                         // 꼬리는 lazy 가 아니다: 최근 행·바닥 표지가 항상 실제 높이로 존재해야 `scrollTo` 와 표지 측정이 정확하다.
                         // 새 글은 늘 여기에 붙는다(경계 고정 — `TimelineTail`).
-                        ForEach(messages.dropFirst(tailStart)) { item in row(item, proxy) }
+                        ForEach(messages.dropFirst(tailStart)) { item in
+                            row(item, proxy).accessibilityHidden(a11yHidden.contains(item.id))
+                        }
                         // 「…의 답 기다리는 중」 줄은 오너 요청(2026-11-01)으로 없앴다 — 실제 작업 신호는 아래 status-v1 말풍선(#560)이 보여 준다.
                         // status-v1(#560): 에이전트 작업 상태 임시 말풍선(보낸이마다 하나 — 제자리 갱신, 답이 오면·5분 뒤 사라짐). 저장하지 않는다.
                         ForEach(model.agentStatuses[room] ?? []) { status in
