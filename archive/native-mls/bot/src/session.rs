@@ -51,6 +51,7 @@ use native_mls_host::room::RELAY_BACKOFF_MAX;
 use crate::attachment;
 use crate::attachment_out;
 use crate::health;
+use crate::mention;
 use crate::reply_quote::{self, Recent};
 use crate::responder::{self, Inbound, Outbound, Responder};
 use crate::watch::{self, RelayWatch};
@@ -1301,6 +1302,12 @@ fn route_to_agent(state: &mut RoomState, ev: &StoredRow, sender: &[u8], plaintex
         skipped("bot_actor");
         return Ok(None);
     }
+    // #940 / #790: a group room (call words in `<room>.wake`) takes only the
+    // owner's messages that name this agent; everything else stays silent.
+    let wake_words = room_wake_words(state);
+    if !wake_words.is_empty() {
+        return route_mention(state, ev, &sender_device, plaintext, agent, &wake_words);
+    }
     if responder::is_attachment_client_id(&ev.client_id) {
         return route_attachment(state, ev, &sender_device, plaintext, agent);
     }
@@ -1334,6 +1341,13 @@ fn route_to_agent(state: &mut RoomState, ev: &StoredRow, sender: &[u8], plaintex
         }));
         return Ok(None);
     }
+    offer_text(state, ev, &sender_device, text, agent, None)
+}
+
+/// The last step of a text turn, shared by the personal room and the group
+/// room (#940): expand a reply quote, hand the text to the worker, log the
+/// offer, and return the queue line the room should get.
+fn offer_text(state: &mut RoomState, ev: &StoredRow, sender_device: &str, text: String, agent: &mut Responder, policy: Option<&str>) -> Result<Option<String>, BotError> {
     // #728: a ReplyQuote v2 head (`> 이름 #seq: 요약`) becomes the whole
     // original when this room still holds it; otherwise the text as sent.
     let (text, reply_quote) = match reply_quote::expand(&text, &state.recent, responder::PROMPT_MAX_BYTES) {
@@ -1341,15 +1355,67 @@ fn route_to_agent(state: &mut RoomState, ev: &StoredRow, sender: &[u8], plaintex
         reply_quote::Expansion::Miss { seq } => (text, serde_json::json!({ "seq": seq, "outcome": "miss" })),
         reply_quote::Expansion::Hit { seq, text } => (text, serde_json::json!({ "seq": seq, "outcome": "expanded" })),
     };
-    let offer = agent.offer(Inbound { room: state.room.clone(), seq: ev.seq, sender_device: sender_device.clone(), text, peer_depth: 0, attachment: None })?;
+    let offer = agent.offer(Inbound { room: state.room.clone(), seq: ev.seq, sender_device: sender_device.to_string(), text, peer_depth: 0, attachment: None })?;
     let mut event = serde_json::json!({
         "event": "agent_offer", "room": state.room, "seq": ev.seq, "from": sender_device, "outcome": format!("{offer:?}"),
     });
     if !reply_quote.is_null() {
         event["reply_quote"] = reply_quote;
     }
+    if let Some(policy) = policy {
+        event["policy"] = serde_json::Value::from(policy);
+    }
     emit(&event);
     Ok(queue_notice(&offer))
+}
+
+/// #940 / #790 group room, stage 1: only the owner actor's text that names
+/// this agent becomes a turn. Approval replies are not taken here (D4 —
+/// approvals stay in the personal room, and one "승인 n" would otherwise
+/// reach every agent in the room), attachments wait for a later stage, and
+/// `/stop` counts only when the same message names this agent. Bots never
+/// reach this point (`route_to_agent` skipped them first).
+fn route_mention(state: &mut RoomState, ev: &StoredRow, sender_device: &str, plaintext: &[u8], agent: &mut Responder, wake_words: &[String]) -> Result<Option<String>, BotError> {
+    let skipped = |reason: &str| {
+        emit(&serde_json::json!({
+            "event": "agent_skipped", "room": state.room, "seq": ev.seq, "from": sender_device, "reason": reason, "policy": "mention",
+        }));
+    };
+    if responder::actor_of(sender_device) != agent.owner_actor() {
+        skipped("not_owner");
+        return Ok(None);
+    }
+    if responder::is_attachment_client_id(&ev.client_id) {
+        skipped("attachment");
+        return Ok(None);
+    }
+    if responder::is_status_client_id(&ev.client_id) {
+        skipped("status");
+        return Ok(None);
+    }
+    let text = match std::str::from_utf8(plaintext) {
+        Ok(text) if !text.trim().is_empty() => text.to_string(),
+        _ => {
+            skipped("non_utf8_or_empty");
+            return Ok(None);
+        }
+    };
+    if responder::parse_approval_reply(&text).is_some() {
+        skipped("approval_not_here");
+        return Ok(None);
+    }
+    if !mention::is_mentioned(&text, wake_words) {
+        skipped("no_mention");
+        return Ok(None);
+    }
+    if mention::has_stop_token(&text) {
+        let outcome = agent.stop(&state.room, ev.seq, sender_device);
+        emit(&serde_json::json!({
+            "event": "agent_stop", "room": state.room, "seq": ev.seq, "from": sender_device, "outcome": format!("{outcome:?}"), "policy": "mention",
+        }));
+        return Ok(None);
+    }
+    offer_text(state, ev, sender_device, text, agent, Some("mention"))
 }
 
 /// #636: an attachment becomes a turn only with attachments on and only from
@@ -1527,6 +1593,15 @@ fn room_peers(state: &RoomState) -> Vec<String> {
     std::fs::read_to_string(path)
         .map(|raw| raw.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#') && api::is_identifier(l)).map(String::from).collect())
         .unwrap_or_default()
+}
+
+/// #940 / #790: `<room>.wake` next to the room state — this agent's call
+/// words for a group room (`mention::parse_wake_words`). Missing file or no
+/// valid word = the room keeps the personal-room behaviour. Read on every
+/// message, like `.peers`, so an operator edit takes effect at once.
+fn room_wake_words(state: &RoomState) -> Vec<String> {
+    let Some(path) = state.state_path.as_ref().map(|p| p.with_extension("wake")) else { return Vec::new() };
+    std::fs::read_to_string(path).map(|raw| mention::parse_wake_words(&raw)).unwrap_or_default()
 }
 
 /// #425 (owner decision ④-A): a bot message in the alert room becomes a turn
@@ -3034,6 +3109,69 @@ for line in sys.stdin:
         let mut state = joined_room("pilot", 4);
         route_to_agent(&mut state, &row(5, "b-bot"), b"b-bot", "b 의 답".as_bytes(), &mut plain).unwrap();
         assert_eq!(drain(&mut plain, 10), vec![Outbound::Reply { seq: 5, text: "답:b 의 답".into() }], "env unset: unchanged");
+    }
+
+    /// #940 / #790: a group room (`<room>.wake` present) turns only the owner's
+    /// messages that name this agent; bots, family, unnamed messages, approval
+    /// replies and a bare `/stop` stay silent. A named `/stop` reaches the
+    /// stop control, and removing the file restores the personal-room rule.
+    #[test]
+    fn group_room_answers_only_when_named() {
+        const ECHO_WORKER: &str = r#"
+import json, sys
+for line in sys.stdin:
+    cmd = json.loads(line)
+    if cmd["type"] == "turn":
+        print(json.dumps({"type": "result", "turn_id": cmd["turn_id"], "status": "complete", "session_id": "s", "text": "답:" + cmd["prompt"]}), flush=True)
+"#;
+        let row = |seq: i64, device: &str| StoredRow {
+            seq, device: device.into(), client_id: format!("{device}-c{seq}"), kind: "application".into(), epoch: 2,
+            bytes: Vec::new(), sha256: String::new(), created_at: 0,
+        };
+        let drain = |agent: &mut Responder, secs: u64| {
+            let deadline = Instant::now() + Duration::from_secs(secs);
+            let mut got = Vec::new();
+            while got.is_empty() && Instant::now() < deadline {
+                got.extend(agent.pump().unwrap_or_else(|e| panic!("pump: {e}")));
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            got
+        };
+        let mut config = responder::Config::new(responder::Transport::Argv(vec!["python3".into(), "-c".into(), ECHO_WORKER.into()]), "owner".into());
+        config.agent_actors = responder::parse_agent_actors("daegyo,soonwook").expect("list");
+        let mut agent = Responder::spawn(config, None).unwrap_or_else(|e| panic!("spawn: {e}"));
+        let dir = temp_dir("wake");
+        let mut state = joined_room_at("agents", 4, Some(dir.join("agents.state")));
+        state.mode = Mode::Agent;
+        std::fs::write(dir.join("agents.wake"), "# 대교 그룹방\n대교\n").expect("wake file");
+        let send = |state: &mut RoomState, seq: i64, device: &str, text: &str, agent: &mut Responder| {
+            assert_eq!(route_to_agent(state, &row(seq, device), device.as_bytes(), text.as_bytes(), agent).unwrap(), None, "seq {seq}");
+        };
+
+        for (seq, device, text) in [
+            (5, "owner-iphone-1", "이거 다들 봐줘"),
+            (6, "owner-iphone-1", "순욱 이거 봐줘"),
+            (7, "mom-iphone-1", "대교야 안녕"),
+            (8, "soonwook-bot", "대교 의견에 반론합니다"),
+            (9, "owner-iphone-1", "승인 1"),
+            (10, "owner-iphone-1", "/stop"),
+        ] {
+            send(&mut state, seq, device, text, &mut agent);
+        }
+        assert!(drain(&mut agent, 2).is_empty(), "unnamed, other agent, family, bot, approval, bare /stop: no turn");
+
+        send(&mut state, 11, "owner-iphone-1", "대교야 이거 봐줘", &mut agent);
+        assert_eq!(drain(&mut agent, 10), vec![Outbound::Reply { seq: 11, text: "답:대교야 이거 봐줘".into() }], "named by the owner");
+        send(&mut state, 12, "owner-pc", "대교, 순욱 둘 다 의견 줘", &mut agent);
+        assert_eq!(drain(&mut agent, 10), vec![Outbound::Reply { seq: 12, text: "답:대교, 순욱 둘 다 의견 줘".into() }], "named among others, any owner device");
+
+        send(&mut state, 13, "owner-iphone-1", "대교 /stop", &mut agent);
+        assert_eq!(drain(&mut agent, 5), vec![Outbound::StopIgnored { seq: 13, reason: "idle" }], "a named /stop reaches the stop control");
+
+        std::fs::remove_file(dir.join("agents.wake")).expect("rm wake");
+        send(&mut state, 14, "mom-iphone-1", "이름 없이", &mut agent);
+        assert_eq!(drain(&mut agent, 10), vec![Outbound::Reply { seq: 14, text: "답:이름 없이".into() }], "no wake file: personal-room rule again");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Matrix parity: while a turn runs, each later message is answered with

@@ -20,6 +20,7 @@ use native_mls_host::b64;
 mod attachment;
 mod attachment_out;
 mod health;
+mod mention;
 mod reply_quote;
 mod responder;
 mod session;

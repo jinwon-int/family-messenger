@@ -1,0 +1,23 @@
+{
+ "spec": "#940 / #790 — 그룹방 호출어 지목 판정. 호출어 앞에 글자·숫자가 붙지 않고, 뒤가 끝·비문자(공백·구두점·이모지) 또는 조사 최대 2개 뒤 끝·비문자일 때 지목. ASCII 는 대소문자 무시. wake_file = `<room>.wake` 본문(한 줄에 하나, # 주석·빈 줄 무시, 공백 포함·32자 초과 줄 버림, 중복 1번).",
+ "wake_file": "# 대교 그룹방 호출어\n대교\n\ndaegyo\n대교\n잘못된 호출어\n",
+ "wake_words": ["대교", "daegyo"],
+ "cases": [
+  { "text": "대교 이거 봐줘", "mentioned": true, "why": "맨 앞 + 공백" },
+  { "text": "대교야 이거 봐줘", "mentioned": true, "why": "조사 야" },
+  { "text": "@대교, 정리해줘", "mentioned": true, "why": "@ 접두 + 쉼표" },
+  { "text": "대교님은 어떻게 생각해?", "mentioned": true, "why": "조사 2개(님+은)" },
+  { "text": "대교✴️ 확인", "mentioned": true, "why": "표시명 마커 이모지" },
+  { "text": "공명, 대교 의견에 반론해봐", "mentioned": true, "why": "문장 중간" },
+  { "text": "대교한테 물어보자", "mentioned": true, "why": "조사 한테" },
+  { "text": "Daegyo please check", "mentioned": true, "why": "영문 대소문자 무시" },
+  { "text": "대교?", "mentioned": true, "why": "물음표로 끝" },
+  { "text": "대교", "mentioned": true, "why": "이름만" },
+  { "text": "인대교 근처야", "mentioned": false, "why": "앞에 한글이 붙음" },
+  { "text": "대교통 정보", "mentioned": false, "why": "뒤가 조사가 아닌 한글" },
+  { "text": "대교님은요가 뭐야", "mentioned": false, "why": "조사 3개 이상 + 뒤 글자" },
+  { "text": "daegyo2 node", "mentioned": false, "why": "뒤에 숫자" },
+  { "text": "공명 이거 봐줘", "mentioned": false, "why": "다른 에이전트만 지목" },
+  { "text": "이거 다들 봐줘", "mentioned": false, "why": "호출어 없음" }
+ ]
+}

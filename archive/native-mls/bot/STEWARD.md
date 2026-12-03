@@ -11,6 +11,7 @@
 | `--identity-file <path>` | `Device::export_identity` 봉투(서명키만, 그룹 없음). 0600. 한 번 만들면 바꾸지 않는다. |
 | `<dir>/<room>.state` | 방별 `StateEnvelope`(기존 `--state-file` 과 같은 형식: 커서·epoch·joined·그룹 상태). |
 | `<dir>/<room>.mode` | `agent`·`silent`·`alert`(#423). 없으면 `silent`. `agent` 는 기본 **한 방만**; `--room-frames` 로 띄우면 여러 방(아래). |
+| `<dir>/<room>.wake` | #940 그룹방 호출어(한 줄에 하나, `#` 주석). 있으면 그 `agent` 방은 **오너가 이름을 부른 메시지만** turn(아래 「그룹방」). 없으면 개인방 규칙. 메시지마다 다시 읽음. |
 | `<dir>/<room>.state.refused` | #263 정지 마커(기존과 동일). |
 | `<dir>/cmd/<id>.json` → `<dir>/out/<id>.json` | 명령 큐. CLI 가 쓰고, 세션이 하나씩 처리한 뒤 결과를 쓴다. |
 | `<dir>/responder.state` | 응답기 inbox(#354, 기존 `<state>.inbox.json` 역할). |
@@ -124,6 +125,36 @@ native-mls-bot room status  <room>                  --rooms-dir <dir>   # room �
 - `status` 이벤트의 `polls_per_round` = 모든 방을 읽는 라운드의 GET 수(방 수). 방을 늘리면 폴링 요청이 비례해 는다(④ #424 측정 입력). #755: `status.relay_watch` 가 `watch` 면 그런 라운드는 60초 안전망일 때뿐이고 평소에는 릴레이 `/v2/watch` 가 알린 방만 읽는다(`AGENT.md` "릴레이 대기"); `poll` 이면 매 라운드다.
 - 되돌리기: 추가 agent 방을 `room mode <방> silent` 로 돌린 뒤 `--room-frames` 를 뺀다.
 - 실제 릴레이 검증: `tests/native_mls_bot_rooms_smoke.py`(CI native-mls) — steward 봇 2개 + 가짜 응답기로 agent 방 2개·silent 방 1개 라우팅, 재시작 뒤 커서·inbox 보존.
+
+## 그룹방 — 호출어로 지목된 에이전트만 답 (#940 1단계 · #790)
+
+오너와 에이전트 여럿이 한 방에 있는 **오너 전용 그룹방**이다. 오너가 이름을 부른 에이전트만 답하고, 봇끼리는 답하지 않는다(#425 규칙 그대로).
+`agent` 방의 rooms-dir 에 `<방>.wake` 를 두면 켜진다. 노드 개인방이 이미 `agent` 라 그룹방은 두 번째 `agent` 방이 되므로 `--room-frames` 가 필요하고,
+응답기 브리지 방 목록에도 먼저 넣는다(위 「여러 agent 방」).
+
+```
+# <dir>/agents.wake — 이 노드의 호출어
+대교
+daegyo
+```
+
+| 메시지 | 처리(`agent_skipped.reason`, `policy: "mention"`) |
+|---|---|
+| 봇(에이전트 actor) 발신 | turn 아님(`bot_actor` — 개인방과 같음) |
+| 오너 actor 가 아닌 사람 | turn 아님(`not_owner`) |
+| 첨부 · status | turn 아님(`attachment` · `status`, 1단계 범위 밖) |
+| 승인 답장(`승인 n` 등) | 받지 않음(`approval_not_here`) — 승인은 개인방에서만. 그룹방에서 한 번 보낸 「승인 1」이 방의 모든 에이전트에 닿는 것을 막는다 |
+| 호출어 없음 | turn 아님(`no_mention`) |
+| 호출어 + `/stop` 단어 | 이 에이전트의 진행 중 turn 중지(`agent_stop`). 이름 없는 `/stop` 은 `no_mention` — 쉬는 에이전트들이 「진행 중 없음」을 한꺼번에 올리지 않게 |
+| 호출어 있음 | turn(`agent_offer` 에 `"policy": "mention"`) |
+
+- **지목 판정**(`src/mention.rs`, 공용 벡터 `tests/fixtures/mention-vectors.json`): 호출어 앞에 글자·숫자가 붙지 않고, 뒤가 끝·비문자(공백·구두점·이모지)
+  이거나 조사 최대 2개(`야`·`는`·`님`·`한테`·`이랑` …) 뒤 끝·비문자일 때. `대교야`·`@대교,`·`대교님은`·`대교✴️` = 지목, `인대교`·`대교통` = 아님.
+  ASCII 는 대소문자 무시. 한 메시지에 여러 이름이 있으면 지목된 에이전트마다 따로 답한다(서로 순서를 맞추지 않음).
+- 다른 에이전트의 글은 turn 이 아니다. 오너가 「순욱, 위 대교 답에 반론해봐」처럼 중계한다. 답장 인용(#728)으로 다른 에이전트 글을 붙이면 그 원문이 펼쳐져 간다.
+- 그룹방 대화로는 승인 필요 작업을 진행하지 않는다(#940 D4). 승인이 필요한 도구 호출은 그룹방에서 답을 받지 못해 `approval_timeout_s` 뒤 거절된다.
+- 되돌리기: 먼저 `room mode <방> silent`(즉시 무응답), 그다음 `<방>.wake` 를 지운다. **순서 주의** — `agent` 인 채로 `.wake` 만 지우면 그 방은 개인방 규칙(오너·가족 발신 전부 turn)이 된다.
+- 2단계(봇끼리 답장)·3단계(A2A 연동)는 범위 밖이다(#940).
 
 ## 플릿 알림방의 봇끼리 메시지 (#425, 오너 확정 ④-A)
 
