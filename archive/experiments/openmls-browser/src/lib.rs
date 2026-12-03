@@ -6,7 +6,7 @@ use openmls_traits::storage::{StorageProvider, CURRENT_VERSION};
 use tls_codec::{Deserialize as TlsDeserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
-const SUITE: Ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
+const SUITE: Ciphersuite = Ciphersuite::MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519;
 /// Longest wire input/output (review M4-era bound). M5 (#177 §4): raised from
 /// 64 KiB so the ciphertext of a full-size attachment crosses it in one MLS
 /// application message — the MLS overhead is a constant few hundred bytes

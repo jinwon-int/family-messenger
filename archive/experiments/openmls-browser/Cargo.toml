@@ -10,10 +10,10 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-openmls = { version = "=0.9.0", default-features = false, features = ["js"] }
-openmls_rust_crypto = "=0.6.0"
+openmls = { version = "=0.9.0", default-features = false, features = ["js", "draft-ietf-mls-pq-ciphersuites"] }
+openmls_rust_crypto = { version = "=0.6.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
 openmls_traits = "=0.6.0"
-openmls_basic_credential = "=0.6.0"
+openmls_basic_credential = { version = "=0.6.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
 tls_codec = { version = "=0.5.0", features = ["derive", "serde"] }
 wasm-bindgen = "=0.2.126"
 serde = { version = "=1.0.229", features = ["derive"] }
