@@ -89,7 +89,7 @@
 ④ 이 기기 등록 — 상태 3: 「불을 피우는 중…」(자리 점 4개 순차 밝아짐, 「암호 키를 만들고 있어요」) → 지문 1열 7행 + 「운영자 승인을 기다리는 중」(점 3개, 기술값 403… 제거 → 진단 기록) + 「등록 정보 공유」 → 「불 곁으로 오세요 — 등록됐어요. 이제 가족 자리에 앉을 수 있습니다.」 + 「자리로 가기」.
 
 ## A3. 오프닝 · 목록 빈 상태 · 순서 편집
-- 오프닝: 일러스트 위 76% + 아래 24% 밤하늘로 녹임, 워드마크 52, 하단 점 3개 = **준비 중 표시**(크림 2 + 파랑 1 순차, reduce motion이면 고정).
+- 오프닝(**4차 2026-12-05에서 바뀜** → [4차](#4차-2026-12-05--앱-아이콘--오프닝-그림)): 그림이 화면 **전체**를 채운다(세로판 780×1688, 390×844 기준 `object-fit: cover`). 글자는 그림 아래쪽 어두운 땅 위 — 워드마크 · 부제 · 하단 점 3개 = **준비 중 표시**(크림 2 + 파랑 1 순차, reduce motion이면 고정)를 화면 아래에서 64pt 띄운다. ~~일러스트 위 76% + 아래 24% 밤하늘로 녹임~~(3차까지).
 - 빈 상태: 꺼진 장작 + 불씨 1점 + 자리 점 2(흐림) 그림(불 그림은 여기만), 「아직 피운 모닥불이 없습니다 / 운영자가 초대하면 여기에 자리가 생겨요.」, 초대 있으면 안내 카드(숫자 대신 「있어요」), 순서 편집 버튼은 0개일 때 숨김.
 - 순서 편집: 머리 「자리 순서」 + ember 「완료」, 「끌어서 순서를 바꾸세요. 이 기기에만 저장돼요.」, 행 = ≡ + 이름 + 고정 핀(켜짐 ember 16%) + ▲▼(각 40pt). 불 세기·미리보기·안 읽음 숨김. 꺼진 자리 60% + 고정 불가.
 
@@ -105,7 +105,7 @@
 - 꺼진 자리: 제목 아래 「불이 꺼진 자리」, 말풍선 60%, **입력창 자리를 안내 상자로 교체**(장작 아이콘 + 「운영자가 이 자리를 닫았어요」 + 1줄 + 「덮어 두기」).
 
 ## A7. 아이콘 정제본 — 정본 `docs/design/icons/`
-- `hande-mark-master.svg`(1024, 큰 크기) · `hande-mark-small.svg`(≤29pt·favicon: 양옆 불 제거·가운데 확대·점 3) · `hande-mark-dark.svg`(배경 투명) · `hande-mark-tinted.svg`(회색조). 점 6 = **크림 3·파랑 3 교대**(현재 1024 원본 기준 — 시안의 크림 4·파랑 2에서 정정).
+- `hande-mark-master.svg`(1024, 큰 크기) · `hande-mark-small.svg`(≤29pt·favicon: 양옆 불 제거·가운데 확대·점 3) · `hande-mark-dark.svg`(배경 투명) · `hande-mark-tinted.svg`(회색조). 점 6 = **크림 3·파랑 3 교대**(현재 1024 원본 기준 — 시안의 크림 4·파랑 2에서 정정). **→ 4차(2026-12-05)에서 마크 교체: 아래 [4차](#4차-2026-12-05--앱-아이콘--오프닝-그림) 절이 정본.** 작은 변형도 없어졌다.
 - iOS: `AppIcon.appiconset` Any/Dark/Tinted 1024. Android: `mipmap-anydpi-v26/ic_launcher(+_round).xml` adaptive(전경/배경/monochrome VectorDrawable, 108dp, 마크 scale .072) + `values-v31` 스플래시(#0F1324 + 전경 마크). 웹: `icons/icon.svg`(마스터) + `favicon-32/16.png`(작은 변형) + `icon-192/512.png`(manifest maskable).
 - 래스터: `render.sh <svg> <png> <size> <transparent 0|1>`(headless Chrome). 미리보기 `preview-sheet.png`.
 
@@ -153,3 +153,26 @@ Compose 인계: `primary`=ember · `secondary`=person · `tertiary`=agent · `su
 
 ## 3차-B. 스토어 자산 → `docs/design/store/`
 Play 아이콘 512 · 피처 그래픽 1024×500 · OG 1200×630 · 스크린샷 틀 10장(Play 1080×1920 / iPhone 1320×2868, 실기기 캡처 합성 스크립트) · 문구 `store-listing.md`. 디자이너 질문(암호화 방식 명시 ↔ 수출 규정) → 오너 결정 대기.
+
+---
+
+# 4차 (2026-12-05) — 앱 아이콘 · 오프닝 그림
+
+채택 2건(오너, 2026-12-05). 웹 UI 1차 방향안(1a~1e)과 웹 첫 화면(1g)은 아직 채택 전이라 여기 적지 않는다.
+
+## 4차-1. 앱 아이콘 — A7 대체
+- 마크: **불꽃 하나 + 사람 점(크림 ● `#FFD79A`) + 에이전트 점(파랑 ● `#61A6FA`) + 별 한 점(`#FFF4E2`)**. A7의 「불꽃 세 갈래 + 점 6 = 크림 3·파랑 3 교대」를 대체한다.
+- **모든 크기에 같은 그림** — 작은 크기용 변형 없음(`hande-mark-small.svg` = 마스터와 같은 내용). 29pt 이하에서는 별이 거의 보이지 않는다(알고 받아들인 것).
+- 색이 없는 판(틴트 · Android monochrome)은 에이전트를 **◆**로 구별한다. 사람 ● / 에이전트 ●(◆) 구별 규칙은 그대로.
+- 정본 `docs/design/icons/`: `hande-mark-master.svg` · `-small.svg` · `-dark.svg`(배경 투명) · `-tinted.svg`(회색조) · `-maskable.svg`(웹 maskable) · `-adaptive-foreground.svg`(안전 영역 맞춰 0.70배) · `-adaptive-background.svg` · `-adaptive-monochrome.svg`, 래스터 `hande-1024.png` · `-dark.png` · `-tinted.png`, 미리보기 `preview-sheet.png`.
+- 플랫폼: iOS `AppIcon.appiconset` Any/Dark/Tinted 1024 · Android adaptive 전경/배경/monochrome VectorDrawable + `values-v31` 스플래시(같은 전경) · 웹 `icons/icon.svg`(마스터) + `favicon-32/16.png` + `icon-192/512.png`(maskable 판) · Play 아이콘 512.
+- UI 아이콘 14종(`icons/ui/`)과 토큰(`hande-tokens.json`)은 바꾸지 않았다.
+
+## 4차-2. 오프닝 그림 — A3 대체
+- 정본 `docs/design/opening/`: 하늘 `sky-portrait.webp` · `sky-wide.webp` + 앞 겹 `hande-opening-fg-portrait.svg` · `-wide.svg`(합본 PNG는 쓰는 플랫폼에만 둔다 — iOS 에셋).
+- 장면: 해 진 하늘의 은하수 아래, 산 · 나무 사이 모닥불가에 모인 사람 다섯 · 에이전트 넷(파랗게 빛남).
+- 두 겹: 하늘(이미지 `sky-portrait.webp` 780×1688 / `sky-wide.webp` 2160×1350 — 은하수를 사실적으로 그리려고 벡터가 아님) 위에 산 · 나무 · 모닥불 · 인물(벡터 `hande-opening-fg-portrait.svg` / `-wide.svg`). 같은 비율이라 같은 크기로 겹치면 맞는다. 벡터가 번거로운 플랫폼은 합본 `hande-opening-portrait.png`(780×1688) · `-wide.png`(2160×1350).
+- 배치: 그림이 화면 전체(`cover`). 글자 자리는 아래쪽 어두운 땅 — 워드마크 · 부제 「모닥불가에 한데 모여 이야기를 나눠요」 · 준비 중 점 3개(크림 2 + 파랑 1)는 그대로, 화면 아래에서 64pt.
+- 낮불(e-ink)용 오프닝 그림은 없다 — 낮불에서의 처리는 오너 결정 대기.
+- 오프닝 화면이 있는 곳은 iOS뿐(Android · 웹에는 없음, 3차-A 「그리지 않음」).
+
