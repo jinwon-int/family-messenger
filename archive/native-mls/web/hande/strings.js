@@ -403,6 +403,8 @@ export const strings = {
     answerLabel: '답변이 필요한 질문이 있음',
     // 한 줄 말줄임이라 짧은 머리(모드·개수)를 앞에 둔다: 「하나만 선택 · 3개 · 1. (권장) A안」.
     answerPreview: ({mode, count, number, label}) => `${mode === 'many' ? '여러 개 선택' : '하나만 선택'} · ${count}개 · ${number}. ${label}`,
+    // §7.1(#954): 직접 답변 — 방향안 1a 「직접 답변 · 정부24 신청내역의 처리 상태를 알려 주세요.」
+    askPreview: (question) => `직접 답변 · ${question}`,
     justNow: '방금',
     minutesAgo: (n) => `${n}분 전`,
     hoursAgo: (n) => `${n}시간 전`,

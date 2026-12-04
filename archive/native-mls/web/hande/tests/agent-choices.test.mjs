@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseChoices, choiceReply, composeChoice, choiceState, choiceKeyAction, choiceKeyInput, choiceToggle, choiceAnswer, roomAnswerNeeded } from '../agent-choices.js';
+import { parseChoices, choiceReply, composeChoice, choiceState, choiceKeyAction, choiceKeyInput, choiceToggle, choiceAnswer, roomAnswerNeeded, roomAskNeeded } from '../agent-choices.js';
 import { installShortcuts } from '../shortcuts.js';
 
 const vectors = JSON.parse(readFileSync(new URL('../../../tests/fixtures/agent-choices-vectors.json', import.meta.url), 'utf8'));
@@ -405,4 +405,33 @@ for (const v of vectors.roomList) {
 test('roomAnswerNeeded: 배열이 아니면 null', () => {
   assert.equal(roomAnswerNeeded(undefined), null);
   assert.equal(roomAnswerNeeded(null), null);
+});
+
+// ---- 4차-3 결정 4(#954) 방 목록 「답변 필요」 — 직접 답변(규격 §7.1) — 공유 벡터 roomListAsk ----
+test('공유 벡터 roomListAsk 가 실렸다', () => {
+  assert.ok(vectors.roomListAsk.length >= 15);
+  assert.ok(vectors.roomListAsk.some((v) => v.expected === null));
+  assert.ok(vectors.roomListAsk.some((v) => v.expected && typeof v.expected.ask === 'string'));
+});
+
+for (const v of vectors.roomListAsk) {
+  test(`roomListAsk: ${v.name}`, () => {
+    assert.deepEqual(roomAskNeeded(v.entries), v.expected);
+  });
+}
+
+test('roomAskNeeded: 배열이 아니면 null, 같은 글은 다시 훑지 않아도 같은 답', () => {
+  assert.equal(roomAskNeeded(undefined), null);
+  assert.equal(roomAskNeeded(null), null);
+  const entries = [{kind: 'text', body: '**[직접 답변]** 주소?', isAgent: true, isService: false, isMe: false}];
+  assert.deepEqual(roomAskNeeded(entries), {ask: '주소?'});
+  assert.deepEqual(roomAskNeeded(entries), {ask: '주소?'});
+  entries[0].body = '이제 질문 없음';
+  assert.equal(roomAskNeeded(entries), null, 'cache follows an edited body');
+});
+
+test('열린 카드가 있으면 카드가 앞선다(호출 쪽 순서 — app.js roomRow)', () => {
+  const entries = [{kind: 'text', body: '**[직접 답변]** 주소?\n\n**[답변 필요]** 하나만 선택\n1. A\n2. B', isAgent: true, isService: false, isMe: false}];
+  assert.equal(roomAnswerNeeded(entries)?.label, 'A');
+  assert.deepEqual(roomAskNeeded(entries), {ask: '주소?'});
 });

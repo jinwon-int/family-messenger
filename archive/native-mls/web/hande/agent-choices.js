@@ -9,6 +9,8 @@
 //
 // 순수 함수(DOM 없음) — node --test 로 검증한다.
 
+import {parseBlocks, splitSkills} from './agent-markdown.js';
+
 const ITEM = /^ {0,3}([0-9]{1,2})[.)][ \t]+([^ \t\n][^\n]*)$/;
 const FENCE = /^[ \t]*```/;
 const BLANK = /^[ \t]*$/;
@@ -266,6 +268,28 @@ export function roomAnswerNeeded(entries) {
   const number = recommendedNumbers?.[0] ?? items[0].number;
   const item = items.find((it) => it.number === number) ?? items[0];
   return {mode, count: items.length, number: item.number, label: item.label};
+}
+
+const asked = new WeakMap();   // entry → {body, text}: 재렌더마다 같은 글을 다시 훑지 않게
+
+/**
+ * 방 목록 「답변 필요」 — 직접 답변(§7.1, 4차-3 결정 4 · #954, 공유 벡터 `roomListAsk`): 방의 마지막 저장 글이 에이전트·알림 봇의
+ * 글이고 그 안에 「직접 답변」 줄(§8)이 있으면 `{ask: 첫 질문 한 줄}`, 아니면 null. 열린 카드(§7 `roomAnswerNeeded`)가 앞선다 — 호출 쪽이
+ * 카드를 먼저 본다. 답하면(내 글이든 남의 글이든) 다음 저장 글이 생겨 null 이 된다. 스킬 줄(#834)은 떼고 본다.
+ * @param {{kind:string, body:string, isAgent:boolean, isService?:boolean, isMe:boolean}[]} entries
+ * @returns {null | {ask: string}}
+ */
+export function roomAskNeeded(entries) {
+  if (!Array.isArray(entries)) return null;
+  let last = null;
+  for (let i = entries.length - 1; i >= 0; i--) if (isStoredMessage(entries[i])) { last = entries[i]; break; }
+  if (!last || last.kind !== 'text' || last.isMe || !(last.isAgent || last.isService)) return null;
+  const hit = asked.get(last);
+  if (hit && hit.body === last.body) return hit.text === null ? null : {ask: hit.text};
+  const block = parseBlocks(splitSkills(last.body).body).find((b) => b.type === 'ask');
+  const text = block ? block.text.replace(/[ \t\n]+/g, ' ').replace(/^ | $/g, '') || null : null;
+  asked.set(last, {body: last.body, text});
+  return text === null ? null : {ask: text};
 }
 
 // ---- 키보드 단축키(#629, 규격 §3.1) — 공유 벡터 `keys` ----
