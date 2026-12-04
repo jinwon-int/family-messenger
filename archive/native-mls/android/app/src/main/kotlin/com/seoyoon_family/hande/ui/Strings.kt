@@ -308,6 +308,8 @@ object Strings {
     // 목록 빈 상태(§A3) · 꺼진 자리(§A6)
     const val campfireEmpty = "아직 피운 모닥불이 없습니다"
     const val emptyRoomsHint = "운영자가 초대하면 여기에 자리가 생겨요."
+    // 가로 화면 2단(오너 요청 2026-12-04): 오른쪽 대화창 자리에 방이 아직 없을 때.
+    const val pickRoom = "왼쪽에서 대화를 고르세요"
     const val roomClosedTitle = "운영자가 이 자리를 닫았어요"
     const val roomClosedBody = "지난 이야기는 읽을 수 있지만 더 쓸 수는 없어요. 다시 열려면 운영자에게 말해 주세요."
     const val haltedDeviceTitle = "이 기기의 대화가 멈췄어요"

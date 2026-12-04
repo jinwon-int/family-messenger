@@ -22,6 +22,7 @@ package com.seoyoon_family.hande.ui
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -36,6 +37,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -43,6 +45,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,6 +56,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -88,6 +95,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.produceState
@@ -131,6 +139,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -200,6 +209,7 @@ import com.seoyoon_family.hande.core.Settings
 import com.seoyoon_family.hande.core.StatusUi
 import com.seoyoon_family.hande.core.TextLinks
 import com.seoyoon_family.hande.core.ThumbnailSizing
+import com.seoyoon_family.hande.core.TwoPane
 import com.seoyoon_family.hande.ui.theme.CampfireBackground
 import com.seoyoon_family.hande.ui.theme.Chevron
 import com.seoyoon_family.hande.ui.theme.CreamButton
@@ -266,6 +276,10 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
     val settingsOpen = showSettings && ui.phase !is Phase.Setup
     val approveTarget = approveId
     val approveOpen = !settingsOpen && approveTarget != null && ui.phase is Phase.Ready
+    // 가로 화면 2단(오너 요청 2026-12-04): 가로로 돌리면 왼쪽 대화 목록 + 오른쪽 대화창. 회전해도 열린 방·초안·목록 위치는 그대로다
+    // (openRoom · roomStates · roomListState 가 모두 rememberSaveable). 판단은 core/TwoPane(가로 + 폭 560dp 이상).
+    val configuration = LocalConfiguration.current
+    val twoPane = TwoPane.enabled(configuration.orientation == Configuration.ORIENTATION_LANDSCAPE, configuration.screenWidthDp)
 
     // 시스템 뒤로가기(predictive back 포함): 설정 → 승인 → 대화 → 내 기기 순으로 한 단계씩. 아무것도 열려 있지 않으면 기본 동작(앱 나가기).
     BackHandler(enabled = settingsOpen) { showSettings = false }
@@ -311,25 +325,27 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
                 if (room != null) {
                     // 보고 있는 방의 읽음 위치(#571 후속): 열 때 한 번, 그 뒤 마지막 seq 가 움직일 때마다(새 글·내 전송) · 세션이 확인될 때(#766 B).
                     LaunchedEffect(room.room, room.messages.lastOrNull()?.seq, live) { hub.markRead(scope, room.room) }
-                    roomStates.SaveableStateProvider(room.room) {
+                }
+                val roomPane: @Composable (RoomUi) -> Unit = { r ->
+                    roomStates.SaveableStateProvider(r.room) {
                     RoomScreen(
-                        room, ui, onBack = { openRoom = null }, onSend = { text -> hub.send(room.room, text) }, onNoticeShown = hub::clearNotice,
-                        onRetrySend = { id -> hub.retrySend(room.room, id) },
+                        r, ui, onBack = { openRoom = null }, onSend = { text -> hub.send(r.room, text) }, onNoticeShown = hub::clearNotice,
+                        onRetrySend = { id -> hub.retrySend(r.room, id) },
                         previews = if (live) hub.linkPreviews else null,
-                        onOpenAttachment = { seq -> hub.openAttachment(room.room, seq) },
-                        onAttachmentPreview = { seq -> hub.attachmentPreview(room.room, seq) },
-                        onSendAttachment = { bytes, name -> hub.sendAttachment(scope, room.room, bytes, name) },
+                        onOpenAttachment = { seq -> hub.openAttachment(r.room, seq) },
+                        onAttachmentPreview = { seq -> hub.attachmentPreview(r.room, seq) },
+                        onSendAttachment = { bytes, name -> hub.sendAttachment(scope, r.room, bytes, name) },
                         live = live,
                         // #833 PageUp/PageDown: 목록 순서의 이전·다음 방(끝에서는 그대로).
-                        onSwitchRoom = { step -> HardwareKeys.neighbor(room.room, ui.rooms.map { it.room }, step)?.let { openRoom = it } },
+                        onSwitchRoom = { step -> HardwareKeys.neighbor(r.room, ui.rooms.map { it.room }, step)?.let { openRoom = it } },
                         arrowStep = arrowStep,
+                        // 2단에서는 목록이 옆에 있으니 뒤로 버튼을 두지 않는다(시스템 뒤로는 여전히 오른쪽 방을 닫는다).
+                        showBack = !twoPane,
                     )
                     }
-                } else if (showDevices && live) {
-                    LaunchedEffect(Unit) { hub.refreshDevices(scope) }
-                    DevicesScreen(ui, onBack = { showDevices = false }, onGrant = { hub.setRoles(scope, it, true) }, onRelease = { hub.setRoles(scope, it, false) }, onNoticeShown = hub::clearNotice)
-                } else {
-                    // 「내 기기」는 설정 → 기기 관리에서 연다(3차-A: 목록 오른쪽 위는 설정 아이콘 하나).
+                }
+                // 「내 기기」는 설정 → 기기 관리에서 연다(3차-A: 목록 오른쪽 위는 설정 아이콘 하나).
+                val listPane: @Composable () -> Unit = {
                     RoomListScreen(
                         ui, onOpen = { openRoom = it }, onRequestJoin = { hub.requestJoin(scope) },
                         onCompare = { approveId = it }, onIgnore = { hub.dismissCandidate(scope, it) },
@@ -337,10 +353,47 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
                         onMoveRoom = hub::moveRoom, onMoveRoomToTop = hub::moveRoomToTop,
                         anchorRoom = lastRoom,
                         roomListState = roomListState,
+                        selectedRoom = if (twoPane) room?.room else null,
                     )
+                }
+                if (showDevices && live && room == null) {
+                    LaunchedEffect(Unit) { hub.refreshDevices(scope) }
+                    DevicesScreen(ui, onBack = { showDevices = false }, onGrant = { hub.setRoles(scope, it, true) }, onRelease = { hub.setRoles(scope, it, false) }, onNoticeShown = hub::clearNotice)
+                } else if (twoPane) {
+                    TwoPaneLayout(list = listPane, detail = { if (room != null) roomPane(room) else PickRoomPlaceholder() })
+                } else if (room != null) {
+                    roomPane(room)
+                } else {
+                    listPane()
                 }
             }
         }
+    }
+}
+
+/**
+ * 가로 화면 2단(오너 요청 2026-12-04): 왼쪽 목록(폭 `TwoPane.listWidthDp`) · 세로 구분선 · 오른쪽 대화창.
+ * 두 단이 각자 Scaffold 라서, 왼쪽 단은 오른쪽 가장자리 인셋을·오른쪽 단은 왼쪽 가장자리 인셋(노치·내비게이션 바)을 소비해 두 번 비켜 서지 않게 한다.
+ */
+@Composable
+private fun TwoPaneLayout(list: @Composable () -> Unit, detail: @Composable () -> Unit) {
+    val colors = LocalHandeColors.current
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val listWidth = TwoPane.listWidthDp(maxWidth.value.toInt()).dp
+        Row(Modifier.fillMaxSize()) {
+            Box(Modifier.width(listWidth).fillMaxHeight().consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End))) { list() }
+            VerticalDivider(color = colors.stroke)
+            Box(Modifier.weight(1f).fillMaxHeight().consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))) { detail() }
+        }
+    }
+}
+
+/** 2단에서 아직 고른 방이 없을 때 오른쪽 자리. */
+@Composable
+private fun PickRoomPlaceholder() {
+    val colors = LocalHandeColors.current
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), contentAlignment = Alignment.Center) {
+        Text(Strings.pickRoom, color = colors.inkDim, fontSize = 16.sp, textAlign = TextAlign.Center)
     }
 }
 
@@ -934,6 +987,8 @@ fun RoomListScreen(
     anchorRoom: String? = null,
     /** 목록 스크롤 위치 — 호출자(HandeRoot)가 들고 있어야 방에 들어갔다 나와도 남는다. */
     roomListState: LazyListState = rememberLazyListState(),
+    /** 가로 2단에서 오른쪽에 열려 있는 방 — 그 행을 키보드 표시와 같은 테두리로 보인다. 한 화면씩일 때는 null. */
+    selectedRoom: String? = null,
 ) {
     val colors = LocalHandeColors.current
     val snackbar = remember { SnackbarHostState() }
@@ -945,7 +1000,8 @@ fun RoomListScreen(
     var highlighted by remember { mutableStateOf<Int?>(null) }
     val listFocus = remember { FocusRequester() }
     val listKeys = remember { HeldKeys() }
-    LaunchedEffect(Unit) { runCatching { listFocus.requestFocus() } }
+    // 가로 2단에서 오른쪽 방을 닫으면(selectedRoom → null) 키보드 포커스를 목록으로 되돌린다. 한 화면씩일 때는 늘 null 이라 처음 한 번만.
+    LaunchedEffect(selectedRoom) { if (selectedRoom == null) runCatching { listFocus.requestFocus() } }
     // 방에서 돌아왔을 때: 위치는 roomListState 가 그대로 들고 있다. 그 사이 순서가 바뀌어(맨 위로 올림 등) 방금 나온 방이
     // 화면 밖이면 그 방이 보이게 옮긴다 — 보이면 손대지 않는다. 첫 배치가 끝난 뒤에 판단한다(배치 전에는 보이는 항목이 비어 있다).
     LaunchedEffect(Unit) {
@@ -1049,7 +1105,7 @@ fun RoomListScreen(
                             )
                         }
                     } else {
-                        itemsIndexed(ui.rooms, key = { _, r -> r.room }) { i, r -> RoomRow(r, highlighted = highlighted == i) { onOpen(r.room) } }
+                        itemsIndexed(ui.rooms, key = { _, r -> r.room }) { i, r -> RoomRow(r, highlighted = highlighted == i || r.room == selectedRoom) { onOpen(r.room) } }
                     }
                 }
             }
@@ -1310,6 +1366,8 @@ fun RoomScreen(
     onSwitchRoom: ((Int) -> Unit)? = null,
     /** #833 설정 「↑/↓ 키 이동」. */
     arrowStep: HardwareKeys.ArrowScrollStep = HardwareKeys.ArrowScrollStep.STANDARD,
+    /** 가로 2단(목록이 옆에 있음)에서는 false — 머리의 뒤로 버튼을 숨긴다. */
+    showBack: Boolean = true,
 ) {
     val colors = LocalHandeColors.current
     // #366 C · #338 C 단계 — 첨부: 말풍선을 누르면 열고(이미지·PDF 는 화면 안 뷰어 — PDF 는 #698 C3, 그 밖은 다른 앱으로), 작성창 📎 로 파일을 골라 보낸다.
@@ -1620,7 +1678,7 @@ fun RoomScreen(
                         if (halted != null) Text(Strings.halted, color = colors.inkDim, fontSize = 12.sp)
                     }
                 },
-                navigationIcon = { BackButton(onBack) },
+                navigationIcon = { if (showBack) BackButton(onBack) },
             )
         },
         snackbarHost = { NoticeHost(ui.notice, onNoticeShown) },
