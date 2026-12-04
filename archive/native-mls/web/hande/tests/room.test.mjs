@@ -35,7 +35,7 @@ function fakeWorker({fresh = true, group = null, decrypt = () => ({sender: 'owne
       if (method === 'status') return {ok: true, result: {revision: 1, cursor: 0, public_key: new Uint8Array(32).fill(7), entries: 1}};
       if (method === 'ack') { w.acked.push(...argument.ids); return {ok: true, result: {}}; }
       if (method === 'history_put') { w.history.push(argument); return {ok: true, result: {seq: argument.seq}}; }
-      if (method === 'history_list') return {ok: true, result: w.history.map(r => ({seq: r.seq, sender: r.sender, client: r.client, kind: r.kind, text: r.text, size: r.bytes.length, received_at: 1700000000000}))};
+      if (method === 'history_list') return {ok: true, result: w.history.map(r => ({seq: r.seq, sender: r.sender, client: r.client, kind: r.kind, text: r.text, size: r.bytes.length, received_at: 1700000000000, ...(r.posted_at === undefined ? {} : {posted_at: r.posted_at})}))};
       if (method === 'history_get') return {ok: true, result: {bytes: w.history.find(r => r.seq === argument.seq).bytes}};
       if (method !== 'operation') return {ok: false};
       const m = argument.method, bytes = argument.bytes;
@@ -118,6 +118,34 @@ test('Welcome joins, application decrypts to a message with ts, history row + re
   assert.ok(relay.calls.some(c => c.path.includes('after=2&ack=2')), 'acks the processed seq');
   assert.equal(s.state.relaySeq, 2);
   assert.equal(s.state.waiting403, false);
+});
+
+// #943: a device that was offline fetches its backlog in one sync. The stored row keeps the relay's
+// posting time, so a page reload shows 01:00 for a 01:00 message instead of the fetch time (09:47).
+test('history rows keep the relay posting time; a reload shows it, pre-#943 rows fall back to received_at (#943)', async () => {
+  const {bridge, w} = fakeWorker({decrypt: () => ({sender: 'fleet-bot', client: 'fleet-bot'})});
+  const events = [
+    {seq: 1, device: 'owner-pc', kind: 'welcome', epoch: 1, bytes: b64([1]), created_at: 1796313000},
+    {seq: 2, device: 'fleet-bot', kind: 'application', epoch: 1, bytes: b64(Array.from(utf8.encode('01:00 notice'))), client_id: 'fleet-bot-echo-1', created_at: 1796313606},
+    {seq: 3, device: 'fleet-bot', kind: 'application', epoch: 1, bytes: b64(Array.from(utf8.encode('no time'))), client_id: 'fleet-bot-echo-2'},
+  ];
+  const relay = fakeRelay((m, path) => {
+    if (path.includes('ack=')) return {status: 200, body: {epoch: 1, events: [], cursor: 3, members: []}};
+    return {status: 200, body: {epoch: 1, revision: 1, events, cursor: 0, first_seq: 1, members: []}};
+  });
+  const {s} = session({worker: bridge, relay});
+  await s.open(); await s.activate();
+  assert.deepEqual(w.history.map(r => [r.seq, r.posted_at]), [[2, 1796313606000], [3, undefined]]);
+  assert.ok(!('posted_at' in w.history[1]), 'no relay time → the row has no posted_at key at all');
+
+  // Reload: the restored timeline uses posted_at, else the stored received_at (fake: 1700000000000).
+  w.history.push({seq: 4, sender: 'owner-pc', client: 'owner-pc', kind: 'text', text: 'pre-943 row', bytes: []});
+  const storage = memStorage();
+  storage.setItem(STORED_KEY, JSON.stringify({joined: true, relaySeq: 4, epoch: 1, roster: ['owner-pc', 'owner-web-aaaaaa']}));
+  const again = session({worker: bridge, relay: fakeRelay(quietRoom), storage});
+  await again.s.open(); await again.s.activate({connect: false});
+  const ts = Object.fromEntries(again.events.messages.filter(m => m.kind === 'text').map(m => [m.seq, m.ts]));
+  assert.deepEqual(ts, {2: 1796313606000, 3: 1700000000000, 4: 1700000000000});
 });
 
 test('a Welcome this store cannot open is skipped and the later (re-invite) Welcome joins (#530)', async () => {

@@ -180,7 +180,9 @@ export function createRoomSession({room, device, database, worker, relay, storag
     try { rows = await callWorker('history_list', {limit: 500}); }
     catch (error) { log('보관된 대화를 읽지 못했다:', error.message); return 0; }
     for (const r of rows) {
-      const ts = Number.isSafeInteger(r.received_at) ? r.received_at : null;
+      // #943: the relay's posting time when the row carries it — a backlog fetched at once shares one
+      // received_at, which put a 01:00 alert at 09:47. Rows stored before #943 fall back to received_at.
+      const ts = Number.isSafeInteger(r.posted_at) ? r.posted_at : Number.isSafeInteger(r.received_at) ? r.received_at : null;
       if (r.kind === 'attachment') emitAttachment(r.sender, r.size, r.seq, ts, async () => new Uint8Array((await callWorker('history_get', {seq: r.seq})).bytes));
       else if (r.kind === 'file-v2') {
         const d = descriptorOf(r.text);
@@ -364,6 +366,8 @@ export function createRoomSession({room, device, database, worker, relay, storag
         if (out.rejected === true) { await out.ack(); log(`해독 거부 → 건너뜀(seq ${ev.seq}, ${ev.device})`); emitUndecryptable(ev); continue; }
         const sender = out.sender ?? ev.device, client = out.client ?? '';
         const ts = Number.isSafeInteger(ev.created_at) ? ev.created_at * 1000 : Date.now();
+        // #943: keep the relay's posting time with the stored row (only when the relay gave one).
+        const posted = Number.isSafeInteger(ev.created_at) && ev.created_at > 0 ? {posted_at: ev.created_at * 1000} : {};
         if (isStatusClient(ev.client_id)) {
           // status-v1 (#560): the agent's live 「⏳ Working …」 line — a transient bubble, never history, never a
           // timeline entry (so no unread badge, no list preview). Undecodable bytes are simply dropped.
@@ -373,14 +377,14 @@ export function createRoomSession({room, device, database, worker, relay, storag
         } else if (isAttachment(ev.client_id)) {
           const bytes = new Uint8Array(out.output);
           emitAttachment(sender, bytes.length, ev.seq, ts, async () => bytes);
-          await remember({seq: ev.seq, sender, client, kind: 'attachment', text: '', bytes: Array.from(bytes)});
+          await remember({seq: ev.seq, sender, client, kind: 'attachment', text: '', bytes: Array.from(bytes), ...posted});
         } else if (isFileV2(ev.client_id)) {
           // Never shown as text: a descriptor that does not validate is an unopenable message.
           let text = null, d = null;
           try { text = decoder.decode(new Uint8Array(out.output)); d = descriptorOf(text); } catch (_) { d = null; }
           if (d) {
             emitFileV2(sender, d, ev.seq, ts);
-            await remember({seq: ev.seq, sender, client, kind: 'file-v2', text, bytes: []});
+            await remember({seq: ev.seq, sender, client, kind: 'file-v2', text, bytes: [], ...posted});
           } else {
             log(strings.room.fileV2Invalid(ev.seq, ev.device));
             emitUndecryptable(ev);
@@ -388,7 +392,7 @@ export function createRoomSession({room, device, database, worker, relay, storag
         } else {
           const text = decoder.decode(new Uint8Array(out.output));
           emitText(sender, out.client, text, ev.seq, ts, out.replay);
-          await remember({seq: ev.seq, sender, client, kind: 'text', text, bytes: []});
+          await remember({seq: ev.seq, sender, client, kind: 'text', text, bytes: [], ...posted});
         }
         await out.ack();
       }
