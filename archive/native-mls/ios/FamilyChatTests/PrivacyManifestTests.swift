@@ -101,6 +101,16 @@ final class PrivacyManifestTests: XCTestCase {
         XCTAssertNil(app.object(forInfoDictionaryKey: "NSPhotoLibraryUsageDescription"))
     }
 
+    /// #947: 작성창 「사진 찍기」는 카메라 사용 목적 문구가 있어야 한다 — 없으면 카메라를 여는 순간 앱이 종료된다.
+    func testCameraUsageDescriptionIsDeclared() throws {
+        let project = try String(contentsOf: Self.iosDir.appendingPathComponent("project.yml"), encoding: .utf8)
+        XCTAssertTrue(project.contains("\n        NSCameraUsageDescription: "), "project.yml FamilyChat info.properties")
+        let app = Bundle.main
+        try XCTSkipUnless(app.bundleURL.pathExtension == "app", "hosted test only (Bundle.main = \(app.bundleURL.lastPathComponent))")
+        let purpose = try XCTUnwrap(app.object(forInfoDictionaryKey: "NSCameraUsageDescription") as? String)
+        XCTAssertFalse(purpose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
     /// #911 후속: 「목적지 찾기」의 근처 우선 검색은 「앱을 사용하는 동안」 위치만 쓴다. 「항상」 위치 문구는 없어야 한다
     /// (docs/hande/app-store-review.md §1 Location 줄 — 수집 없음, 기기 안 접근만).
     func testLocationUsageIsWhenInUseOnly() throws {

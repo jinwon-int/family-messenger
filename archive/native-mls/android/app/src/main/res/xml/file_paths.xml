@@ -2,4 +2,6 @@
 <!-- #366 C: FileProvider 가 내보내는 경로 — 앱 cache 의 attachments/ 만(받은 첨부를 다른 앱으로 열기·공유할 때 쓰는 임시 파일). -->
 <paths>
     <cache-path name="attachments" path="attachments/" />
+    <!-- #947 「사진 찍기」: 시스템 카메라 앱이 찍은 사진을 써 넣을 빈 임시 파일. 보낸 뒤 지운다. -->
+    <cache-path name="camera" path="camera/" />
 </paths>

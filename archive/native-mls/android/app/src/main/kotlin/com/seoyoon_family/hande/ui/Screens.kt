@@ -22,7 +22,9 @@ package com.seoyoon_family.hande.ui
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -75,6 +77,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -1398,6 +1402,38 @@ fun RoomScreen(
             }
         }
     }
+    // #947 「사진 찍기」: 시스템 카메라 앱(TakePicture) → cache `camera/` 임시 파일 → 고른 파일과 같은 읽기·크기 검사 → 보내고 지운다.
+    // 카메라 앱에 가 있는 사이 프로세스가 죽을 수 있어 임시 파일 URI 는 저장 상태에 둔다. CAMERA 권한은 선언하지 않는다(시스템 카메라 앱이 찍는다).
+    var cameraUri by rememberSaveable { mutableStateOf<String?>(null) }
+    val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        val target = cameraUri?.let(Uri::parse)
+        cameraUri = null
+        val send = onSendAttachment
+        if (target != null) {
+            attachScope.launch {
+                if (taken && send != null) {
+                    when (val picked = withContext(Dispatchers.IO) { AttachmentIo.readPicked(attachContext, target) }) {
+                        is AttachmentIo.Picked.Ok -> send(picked.bytes, picked.name)
+                        AttachmentIo.Picked.Empty, AttachmentIo.Picked.Unreadable -> toast(Strings.cameraUnreadable)
+                        AttachmentIo.Picked.TooLarge -> toast(Strings.attachmentTooLarge)
+                    }
+                }
+                withContext(Dispatchers.IO) { AttachmentIo.deleteCameraFile(attachContext, target) }
+            }
+        }
+    }
+    val hasCamera = remember { attachContext.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
+    val openCamera: () -> Unit = {
+        val target = AttachmentIo.newCameraUri(attachContext)
+        cameraUri = target.toString()
+        try {
+            takePhoto.launch(target)
+        } catch (e: ActivityNotFoundException) {
+            cameraUri = null
+            AttachmentIo.deleteCameraFile(attachContext, target)
+            toast(Strings.cameraNoApp)
+        }
+    }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val send = onSendAttachment
         if (uri != null && send != null) {
@@ -1736,6 +1772,7 @@ fun RoomScreen(
                 Composer(
                     currentComposer(), onValue = setComposer, onSend = sendDraft,
                     onAttach = if (onSendAttachment != null && live) ({ pickFile.launch(arrayOf("*/*")) }) else null,
+                    onTakePhoto = if (onSendAttachment != null && live && hasCamera) openCamera else null,
                     enabled = live,
                     fieldModifier = Modifier.focusRequester(composerFocus).onFocusChanged { state ->
                         composerFocused = state.hasFocus
@@ -1785,6 +1822,8 @@ private fun HaltedBox(reason: String) {
 @Composable
 private fun Composer(
     value: TextFieldValue, onValue: (TextFieldValue) -> Unit, onSend: () -> Unit, onAttach: (() -> Unit)? = null, enabled: Boolean = true,
+    /** #947: 있으면 첨부 버튼이 메뉴(「사진 찍기」 · 「사진·파일 보내기」)를 연다. 없으면(카메라 없음) 지금처럼 바로 선택기. */
+    onTakePhoto: (() -> Unit)? = null,
     /** #833: 포커스(작성창 모드)·포커스 요청을 대화방이 쥔다. */
     fieldModifier: Modifier = Modifier,
 ) {
@@ -1792,18 +1831,27 @@ private fun Composer(
     val canSend = enabled && value.text.isNotBlank()
     Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
         // #366 C: 첨부 보내기(시스템 파일 선택) — 면+선 44dp 원(주황 면은 보내기 버튼만).
+        // #947: 카메라가 있으면 누를 때 메뉴(「사진 찍기」 · 「사진·파일 보내기」) — iOS 「+」 메뉴와 같은 결.
         if (onAttach != null) {
-            Box(
-                Modifier
-                    .padding(bottom = 6.dp)
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(colors.surface)
-                    .border(colors.lineWidth, colors.stroke, CircleShape)
-                    .clickable(role = Role.Button, onClick = onAttach)
-                    .semantics { contentDescription = Strings.attachButton },
-                contentAlignment = Alignment.Center,
-            ) { Icon(HandeIcons.add(colors.ink), contentDescription = null, Modifier.size(20.dp), tint = Color.Unspecified) }
+            var attachMenu by remember { mutableStateOf(false) }
+            Box(Modifier.padding(bottom = 6.dp)) {
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(colors.surface)
+                        .border(colors.lineWidth, colors.stroke, CircleShape)
+                        .clickable(role = Role.Button, onClick = { if (onTakePhoto != null) attachMenu = true else onAttach() })
+                        .semantics { contentDescription = Strings.attachButton },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(HandeIcons.add(colors.ink), contentDescription = null, Modifier.size(20.dp), tint = Color.Unspecified) }
+                if (onTakePhoto != null) {
+                    DropdownMenu(expanded = attachMenu, onDismissRequest = { attachMenu = false }) {
+                        DropdownMenuItem(text = { Text(Strings.takePhoto) }, onClick = { attachMenu = false; onTakePhoto() })
+                        DropdownMenuItem(text = { Text(Strings.attachPickFile) }, onClick = { attachMenu = false; onAttach() })
+                    }
+                }
+            }
         }
         OutlinedTextField(
             value, onValue, Modifier.weight(1f).then(fieldModifier),
