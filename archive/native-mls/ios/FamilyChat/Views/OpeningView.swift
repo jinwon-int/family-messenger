@@ -2,6 +2,7 @@
 // 그림은 4차 채택본의 세로 합본(`HandeOpening`, 780×1688 = 390×844 @2x — 하늘 이미지 + 산·나무·모닥불·인물 벡터를 합친 것,
 // 원본은 docs/design/opening/)을 화면 전체에 cover 로 깐다. 글자는 그림 아래쪽 어두운 땅 위, 화면 아래에서 64pt.
 // 앱이 시작해서 첫 등록 확인(`.checking`, #654)이 끝날 때까지 보인다(RootView) — 그 사이 「이 기기 등록」이 스치지 않게.
+// 확인이 금방 끝나도 차가운 시작 뒤 최소 2초는 보인다(`OpeningHold`, 4차 후속). 알림으로 연 실행은 기다리지 않는다.
 import SwiftUI
 import FamilyMLSCore
 
