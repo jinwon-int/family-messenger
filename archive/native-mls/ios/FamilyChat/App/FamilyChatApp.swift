@@ -68,43 +68,62 @@ struct RootView: View {
     /// 디자인 1차: 테마 모드(설정 「화면」). 밤이 기본·고정, 낮불은 e-ink·밝은 곳용 고대비 — 기기 표시 설정이라 서버 스코프 밖.
     @AppStorage(HandeThemeMode.storageKey) private var themeRaw = HandeThemeMode.night.rawValue
     private static let openingLimitNanoseconds: UInt64 = 8_000_000_000
+    /// 4차 후속: 차가운 시작 뒤 오프닝 최소 시간(`OpeningHold.minimumNanoseconds`)이 지났다. 이 실행에서 한 번만 바뀐다.
+    @State private var openingMinimumElapsed = false
 
     private var theme: HandeThemeMode { HandeThemeMode.from(themeRaw) }
 
     var body: some View {
         Group {
-            switch model.phase {
-            case .starting, .checking:
-                // #654: 등록 확인 중(.checking)은 오프닝 — 확인이 실패하거나 상한을 넘기면 AppModel 이 방 목록(연결 중)으로 넘긴다.
-                if sawOnboarding { KindlingView() } else { OpeningView() }
-            case .needsServer:
-                ServerSelectView()
-            case .needsActor:
-                ActorSetupView()
-            case .needsLogin:
-                LoginView()
-            case .needsEnrollment:
-                EnrollView()
-            case .ready, .halted:
-                NavigationStack(path: $navigator.path) { RoomListView() }
-                    .environmentObject(navigator)
-                    .environmentObject(model.localPrefs)
-            case .fatal(let reason):
-                FatalView(reason: reason)
+            if holdingOpening {
+                // 4차 후속: 확인이 금방 끝나도 오프닝 그림이 최소 시간은 보이게 — 다음 화면은 그 뒤에.
+                OpeningView()
+            } else {
+                switch model.phase {
+                case .starting, .checking:
+                    // #654: 등록 확인 중(.checking)은 오프닝 — 확인이 실패하거나 상한을 넘기면 AppModel 이 방 목록(연결 중)으로 넘긴다.
+                    if sawOnboarding { KindlingView() } else { OpeningView() }
+                case .needsServer:
+                    ServerSelectView()
+                case .needsActor:
+                    ActorSetupView()
+                case .needsLogin:
+                    LoginView()
+                case .needsEnrollment:
+                    EnrollView()
+                case .ready, .halted:
+                    NavigationStack(path: $navigator.path) { RoomListView() }
+                        .environmentObject(navigator)
+                        .environmentObject(model.localPrefs)
+                case .fatal(let reason):
+                    FatalView(reason: reason)
+                }
             }
         }
         .overlay(alignment: .top) {
             VStack(spacing: 0) {
-                if case .halted(let reason) = model.phase { HaltedBanner(reason: reason) }
+                if !holdingOpening, case .halted(let reason) = model.phase { HaltedBanner(reason: reason) }
                 // #520: 미리보기 「항상」이면 잠금화면에 본문이 보인다 — 방 목록이 보이는 동안 경고(「나중에」는 이 실행에서만 닫힘).
-                if canShowRooms, model.lockScreenPreview.needsWarning, !previewWarningDismissed {
+                if canShowRooms, !holdingOpening, model.lockScreenPreview.needsWarning, !previewWarningDismissed {
                     LockPreviewWarningBanner { previewWarningDismissed = true }
                 }
             }
         }
         .animation(.easeOut(duration: 0.35), value: model.settled)
+        .animation(.easeOut(duration: 0.35), value: holdingOpening)
+        // 4차 후속: 첫 화면이 뜬 때부터 최소 시간을 잰다(RootView 는 실행마다 한 번 — 백그라운드 복귀에는 다시 잡지 않는다).
+        // 알림으로 연 실행은 붙잡지 않는다.
+        .task {
+            guard !openingMinimumElapsed, model.requestedRoom == nil else { openingMinimumElapsed = true; return }
+            try? await Task.sleep(nanoseconds: OpeningHold.minimumNanoseconds)
+            openingMinimumElapsed = true
+        }
         // 배너 탭(§12-D): 알림의 방이 아는 방이고 목록을 보일 수 있으면 그 방으로. 로그인·첫 동기화 전이면 준비된 뒤에.
-        .onChange(of: model.requestedRoom) { _ in openRequestedRoom() }
+        .onChange(of: model.requestedRoom) { room in
+            // 4차 후속: 알림으로 연 실행은 오프닝을 더 붙잡지 않는다 — 요청이 소비돼 nil 로 돌아가도 다시 덮지 않게 여기서 끝낸다.
+            if room != nil { openingMinimumElapsed = true }
+            openRequestedRoom()
+        }
         .onChange(of: model.rooms) { _ in openRequestedRoom() }
         .onChange(of: model.phase) { phase in
             if phase == .needsServer || phase == .needsActor { sawOnboarding = true }
@@ -134,9 +153,17 @@ extension RootView {
         switch model.phase { case .ready, .halted: return true; default: return false }
     }
 
+    /// 4차 후속: 오프닝을 붙잡는 중 — 알림으로 연 실행·치명 오류는 붙잡지 않는다(`OpeningHold`).
+    private var holdingOpening: Bool {
+        var fatal = false
+        if case .fatal = model.phase { fatal = true }
+        return OpeningHold.shouldHold(minimumElapsed: openingMinimumElapsed, roomRequested: model.requestedRoom != nil, fatal: fatal)
+    }
+
     private func openRequestedRoom() {
         guard let room = NotificationRoute.target(requested: model.requestedRoom, knownRooms: model.rooms.map(\.room), ready: canShowRooms)
         else { return }
+        openingMinimumElapsed = true
         model.consumeRequestedRoom()
         navigator.open(room)
     }
