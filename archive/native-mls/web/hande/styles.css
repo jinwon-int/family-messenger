@@ -196,7 +196,7 @@
   --text-xl: 1.5rem;
   --touch: 44px;
   --column: 600px;
-  --list-width: 340px;
+  --list-width: 300px;   /* 4차-3 결정 3(오너 2026-12-05): 목록 300 — 2열·3열 같은 폭 */
 }
 
 /* ---------- 낮불(day) — hande-tokens.json color.day ----------
@@ -1166,7 +1166,7 @@ ul.files .download { flex: none; min-height: 32px; }
   .bubble { max-width: min(70%, 640px); }
 }
 @media (min-width: 1280px) {
-  :root { --list-width: 380px; --box-width: 380px; }
+  :root { --box-width: 320px; }   /* 4차-3 결정 3: 300 / 나머지 / 320 (전 380 / 나머지 / 380) */
   .room-screen { padding: 0 var(--space-8); }
   /* 3열 구도: 목록 | 대화 | 파일보관함 — 보관함은 늘 보이고 토글·닫기는 숨긴다 */
   main.shell[data-box] .pane-box { display: flex; flex: 0 0 var(--box-width); border-left: var(--line-w) solid var(--line); }
