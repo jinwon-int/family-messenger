@@ -36,7 +36,7 @@ func TestPolicyLimitRejectionIsLogged(t *testing.T) {
 	}
 	code, raw := approve("alice-dev-over", base)
 	if code != http.StatusBadRequest || errField(t, raw) != "bad_candidate" {
-		t.Fatalf("fifth active device: %d %s", code, raw)
+		t.Fatalf("active device over MaxActivePerActor: %d %s", code, raw)
 	}
 	want := fmt.Sprintf("devices: rejected by policy limit: limit=active_per_actor current=%d max=%d",
 		devicepolicy.MaxActivePerActor+1, devicepolicy.MaxActivePerActor)

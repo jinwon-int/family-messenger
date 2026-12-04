@@ -33,7 +33,7 @@ E1(첫 기기)·E3/E4(폐기)·registrar 전멸 복구는 여전히 운영자 CL
 
 ## v4 스키마
 
-v1 `devices` 배열과의 차이는 #177 §3.1의 그것 하나: **actor당 기기 N개(활성 상한 4)
+v1 `devices` 배열과의 차이는 #177 §3.1의 그것 하나: **actor당 기기 N개(활성 상한 6 — #177 Q2의 4를 2026-12-04 6으로 올림)
 + `approved_by` 증거 객체**. v2/v3(successor·activation)는 폐기된다.
 
 | 필드 | 값 |
@@ -48,7 +48,9 @@ v1 `devices` 배열과의 차이는 #177 §3.1의 그것 하나: **actor당 기�
 | `approved_by` | 최대 1회: `{device_id, revision}` — 승인 기기 + 그 승인이 허가한 revision |
 | `roles` | (#574) 역할 집합, 정렬·중복 없음. 현재 `["registrar"]` 하나. 비어 있으면 **키 자체를 쓰지 않는다**(`omitempty`) — #574 이전 레코드의 바이트·`policy_sha256`·체인 링크가 그대로다. 활성 기기에만 있고 tombstone은 비운다 |
 
-불변식(전부 체인 재생 시 강제): active ≤32기기(전 actor 합)·기록 총 ≤96(폐기 tombstone 포함 — #421: tombstone 은 id·키 재사용 금지와 `approved_by` 해석에 남아야 하지만 active 상한에서는 뺀다; 96개 최악 기록도 64 KiB 안), actor당 active ≤4, id·키 전역 유일,
+actor당 활성 상한 4 → 6(2026-12-04): owner 4칸(iPhone·웹·Android 2대)이 다 차서 올렸다. **한 방향이다** — 어떤 actor든 활성 5번째 기기가 체인에 들어가면, 상한 4로 빌드된 릴레이·`native-devices`는 그 체인을 재생할 때 거부한다. 따라서 상한을 올린 판으로 **모든 릴레이 호스트(대기·복원 대상 포함)와 `native-devices`를 먼저 바꾼 뒤에만** 5번째 기기를 등록하고, 그 뒤로는 상한 4 시절의 롤백용 릴레이 바이너리로 되돌릴 수 없다.
+
+불변식(전부 체인 재생 시 강제): active ≤32기기(전 actor 합)·기록 총 ≤96(폐기 tombstone 포함 — #421: tombstone 은 id·키 재사용 금지와 `approved_by` 해석에 남아야 하지만 active 상한에서는 뺀다; 96개 최악 기록도 64 KiB 안), actor당 active ≤6, id·키 전역 유일,
 fingerprint=key 해시 일치, `trusted` acceptance에는 `approved_by` 필수, 삭제·재활성
 불가, 불변 필드(id·actor·subject·key·fingerprint·acceptance) 변경 불가, `roles`는 활성
 기기에서만 바뀌고 폐기 시 비워진다.

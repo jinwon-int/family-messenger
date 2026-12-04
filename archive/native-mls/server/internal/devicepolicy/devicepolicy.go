@@ -5,7 +5,7 @@
 //	lock              — zero-size flock anchor, same conventions as the v1 auth policy
 //
 // v4 differs from the operational v1 device list in exactly the #177 §3.1 ways:
-// the one-device-per-actor constraint is lifted (≤4 active per actor, ≤32 total,
+// the one-device-per-actor constraint is lifted (≤6 active per actor, ≤32 total,
 // IDs and signing keys still globally unique) and an `approved_by` evidence object
 // may be written once per device (at trusted-device enrollment, or at a
 // device-signed revocation). Old binaries reject v4 structurally: the operational
@@ -60,8 +60,15 @@ const (
 	// present) still encode under MaxDevicePolicyBytes — pinned by
 	// TestMaxDeviceRecordsFitPolicyBytes. Revision compaction (#421) is what
 	// eventually retires tombstones.
-	MaxDeviceRecords  = 96
-	MaxActivePerActor = 4
+	MaxDeviceRecords = 96
+	// MaxActivePerActor bounds one actor's active devices. #177 Q2 chose 4
+	// (phone · tablet · PC · spare, owner 2026-09-21); raised 4 → 6 on 2026-12-04
+	// when the owner's four slots were full (iPhone · web · two Android devices).
+	// One-way for a live chain once any actor holds a 5th active device: a binary
+	// built with 4 rejects that chain on replay, so every relay host that may serve
+	// or restore it (standby included) and native-devices must run this value first,
+	// and older relay binaries kept for rollback stop being usable from then on.
+	MaxActivePerActor = 6
 	// MaxPendingPolicyFiles bounds the leftover staging files (interrupted
 	// writeDevicePolicyRevision writes) a read tolerates before the
 	// directory itself counts as corrupt (G-M7).
