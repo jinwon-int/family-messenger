@@ -1963,5 +1963,284 @@
    "entries": [],
    "expected": null
   }
+ ],
+ "roomListAsk": [
+  {
+   "name": "agent direct-answer line -> ask (first line text)",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "확인해 줘",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    },
+    {
+     "kind": "text",
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "ask": "정부24 신청내역의 처리 상태를 알려 주세요."
+   }
+  },
+  {
+   "name": "english marker, any case",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "Done.\n\n**[Direct Answer]** Which server URL?",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "ask": "Which server URL?"
+   }
+  },
+  {
+   "name": "whole line bold -> trailing ** removed",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "**[직접 답변] 정부24 신청내역의 처리 상태를 알려 주세요.**",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "ask": "정부24 신청내역의 처리 상태를 알려 주세요."
+   }
+  },
+  {
+   "name": "empty marker line -> question from following lines, joined with spaces",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "**[직접 답변]**\n서버 주소를\n알려 주세요.\n\n다음 단계는 그 뒤입니다.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "ask": "서버 주소를 알려 주세요."
+   }
+  },
+  {
+   "name": "several markers -> first one",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "**[직접 답변]** 첫 질문\n**[직접 답변]** 둘째 질문",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "ask": "첫 질문"
+   }
+  },
+  {
+   "name": "skill line at the end is ignored",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.\n\n📘 pr-review · ios-build",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "ask": "정부24 신청내역의 처리 상태를 알려 주세요."
+   }
+  },
+  {
+   "name": "service bot direct answer counts",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "ask": "정부24 신청내역의 처리 상태를 알려 주세요."
+   }
+  },
+  {
+   "name": "system line after the question is skipped -> still ask",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "system",
+     "body": "방 설정이 바뀌었습니다",
+     "isAgent": false,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "ask": "정부24 신청내역의 처리 상태를 알려 주세요."
+   }
+  },
+  {
+   "name": "my reply after the question -> null",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "처리 완료로 나와요",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "another person after the question -> null",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "저도 궁금해요",
+     "isAgent": false,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "agent attachment after the question -> null",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "attachment",
+     "body": "",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "marker in a person's message -> null",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": false,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "marker in my own message -> null",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "marker inside a code fence -> null",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "예시:\n```\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.\n```",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "marker mid-line -> null",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "다음 줄에 **[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "marker inside a list item -> null",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "- **[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "plain agent message -> null",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "작업을 마쳤습니다.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "empty room -> null",
+   "entries": [],
+   "expected": null
+  }
  ]
 }

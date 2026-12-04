@@ -309,12 +309,14 @@ function fireMark(level, size = 26) {
 /**
  * 방 행 미리보기 자리(#870, AGENT-CHOICES §7): 답변 필요 > status-v1 Working/Waiting 줄(#560) > 원래 미리보기.
  * 꺼진 자리(정지·닫힘)는 늘 원래 미리보기다. 순수 함수 — DOM 없는 CI 테스트용.
- * @param {{state?: string, preview?: string, working?: string|null, answer?: {mode: string, count: number, number: number, label: string}|null}} room
+ * 답변 필요는 열린 카드(`{mode, count, number, label}`)와 직접 답변(`{ask}`, §7.1 · #954) 두 모양이다.
+ * @param {{state?: string, preview?: string, working?: string|null, answer?: {mode: string, count: number, number: number, label: string}|{ask: string}|null}} room
  * @returns {{kind: 'answer'|'working'|'preview', text: string}}
  */
 export function roomPreviewSlot(room) {
   const out = room.state === 'halted' || room.state === 'closed';
   if (!out && room.answer && typeof room.answer.label === 'string') return { kind: 'answer', text: strings.rooms.answerPreview(room.answer) };
+  if (!out && room.answer && typeof room.answer.ask === 'string' && room.answer.ask) return { kind: 'answer', text: strings.rooms.askPreview(room.answer.ask) };
   if (!out && typeof room.working === 'string' && room.working) return { kind: 'working', text: room.working };
   return { kind: 'preview', text: room.preview || (out ? strings.rooms.closedPreview : strings.rooms.noMessages) };
 }

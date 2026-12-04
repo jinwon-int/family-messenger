@@ -43,3 +43,11 @@ test('roomListItem 은 roomPreviewSlot 으로 미리보기 자리를 정하고 �
   assert.match(body, /'data-testid': 'room-answer'/);
   assert.match(body, /slot\.kind, slot\.text/, '행 signature 에 미리보기 종류·글이 들어가 바뀌면 다시 그린다');
 });
+
+test('직접 답변(§7.1, #954)도 「답변 필요」 자리 — Working 줄보다 앞서고, 꺼진 자리는 원래 미리보기', () => {
+  const ask = { ask: '정부24 신청내역의 처리 상태를 알려 주세요.' };
+  assert.deepEqual(roomPreviewSlot({ state: 'joined', preview: 'x', working: '⏳ Working', answer: ask }),
+    { kind: 'answer', text: '직접 답변 · 정부24 신청내역의 처리 상태를 알려 주세요.' });
+  assert.equal(roomPreviewSlot({ state: 'closed', preview: 'x', working: null, answer: ask }).kind, 'preview');
+  assert.equal(roomPreviewSlot({ state: 'joined', preview: 'x', working: null, answer: { ask: '' } }).kind, 'preview');
+});
