@@ -6,6 +6,9 @@ extension Strings {
     static let attachMenu = "첨부"
     static let attachPhoto = "사진 보내기"
     static let attachFile = "파일 보내기"
+    /// #947: 「+」 메뉴의 카메라 — 시스템 카메라로 한 장 찍어 바로 보낸다(카메라가 있는 기기에서만 보인다).
+    static let attachCamera = "사진 찍기"
+    static let attachCameraUnreadable = "찍은 사진을 읽지 못했습니다. 다시 찍어 주세요."
     static let attachPreparing = "첨부 준비 중…"
     static let attachPhotoUnreadable = "사진을 읽지 못했습니다. 다른 사진을 골라 주세요."
     static let attachFileUnreadable = "파일을 읽지 못했습니다."

@@ -23,6 +23,9 @@ import java.io.IOException
 object AttachmentIo {
     private const val TAG = "hande.attach"
     private const val SHARED_DIR = "attachments"
+    /** #947 「사진 찍기」 임시 파일(cache `camera/`). 시작 때 통째로 지우지 않는다 — 카메라 앱에 가 있는 사이 프로세스가 죽었다 살아나면 찍은 사진이 여기 있다. */
+    private const val CAMERA_DIR = "camera"
+    private const val CAMERA_STALE_MS = 24L * 60 * 60 * 1000
     /** 뷰어 이미지의 긴 변(px) — 큰 사진도 메모리를 넘지 않게 줄여 디코딩한다(원본은 공유로). */
     private const val MAX_VIEW_SIDE = 2048
 
@@ -38,6 +41,29 @@ object AttachmentIo {
     fun clearShared(context: Context) {
         File(context.cacheDir, SHARED_DIR).deleteRecursively()
         clearPdfOpenDir(context) // #698 C3: 앱 안 PDF 뷰어가 남긴 `hande-open/`
+        clearStaleCamera(context)
+    }
+
+    /** #947: 시스템 카메라 앱이 찍은 사진을 써 넣을 빈 임시 파일의 content:// URI(`<패키지>.files` FileProvider, cache `camera/`). */
+    fun newCameraUri(context: Context): Uri {
+        val dir = File(context.cacheDir, CAMERA_DIR).apply { mkdirs() }
+        val file = File(dir, "photo-${System.currentTimeMillis()}.jpg")
+        return FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+    }
+
+    /** #947: 보냈거나 취소한 카메라 임시 파일을 지운다(없으면 조용히). */
+    fun deleteCameraFile(context: Context, uri: Uri) {
+        try {
+            context.contentResolver.delete(uri, null, null)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "camera temp file not deleted: ${e.javaClass.simpleName}")
+        }
+    }
+
+    /** #947: 하루 넘은 카메라 임시 파일만 지운다(보내기 전에 앱이 끝난 경우의 찌꺼기). */
+    private fun clearStaleCamera(context: Context) {
+        val cutoff = System.currentTimeMillis() - CAMERA_STALE_MS
+        File(context.cacheDir, CAMERA_DIR).listFiles()?.forEach { if (it.lastModified() < cutoff) it.delete() }
     }
 
     /** `OpenDocument` 로 고른 파일을 읽는다(크기 상한 50 MiB — 넘으면 읽지 않는다). IO 스레드에서 부른다. */

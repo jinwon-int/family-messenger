@@ -36,6 +36,7 @@ struct RoomView: View {
     @State private var pickedPhoto: PhotosPickerItem?
     @State private var showPhotoPicker = false
     @State private var showFileImporter = false
+    @State private var showCamera = false // #947 「사진 찍기」
     /// 「선택해서 복사」 창에 띄울 글(말풍선 꾹 누르기 메뉴). 행이 아니라 방에 둔다 — lazy 행이 화면 밖으로 나가도 창이 닫히지 않게.
     @State private var selecting: SelectableMessage?
     /// 꾹 누르기 「답장」으로 고른 글 — 작성창 위 띠로 보이고, 보낼 때 본문 앞에 인용 한 줄로 붙는다(2026-11-09).
@@ -422,6 +423,11 @@ struct RoomView: View {
             pickedPhoto = nil
             Task { await sendPhoto(item) }
         }
+        // #947: 시스템 카메라는 전체 화면으로(시트로 띄우면 셔터 아래가 잘린다).
+        .fullScreenCover(isPresented: $showCamera) {
+            CameraPicker(isPresented: $showCamera) { image in Task { await sendCapturedPhoto(image) } }
+                .ignoresSafeArea()
+        }
     }
 
     private var typingText: some View {
@@ -538,6 +544,10 @@ struct RoomView: View {
             // `PhotosPicker` 를 Menu 항목으로 두면 iOS 가 선택 창을 띄우지 않는다(build 13 실기기: 파일은 뜨고 사진은 안 뜸).
             // 메뉴는 플래그만 올리고, 선택 창은 뷰에 붙인 `.photosPicker(isPresented:)` 수정자가 띄운다.
             Menu {
+                // #947: 카메라가 있는 기기에서만(시뮬레이터·카메라 없는 iPad 는 숨김).
+                if CameraPicker.isAvailable {
+                    Button { showCamera = true } label: { Label(Strings.attachCamera, systemImage: "camera") }
+                }
                 Button { showPhotoPicker = true } label: { Label(Strings.attachPhoto, systemImage: "photo") }
                 Button { showFileImporter = true } label: { Label(Strings.attachFile, systemImage: "doc") }
             } label: {
@@ -956,7 +966,7 @@ struct RoomView: View {
     }
 
     private var keysBlocked: Bool {
-        navigator.path.last != room || showInvite || muteFailed || selecting != nil || showPhotoPicker || showFileImporter
+        navigator.path.last != room || showInvite || muteFailed || selecting != nil || showPhotoPicker || showFileImporter || showCamera
             || PhotoViewerPresence.active
     }
 
@@ -1129,6 +1139,17 @@ struct RoomView: View {
         defer { attachBusy = false }
         guard let raw = try? await item.loadTransferable(type: Data.self) else { model.noteError(Strings.attachPhotoUnreadable); return }
         guard let prepared = AttachmentPreparer.preparePhoto(raw) else { model.noteError(Strings.attachmentTooLarge(raw.count)); return }
+        await model.sendAttachment(room: room, data: prepared)
+    }
+
+    /// #947: 카메라로 찍은 한 장 → JPEG(방향은 `jpegData` 가 EXIF 로 담는다) → 사진 선택과 같은 준비·전송 경로.
+    private func sendCapturedPhoto(_ image: UIImage) async {
+        attachBusy = true
+        defer { attachBusy = false }
+        guard let raw = image.jpegData(compressionQuality: 0.9) else { model.noteError(Strings.attachCameraUnreadable); return }
+        guard let prepared = AttachmentPreparer.preparePhoto(raw) ?? AttachmentPreparer.shrink(image) else {
+            model.noteError(Strings.attachmentTooLarge(raw.count)); return
+        }
         await model.sendAttachment(room: room, data: prepared)
     }
 

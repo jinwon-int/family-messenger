@@ -168,6 +168,11 @@ object Strings {
     const val attachmentEmpty = "빈 파일은 보낼 수 없어요"
     const val attachmentUnreadable = "고른 파일을 읽을 수 없어요"
     const val attachButton = "첨부 보내기"
+    // #947: 첨부 버튼 메뉴 — 카메라로 바로 찍기 · 기존 시스템 선택기(사진·파일). iOS 「사진 찍기」와 같은 말.
+    const val takePhoto = "사진 찍기"
+    const val attachPickFile = "사진·파일 보내기"
+    const val cameraNoApp = "카메라를 열 수 없어요"
+    const val cameraUnreadable = "찍은 사진을 읽지 못했어요. 다시 찍어 주세요."
     const val attachmentShare = "공유"
     const val attachmentOpenWith = "다른 앱으로 열기"
     const val attachmentNoApp = "열 수 있는 앱이 없어요"
