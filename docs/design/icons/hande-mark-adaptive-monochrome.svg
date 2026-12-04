@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<g transform="translate(512 512) scale(0.7) translate(-512 -468)">
+<g transform="translate(512 806) scale(3) translate(-500 -574)"><path d="M502 392C512 432 556 462 552 512C549 548 527 574 500 574C473 574 451 548 448 514C446 488 458 468 468 452C470 466 476 474 484 478C480 446 492 420 502 392Z" fill="#FFFFFF" fill-opacity=".7"/><g transform="translate(500 566) scale(1.42) translate(-500 -566)"><path d="M500 498C506 514 520 524 518 542C517 556 510 564 500 564C490 564 483 556 482 542C481 530 490 518 500 498Z" fill="#FFFFFF"/></g></g>
+<circle cx="246" cy="742" r="72" fill="#FFFFFF" fill-opacity=".85"/>
+<path d="M778 663L857 742L778 821L699 742Z" fill="#FFFFFF" fill-opacity=".6"/>
+<circle cx="512" cy="156" r="26" fill="#FFFFFF"/>
+</g>
+</svg>
