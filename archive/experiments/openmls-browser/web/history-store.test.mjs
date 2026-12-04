@@ -86,3 +86,32 @@ test('file-v2 rows: descriptor text only, bounded, v:2 object, no bytes', async 
   assert.equal(validRow(text(1)).header.kind, 'text');
   assert.equal(validRow(file(2, [1, 2])).header.size, 2);
 });
+
+// #943: a backlog fetched at once shared one received_at, so the timeline showed a 01:00
+// message at 09:47. Rows may carry the relay's posting time; rows written before do not.
+test('posted_at: optional relay posting time on text, attachment and file-v2 rows', () => {
+  const at = 1_796_313_606_000;
+  const t = validRow({...text(2837, 'notice'), posted_at: at});
+  assert.equal(t.header.posted_at, at);
+  assert.equal(validRow({...file(5, [1]), posted_at: at}).header.posted_at, at);
+  const desc = JSON.stringify({v: 2, blob: 'b'.repeat(64), size: 1, name: 'a.txt', key: 'k', nonce: 'n'});
+  assert.equal(validRow({seq: 6, sender: 'owner-iphone-1', client: '', kind: 'file-v2', text: desc, bytes: [], posted_at: at}).header.posted_at, at);
+  assert.equal(Object.hasOwn(validRow(text(7)).header, 'posted_at'), false, 'absent stays absent');
+  for (const bad of [0, -1, 1.5, '1796313606000', null, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => validRow({...text(8), posted_at: bad}), /rejected/, String(bad));
+  }
+});
+
+test('posted_at: header round trip, and pre-#943 headers still decode', () => {
+  const at = 1_796_313_606_000;
+  const {header} = validRow({...text(9, 'round trip'), posted_at: at});
+  const back = decodeHeader(encodeHeader(header, 1_796_343_000_000), 9);
+  assert.deepEqual(back, {...header, received_at: 1_796_343_000_000});
+  assert.equal(back.posted_at, at);
+  const old = decodeHeader(encodeHeader(validRow(text(10)).header, 1_700_000_000_000), 10);
+  assert.equal(Object.hasOwn(old, 'posted_at'), false);
+  const enc = o => new TextEncoder().encode(JSON.stringify(o));
+  const base = {seq: 11, sender: 's', client: '', kind: 'text', text: 'x', size: 0, received_at: 1};
+  assert.throws(() => decodeHeader(enc({...base, posted_at: 'soon'}), 11), /rejected/, 'posted_at must be a time');
+  assert.throws(() => decodeHeader(enc({...base, extra: 1}), 11), /rejected/, 'unknown keys still refused');
+});

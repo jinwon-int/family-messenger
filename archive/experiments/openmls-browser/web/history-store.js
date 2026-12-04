@@ -9,8 +9,12 @@
 //
 // Layout (database `<mls database>-history`, version 1):
 //   rows  key seq → {sealed, blob}   sealed = header JSON {seq, sender, client, kind,
-//                                     text, size, received_at}; blob = sealed blob
-//                                     length (0 for text)
+//                                     text, size, received_at[, posted_at]}; blob =
+//                                     sealed blob length (0 for text)
+// received_at is when this device stored the row; posted_at (optional, ms, #943) is the
+// relay's created_at for that seq. A device that was offline fetches a backlog at once,
+// so received_at would show every message of that backlog at the same minute — the
+// timeline shows posted_at when present. Rows written before #943 have no posted_at.
 //   blobs key seq → {sealed}          attachment bytes, sealed separately so the
 //                                     timeline lists without opening files
 // Retention: at most MAX_ROWS rows and MAX_BYTES of sealed bytes, oldest seq first.
@@ -22,6 +26,10 @@ export const MAX_ROWS = 2000, MAX_BYTES = 200 * 1024 * 1024, LIST_LIMIT = 500;
 export const MAX_TEXT = 64 * 1024, MAX_BLOB = 5 * 1024 * 1024 + 4096;
 export const MAX_DESCRIPTOR = 4096;   // file-v2 descriptor JSON (#499, FILE-V2.md)
 const ROW_KEYS = ['seq', 'sender', 'client', 'kind', 'text', 'size', 'received_at'];
+const ROW_KEYS_POSTED = [...ROW_KEYS, 'posted_at'];
+const sameKeys = (object, keys) => Object.keys(object).sort().join(',') === keys.slice().sort().join(',');
+/** A relay timestamp in ms: a positive safe integer (the relay's created_at is whole seconds). */
+const validPostedAt = v => Number.isSafeInteger(v) && v > 0;
 const utf8 = s => new TextEncoder().encode(s);
 const fail = () => { throw new Error('rejected'); };
 const ident = v => typeof v === 'string' && /^[a-zA-Z0-9_.:-]{1,64}$/.test(v);
@@ -34,18 +42,21 @@ export const historyAd = (identity, room, seq, part) =>
 /** Validate a page-supplied row; returns the header and the attachment bytes (or null). */
 export function validRow(row) {
   if (!row || Object.getPrototypeOf(row) !== Object.prototype) fail();
-  const keys = Object.keys(row).sort().join(',');
-  if (keys !== ['bytes', 'client', 'kind', 'sender', 'seq', 'text'].join(',')) fail();
+  const base = ['bytes', 'client', 'kind', 'sender', 'seq', 'text'];
+  const posted = Object.hasOwn(row, 'posted_at');
+  if (!sameKeys(row, posted ? [...base, 'posted_at'] : base)) fail();
   const {seq, sender, client, kind, text, bytes} = row;
   if (!Number.isSafeInteger(seq) || seq < 1 || !ident(sender) || !(client === '' || ident(client))) fail();
+  if (posted && !validPostedAt(row.posted_at)) fail();
+  const at = posted ? {posted_at: row.posted_at} : {};
   if (kind === 'text') {
     if (typeof text !== 'string' || utf8(text).length > MAX_TEXT || !Array.isArray(bytes) || bytes.length !== 0) fail();
-    return {header: {seq, sender, client, kind, text, size: 0}, blob: null};
+    return {header: {seq, sender, client, kind, text, size: 0, ...at}, blob: null};
   }
   if (kind === 'attachment') {
     if (text !== '' || !Array.isArray(bytes) || bytes.length > MAX_BLOB ||
         !bytes.every(b => Number.isInteger(b) && b >= 0 && b <= 255)) fail();
-    return {header: {seq, sender, client, kind, text: '', size: bytes.length}, blob: Uint8Array.from(bytes)};
+    return {header: {seq, sender, client, kind, text: '', size: bytes.length, ...at}, blob: Uint8Array.from(bytes)};
   }
   if (kind === 'file-v2') {
     // #499 detached attachment: only the descriptor JSON (≤ 4 KiB, a v:2 object) — never
@@ -56,7 +67,7 @@ export function validRow(row) {
     let d;
     try { d = JSON.parse(text); } catch (_) { fail(); }
     if (!d || typeof d !== 'object' || Array.isArray(d) || d.v !== 2) fail();
-    return {header: {seq, sender, client, kind, text, size: 0}, blob: null};
+    return {header: {seq, sender, client, kind, text, size: 0, ...at}, blob: null};
   }
   fail();
 }
@@ -66,7 +77,8 @@ export function encodeHeader(header, receivedAt) {
 }
 export function decodeHeader(plain, seq) {
   const header = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(plain));
-  if (!header || Object.keys(header).sort().join(',') !== ROW_KEYS.slice().sort().join(',') || header.seq !== seq) fail();
+  if (!header || typeof header !== 'object' || header.seq !== seq) fail();
+  if (!sameKeys(header, ROW_KEYS) && !(sameKeys(header, ROW_KEYS_POSTED) && validPostedAt(header.posted_at))) fail();
   return header;
 }
 
