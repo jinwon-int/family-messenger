@@ -10,6 +10,14 @@ extension Strings {
     static let skillsLabel = "사용한 스킬"
     /// #913 에이전트 「직접 답변」 줄(선택지 없는 필수 질문) 앞 라벨 — 웹 strings.chat.directAnswerLabel · Android Strings.directAnswerLabel 과 같은 말.
     static let directAnswerLabel = "직접 답변"
+    /// 리디자인 4차-3 결정 1(#954): 에이전트의 긴 답 = 보고서 카드 — 웹 strings.chat.reportLabel · reportCollapse · reportExpand · reportCode 와 같은 말.
+    static let reportLabel = "보고서"
+    static let reportCollapse = "접기"
+    static let reportExpand = "펼치기"
+    /// 보고서 카드의 코드 블록(기본 접힘) 머리: 「코드 5줄」.
+    static func reportCode(_ lines: Int) -> String { "코드 \(lines)줄" }
+    /// 카드 머리: 「보고서 · 오후 3:58」 — 시각을 숨기는 행이면 「보고서」만.
+    static func reportHead(_ time: Date?) -> String { time.map { "\(reportLabel) · \(messageTime($0))" } ?? reportLabel }
     static func approvalTitle(_ name: String) -> String { "\(name)\(subjectParticle(name)) 허락을 구합니다" }
     // subjectParticle 은 Strings.swift(타닥타닥 라벨과 공용).
     /// 허락 카드 본문 줄 머리(디자인 1차: 대상·내용·영향 3줄 고정). 봇이 방 명령에 3줄을 보낸다(#619) — 그 밖의 요청은 「내용」 한 줄.
@@ -62,6 +70,10 @@ extension Strings {
     }
     /// 화면 낭독기: 「답변 필요, 하나만 선택 · 3개 · 1. …」.
     static func answerNeededListAccessibility(_ a: AgentChoices.RoomAnswer) -> String { "답변 필요, \(answerNeededPreview(a))" }
+    /// §7.1(#954): 카드 없이 「직접 답변」으로 물은 방 — 웹 strings.rooms.askPreview 와 같은 문구: 「직접 답변 · 서버 주소는?」.
+    static func askNeededPreview(_ question: String) -> String { "\(directAnswerLabel) · \(question)" }
+    /// 화면 낭독기: 「답변 필요, 직접 답변 · …」.
+    static func askNeededListAccessibility(_ question: String) -> String { "\(answerNeededPill), \(askNeededPreview(question))" }
     static func choiceNumberList(_ numbers: [Int]) -> String {
         Array(Set(numbers)).sorted().map { String($0) }.joined(separator: ", ")
     }

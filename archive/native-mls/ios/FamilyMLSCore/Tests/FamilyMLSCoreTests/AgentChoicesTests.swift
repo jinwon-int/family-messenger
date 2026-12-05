@@ -356,6 +356,35 @@ final class AgentChoicesTests: XCTestCase {
         }
     }
 
+    /// §7.1(#954): 직접 답변도 「답변 필요」 — 공유 벡터 roomListAsk(웹 roomAskNeeded 와 같은 답). entry 매핑은 roomList 와 같다
+    /// (시스템 줄 entry 도 `.system` 기록으로 넣는다 — iOS 타임라인에는 시스템 줄이 있다).
+    func testRoomListAskVectors() throws {
+        let root = try loadRoot()
+        let vectors = try XCTUnwrap(root["roomListAsk"] as? [[String: Any]], "fixture must have a roomListAsk array")
+        XCTAssertGreaterThanOrEqual(vectors.count, 18)
+        for (idx, raw) in vectors.enumerated() {
+            let name = (raw["name"] as? String) ?? "roomListAsk[\(idx)]"
+            let entries = try XCTUnwrap(raw["entries"] as? [[String: Any]], "[\(name)] entries")
+            let records = try entries.enumerated().map { try roomListRecord(Int64($0.offset + 1), $0.element) }
+            let got = AgentChoices.roomAsk(records, roster: roster, myDevice: me, serviceActors: ["fleet"])
+            guard let expected = raw["expected"] as? [String: Any] else {
+                XCTAssertNil(got, "[\(name)] expected null, got \(String(describing: got))")
+                continue
+            }
+            let ask = try XCTUnwrap(expected["ask"] as? String, "[\(name)] ask")
+            XCTAssertEqual(got, ask, "[\(name)]")
+        }
+    }
+
+    func testRoomAskIgnoresUndecryptableTailAndUnlistedServiceBot() {
+        let ask = "**[직접 답변]** 서버 주소는?"
+        XCTAssertEqual(AgentChoices.roomAsk([rec(1, bot, ask), rec(2, other, "", kind: .undecryptable)], roster: roster, myDevice: me),
+                       "서버 주소는?")
+        // 서비스 봇은 serviceActors 로 넘겼을 때만.
+        XCTAssertNil(AgentChoices.roomAsk([rec(1, "fleet-bot", ask)], roster: roster, myDevice: me))
+        XCTAssertNil(AgentChoices.roomAsk([], roster: roster, myDevice: me))
+    }
+
     func testRoomAnswerIgnoresUndecryptableTail() {
         // 복호화 실패 줄은 「저장된 메시지」가 아니다(§2) — 그 뒤에 와도 카드는 열린 채다.
         let records = [rec(1, bot, choices), rec(2, other, "", kind: .undecryptable)]
