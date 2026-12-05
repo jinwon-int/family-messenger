@@ -184,6 +184,21 @@ final class AgentStringsTests: XCTestCase {
         XCTAssertEqual(Strings.typingLabel(["jinon86"]), "jinon86이 타닥타닥…")
     }
 
+    /// 리디자인 4차 1a(#954 ⑤⑥): 목록 관제판 · 활동 줄 문구 — 웹 strings.rooms.working · waiting · turnTitle · turnHint · kindLabel,
+    /// strings.chat.activity 와 같은 말. 활동 줄의 낭독 글은 칸 사이 실제 공백(웹 스모크 「mom 입력 중」).
+    func testBoardAndActivityStrings() {
+        XCTAssertEqual(Strings.roomWorking, "작업 중")
+        XCTAssertEqual(Strings.roomWaiting, "대기 중")
+        XCTAssertEqual(Strings.roomTurnTitle, "내 차례 — 답을 기다리는 방")
+        XCTAssertEqual(Strings.roomTurnHint, "답을 기다리는 방")
+        XCTAssertEqual(Strings.turnPill, "내 차례")
+        XCTAssertEqual(RoomBoard.Kind.allCases.map { Strings.roomKindLabel($0) }, ["에이전트 방", "대화방", "알림 봇 방"])
+        XCTAssertEqual(StatusActivity.Kind.allCases.map { Strings.activityLabel($0) }, ["입력 중", "생각하는 중", "작업 중", "대기 중"])
+        XCTAssertEqual(Strings.activityAccessibility(name: "mom", label: Strings.activityLabel(.typing), detail: ""), "mom 입력 중")
+        XCTAssertEqual(Strings.activityAccessibility(name: "서서", label: "작업 중", detail: "Bash: xcodebuild test"), "서서 작업 중 Bash: xcodebuild test")
+        XCTAssertEqual(Strings.activityAccessibility(name: "서서", label: nil, detail: "⏳ ?"), "서서 ⏳ ?")
+    }
+
     /// 오늘의 불 세기는 말로만(숫자 없음).
     func testFireLevelLabel() {
         XCTAssertEqual(Strings.fireLevelLabel(1), "오늘의 불 세기 조용함")
