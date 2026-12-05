@@ -46,6 +46,21 @@ data class AgentChoices(
      */
     data class RoomAnswer(val mode: Mode, val count: Int, val number: Int, val label: String)
 
+    /**
+     * 방의 열린 「내 차례」 하나(리디자인 4차 1b · #954 조각 ④, 웹 `openTurn`) — 카드·도크가 함께 쓴다. `index` 는 그 글의 타임라인 위치
+     * (= 대화방 LazyColumn 의 항목 번호, 언제나 마지막 저장 글), `seq` 는 그 글의 seq.
+     */
+    sealed class Turn {
+        abstract val index: Int
+        abstract val seq: Long
+
+        /** 열린 선택 카드 — 요약은 방 목록 「답변 필요」(§7 `roomAnswer`)와 같다(대표 항목 = 첫 권장, 없으면 1번). */
+        data class Choice(override val index: Int, override val seq: Long, val answer: RoomAnswer) : Turn()
+
+        /** 직접 답변 줄(§7.1 `roomAsk`) — 첫 질문 한 줄. */
+        data class Ask(override val index: Int, override val seq: Long, val ask: String) : Turn()
+    }
+
     companion object {
         // `.` 대신 줄 끝 문자를 뺀 묶음 — JVM `.`/`$` 의 줄 끝 규칙(마지막 \r 앞에서 `$` 일치 등)이 웹·iOS 와 달라지지 않게 matchEntire 로 쓴다.
         private val ITEM = Regex("^ {0,3}([0-9]{1,2})[.)][ \\t]+([^ \\t\\n\\r\\u2028\\u2029][^\\n\\r\\u2028\\u2029]*)$")
@@ -309,6 +324,27 @@ data class AgentChoices(
             val ask = AgentMarkdown.parseBlocks(AgentSkills.split(last.text).body)
                 .firstNotNullOfOrNull { it as? AgentMarkdown.Block.Ask } ?: return null
             return ask.text.replace(ASK_SPACES, " ").trim { it == ' ' }.ifEmpty { null }
+        }
+
+        /**
+         * 4차 1b(#954 ④, 웹 `openTurn` 과 같은 답): 방의 열린 「내 차례」 하나 — 새 판정은 없다. 열린 카드(§7 [roomAnswer])가 먼저,
+         * 없으면 직접 답변(§7.1 [roomAsk]). 둘 다 마지막 저장 글에만 생기므로 방당 많아야 하나다. 없으면 null.
+         */
+        fun openTurn(messages: List<MessageUi>): Turn? {
+            val last = messages.lastOrNull() ?: return null
+            val index = messages.size - 1
+            roomAnswer(messages)?.let { return Turn.Choice(index, last.seq, it) }
+            val ask = roomAsk(messages) ?: return null
+            return Turn.Ask(index, last.seq, ask)
+        }
+
+        /**
+         * 4차 1b(#954 ④, 웹 `answeredElsewhere`): `index` 번째 글 바로 다음 저장 글(답)을 이 기기(`myDevice`)가 아닌 곳에서 보냈는가 —
+         * 답한 접힌 줄의 「다른 기기에서 보냄」 꼬리말. 다음 글이 없거나 이 기기 ID 를 모르면 false.
+         */
+        fun answeredElsewhere(messages: List<MessageUi>, index: Int, myDevice: String?): Boolean {
+            val next = messages.getOrNull(index + 1) ?: return false
+            return next.sender.isNotEmpty() && !myDevice.isNullOrEmpty() && next.sender != myDevice
         }
 
         /** 타임라인 전체 → 글마다 카드(없거나 closed 면 null). 결과 크기 = `messages.size`. */

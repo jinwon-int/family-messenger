@@ -1,6 +1,7 @@
 // 디자인 2차-A 문구 조립 고정(ui/Strings.kt — android.* 없음): 후보 카드 시각 줄·지문 행 접근성·승인 꺼짐 문구. iOS `Strings+Onboarding.swift` 와 같은 결과.
 package com.seoyoon_family.hande.ui
 
+import com.seoyoon_family.hande.core.AgentChoices
 import com.seoyoon_family.hande.core.HardwareKeys
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -77,6 +78,34 @@ class StringsTest {
     @Test fun askNeededPreviewMatchesWeb() {
         assertEquals("직접 답변 · 서버 주소를 알려 주세요.", Strings.askNeededPreview("서버 주소를 알려 주세요."))
         assertEquals("답변 필요, 직접 답변 · 서버 주소?", Strings.askNeededA11y("서버 주소?"))
+    }
+
+    /** 4차 1b(#954 ④): 「내 차례」 머리 · 보내기 · 직접 답변 · 도크 — 웹 `my-turn.test.mjs` 의 문구 사례와 같다. */
+    @Test fun myTurnLabels() {
+        assertEquals("내 차례", Strings.choiceTurn)
+        assertEquals("하나만 선택", Strings.choiceKindOne)
+        assertEquals("여러 개 선택", Strings.choiceKindMany)
+        assertEquals("서서가 선택을 기다립니다", Strings.choiceChooseWho("서서"))
+        assertEquals("순욱이 답을 기다립니다", Strings.choiceAskWho("순욱"))
+        assertEquals("플릿 알림이 확인을 기다립니다", Strings.choiceConfirmWho("플릿 알림"))
+        assertEquals("🔔 플릿 알림이 확인을 기다립니다", Strings.choiceConfirmWho("🔔 플릿 알림"))
+        assertEquals("jinon이 선택을 기다립니다", Strings.choiceChooseWho("jinon"), "한글이 없으면 「이」")
+        assertEquals("고른 뒤 보내기", Strings.choiceSendIdle)
+        assertEquals("고른 뒤 보내기", Strings.choiceSendButton(emptyList(), sending = false))
+        assertEquals("1번 보내기", Strings.choiceSendButton(listOf(1), sending = false))
+        assertEquals("1, 3번 보내기", Strings.choiceSendButton(listOf(3, 1), sending = false))
+        assertEquals("보내는 중…", Strings.choiceSendButton(listOf(1), sending = true))
+        assertEquals("하나만 선택", Strings.choiceKind(AgentChoices.Mode.ONE, service = false))
+        assertEquals("알림 확인 · 하나만 선택", Strings.choiceKind(AgentChoices.Mode.ONE, service = true))
+        assertEquals("여러 개 선택", Strings.choiceKind(AgentChoices.Mode.MANY, service = false))
+        assertEquals("직접 답변", Strings.choiceAskKind)
+        assertEquals("입력창에 이 질문을 인용해 둡니다. 답은 평소처럼 씁니다.", Strings.choiceAskHint)
+        assertEquals("답 쓰기", Strings.choiceAskWrite)
+        assertEquals("다른 기기에서 보냄", Strings.choiceElsewhere)
+        assertEquals("하나만 선택 · 1. (권장) 웹부터 구현", Strings.choiceDockChoice(AgentChoices.RoomAnswer(AgentChoices.Mode.ONE, 3, 1, "(권장) 웹부터 구현")))
+        assertEquals("여러 개 선택 · 2. B", Strings.choiceDockChoice(AgentChoices.RoomAnswer(AgentChoices.Mode.MANY, 2, 2, "B")))
+        assertEquals("직접 답변 · 서버 주소?", Strings.choiceDockAsk("서버 주소?"))
+        assertEquals("질문으로 가기", Strings.choiceDockJump)
     }
 
     /** 4차-3 결정 1(#954): 보고서 카드 문구 — 웹 `report-card.test.mjs` 의 문구 사례와 같다. */
