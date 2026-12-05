@@ -103,6 +103,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -230,6 +231,7 @@ import com.seoyoon_family.hande.ui.theme.FieldLabel
 import com.seoyoon_family.hande.ui.theme.FingerprintList
 import com.seoyoon_family.hande.ui.theme.FlameIcon
 import com.seoyoon_family.hande.ui.theme.HandeCard
+import com.seoyoon_family.hande.ui.theme.HandeColors
 import com.seoyoon_family.hande.ui.theme.HandeIcons
 import com.seoyoon_family.hande.ui.theme.HandeOutlinedField
 import com.seoyoon_family.hande.ui.theme.HandeSegmented
@@ -1543,6 +1545,32 @@ fun RoomScreen(
     // agent-choices(#620 · §6 #671 PR D): 에이전트가 `[답변 필요]` 로 명시한 번호 선택지 → 말풍선 아래 카드(open/answered). 상태는 타임라인에서 계산(저장 안 함).
     val choiceCards = remember(room.messages) { AgentChoices.cards(room.messages) }
     val canChoose = halted == null && room.joined && live
+    // 4차 1b(#954 ④, 웹 `openTurn`): 방의 열린 「내 차례」 하나 — 직접 답변 카드와 입력창 위 도크가 쓴다. 꺼진 자리에는 없다(목록 「답변 필요」와 같다).
+    val turn = remember(room.messages, halted) { if (halted != null) null else AgentChoices.openTurn(room.messages) }
+    val askTurn = turn as? AgentChoices.Turn.Ask
+    // 도크: 차례 글(항목)이 타임라인 보이는 칸 밖일 때만. 아직 배치 전(보이는 항목 없음)이면 숨긴다.
+    val turnIndex = turn?.index
+    val dockShown by remember(turnIndex, listState) {
+        derivedStateOf {
+            val visible = listState.layoutInfo.visibleItemsInfo
+            turnIndex != null && visible.isNotEmpty() && visible.none { it.index == turnIndex }
+        }
+    }
+    // 「질문으로 가기」: 그 글로 스크롤하고, 카드가 있는 항목 아래끝이 칸 아래에 닿게 더 내린다(카드는 말풍선 아래에 붙는다).
+    val jumpToTurn: () -> Unit = {
+        val index = turnIndex
+        if (index != null) {
+            alertScope.launch {
+                listState.animateScrollToItem(index)
+                val info = listState.layoutInfo
+                val item = info.visibleItemsInfo.firstOrNull { it.index == index }
+                if (item != null) {
+                    val over = item.offset + item.size - (info.viewportEndOffset - info.afterContentPadding)
+                    if (over > 0) listState.animateScrollBy(over.toFloat())
+                }
+            }
+        }
+    }
     // #690 v2: 이 세션의 미리보기 사이트 목록(받기 전·실패 = v1 폴백). 목록이 도착하면 보이는 말풍선이 링크·카드를 다시 정한다.
     val sitesFlow = remember(previews) { previews?.sites ?: MutableStateFlow(PreviewSites.FALLBACK) }
     val sites by sitesFlow.collectAsStateWithLifecycle()
@@ -1600,6 +1628,19 @@ fun RoomScreen(
     fun startReply(m: MessageUi) {
         if (!hasComposer) return
         replying = ReplyTarget(name = AgentActors.displayName(m.sender), seq = m.seq.takeIf { it > 0 }, original = m.text)
+        keyCursor = null
+        selectingByKey = false
+        runCatching { composerFocus.requestFocus() }
+    }
+    /**
+     * 4차 1b(#954 ④, 웹 `quoteIntoDraft`) 직접 답변 카드 「답 쓰기」: 질문을 `> 질문` 한 줄로 작성창 맨 앞에 인용한다 — 이미 있으면 두 번 넣지 않는다.
+     * 커서는 글 끝, 작성창에 포커스. 답은 평소처럼 쓰고 보낸다.
+     */
+    fun quoteIntoDraft(question: String) {
+        if (!hasComposer) return
+        val quote = "> ${question.replace(TURN_QUOTE_SPACES, " ").trim()}\n"
+        val next = if (draft.startsWith(quote)) draft else quote + draft
+        setComposer(TextFieldValue(next, TextRange(next.length)))
         keyCursor = null
         selectingByKey = false
         runCatching { composerFocus.requestFocus() }
@@ -1772,6 +1813,8 @@ fun RoomScreen(
             ) {
                 itemsIndexed(room.messages, key = { _, m -> "${m.sender}-${m.seq}" }) { i, m ->
                     val card = choiceCards.getOrNull(i)
+                    // 4차 1b(#954 ④): 선택 카드가 없는 마지막 에이전트·알림 봇 글의 「직접 답변」 → 「내 차례」 카드(답 쓰기).
+                    val ask = if (card == null && askTurn != null && askTurn.index == i && askTurn.seq == m.seq) askTurn else null
                     val onAttachment = if (m.attachment) openAttachment?.let { open -> { open(m) } } else null
                     // #698 C2: 사진 첨부는 말풍선에 썸네일(보이는 행만 받아 디코드, 메모리 LRU 만).
                     val thumb = if (m.attachment && onAttachmentPreview != null && onOpenAttachment != null) {
@@ -1787,20 +1830,29 @@ fun RoomScreen(
                                 onReplyQuote = onReplyQuote,
                                 onReply = if (hasComposer) ({ startReply(m) }) else null,
                                 onSelectCopy = { text -> selectCopyText = text },
+                                hideAsk = ask != null,
                             ) { id -> onAlertRef(i, id) }
                         }
                     }
-                    if (card == null) {
-                        row()
-                    } else {
+                    if (card != null) {
                         Column(Modifier.fillMaxWidth()) {
                             row()
                             AgentChoicesCard(
                                 m, card, enabled = canChoose && choiceSending[m.seq] != true,
                                 picked = choicePicked(card, choicePicks[m.seq].orEmpty()), onPicked = { choicePicks[m.seq] = it },
                                 onSend = { text -> sendChoice(m.seq, text) },
+                                sending = choiceSending[m.seq] == true,
+                                // 4차 1b: 답이 이 기기가 아닌 내 다른 기기에서 왔으면 접힌 줄에 「다른 기기에서 보냄」.
+                                elsewhere = card.state is AgentChoices.State.Answered && AgentChoices.answeredElsewhere(room.messages, i, ui.deviceId),
                             )
                         }
+                    } else if (ask != null) {
+                        Column(Modifier.fillMaxWidth()) {
+                            row()
+                            AskTurnCard(m, ask.ask, enabled = canChoose, onWrite = { quoteIntoDraft(ask.ask) })
+                        }
+                    } else {
+                        row()
                     }
                     }
                 }
@@ -1808,6 +1860,15 @@ fun RoomScreen(
                 items(room.outgoing, key = { "out:${it.id}" }) { o -> OutgoingRow(o, onRetrySend = if (live) onRetrySend else null) }
                 // status-v1(#560): 보낸이별 임시 말풍선 하나 — 키가 보낸이라 제자리에서 본문만 바뀐다.
                 items(room.statuses, key = { "status:${it.sender}" }) { s -> StatusRow(s) }
+            }
+            // 4차 1b(#954 ④): 입력창 위 「내 차례」 도크 — 열린 카드·직접 답변 글이 화면 밖일 때만. 꺼진 자리에는 차례가 없다(`turn` = null).
+            val dockTurn = turn
+            if (dockShown && dockTurn != null && halted == null) {
+                val summary = when (dockTurn) {
+                    is AgentChoices.Turn.Choice -> Strings.choiceDockChoice(dockTurn.answer)
+                    is AgentChoices.Turn.Ask -> Strings.choiceDockAsk(dockTurn.ask)
+                }
+                TurnDock(summary, onJump = jumpToTurn)
             }
             if (halted != null) {
                 HaltedBox(halted)
@@ -2052,6 +2113,8 @@ private fun MessageRow(
     /** 꾹 누르기 메뉴 「선택해서 복사」 — 그 글을 「선택해서 복사」 창으로. */
     onSelectCopy: ((String) -> Unit)? = null,
     onAlertRef: ((String) -> Unit)? = null,
+    /** 4차 1b(#954 ④): 이 글의 직접 답변 카드가 열려 있다 — 서식 본문의 「직접 답변」 줄은 카드로 옮긴다(복사 글은 그대로). */
+    hideAsk: Boolean = false,
 ) {
     val colors = LocalHandeColors.current
     val haptic = LocalHapticFeedback.current
@@ -2074,6 +2137,12 @@ private fun MessageRow(
     val reportBlocks = remember(shown, report, markdown) {
         if (!report || shown.length > AgentMarkdown.MAX_SOURCE) null else markdown ?: AgentMarkdown.parseBlocks(shown)
     }
+    // 4차 1b(#954 ④, 웹 `.bubble.turn-ask-open .md-ask`): 직접 답변 카드가 열린 동안 본문의 「직접 답변」 블록은 빼고 그린다(복사·답장 인용은 원문 그대로).
+    // 본문이 그 줄뿐이면(웹 `askOnly`) 말풍선을 그리지 않는다 — 보낸 이 줄과 카드만 남는다.
+    val askHidden = hideAsk && agent && markdown != null
+    val bodyBlocks = remember(markdown, askHidden) { if (askHidden) markdown?.filterNot { it is AgentMarkdown.Block.Ask } else markdown }
+    val shownReportBlocks = remember(reportBlocks, askHidden) { if (askHidden) reportBlocks?.filterNot { it is AgentMarkdown.Block.Ask } else reportBlocks }
+    val askOnly = askHidden && bodyBlocks.isNullOrEmpty()
     // 접은 보고서는 글마다 기억한다(웹 `collapsedReports` 와 같은 뜻 — 대화 목록 행(글 키)의 저장 상태라 스크롤로 나갔다 와도 접힌 채로.
     // 설정·messages.db 에는 저장하지 않는다).
     var reportCollapsed by rememberSaveable(m.seq) { mutableStateOf(false) }
@@ -2143,12 +2212,12 @@ private fun MessageRow(
             Box(bubbleSlot) {
                 if (report) {
                     AgentReportCard(
-                        text = shown, blocks = reportBlocks, plain = body,
+                        text = shown, blocks = shownReportBlocks, plain = body,
                         collapsed = reportCollapsed, onToggle = { reportCollapsed = !reportCollapsed },
                         modifier = Modifier.fillMaxWidth().then(bubbleModifier), textColor = textColor,
                     )
                 } else if (markdown != null) {
-                    AgentMarkdownBody(markdown, bubbleModifier, textColor)
+                    AgentMarkdownBody(bodyBlocks ?: markdown, bubbleModifier, textColor)
                 } else if (reply == null) {
                     Text(body, bubbleModifier, color = textColor, style = MaterialTheme.typography.bodyLarge)
                 } else {
@@ -2167,7 +2236,9 @@ private fun MessageRow(
             }
         }
         // #698 C2: 사진으로 판별된 첨부는 자리 표시 글 대신 썸네일(누르면 같은 뷰어). 사진이 아니거나 받지 못하면 글 그대로.
-        if (thumb != null) AttachmentThumbnail(thumb, shape, opening, onAttachment, fallback = bubble) else bubble()
+        if (!askOnly) {
+            if (thumb != null) AttachmentThumbnail(thumb, shape, opening, onAttachment, fallback = bubble) else bubble()
+        }
         // #887 3단계: 답이 쓴 스킬 — 말풍선 아래 칩 줄(서식 글 말풍선과 같은 최대 너비 안에서 여러 줄로 넘어간다).
         // 접은 보고서는 스킬 칩도 숨긴다(웹 `.bubble.report.collapsed .skill-chips`).
         val skills = skillSplit?.skills.orEmpty()
@@ -2444,6 +2515,9 @@ private fun choicePicked(card: AgentChoices.Card, remembered: List<Int>): List<I
 /** 선택지 카드 행의 라벨 줄 수 상한(규격 §3). 웹·iOS 는 3줄, Android 는 6줄. */
 private const val CHOICE_LABEL_MAX_LINES = 6
 
+/** 「답 쓰기」 인용 한 줄(웹 `quoteIntoDraft` 의 `/[ \t\n]+/g`): 질문의 연속 공백·줄바꿈을 한 칸으로. */
+private val TURN_QUOTE_SPACES = Regex("[ \\t\\n]+")
+
 /**
  * 에이전트 선택지 카드(agent-choices-v1 #620 §3 · 복수 선택 #624): 행 = 체크 상자(둥근 사각) + 번호 + 라벨(최대 3줄) + 「권장」 알약.
  * 행을 누르면 그 행 체크를 토글하고(여러 개 가능), 하나라도 체크돼 있을 때만 [보내기] → 평소 전송 경로(`onSend`)로
@@ -2452,6 +2526,10 @@ private const val CHOICE_LABEL_MAX_LINES = 6
  * `enabled = false`(꺼진 자리·참여 전)면 고를 수도 보낼 수도 없다.
  * 「하나만」 명시 블록(mode ONE, 규격 §5.1 · #671 PR B)은 라디오: 둥근 테두리 + 가운데 점, 역할 RadioButton(묶음 selectableGroup),
  * 행 탭은 `AgentChoices.toggle` 로 바꿔 고르기라 [보내기] 는 `N. 라벨` 한 줄이다. MANY·v1 은 그대로.
+ * 4차 1b(#954 ④, 웹 `choiceCard`): 「내 차례」 가족 — 머리(차례 표지 · 종류 · 누가 기다리는지) → 한 묶음(반경 14) 안의 행(줄 선으로 나눔, 최소 50,
+ * 고름 = 에이전트 파랑 20%) → 불 버튼 하나(48 · 반경 16): 「고른 뒤 보내기」(비활성) → 「N번 보내기」 → 「보내는 중…」. 카드 반경 20 · 선 1.5
+ * (에이전트 파랑 45% + 면 8%, 알림 봇은 중립 선). 답하면 차례 표지 없이 한 줄로 접히고, 내 다른 기기에서 답했으면 「다른 기기에서 보냄」.
+ * 고르기·보내는 글·잠금 규칙은 그대로다.
  */
 @Composable
 private fun AgentChoicesCard(
@@ -2459,95 +2537,207 @@ private fun AgentChoicesCard(
     /** 체크(대화방이 글 seq 별로 들고 있다 — §3.1 단축키 Alt+숫자와 공유, #833). 보내는 중이면 대화방이 `enabled` 를 끈다. */
     picked: List<Int>, onPicked: (List<Int>) -> Unit,
     onSend: (String) -> Unit,
+    /** 보내는 중(버튼 글 「보내는 중…」 — 잠금은 `enabled` 가 쥔다). */
+    sending: Boolean = false,
+    /** 답(다음 글)을 이 기기가 아닌 내 다른 기기에서 보냈다 — 접힌 줄 아래 꼬리말. */
+    elsewhere: Boolean = false,
 ) {
     val colors = LocalHandeColors.current
     val choices = card.choices
     val state = card.state
     if (state is AgentChoices.State.Answered) {
-        Text(
-            Strings.choiceAnswered(state.numbers, state.numbers.map { choices.labelOf(it) }),
-            Modifier.fillMaxWidth(0.82f).padding(start = 4.dp, top = 4.dp, bottom = 2.dp),
-            color = colors.agentText, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
+        Column(Modifier.fillMaxWidth(0.82f).padding(start = 4.dp, top = 4.dp, bottom = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                Strings.choiceAnswered(state.numbers, state.numbers.map { choices.labelOf(it) }),
+                color = colors.agentText, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (elsewhere) Text(Strings.choiceElsewhere, color = colors.inkDim, style = MaterialTheme.typography.bodySmall)
+        }
         return
     }
     val mode = choices.mode
     val one = mode == AgentChoices.Mode.ONE
     val active = enabled
-    val shape = RoundedCornerShape(14.dp)
+    val service = AgentActors.isServiceDevice(m.sender)
+    val name = AgentActors.displayName(m.sender)
+    val group = RoundedCornerShape(14.dp)
     Column(
         Modifier
             .fillMaxWidth(0.82f)
             .padding(top = 6.dp)
-            .clip(shape)
-            .background(if (colors.isDay) colors.surface else colors.agent.copy(alpha = 0.06f))
-            .border(colors.lineWidth, if (colors.isDay) colors.agent else colors.agent.copy(alpha = 0.35f), shape)
-            .alpha(if (active) 1f else 0.6f)
-            .then(if (one) Modifier.selectableGroup() else Modifier)
-            .padding(vertical = 4.dp),
+            .turnCardFrame(colors, service)
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        for (item in choices.items) {
-            val on = item.number in picked
-            val recommended = item.number in choices.recommendedNumbers // 권장 번호 모두(§1.7 — 접두 `(권장)` 여럿)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = active, role = if (one) Role.RadioButton else Role.Checkbox) {
-                        onPicked(AgentChoices.toggle(picked, item.number, mode))
-                    }
-                    .semantics {
-                        contentDescription = Strings.choiceRowLabel(item.number, item.label, recommended)
-                        if (one) {
-                            selected = on
-                        } else {
-                            toggleableState = if (on) ToggleableState.On else ToggleableState.Off
+        TurnHead(Strings.choiceKind(mode, service), if (service) Strings.choiceConfirmWho(name) else Strings.choiceChooseWho(name))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(group)
+                .border(colors.lineWidth, colors.stroke, group)
+                .alpha(if (active) 1f else 0.6f)
+                .then(if (one) Modifier.selectableGroup() else Modifier),
+        ) {
+            choices.items.forEachIndexed { rowIndex, item ->
+                val on = item.number in picked
+                val recommended = item.number in choices.recommendedNumbers // 권장 번호 모두(§1.7 — 접두 `(권장)` 여럿)
+                if (rowIndex > 0) HorizontalDivider(thickness = colors.lineWidth, color = colors.stroke)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 50.dp)
+                        .background(if (on) colors.agent.copy(alpha = 0.20f) else Color.Transparent)
+                        .clickable(enabled = active, role = if (one) Role.RadioButton else Role.Checkbox) {
+                            onPicked(AgentChoices.toggle(picked, item.number, mode))
                         }
+                        .semantics {
+                            contentDescription = Strings.choiceRowLabel(item.number, item.label, recommended)
+                            if (one) {
+                                selected = on
+                            } else {
+                                toggleableState = if (on) ToggleableState.On else ToggleableState.Off
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // 체크 20: 하나만 = 원, 여러 개 = 둥근 네모 6(방향안 1b).
+                    if (one) {
+                        Box(
+                            Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .border(1.5.dp, if (on) colors.ember else colors.inkDim, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) { if (on) Box(Modifier.size(10.dp).clip(CircleShape).background(colors.ember)) }
+                    } else {
+                        Box(
+                            Modifier
+                                .size(20.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .then(if (on) Modifier.background(colors.ember) else Modifier.border(1.5.dp, colors.inkDim, RoundedCornerShape(6.dp))),
+                            contentAlignment = Alignment.Center,
+                        ) { if (on) Text("✓", color = colors.onEmber, fontSize = fixedSp(12.dp), fontWeight = FontWeight.Bold) } // 고정 20dp 상자 안의 표시 — 글자 크기 설정을 따라 커지지 않게
                     }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                if (one) {
-                    Box(
-                        Modifier
-                            .padding(top = 1.dp)
-                            .size(20.dp)
-                            .clip(CircleShape)
-                            .border(1.5.dp, if (on) colors.ember else colors.inkDim, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) { if (on) Box(Modifier.size(10.dp).clip(CircleShape).background(colors.ember)) }
-                } else {
-                    Box(
-                        Modifier
-                            .padding(top = 1.dp)
-                            .size(20.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .then(if (on) Modifier.background(colors.ember) else Modifier.border(1.5.dp, colors.inkDim, RoundedCornerShape(4.dp))),
-                        contentAlignment = Alignment.Center,
-                    ) { if (on) Text("✓", color = colors.onEmber, fontSize = fixedSp(12.dp), fontWeight = FontWeight.Bold) } // 고정 20dp 상자 안의 표시 — 글자 크기 설정을 따라 커지지 않게
+                    Text("${item.number}", color = colors.agentText, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyLarge)
+                    // 라벨은 최대 6줄(규격 §3 — Android 만 6줄, 오너 2026-11-25): 폭이 좁고 글자를 키운 기기(674dp · 배율 1.3)에서는 한 줄이 20자 안팎이라
+                    // 3줄이면 승인 대상(PR 번호·head)이 든 긴 선택지의 뒤가 잘린다. 보내는 글은 라벨 전체 그대로다.
+                    Text(item.label, Modifier.weight(1f), color = colors.ink, style = MaterialTheme.typography.bodyLarge, maxLines = CHOICE_LABEL_MAX_LINES, overflow = TextOverflow.Ellipsis)
+                    if (recommended) Pill(Strings.choiceRecommended, colors.ink, colors.ember.copy(alpha = 0.22f))
                 }
-                Text("${item.number}", color = colors.agentText, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyLarge)
-                // 라벨은 최대 6줄(규격 §3 — Android 만 6줄, 오너 2026-11-25): 폭이 좁고 글자를 키운 기기(674dp · 배율 1.3)에서는 한 줄이 20자 안팎이라
-                // 3줄이면 승인 대상(PR 번호·head)이 든 긴 선택지의 뒤가 잘린다. 보내는 글은 라벨 전체 그대로다.
-                Text(item.label, Modifier.weight(1f), color = colors.ink, style = MaterialTheme.typography.bodyLarge, maxLines = CHOICE_LABEL_MAX_LINES, overflow = TextOverflow.Ellipsis)
-                if (recommended) Pill(Strings.choiceRecommended, colors.ink, colors.ember.copy(alpha = 0.22f))
             }
         }
-        val canSend = active && picked.isNotEmpty()
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.End) {
+        // 주 버튼(불 하나): 고르기 전 「고른 뒤 보내기」(비활성) → 「1, 3번 보내기」 → 보내는 동안 「보내는 중…」(카드 전체 잠김).
+        TurnAction(Strings.choiceSendButton(picked, sending), enabled = active && picked.isNotEmpty()) {
+            if (picked.isNotEmpty()) onSend(AgentChoices.compose(picked, choices.items.map { it.label }))
+        }
+    }
+}
+
+/** 「내 차례」 카드 틀(4차 1b): 반경 20 · 선 1.5 — 에이전트 파랑 45% + 면 8%(낮불 흰 면 + 파랑 점선), 알림 전용 서비스 봇은 따뜻한 중립 선(#FFBF78 40%, 낮불 먹) + 면. */
+private fun Modifier.turnCardFrame(colors: HandeColors, service: Boolean): Modifier {
+    val shape = RoundedCornerShape(20.dp)
+    val clipped = this.clip(shape)
+    return when {
+        service -> clipped.background(colors.surface).border(1.5.dp, if (colors.isDay) colors.stroke else colors.stroke.copy(alpha = 0.40f), shape)
+        colors.isDay -> clipped.background(colors.surface).dashedBorder(1.5.dp, colors.agent, shape)
+        else -> clipped.background(colors.agent.copy(alpha = 0.08f)).border(1.5.dp, colors.agent.copy(alpha = 0.45f), shape)
+    }
+}
+
+/** 「내 차례」 표지(불 알약 — 높이 20 · 반경 10 · 12 굵게, 면 불 · 글자 불 위 글자). 카드 머리와 도크가 같은 모양을 쓴다. */
+@Composable
+private fun TurnPill() {
+    val colors = LocalHandeColors.current
+    ListPill(Strings.choiceTurn, fill = colors.ember, text = colors.onEmber)
+}
+
+/** 「내 차례」 머리: 차례 표지 · 종류 → 아래 줄 「누가 무엇을 기다립니다」(보조 글자). */
+@Composable
+private fun TurnHead(kind: String, who: String?) {
+    val colors = LocalHandeColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            TurnPill()
             Text(
-                Strings.choiceSend,
-                Modifier
-                    .clip(CircleShape)
-                    .background(if (canSend) colors.ember else colors.ember.copy(alpha = 0.35f))
-                    .clickable(enabled = canSend, role = Role.Button) {
-                        if (picked.isNotEmpty()) onSend(AgentChoices.compose(picked, choices.items.map { it.label }))
-                    }
-                    .semantics { contentDescription = Strings.choiceSendLabel(picked) }
-                    .padding(horizontal = 18.dp, vertical = 8.dp),
-                color = colors.onEmber, fontWeight = FontWeight.SemiBold,
+                kind, Modifier.weight(1f, fill = false), color = colors.ink, fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
+        if (who != null) Text(who, color = colors.inkDim, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/** 「내 차례」 주 버튼(불 하나): 전체 폭 · 높이 48 · 반경 16, 비활성은 불 18% 면 + 비활성 글자(낮불은 먹 선). */
+@Composable
+private fun TurnAction(text: String, enabled: Boolean, onClick: () -> Unit) {
+    val colors = LocalHandeColors.current
+    val shape = RoundedCornerShape(16.dp)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .background(if (enabled) colors.ember else colors.disabledFill)
+            .then(if (colors.isDay) Modifier.border(colors.lineWidth, if (enabled) colors.stroke else colors.disabledStroke, shape) else Modifier)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = if (enabled) colors.onEmber else colors.disabledText, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+    }
+}
+
+/**
+ * 직접 답변 카드(4차 1b · #954 ④, 웹 `askCard`): 선택 카드가 없는 마지막 에이전트·알림 봇 글의 「직접 답변」 줄 → 머리(「직접 답변」 · 누가 답을
+ * 기다리는지) + 질문(굵게 + 밑줄) + 안내 + 「답 쓰기」. 「답 쓰기」는 작성창 맨 앞에 `> 질문` 을 인용하고 커서를 둔다 — 답은 평소처럼 쓴다.
+ */
+@Composable
+private fun AskTurnCard(m: MessageUi, question: String, enabled: Boolean, onWrite: () -> Unit) {
+    val colors = LocalHandeColors.current
+    Column(
+        Modifier
+            .fillMaxWidth(0.82f)
+            .padding(top = 6.dp)
+            .turnCardFrame(colors, AgentActors.isServiceDevice(m.sender))
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        TurnHead(Strings.choiceAskKind, Strings.choiceAskWho(AgentActors.displayName(m.sender)))
+        Text(
+            question, color = colors.ink, fontWeight = FontWeight.Bold, textDecoration = TextDecoration.Underline,
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Text(Strings.choiceAskHint, color = colors.inkDim, style = MaterialTheme.typography.bodySmall)
+        TurnAction(Strings.choiceAskWrite, enabled = enabled, onClick = onWrite)
+    }
+}
+
+/**
+ * 입력창 위 「내 차례」 도크(4차 1b · #954 ④, 웹 `turnDock`): 열린 카드·직접 답변 글이 타임라인 화면 밖일 때만 대화방이 그린다.
+ * 차례 표지 + 한 줄 요약(말줄임) + 「질문으로 가기」(그 글로 스크롤).
+ */
+@Composable
+private fun TurnDock(summary: String, onJump: () -> Unit) {
+    val colors = LocalHandeColors.current
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, top = 8.dp)
+            .clip(shape)
+            .then(
+                if (colors.isDay) Modifier.background(colors.surface).dashedBorder(1.5.dp, colors.agent, shape)
+                else Modifier.background(colors.agent.copy(alpha = 0.08f)).border(1.5.dp, colors.agent.copy(alpha = 0.45f), shape),
+            )
+            .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TurnPill()
+        Text(summary, Modifier.weight(1f), color = colors.ink, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        TextButton(onClick = onJump, colors = ButtonDefaults.textButtonColors(contentColor = colors.agentText)) { Text(Strings.choiceDockJump) }
     }
 }
 

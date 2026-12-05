@@ -217,6 +217,46 @@ object Strings {
         return if (tail.isEmpty()) head else "$head — $tail"
     }
 
+    // 「내 차례」 가족(리디자인 4차 1b · #954 ④) — 웹 strings.js `choices.*`(turn · kindOne · kindMany · alertKind · chooseWho · confirmWho · sendIdle ·
+    // askKind · askWho · askHint · askWrite · elsewhere · dockChoice · dockJump)와 같은 말: 카드 머리 · 도크 · 직접 답변 카드 · 접힌 줄 꼬리말.
+    const val choiceTurn = "내 차례"
+    const val choiceKindOne = "하나만 선택"
+    const val choiceKindMany = "여러 개 선택"
+    const val choiceAlertKind = "알림 확인"
+    fun choiceChooseWho(name: String) = "$name${subjectParticle(name)} 선택을 기다립니다"
+    fun choiceConfirmWho(name: String) = "$name${subjectParticle(name)} 확인을 기다립니다"
+    const val choiceSendIdle = "고른 뒤 보내기"
+    const val choiceSending = "보내는 중…"
+    const val choiceAskKind = "직접 답변"
+    fun choiceAskWho(name: String) = "$name${subjectParticle(name)} 답을 기다립니다"
+    const val choiceAskHint = "입력창에 이 질문을 인용해 둡니다. 답은 평소처럼 씁니다."
+    const val choiceAskWrite = "답 쓰기"
+    const val choiceElsewhere = "다른 기기에서 보냄"
+    const val choiceDockJump = "질문으로 가기"
+    /** 카드 머리의 종류: 「하나만 선택」/「여러 개 선택」 — 알림 전용 서비스 봇(플릿 알림)이 물으면 앞에 「알림 확인 · 」. */
+    fun choiceKind(mode: AgentChoices.Mode, service: Boolean): String =
+        (if (service) "$choiceAlertKind · " else "") + (if (mode == AgentChoices.Mode.MANY) choiceKindMany else choiceKindOne)
+    /** 카드 주 버튼: 고르기 전 「고른 뒤 보내기」(비활성) → 「1, 3번 보내기」 → 보내는 동안 「보내는 중…」. */
+    fun choiceSendButton(numbers: Collection<Int>, sending: Boolean): String = when {
+        sending -> choiceSending
+        numbers.isEmpty() -> choiceSendIdle
+        else -> choiceSendLabel(numbers)
+    }
+    /** 도크 한 줄 「하나만 선택 · 1. (권장) 웹부터 구현」(방향안 1b) — 개수는 카드에 있으니 뺀다. */
+    fun choiceDockChoice(a: AgentChoices.RoomAnswer): String =
+        "${if (a.mode == AgentChoices.Mode.MANY) choiceKindMany else choiceKindOne} · ${a.number}. ${a.label}"
+    /** 도크 한 줄(직접 답변) — 웹 도크와 같이 목록 미리보기 글 「직접 답변 · 질문」. */
+    fun choiceDockAsk(question: String): String = askNeededPreview(question)
+
+    /** 이름 뒤 주격 조사(웹 `subjectParticle`): 끝에서부터 첫 한글 음절에 받침이 없으면 「가」, 있거나 한글이 없으면 「이」. */
+    fun subjectParticle(name: String): String {
+        for (i in name.indices.reversed()) {
+            val code = name[i].code
+            if (code in 0xAC00..0xD7A3) return if ((code - 0xAC00) % 28 == 0) "가" else "이"
+        }
+        return "이"
+    }
+
     // 화면 테마(한데 디자인 1차): 밤이 기본·고정, 낮불은 e-ink·밝은 곳용 고대비(설정에서 고른다 — `Settings.theme`).
     const val themeSection = "화면"
     const val themeNight = "밤 (기본)"
