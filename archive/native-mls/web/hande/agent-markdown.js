@@ -138,6 +138,22 @@ export function parseBlocks(source) {
   return blocks;
 }
 
+/** 보고서 카드 줄 수 문턱(리디자인 4차-3 결정 1, #954): 빈 줄을 뺀 줄이 이보다 많으면 보고서. */
+export const REPORT_MIN_LINES = 12;
+
+/**
+ * 보고서 카드로 그릴 글인가(4차-3 결정 1 · 방향안 1c, 오너 2026-12-05 — **에이전트 글에만**, 에이전트 여부는 호출 쪽이 본다).
+ * 제목 · 표 · 코드 블록이 하나라도 있거나, 빈 줄을 뺀 줄이 `REPORT_MIN_LINES`(12)를 넘으면 true. 스킬 줄(#834)은 호출 쪽이 떼고 준다.
+ * 판정 글자 수 상한(MAX_SOURCE)을 넘는 글은 블록을 보지 않고 줄 수로만 본다. 공유 벡터 `report`.
+ */
+export function isReport(source) {
+  if (typeof source !== 'string' || source.length === 0) return false;
+  const lines = source.replace(/\r\n/g, '\n').split('\n').filter((line) => trimWs(line) !== '').length;
+  if (lines > REPORT_MIN_LINES) return true;
+  if (source.length > MAX_SOURCE) return false;
+  return parseBlocks(source).some((block) => block.type === 'heading' || block.type === 'table' || block.type === 'code');
+}
+
 /** 블록으로 나눌 가치가 있는가 — 평범한 대화(서식 없음)는 지금처럼 한 덩어리 평문으로 둔다. */
 export function hasMarkdown(source) {
   if (typeof source !== 'string' || source.length === 0 || source.length > MAX_SOURCE) return false;

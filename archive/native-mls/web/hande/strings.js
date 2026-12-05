@@ -481,6 +481,11 @@ export const strings = {
     // 보낸 이 라벨의 불지기 표시: 「공명✴️ · 불지기」(에이전트 = 불지기, 설명문에만 「AI 에이전트」 병기).
     agentBadge: '불지기',
     skillsLabel: '사용한 스킬',   // #834 답 아래 스킬 칩 줄
+    // 4차-3 결정 1(#954, 방향안 1c): 에이전트의 긴 답 = 보고서 카드.
+    reportLabel: '보고서',
+    reportCollapse: '접기',
+    reportExpand: '펼치기',
+    reportCode: (lines) => `코드 ${lines}줄`,
     invite: '초대',
     image: '사진',
     viewImage: '크게 보기',

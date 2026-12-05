@@ -986,6 +986,27 @@ main.shell[data-view="room"] .pane-list { display: none; }
 .body.md table { border-collapse: collapse; font-size: var(--text-s); line-height: 1.45; }
 .body.md th, .body.md td { padding: var(--space-1) var(--space-3); border: 1px solid var(--line); text-align: left; vertical-align: top; }
 .body.md th { background: var(--agent-soft); font-weight: 700; }
+
+/* ---------- 보고서 카드(리디자인 4차-3 결정 1 · 방향안 1c, #954) — 에이전트의 긴 답 ---------- */
+/* 짧은 에이전트 답은 말풍선(최대 520). 사람이 붙여넣은 서식 글은 그대로(위 :has(.body.md) 규칙). */
+.bubble.agent:not(.report) { max-width: min(78%, 520px); }
+/* 보고서 = 대화 칸 전체 폭 카드, 글줄 680. 표는 카드 폭 전체. */
+.bubble.report { max-width: 100%; width: 100%; align-self: stretch; }
+.bubble.report .report-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 0 var(--space-1); }
+.bubble.report .report-kind { font-size: var(--text-xs); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.bubble.report .report-actions { display: inline-flex; gap: var(--space-1); }
+.bubble.report .body.md { font-size: 1rem; line-height: 1.7; padding: var(--space-4) var(--space-5); gap: var(--space-3); }
+.bubble.report .body.md > :not(.md-table) { max-width: 680px; }
+.bubble.report .body.md .md-h1 { font-size: 1.375rem; font-weight: 650; line-height: 1.35; }
+.bubble.report .body.md .md-h2 { font-size: 1.125rem; font-weight: 650; }
+.bubble.report .body.md .md-table table { width: 100%; }
+.bubble.report .body.md th, .bubble.report .body.md td { border: 0; border-bottom: 1px solid var(--line); }
+.bubble.report .body.md th { background: transparent; font-size: 0.75rem; font-weight: 600; color: var(--text-2); }
+.bubble.report .md-code-block summary { cursor: pointer; font-size: var(--text-s); color: var(--text-2); padding: var(--space-1) 0; }
+.bubble.report .md-code-block[open] summary { margin-bottom: var(--space-1); }
+.bubble.report .report-summary { display: none; margin: 0; padding: var(--space-2) var(--space-4); border: var(--line-w) var(--agent-border-style) var(--agent-stroke); border-radius: var(--radius); background: var(--agent-fill); font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bubble.report.collapsed .report-summary { display: block; }
+.bubble.report.collapsed .body, .bubble.report.collapsed .skill-chips { display: none; }
 .bubble .foot { font-size: var(--text-xs); color: var(--text-3); padding: 0 var(--space-1); }
 .bubble[data-me="true"] { align-self: flex-end; align-items: flex-end; }
 .bubble[data-me="true"] .body { background: var(--bubble-me); color: var(--bubble-me-text); border-color: transparent; border-radius: var(--bubble-radius); border-bottom-right-radius: var(--bubble-tail); border-bottom-left-radius: var(--bubble-radius); box-shadow: var(--ember-shadow); }

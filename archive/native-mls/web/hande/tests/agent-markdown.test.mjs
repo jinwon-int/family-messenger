@@ -2,7 +2,7 @@
 // 앞 다섯 개는 iOS AgentConversationTests.swift 의 AgentMarkdownTests 를 그대로 옮긴 것 — 두 화면이 같은 글을 같게 나눈다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseBlocks, inlineSpans, hasMarkdown, askText, MAX_ROWS, MAX_SOURCE } from '../agent-markdown.js';
+import { parseBlocks, inlineSpans, hasMarkdown, askText, isReport, REPORT_MIN_LINES, MAX_ROWS, MAX_SOURCE } from '../agent-markdown.js';
 
 const P = (text) => ({ type: 'paragraph', text });
 
@@ -215,4 +215,18 @@ test('#913 askText: 줄 맨 앞 표시만, 바깥 굵게는 걷어낸다', () =>
   assert.equal(askText('참고: **[직접 답변]** 아님'), null);
   assert.equal(askText('**[답변 필요]** 하나만 선택'), null, 'choice-card header is not an ask');
   assert.equal(askText('[직접답변] 띄어쓰기 없음'), null, 'only the exact marker');
+});
+
+// 리디자인 4차-3 결정 1(#954): 보고서 카드 판정 — 같은 파일의 `report`.
+test('공유 벡터: isReport', () => {
+  assert.equal(vectors.report.min_lines, REPORT_MIN_LINES);
+  assert.ok(vectors.report.cases.length >= 12);
+  for (const c of vectors.report.cases) assert.equal(isReport(c.text), c.expected, c.name);
+});
+
+test('isReport: 문자열이 아니면 false, 상한을 넘는 글은 줄 수로만', () => {
+  assert.equal(isReport(undefined), false);
+  assert.equal(isReport(null), false);
+  assert.equal(isReport(`# 제목\n${'a'.repeat(MAX_SOURCE)}`), false, 'over the cap: blocks are not parsed, 2 lines');
+  assert.equal(isReport(Array.from({length: 13}, () => 'x'.repeat(MAX_SOURCE / 10)).join('\n')), true);
 });

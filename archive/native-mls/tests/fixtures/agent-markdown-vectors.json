@@ -2153,5 +2153,76 @@
     "skills": []
    }
   ]
+ },
+ "report": {
+  "note": "isReport(text) — redesign round 4-3 decision 1 (#954): heading, table or code block, or more than 12 non-blank lines. Callers apply it to agent text only, skill line removed.",
+  "min_lines": 12,
+  "cases": [
+   {
+    "name": "short plain answer",
+    "text": "확인했습니다.",
+    "expected": false
+   },
+   {
+    "name": "list only, few lines",
+    "text": "- 하나\n- 둘\n- 셋",
+    "expected": false
+   },
+   {
+    "name": "bold and links only",
+    "text": "**완료** — https://example.com 참고",
+    "expected": false
+   },
+   {
+    "name": "heading",
+    "text": "## 결과\n좋습니다.",
+    "expected": true
+   },
+   {
+    "name": "table",
+    "text": "| 항목 | 값 |\n|---|---|\n| a | 1 |",
+    "expected": true
+   },
+   {
+    "name": "code fence",
+    "text": "이렇게 고칩니다.\n```\n.frame(maxHeight: 240)\n```",
+    "expected": true
+   },
+   {
+    "name": "exactly 12 non-blank lines",
+    "text": "1번째 줄\n2번째 줄\n3번째 줄\n4번째 줄\n5번째 줄\n6번째 줄\n7번째 줄\n8번째 줄\n9번째 줄\n10번째 줄\n11번째 줄\n12번째 줄",
+    "expected": false
+   },
+   {
+    "name": "13 non-blank lines",
+    "text": "1번째 줄\n2번째 줄\n3번째 줄\n4번째 줄\n5번째 줄\n6번째 줄\n7번째 줄\n8번째 줄\n9번째 줄\n10번째 줄\n11번째 줄\n12번째 줄\n13번째 줄",
+    "expected": true
+   },
+   {
+    "name": "blank lines are not counted",
+    "text": "1줄\n\n2줄\n\n3줄\n\n4줄\n\n5줄\n\n6줄\n\n7줄\n\n8줄\n\n9줄\n\n10줄\n\n11줄\n\n12줄",
+    "expected": false
+   },
+   {
+    "name": "CRLF counts like LF",
+    "text": "1번째 줄\r\n2번째 줄\r\n3번째 줄\r\n4번째 줄\r\n5번째 줄\r\n6번째 줄\r\n7번째 줄\r\n8번째 줄\r\n9번째 줄\r\n10번째 줄\r\n11번째 줄\r\n12번째 줄\r\n13번째 줄",
+    "expected": true
+   },
+   {
+    "name": "hash without space is not a heading",
+    "text": "#954 진행 중",
+    "expected": false
+   },
+   {
+    "name": "direct-answer line alone",
+    "text": "**[직접 답변]** 서버 주소를 알려 주세요.",
+    "expected": false
+   },
+   {
+    "name": "empty",
+    "text": "",
+    "expected": false
+   }
+  ]
  }
 }

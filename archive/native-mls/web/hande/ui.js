@@ -11,7 +11,7 @@ import { pickTransferFile, transferHasFiles } from './composer-files.js';
 import { lastSentView, collapsedKey, sentDayPrefix, createExpandState } from './last-sent.js';
 import {fileboxRefreshUrl} from './filebox.js';
 import {attachmentTitle} from './attachments.js';
-import {parseBlocks, inlineSpans, hasMarkdown, splitSkills} from './agent-markdown.js';
+import {parseBlocks, inlineSpans, hasMarkdown, splitSkills, isReport, MAX_SOURCE} from './agent-markdown.js';
 import {linkParts, agentLinkParts, personMarkdownLink} from './service-links.js';
 import {parseAlertRefs, isFleetDevice} from './alert-refs.js';
 import {previewTarget, createLinkPreviews} from './link-preview.js';
@@ -829,6 +829,55 @@ function linkPreviewSlot(text, anchor, links) {
   return slot;
 }
 
+/** 4차-3 결정 1(#954): 접은 보고서 카드의 글 키 — 다시 그려도 접힌 채로(이 탭이 열려 있는 동안만, 저장하지 않는다). */
+const collapsedReports = new Set();
+
+/** 보고서 카드의 코드(방향안 1c): 「코드 N줄」 머리 + 접힘이 기본. 펼치면 지금과 같은 코드 상자. */
+function reportCodeBlock(block) {
+  const lines = block.text === '' ? 0 : block.text.split('\n').length;
+  return el('details', { class: 'md-code-block', 'data-testid': 'report-code' },
+    el('summary', {}, strings.chat.reportCode(lines)),
+    el('pre', { class: 'md-code' }, el('code', {}, block.text)));
+}
+
+/** 보고서 카드 본문: 에이전트 서식 블록 그대로, 코드만 접힘. 판정 상한을 넘는 긴 글은 평문(링크만). */
+function reportBody(text) {
+  if (text.length > MAX_SOURCE) return el('div', { class: 'body md report-body', 'data-testid': 'agent-markdown' }, el('p', { class: 'md-p' }, agentLinkNodes(text)));
+  return el('div', { class: 'body md report-body', 'data-testid': 'agent-markdown' },
+    parseBlocks(text).map((block) => (block.type === 'code' ? reportCodeBlock(block) : markdownBlock(block))));
+}
+
+/** 접힌 보고서의 한 줄: 첫 제목, 없으면 첫 글줄(서식 기호는 걷어낸다). */
+export function reportSummary(text) {
+  const blocks = text.length > MAX_SOURCE ? [] : parseBlocks(text);
+  const heading = blocks.find((block) => block.type === 'heading');
+  const line = String(text).split('\n').find((l) => l.trim() !== '') ?? '';
+  // 첫 글줄의 줄머리 표시(`# ` · `> ` · `- ` · `* ` · `1. `)만 뗀다 — 제목 글 안의 `#947` 같은 글자는 그대로.
+  const raw = heading ? heading.text : line.replace(/^[ \t]*(?:#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+|[0-9]{1,3}[.)][ \t]+)/, '');
+  const plain = raw.replaceAll('**', '').replaceAll('__', '').replaceAll('`', '').replace(/[ \t]+/g, ' ').trim();
+  return plain.length > 120 ? `${plain.slice(0, 119)}…` : plain;
+}
+
+/** 보고서 카드 머리(방향안 1c): 「보고서 · 시각」 + 접기/펼치기 + 복사(스킬 줄을 뗀 본문 그대로). */
+function reportHead(entry, text, time) {
+  const collapsed = collapsedReports.has(entry.key);
+  const toggle = el('button', {
+    type: 'button', class: 'ghost small report-toggle', 'data-testid': 'report-toggle', 'aria-expanded': collapsed ? 'false' : 'true',
+    onclick: (event) => {
+      const button = event.currentTarget;
+      const row = button.closest('li.bubble');
+      const now = !row?.classList.contains('collapsed');
+      row?.classList.toggle('collapsed', now);
+      if (now) collapsedReports.add(entry.key); else collapsedReports.delete(entry.key);
+      button.textContent = now ? strings.chat.reportExpand : strings.chat.reportCollapse;
+      button.setAttribute('aria-expanded', now ? 'false' : 'true');
+    },
+  }, collapsed ? strings.chat.reportExpand : strings.chat.reportCollapse);
+  return el('div', { class: 'report-head', 'data-testid': 'report-head' },
+    el('span', { class: 'report-kind' }, time ? `${strings.chat.reportLabel} · ${time}` : strings.chat.reportLabel),
+    el('span', { class: 'report-actions' }, toggle, copyButton(() => copyText(text))));
+}
+
 function agentMarkdownBody(text) {
   return el('div', { class: 'body md', 'data-testid': 'agent-markdown' }, parseBlocks(text).map((block) => markdownBlock(block)));
 }
@@ -976,8 +1025,11 @@ function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, l
   // #834: 에이전트 답 끝의 `📘 a · b` 줄은 본문에서 떼어 말풍선 아래 칩으로 그린다.
   const skillSplit = entry.isAgent && entry.kind === 'text' ? splitSkills(entry.body) : null;
   const agentText = skillSplit ? skillSplit.body : entry.body;
+  // 4차-3 결정 1(#954, 방향안 1c): 에이전트의 긴 답(제목·표·코드 또는 12줄 초과)은 말풍선 대신 보고서 카드. 사람·서비스 봇 글은 말풍선 그대로.
+  const report = entry.isAgent && entry.kind === 'text' && !isServiceDevice(entry.sender) && isReport(agentText);
   let body;
-  if (entry.kind === 'undecryptable') body = el('div', { class: 'body' }, strings.chat.undecryptable);
+  if (report) body = reportBody(agentText);
+  else if (entry.kind === 'undecryptable') body = el('div', { class: 'body' }, strings.chat.undecryptable);
   else if (entry.kind === 'attachment') {
     const download = onOpenAttachment
       ? el('button', { type: 'button', class: 'ghost small download', onclick: (event) => downloadAttachment(entry, event.currentTarget, onOpenAttachment) }, strings.chat.download)
@@ -1017,13 +1069,16 @@ function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, l
   // 사람·서비스 봇 말풍선의 첫 미리보기 사이트 링크 → 미리보기 카드(#683 2단계 · #690). 에이전트 말풍선은 대상이 아니다.
   const preview = entry.kind === 'text' && (isServiceDevice(entry.sender) || !entry.isAgent) && !(entry.isAgent && hasMarkdown(agentText))
     ? linkPreviewSlot(entry.body, body, links) : null;
-  const foot = [entry.replay ? strings.chat.replay : null, sendState ? strings.chat.sendState[sendState] : null, time].filter(Boolean).join(' · ');
+  // 보고서 카드는 시각을 머리(「보고서 · 시각」)에 둔다.
+  const foot = [entry.replay ? strings.chat.replay : null, sendState ? strings.chat.sendState[sendState] : null, report ? null : time].filter(Boolean).join(' · ');
   const retrySend = sendState === 'failed' && onRetrySend
     ? el('button', { type: 'button', class: 'ghost small retry-send', 'data-testid': 'retry-send', onclick: () => onRetrySend(entry) }, strings.chat.retrySend)
     : null;
   const alertId = entry.kind === 'text' && isFleetDevice(entry.sender) ? parseAlertRefs(entry.body).self : null;   // alert-refs-v1 이동 대상 표시
-  return signed(el('li', { class: `bubble kind-${entry.kind}${entry.isAgent ? ' agent' : ''}${sendState ? ` ${sendState}` : ''}`, 'data-key': entry.key, 'data-alert-id': alertId, 'data-me': entry.isMe ? 'true' : 'false', 'data-testid': entry.kind === 'undecryptable' ? 'system-row' : 'bubble' },
+  return signed(el('li', { class: `bubble kind-${entry.kind}${entry.isAgent ? ' agent' : ''}${report ? ' report' : ''}${report && collapsedReports.has(entry.key) ? ' collapsed' : ''}${sendState ? ` ${sendState}` : ''}`, 'data-key': entry.key, 'data-alert-id': alertId, 'data-me': entry.isMe ? 'true' : 'false', 'data-testid': entry.kind === 'undecryptable' ? 'system-row' : 'bubble' },
     entry.isMe ? null : el('span', { class: 'who' }, senderLabel(entry.senderName || displayName(entry.sender), entry.isAgent)),
+    report ? reportHead(entry, agentText, time) : null,
+    report ? el('p', { class: 'report-summary', 'data-testid': 'report-summary' }, reportSummary(agentText)) : null,
     body,
     skillChips(skillSplit?.skills),
     preview,
