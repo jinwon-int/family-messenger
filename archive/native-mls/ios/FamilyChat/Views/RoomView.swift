@@ -55,6 +55,12 @@ struct RoomView: View {
     @State private var choiceSelections: [Int64: Set<Int>] = [:]
     /// #954 보고서 카드를 접은 글 seq — 다시 그려도(lazy 행이 다시 생겨도) 접힌 채로. 이 방 화면이 열려 있는 동안만(저장 안 함, 웹 `collapsedReports`).
     @State private var collapsedReports: Set<Int64> = []
+    /// 리디자인 4차 1b(#954 ④): 방의 열린 「내 차례」(Core `AgentChoices.openTurn` — 열린 카드 먼저, 없으면 직접 답변). 타임라인에서 계산(저장 안 함).
+    @State private var openTurn: AgentChoices.Turn?
+    /// 답한 글을 이 기기가 아닌 곳(내 다른 기기)에서 보낸 answered 카드 seq — 접힌 줄 「다른 기기에서 보냄」(웹 `answeredElsewhere`).
+    @State private var choicesAnsweredElsewhere: Set<Int64> = []
+    /// 열린 차례 카드가 타임라인 보이는 칸 안에 있다 — 아니면 입력창 위 도크. 실측 전에는 보인다고 둔다(도크 깜빡임 방지).
+    @State private var turnCardVisible = true
     /// #405 시간 표시: 행별 시간 보임 여부 · 날짜 구분선.
     @State private var stamps: [Int64: TimelineStamps.Stamp] = [:]
     /// 최하단 표지(높이 1pt, 항상 있음) — 진입·새 메시지·내용 증가 때의 스크롤 목표. 「생각하는 중」 줄은 에이전트가 바로 답하는 방
@@ -315,6 +321,12 @@ struct RoomView: View {
                     case .stay:
                         verifyPositionSoon(proxy)
                     }
+                }
+                // 리디자인 4차 1b(#954 ④): 열린 「내 차례」 카드가 타임라인 보이는 칸 밖이면 입력창 바로 위 도크(웹 `turnDock`).
+                // 꺼진 자리에는 없다(`dockTurn`). 도크가 생기면 칸이 줄 뿐이라 카드가 보이게 되지 않는다(깜빡임 없음).
+                if let turn = dockTurn, !turnCardVisible {
+                    TurnDock(summary: Strings.turnDockSummary(turn)) { jumpToTurn(turn.seq, proxy) }
+                        .transition(.opacity)
                 }
               }
               // #405 P1 → 오너 2026-11-19: 「내 마지막 말」은 늘 붙어 있지 않고 우측 상단 버튼(`lastSentToolbarButton`)을 누를 때만
@@ -627,7 +639,11 @@ struct RoomView: View {
                    reply: isReady && haltedReason == nil ? { startReply(item) } : nil,
                    openReplyTarget: { jumpToReplyTarget($0, proxy) },
                    reportCollapsed: reportCollapse(item.id),
-                   copied: { toast = Strings.notifyCopied })
+                   copied: { toast = Strings.notifyCopied },
+                   choiceElsewhere: choicesAnsweredElsewhere.contains(item.id),
+                   askTurn: askQuestion(item.id),
+                   writeAnswer: { quoteIntoDraft($0) },
+                   turnSpan: item.id == dockTurn?.seq ? { span in turnCardMoved(item.id, span) } : nil)
             // 선택 모드: 고른 말풍선 점선 테두리(웹 캐럿 모드의 점선 테두리와 같은 표시).
             .overlay {
                 if selectingByKey && keyCursor == item.id {
@@ -692,7 +708,56 @@ struct RoomView: View {
         choiceCards = AgentChoices.cards(messages.filter { $0.outgoing == nil }.map(\.record),
                                          roster: model.agentRoster, myDevice: model.deviceId,
                                          serviceActors: Set(Strings.serviceNames.keys))   // 플릿 알림 ok/hold(§6.1)
+        // 리디자인 4차 1b(#954 ④): 열린 「내 차례」 하나(카드·도크 공용) + 다른 기기에서 답한 카드.
+        let stored = messages.filter { $0.outgoing == nil }.map(\.record)
+        choicesAnsweredElsewhere = MyTurn.answeredElsewhere(stored, cards: choiceCards, myDevice: model.deviceId)
+        let turn = AgentChoices.openTurn(stored, roster: model.agentRoster, myDevice: model.deviceId,
+                                         serviceActors: Set(Strings.serviceNames.keys))
+        if turn?.seq != openTurn?.seq {
+            // 차례가 다른 글로 옮겼다 — 새 카드가 자리를 보고할 때까지 보인다고 둔다(옛 카드의 보고는 `turnCardMoved` 가 버린다).
+            tracking.turnCardSpan = nil
+            turnCardVisible = true
+        }
+        openTurn = turn
         stamps = TimelineStamps.compute(messages.map(\.record), calendar: .current)
+    }
+
+    /// 꺼진 자리에는 「내 차례」가 없다(목록 「답변 필요」와 같다) — 도크·직접 답변 카드가 쓴다.
+    private var dockTurn: AgentChoices.Turn? { haltedReason == nil ? openTurn : nil }
+
+    /// 이 글(seq)이 열린 직접 답변 차례면 그 질문.
+    private func askQuestion(_ seq: Int64) -> String? {
+        guard case .ask(let turnSeq, let question)? = dockTurn, turnSeq == seq else { return nil }
+        return question
+    }
+
+    /// 열린 차례 카드의 자리 보고(`TurnCardSpanReporter`). 지금 차례가 아닌 글의 보고(옛 카드가 빠질 때의 nil 등)는 버린다.
+    private func turnCardMoved(_ seq: Int64, _ span: TurnCardSpan?) {
+        guard seq == dockTurn?.seq else { return }
+        tracking.turnCardSpan = span
+        syncTurnDock()
+    }
+
+    /// 도크 보이기를 다시 맞춘다(카드 자리 · 칸 높이가 바뀔 때). 카드가 빠졌으면(lazy 행이 사라짐) 화면 밖으로 본다.
+    /// 상태는 바뀔 때만 쓴다 — 스크롤 프레임마다 화면을 다시 그리지 않게.
+    private func syncTurnDock() {
+        let visible = tracking.turnCardSpan?.visible(viewport: viewportHeight) ?? false
+        if visible != turnCardVisible { turnCardVisible = visible }
+    }
+
+    /// 「질문으로 가기」: 그 카드로(카드는 행 아래쪽이라 행 바닥을 칸 바닥에 맞춘다). 따라가기를 끄는 이유는 `scrollToMessage` 와 같다.
+    private func jumpToTurn(_ seq: Int64, _ proxy: ScrollViewProxy) {
+        followLatest = false
+        tracking.lastDrag = Date()
+        withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(seq, anchor: .bottom) }
+    }
+
+    /// 「답 쓰기」(4차 1b): 질문을 `> 질문` 한 줄로 작성창 맨 앞에 인용하고(이미 있으면 그대로) 커서를 넣는다.
+    /// 초안 저장·「입력중…」은 `onChange(of: draft)` 가 평소처럼 한다.
+    private func quoteIntoDraft(_ question: String) {
+        guard isReady, haltedReason == nil else { return }
+        draft = MyTurn.quotedDraft(draft, quoting: question)
+        composerFocused = true
     }
 
     /// #405 P1: 승인 카드 버튼 = 봇이 알아듣는 「승인 n」/「거절 n」 글을 대신 보낸다.
@@ -836,6 +901,8 @@ struct RoomView: View {
         if !Self.anchored, ScrollFollow.shouldRescrollOnResize(old: old, new: height, following: followLatest) {
             scrollToLatest(proxy, animated: true)
         }
+        // #954 ④: 칸 높이가 바뀌면(첫 실측 · 키보드 · 도크) 카드가 보이는지 다시 본다.
+        syncTurnDock()
     }
 
     private func contentHeightChanged(_ height: Double, _ proxy: ScrollViewProxy) {
@@ -1208,6 +1275,14 @@ struct MessageRow: View {
     /// #954: 보고서 카드 접힘(방이 글 seq 별로 들고 있다) · 카드 「복사」 뒤 방의 「복사했어요」.
     var reportCollapsed: Binding<Bool> = .constant(false)
     var copied: () -> Void = {}
+    /// 리디자인 4차 1b(#954 ④): answered 카드의 답을 이 기기가 아닌 곳(내 다른 기기)에서 보냈다 — 접힌 줄 「다른 기기에서 보냄」.
+    var choiceElsewhere = false
+    /// 이 글이 방의 열린 직접 답변 차례면 그 질문(한 줄) — 직접 답변 카드 + 본문의 「직접 답변」 줄 숨김. nil = 없음.
+    var askTurn: String? = nil
+    /// 「답 쓰기」: 방 화면이 질문을 작성창 맨 앞에 인용하고 커서를 넣는다.
+    var writeAnswer: (String) -> Void = { _ in }
+    /// 이 글이 방의 열린 「내 차례」면 그 카드의 세로 자리 보고(입력창 위 도크 보이기). nil = 보고 안 함.
+    var turnSpan: ((TurnCardSpan?) -> Void)? = nil
     @Environment(\.hande) private var p
     /// #647(오너 요청 2026-11-01): 사진 말풍선 옆 공유 아이콘의 공유 파일 — 말풍선(AttachmentBubble)이 준비되면 알려 준다.
     @State private var photoShareURL: URL?
@@ -1268,16 +1343,23 @@ struct MessageRow: View {
                 if AgentMarkdown.isReport(split.body) {
                     // #954: 긴 답(제목·표·코드 또는 12줄 초과) = 보고서 카드 — 시각은 머리로. 에이전트 글에만(사람·서비스 봇은 이 행에 오지 않는다).
                     AgentReportCard(name: name, text: split.body, skills: split.skills, time: time,
-                                    collapsed: reportCollapsed, copyText: copyText, copied: copied)
+                                    collapsed: reportCollapsed, copyText: copyText, copied: copied, hideAsk: askTurn != nil)
                         .messageCopyMenu(copyText, select: selectText, reply: reply)
                 } else {
-                    AgentMessageCard(name: name, text: message.body, time: time)
+                    // #954 ④: 직접 답변 카드가 열려 있으면 본문의 「직접 답변」 줄은 카드로 옮긴다(복사 글은 그대로).
+                    AgentMessageCard(name: name, text: message.body, time: time, hideAsk: askTurn != nil)
                         .messageCopyMenu(copyText, select: selectText, reply: reply)
                 }
-                // 선택지(open = 체크 + 보내기, answered = 한 줄). closed 는 말풍선만.
+                // 선택지(open = 「내 차례」 카드, answered = 한 줄). closed 는 말풍선만.
                 if let card = choiceCard, card.state != .closed {
                     AgentChoicesCard(choices: card.choices, state: card.state, enabled: canAnswer && !choiceSending,
-                                     selected: choiceSelected, send: choose)
+                                     selected: choiceSelected, send: choose,
+                                     sending: choiceSending, asker: name, service: false, elsewhere: choiceElsewhere)
+                        .reportTurnCardSpan(card.state == .open ? turnSpan : nil)
+                } else if let question = askTurn {
+                    // 리디자인 4차 1b(#954 ④): 선택 카드가 없는 마지막 에이전트 글의 「직접 답변」 → 「내 차례」 카드(답 쓰기).
+                    AgentAskCard(question: question, asker: name, enabled: canAnswer) { writeAnswer(question) }
+                        .reportTurnCardSpan(turnSpan)
                 }
             }
         }
@@ -1392,9 +1474,17 @@ struct MessageRow: View {
             }
             // §6.1(#713): 서비스 봇 글(플릿 알림 ok/hold)의 명시 블록 카드. `choiceCard` 는 에이전트·서비스 봇 글에만 계산되고
             // 에이전트 글은 `agentRow` 가 그리므로, 여기 오는 카드는 서비스 봇 몫이다(#713 은 계산만 넓히고 이 행에 그리지 않았다).
+            // 4차 1b(#954 ④): 서비스 봇 카드는 「알림 확인 · 」 머리 + 중립 선. 직접 답변 줄도 같은 「내 차례」 카드(본문 글은 평문 그대로).
             if !mine, let card = choiceCard, card.state != .closed {
                 AgentChoicesCard(choices: card.choices, state: card.state, enabled: canAnswer && !choiceSending,
-                                 selected: choiceSelected, send: choose)
+                                 selected: choiceSelected, send: choose,
+                                 sending: choiceSending, asker: AgentRosterNames.person(message.senderDevice), service: true,
+                                 elsewhere: choiceElsewhere)
+                    .reportTurnCardSpan(card.state == .open ? turnSpan : nil)
+            } else if !mine, let question = askTurn {
+                AgentAskCard(question: question, asker: AgentRosterNames.person(message.senderDevice), service: true,
+                             enabled: canAnswer) { writeAnswer(question) }
+                    .reportTurnCardSpan(turnSpan)
             }
             outgoingStatus
         }

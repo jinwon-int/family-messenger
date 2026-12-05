@@ -86,6 +86,42 @@ extension Strings {
     /// iPad ⌘ 길게 누르기 단축키 목록에 보이는 이름.
     static func choiceKeyToggle(_ number: Int) -> String { "선택지 \(number)번 체크" }
     static let choiceKeySend = "선택지 보내기"
+
+    // 「내 차례」 가족(리디자인 4차 1b · #954 ④): 카드 머리 · 도크 · 직접 답변 카드 · 접힌 줄 꼬리말 — 웹 strings.choices.turn …
+    // dockJump 와 같은 말. 이름 조사는 웹 `subjectParticle` 과 같은 규칙(꼬리 이모지를 건너뛴 마지막 한글 음절, 없으면 「이」 — `typingParticle`).
+    static let turnPill = "내 차례"
+    static let turnKindOne = "하나만 선택"
+    static let turnKindMany = "여러 개 선택"
+    static let turnAlertKind = "알림 확인"
+    static func turnChooseWho(_ name: String) -> String { "\(name)\(typingParticle(name)) 선택을 기다립니다" }
+    static func turnConfirmWho(_ name: String) -> String { "\(name)\(typingParticle(name)) 확인을 기다립니다" }
+    static let turnSendIdle = "고른 뒤 보내기"
+    static let turnAskKind = "직접 답변"
+    static func turnAskWho(_ name: String) -> String { "\(name)\(typingParticle(name)) 답을 기다립니다" }
+    static let turnAskHint = "입력창에 이 질문을 인용해 둡니다. 답은 평소처럼 씁니다."
+    static let turnAskWrite = "답 쓰기"
+    static let turnElsewhere = "다른 기기에서 보냄"
+    static let turnDockJump = "질문으로 가기"
+    /// 카드 머리 종류: 「하나만 선택」 / 「여러 개 선택」 — 서비스 봇(플릿 알림)이 물으면 앞에 「알림 확인 · 」.
+    static func turnKind(_ mode: AgentChoices.Mode, service: Bool) -> String {
+        let kind = mode == .one ? turnKindOne : turnKindMany
+        return service ? turnAlertKind + " · " + kind : kind
+    }
+    /// 주 버튼: 고르기 전 「고른 뒤 보내기」(비활성) → 「1, 3번 보내기」 → 보내는 중 「보내는 중…」(웹 sendIdle · sendNumber · sending).
+    static func turnSendLabel(_ numbers: [Int], sending: Bool) -> String {
+        if sending { return outgoingSending }
+        return numbers.isEmpty ? turnSendIdle : "\(choiceNumberList(numbers))번 보내기"
+    }
+    /// 도크 한 줄(방향안 1b): 「하나만 선택 · 1. (권장) 웹부터 구현」 — 개수는 카드에 있으니 뺀다. 직접 답변은 「직접 답변 · 질문」.
+    static func turnDockChoice(_ a: AgentChoices.RoomAnswer) -> String {
+        "\(a.mode == .many ? turnKindMany : turnKindOne) · \(a.number). \(a.label)"
+    }
+    static func turnDockSummary(_ turn: AgentChoices.Turn) -> String {
+        switch turn {
+        case .choice(_, let answer): return turnDockChoice(answer)
+        case .ask(_, let question): return askNeededPreview(question)
+        }
+    }
 }
 
 // #405 P2 모닥불 테마 문구.
