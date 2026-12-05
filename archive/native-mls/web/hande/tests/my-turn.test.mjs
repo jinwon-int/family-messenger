@@ -1,0 +1,85 @@
+// 리디자인 4차 1b 「내 차례」(#954 조각 ④): 카드 가족 · 직접 답변 카드 · 입력창 위 도크. DOM 없는 CI 용 — 순수 함수와 소스 규칙만 본다.
+// (jsdom 렌더 확인은 PR 본문에 기록.)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { openTurn } from '../agent-choices.js';
+import { strings } from '../strings.js';
+
+const agent = (key, body) => ({ key, kind: 'text', body, isAgent: true, isService: false, isMe: false });
+const mine = (key, body) => ({ key, kind: 'text', body, isAgent: false, isService: false, isMe: true });
+const CARD = '고르세요\n\n**[답변 필요]** 하나만 선택\n1. 앱 먼저\n2. (권장) 웹부터 구현';
+const ASK = '정리했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.';
+
+test('openTurn: 열린 선택 카드 — 대표 항목은 첫 권장', () => {
+  assert.deepEqual(openTurn([agent('a', CARD)]), { kind: 'choice', key: 'a', mode: 'one', count: 2, number: 2, label: '(권장) 웹부터 구현' });
+});
+
+test('openTurn: 직접 답변 줄 — 첫 질문 한 줄', () => {
+  assert.deepEqual(openTurn([agent('a', ASK)]), { kind: 'ask', key: 'a', ask: '정부24 신청내역의 처리 상태를 알려 주세요.' });
+});
+
+test('openTurn: 카드와 직접 답변이 함께 있으면 카드가 앞선다(§7.1)', () => {
+  assert.equal(openTurn([agent('a', `${ASK}\n\n${CARD}`)]).kind, 'choice');
+});
+
+test('openTurn: 답했거나(다음 글이 있음) 사람 글·내 글·빈 목록이면 null', () => {
+  assert.equal(openTurn([agent('a', CARD), mine('b', '2')]), null);
+  assert.equal(openTurn([agent('a', ASK), mine('b', '처리 중이에요')]), null);
+  assert.equal(openTurn([{ ...agent('a', ASK), isAgent: false }]), null);
+  assert.equal(openTurn([{ ...agent('a', ASK), isMe: true }]), null);
+  assert.equal(openTurn([]), null);
+  assert.equal(openTurn(null), null);
+});
+
+test('openTurn: 시스템 줄은 건너뛰고 마지막 저장 글의 키를 준다', () => {
+  const turn = openTurn([agent('a', ASK), { key: 's', kind: 'system', body: '입장' }]);
+  assert.equal(turn.key, 'a');
+});
+
+test('문구: 내 차례 머리 · 보내기 · 직접 답변 · 도크', () => {
+  const t = strings.choices;
+  assert.equal(t.turn, '내 차례');
+  assert.equal(t.kindOne, '하나만 선택');
+  assert.equal(t.kindMany, '여러 개 선택');
+  assert.equal(t.chooseWho('서서'), '서서가 선택을 기다립니다');
+  assert.equal(t.askWho('순욱'), '순욱이 답을 기다립니다');
+  assert.equal(t.confirmWho('플릿 알림'), '플릿 알림이 확인을 기다립니다');
+  assert.equal(t.sendIdle, '고른 뒤 보내기');
+  assert.equal(t.sendNumber([1]), '1번 보내기');
+  assert.equal(t.askWrite, '답 쓰기');
+  assert.equal(t.elsewhere, '다른 기기에서 보냄');
+  assert.equal(t.dockChoice({ mode: 'one', number: 1, label: '(권장) 웹부터 구현' }), '하나만 선택 · 1. (권장) 웹부터 구현');
+  assert.equal(t.dockJump, '질문으로 가기');
+});
+
+const ui = readFileSync(new URL('../ui.js', import.meta.url), 'utf8');
+const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+
+test('도크는 입력창 바로 위 part — 꺼진 방에는 없다', () => {
+  assert.match(ui, /const PART_ORDER = \[[^\]]*'closed', 'dock', 'composer'\];/);
+  assert.match(ui, /dock: closed \? null : turnDock\(room\.turn \?\? null\)/);
+  assert.match(css, /\.turn-dock\[hidden\] \{ display: none; \}/);
+});
+
+test('도크 보이기는 스크롤·방 열기·같은 방 재렌더마다 다시 맞춘다', () => {
+  assert.match(ui, /list\.addEventListener\('scroll', \(\) => \{[^\n]*syncTurnDock\(/);
+  const mount = ui.slice(ui.indexOf('const mount = ({ focus }) => {'));
+  assert.match(mount.slice(0, mount.indexOf('};')), /syncTurnDock\(screen\);/);
+  const patch = ui.slice(ui.indexOf('function patchRoomScreen('));
+  assert.match(patch.slice(0, patch.indexOf('\n}\n')), /syncTurnDock\(screen\);/);
+});
+
+test('app.js: 도크 차례·직접 답변 카드·인용·다른 기기 표시를 넘긴다', () => {
+  assert.match(app, /turn: S\.halted \? null : openTurn\(R\.entries\),/);
+  assert.match(app, /onQuote: quoteIntoDraft,/);
+  assert.match(app, /out\.set\(turn\.key, \{state: 'ask', ask: turn\.ask,/);
+  assert.match(app, /const next = draft\.startsWith\(quote\) \? draft : `\$\{quote\}\$\{draft\}`;/, '같은 인용을 두 번 넣지 않는다');
+  assert.match(app, /return Boolean\(e\.sender\) && e\.sender !== app\.device;/);
+});
+
+test('직접 답변 카드가 열린 동안 본문의 같은 줄은 숨긴다(복사 글은 그대로)', () => {
+  assert.match(css, /\.bubble\.turn-ask-open \.body\.md \.md-ask \{ display: none; \}/);
+  assert.match(ui, /if \(askOpen && entry\.isAgent && !preview && askOnly\(agentText\)\) body = null;/);
+});

@@ -15,7 +15,7 @@ import {readReadSeq, writeReadSeq, latestSeq, isUnread} from './read-seq.js';
 import {readConsent, writeConsent, agentsIn, needsConsent} from './agent-consent.js';
 import {isLocalOnlyRoom, forgetRoomKeys} from './local-room.js';
 import {createStatusBoard, applyStatus, clearStatusOnMessage, visibleStatuses} from './status-v1.js';
-import {choiceState, composeChoice, roomAnswerNeeded, roomAskNeeded} from './agent-choices.js';
+import {choiceState, composeChoice, openTurn, roomAnswerNeeded, roomAskNeeded} from './agent-choices.js';
 import {createWorkerBridge} from './worker-bridge.js';
 import {createRelay} from './relay.js';
 import {createPreviewSites} from './preview-sites.js';
@@ -247,6 +247,9 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
         // 에이전트 선택지(#620): open·answered 인 에이전트 글만. 카드의 [보내기]는 작성창과 같은 sendText 로 줄마다 `"N. 라벨"`(#624)을 보낸다
         // (보내는 중이거나 AI 동의 전이면 false — 카드는 선택을 지킨 채 다시 열린다).
         choices: choiceStates(app.current, R, {sending: S.transferring, disabled: !S.joined || Boolean(S.halted) || !S.live}),
+        // 「내 차례」 도크(4차 1b · #954 ④): 열린 카드·직접 답변이 화면 밖일 때 입력창 위 한 줄. 정지된 방은 없다(목록 「답변 필요」와 같다).
+        turn: S.halted ? null : openTurn(R.entries),
+        onQuote: quoteIntoDraft,
         // 링크·미리보기 카드 대상(#690): 사이트 목록이 오면 링크 집합이 바뀌고(key), 링크가 있는 말풍선만 다시 그려진다.
         links: previewSites.current,
         onChoose: (numbers, labels) => sendText(composeChoice(numbers, labels)),
@@ -278,9 +281,32 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     R.entries.forEach((e, i) => {
       if (!(e.isAgent || e.isService) || e.kind !== 'text') return;   // 서비스 봇(플릿 알림 ok/hold)도 명시 블록 카드(§6.1)
       const st = choiceState(R.entries, i);
-      if (st) out.set(e.key, {...st, id: `${roomId}\u0000${e.key}`, sending, disabled});
+      // 4차 1b(#954 ④): 답이 이 기기가 아닌 내 다른 기기에서 왔으면 접힌 줄에 「다른 기기에서 보냄」.
+      const elsewhere = st?.state === 'answered' ? answeredElsewhere(R.entries, i) : false;
+      if (st) out.set(e.key, {...st, id: `${roomId}\u0000${e.key}`, sending, disabled, elsewhere});
     });
+    // 직접 답변(§7.1): 선택 카드가 없는 마지막 에이전트·알림 봇 글의 「직접 답변」 줄 → 「내 차례」 카드(답 쓰기).
+    const turn = R.session.state.halted ? null : openTurn(R.entries);
+    if (turn?.kind === 'ask' && !out.has(turn.key)) out.set(turn.key, {state: 'ask', ask: turn.ask, id: `${roomId}\u0000${turn.key}`, disabled});
     return out;
+  }
+  /** entries[i] 바로 다음 저장 글(답)을 이 기기가 아닌 곳에서 보냈는가. */
+  function answeredElsewhere(entries, i) {
+    for (let j = i + 1; j < entries.length; j++) {
+      const e = entries[j];
+      if (e.kind !== 'text' && e.kind !== 'attachment') continue;
+      return Boolean(e.sender) && e.sender !== app.device;
+    }
+    return false;
+  }
+  /** 「답 쓰기」(4차 1b): 질문을 `> 질문` 한 줄로 작성창 맨 앞에 인용한다 — 이미 있으면 두 번 넣지 않는다. 결과 글을 돌려준다. */
+  function quoteIntoDraft(question) {
+    const quote = `> ${String(question ?? '').replace(/[ \t\n]+/g, ' ').trim()}\n`;
+    const draft = app.draft.get(app.current) ?? '';
+    const next = draft.startsWith(quote) ? draft : `${quote}${draft}`;
+    app.draft.set(app.current, next);
+    writeDraft(storage, app.device, app.current, next);
+    return next;
   }
   function addEntry(roomId, m) {
     const R = app.rooms.get(roomId);

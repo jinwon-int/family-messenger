@@ -292,6 +292,25 @@ export function roomAskNeeded(entries) {
   return text === null ? null : {ask: text};
 }
 
+/**
+ * 방의 열린 「내 차례」 하나(리디자인 4차 1b · #954 조각 ④) — 카드·도크가 함께 쓴다. 새 판정은 없다: 열린 카드(§7 `roomAnswerNeeded`)가
+ * 먼저, 없으면 직접 답변(§7.1 `roomAskNeeded`). 둘 다 마지막 저장 글에만 생기므로 방당 많아야 하나다.
+ *   null                                                   — 내 차례가 없다
+ *   {kind: 'choice', key, mode, count, number, label}       — 열린 선택 카드(대표 항목 = 첫 권장, 없으면 1번)
+ *   {kind: 'ask', key, ask}                                 — 직접 답변 줄(첫 질문 한 줄)
+ * @param {{key:string, kind:string, body:string, isAgent:boolean, isService?:boolean, isMe:boolean}[]} entries
+ */
+export function openTurn(entries) {
+  if (!Array.isArray(entries)) return null;
+  let last = null;
+  for (let i = entries.length - 1; i >= 0; i--) if (isStoredMessage(entries[i])) { last = entries[i]; break; }
+  if (!last) return null;
+  const answer = roomAnswerNeeded(entries);
+  if (answer) return {kind: 'choice', key: last.key, ...answer};
+  const ask = roomAskNeeded(entries);
+  return ask ? {kind: 'ask', key: last.key, ask: ask.ask} : null;
+}
+
 // ---- 키보드 단축키(#629, 규격 §3.1) — 공유 벡터 `keys` ----
 
 /**

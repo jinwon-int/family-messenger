@@ -914,16 +914,54 @@ const finePointer = () => typeof window !== 'undefined' && typeof window.matchMe
 /** 말풍선 서명에 더할 카드 서명 — 선택은 빼고, open 일 때만 잠금(보내는 중·쓸 수 없는 방)을 넣는다. */
 const choiceSignature = (choice) => (choice
   ? [choice.state, choice.numbers ?? null, choice.labels ?? null, choice.choices?.items ?? null, choice.choices?.recommended ?? null, choice.choices?.recommendedNumbers ?? null, choice.choices?.mode ?? 'many',
-    choice.state === 'open' ? Boolean(choice.sending) : null, choice.state === 'open' ? Boolean(choice.disabled) : null]
+    choice.state === 'open' ? Boolean(choice.sending) : null, choice.state === 'open' || choice.state === 'ask' ? Boolean(choice.disabled) : null,
+    Boolean(choice.elsewhere), choice.ask ?? null]
   : null);
 
-function choiceCard(choice) {
+/**
+ * 「내 차례」 머리(리디자인 4차 1b · #954 ④): 차례 표지(불 알약) · 종류 → 아래 줄 「누가 무엇을 기다립니다」.
+ * 묻는 쪽이 서비스 봇(플릿 알림)이면 종류 앞에 「알림 확인」, 카드 선은 중립(styles.css [data-asker=service]).
+ */
+function turnHead(kind, who) {
+  return el('div', { class: 'turn-head' },
+    el('div', { class: 'turn-title' },
+      el('span', { class: 'turn-pill', 'data-testid': 'turn-pill' }, strings.choices.turn),
+      el('span', { class: 'turn-kind' }, kind)),
+    who ? el('p', { class: 'turn-who' }, who) : null);
+}
+
+/** 직접 답변 카드(§8 「직접 답변」 줄 · 4차 1b ②): 질문(굵게 + 밑줄) + 안내 + 「답 쓰기」 — 작성창에 질문을 인용하고 커서를 둔다. */
+function askCard(choice, entry) {
+  const t = strings.choices;
+  const name = entry?.senderName || displayName(entry?.sender ?? '');
+  const write = el('button', { type: 'button', class: 'primary turn-action', 'data-testid': 'ask-write', disabled: choice.disabled ? true : null, onclick: () => {
+    const screen = write.closest('.room-screen');
+    const props = screen ? liveProps.get(screen) : null;
+    const textarea = screen?.querySelector('.composer textarea[name=body]');
+    if (!textarea || textarea.disabled || typeof props?.onQuote !== 'function') return;
+    textarea.value = props.onQuote(choice.ask);
+    autosize(textarea);
+    textarea.focus();
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+  } }, t.askWrite);
+  return el('div', { class: 'turn-card', 'data-testid': 'ask-card', 'data-turn': 'open', 'data-asker': entry?.isService ? 'service' : 'agent', role: 'group', 'aria-label': t.askKind },
+    turnHead(t.askKind, name ? t.askWho(name) : null),
+    el('p', { class: 'turn-question' }, choice.ask),
+    el('p', { class: 'turn-hint' }, t.askHint),
+    el('div', { class: 'turn-actions' }, write));
+}
+
+function choiceCard(choice, entry = null) {
   if (!choice) return null;
   const t = strings.choices;
+  if (choice.state === 'ask') return askCard(choice, entry);
   if (choice.state === 'answered') {
     choiceSelection.delete(choice.id);
+    // 보냄 — 한 줄로 접히고 차례 표지는 사라진다(4차 1b). 내 다른 기기에서 답했으면 꼬리말.
     const line = t.answered(choice.numbers, choice.labels);
-    return el('p', { class: 'choices-answered', 'data-testid': 'choice-answered', title: line }, line);
+    return el('div', { class: 'choices-done', 'data-testid': 'choice-done' },
+      el('p', { class: 'choices-answered', 'data-testid': 'choice-answered', title: line }, line),
+      choice.elsewhere ? el('p', { class: 'choices-elsewhere', 'data-testid': 'choice-elsewhere' }, t.elsewhere) : null);
   }
   if (choice.state !== 'open') { choiceSelection.delete(choice.id); return null; }
   const { items } = choice.choices;
@@ -945,9 +983,15 @@ function choiceCard(choice) {
   el('span', { class: 'choice-num', 'aria-hidden': 'true' }, String(item.number)),
   el('span', { class: 'choice-label', 'aria-hidden': 'true' }, item.label),
   recommended.has(item.number) ? el('span', { class: 'pill choice-recommended', 'aria-hidden': 'true' }, t.recommended) : null));
-  const send = el('button', { type: 'button', class: 'primary small choice-send', 'data-testid': 'choice-send', onclick: () => submit() }, t.send);
-  const card = el('div', { class: 'choices', role: one ? 'radiogroup' : 'group', 'aria-label': t.region, 'data-testid': 'agent-choices', 'data-mode': one ? 'one' : 'many' },
-    el('div', { class: 'choice-list' }, rows), el('div', { class: 'choice-actions' }, send),
+  const send = el('button', { type: 'button', class: 'primary choice-send turn-action', 'data-testid': 'choice-send', onclick: () => submit() }, t.sendIdle);
+  // 4차 1b: 「내 차례」 머리 — 종류(하나만·여러 개, 알림 봇은 「알림 확인 · 」) + 「누가 기다립니다」. 묻는 쪽 선 색은 data-asker 로.
+  const service = Boolean(entry?.isService);
+  const name = entry?.senderName || displayName(entry?.sender ?? '');
+  const kind = `${service ? `${t.alertKind} · ` : ''}${one ? t.kindOne : t.kindMany}`;
+  const card = el('div', { class: 'choices turn-card', role: one ? 'radiogroup' : 'group', 'aria-label': t.region, 'data-testid': 'agent-choices', 'data-mode': one ? 'one' : 'many',
+    'data-turn': 'open', 'data-asker': service ? 'service' : 'agent' },
+    turnHead(kind, name ? (service ? t.confirmWho(name) : t.chooseWho(name)) : null),
+    el('div', { class: 'choice-list' }, rows), el('div', { class: 'choice-actions turn-actions' }, send),
     finePointer() ? el('p', { class: 'choice-hint', 'data-testid': 'choice-hint' }, t.keysHint) : null);
   const isLocked = () => busy || Boolean(choice.sending) || Boolean(choice.disabled);
   const paint = () => {
@@ -959,9 +1003,10 @@ function choiceCard(choice) {
       row.disabled = locked;
     }
     send.disabled = locked || selected.size === 0;
-    const label = busy || choice.sending ? t.sending : t.send;
+    // 4차 1b: 고르기 전 「고른 뒤 보내기」(비활성) → 「N번 보내기」 → 보내는 중엔 카드 전체 잠김 + 「보내는 중…」.
+    const label = busy || choice.sending ? t.sending : selected.size === 0 ? t.sendIdle : t.sendNumber(picked());
     if (send.textContent !== label) send.textContent = label;
-    if (selected.size > 0) send.setAttribute('aria-label', t.sendNumber(picked())); else send.removeAttribute('aria-label');
+    card.dataset.sending = busy || choice.sending ? 'true' : 'false';
   };
   const toggle = (number) => {
     selected = new Set(choiceToggle(picked(), number, one ? 'one' : 'many'));
@@ -1010,6 +1055,12 @@ function skillChips(skills) {
   return el('div', { class: 'skill-chips', 'data-testid': 'skill-chips', 'aria-label': strings.chat.skillsLabel },
     skills.map((name) => el('span', { class: 'skill-chip', title: name }, `📘 ${name}`)));
 }
+
+/** 본문이 「직접 답변」 줄(들)뿐인가 — 스킬 줄은 뺀다. */
+const askOnly = (text) => {
+  const blocks = parseBlocks(String(text ?? ''));
+  return blocks.length > 0 && blocks.every((b) => b.type === 'ask');
+};
 
 function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, links = FALLBACK_LINKS, onRetrySend = null) {
   const time = formatTime(entry.ts);
@@ -1075,14 +1126,17 @@ function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, l
     ? el('button', { type: 'button', class: 'ghost small retry-send', 'data-testid': 'retry-send', onclick: () => onRetrySend(entry) }, strings.chat.retrySend)
     : null;
   const alertId = entry.kind === 'text' && isFleetDevice(entry.sender) ? parseAlertRefs(entry.body).self : null;   // alert-refs-v1 이동 대상 표시
-  return signed(el('li', { class: `bubble kind-${entry.kind}${entry.isAgent ? ' agent' : ''}${report ? ' report' : ''}${report && collapsedReports.has(entry.key) ? ' collapsed' : ''}${sendState ? ` ${sendState}` : ''}`, 'data-key': entry.key, 'data-alert-id': alertId, 'data-me': entry.isMe ? 'true' : 'false', 'data-testid': entry.kind === 'undecryptable' ? 'system-row' : 'bubble' },
+  // 직접 답변 카드가 열려 있으면 본문의 「직접 답변」 줄은 카드로 옮긴다(styles.css .turn-ask-open — 복사 글은 그대로). 본문이 그 줄뿐이면 본문을 안 그린다.
+  const askOpen = choice?.state === 'ask';
+  if (askOpen && entry.isAgent && !preview && askOnly(agentText)) body = null;
+  return signed(el('li', { class: `bubble kind-${entry.kind}${entry.isAgent ? ' agent' : ''}${askOpen ? ' turn-ask-open' : ''}${report ? ' report' : ''}${report && collapsedReports.has(entry.key) ? ' collapsed' : ''}${sendState ? ` ${sendState}` : ''}`, 'data-key': entry.key, 'data-alert-id': alertId, 'data-me': entry.isMe ? 'true' : 'false', 'data-testid': entry.kind === 'undecryptable' ? 'system-row' : 'bubble' },
     entry.isMe ? null : el('span', { class: 'who' }, senderLabel(entry.senderName || displayName(entry.sender), entry.isAgent)),
     report ? reportHead(entry, agentText, time) : null,
     report ? el('p', { class: 'report-summary', 'data-testid': 'report-summary' }, reportSummary(agentText)) : null,
     body,
     skillChips(skillSplit?.skills),
     preview,
-    choiceCard(choice),
+    choiceCard(choice, entry),
     foot ? el('span', { class: 'foot' }, foot) : null,
     retrySend), signature);
 }
@@ -1282,6 +1336,47 @@ export function jumpToBubble(list, key) {
   setTimeout(() => bubble.classList.remove('flash'), FLASH_MS);
   return true;
 }
+/**
+ * 입력창 위 「내 차례」 도크(리디자인 4차 1b · #954 ④): 방에 열린 차례(app.js openTurn)가 있을 때만 만든다. 처음엔 숨기고, 카드가
+ * 타임라인 화면 밖일 때만 syncTurnDock 이 보인다. 「질문으로 가기」는 그 카드로 스크롤하고 첫 조작(행·답 쓰기)에 포커스를 둔다.
+ */
+function turnDock(turn) {
+  if (!turn) return null;
+  const t = strings.choices;
+  const summary = turn.kind === 'ask' ? strings.rooms.askPreview(turn.ask) : t.dockChoice(turn);
+  const dock = el('div', { class: 'turn-dock', 'data-part': 'dock', 'data-testid': 'turn-dock', 'data-turn-key': turn.key, role: 'region', 'aria-label': t.turn, hidden: true },
+    el('span', { class: 'turn-pill' }, t.turn),
+    el('span', { class: 'turn-dock-text', title: summary }, summary),
+    el('button', { type: 'button', class: 'ghost small turn-dock-jump', 'data-testid': 'turn-dock-jump', onclick: () => {
+      const card = turnCardOf(dock.closest('.room-screen'), turn.key);
+      if (!card) return;
+      card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      card.querySelector('button:not([disabled])')?.focus({ preventScroll: true });
+    } }, t.dockJump));
+  return signed(dock, JSON.stringify(['dock', turn]));
+}
+
+/** 방 화면에서 그 글(key)의 열린 「내 차례」 카드 노드 — 아직 안 그려졌으면 null. */
+function turnCardOf(screen, key) {
+  const row = screen ? [...screen.querySelectorAll('.timeline > .bubble')].find((node) => node.dataset.key === key) : null;
+  return row?.querySelector('.turn-card[data-turn="open"]') ?? null;
+}
+
+/** 도크 보이기: 카드가 타임라인 보이는 칸과 겹치면(8px 여유) 숨긴다. 카드가 없으면(다른 날 목록·안 그려짐) 숨긴다. */
+function syncTurnDock(screen) {
+  const dock = screen?.querySelector(':scope > [data-part="dock"]');
+  if (!dock) return;
+  const list = screen.querySelector('.timeline');
+  const card = turnCardOf(screen, dock.dataset.turnKey);
+  let hide = true;
+  if (card && list) {
+    const r = card.getBoundingClientRect();
+    const l = list.getBoundingClientRect();
+    hide = r.bottom > l.top + 8 && r.top < l.bottom - 8;
+  }
+  if (dock.hidden !== hide) dock.hidden = hide;
+}
+
 function lastSentBar(room) {
   const t = strings.chat.lastSent;
   const { lastSent, earlierSent } = lastSentView(room.timeline, { labels: { photo: t.photo, file: t.file } });
@@ -1357,7 +1452,7 @@ function buildRoom(room) {
     room.timeline.length === 0 ? signed(el('li', { class: 'empty', 'data-key': 'empty' }, strings.chat.empty), 'empty') : timelineRows(room.timeline, room.onOpenAttachment, room.onRetryPreview ?? null, room.choices ?? null, room.links ?? FALLBACK_LINKS, (entry) => liveProps.get(screen)?.onRetrySend?.(entry)),
     (Array.isArray(room.statuses) ? room.statuses : []).map(statusRow));
   const badge = el('button', { type: 'button', class: 'new-messages', hidden: true, onclick: () => { list.scrollTop = list.scrollHeight; badge.hidden = true; } }, strings.chat.newMessages);
-  list.addEventListener('scroll', () => { if (isNearBottom(list)) badge.hidden = true; });
+  list.addEventListener('scroll', () => { if (isNearBottom(list)) badge.hidden = true; syncTurnDock(list.closest('.room-screen')); }, { passive: true });
   const timelineWrap = el('div', { class: 'timeline-wrap', 'data-part': 'timeline' }, list, badge);
   const composer = buildComposer(room);
   applyComposerState(composer, { enabled: canCompose, sending: room.sending });
@@ -1371,7 +1466,7 @@ function buildRoom(room) {
   const banner = room.offline
     ? signed(el('div', { class: 'relay-banner warn', role: 'status', 'data-part': 'banner' }, seatDots(['p', 'p', 'p'], 'thinking'), el('span', {}, strings.closed.relayUnreachable)), 'offline')
     : null;
-  const parts = { header, banner, notice, lastSent: lastSentBar(room), gate: haltBanner(room, () => liveProps.get(screen)), timeline: timelineWrap, resend: resendBar(room.attachmentPending), closed, composer: composerWrap };
+  const parts = { header, banner, notice, lastSent: lastSentBar(room), gate: haltBanner(room, () => liveProps.get(screen)), timeline: timelineWrap, resend: resendBar(room.attachmentPending), closed, dock: closed ? null : turnDock(room.turn ?? null), composer: composerWrap };
   const screen = el('section', { class: 'room-screen', 'data-room-id': room.roomId, 'data-halted': room.halted ? 'true' : null, 'data-closed': closed ? 'true' : null,
     // 방 화면 어디에나 파일을 끌어다 놓으면 첨부로 보낸다(#480 B). 글자 선택을 끌 때는 표시도 켜지 않는다.
     ondragenter: (event) => { if (transferHasFiles(event.dataTransfer)) { event.preventDefault(); screen.dataset.drop = 'over'; } },
@@ -1392,12 +1487,13 @@ function buildRoom(room) {
     textarea.value = room.draft ?? '';
     if (textarea.value) { textarea.style.height = 'auto'; textarea.style.height = `${Math.min(textarea.scrollHeight, 160)}px`; }
     list.scrollTop = list.scrollHeight;
+    syncTurnDock(screen);
     if (focus && canCompose) { textarea.focus(); textarea.setSelectionRange(textarea.value.length, textarea.value.length); }
   };
   return { screen, parts, mount, canCompose };
 }
 
-const PART_ORDER = ['header', 'banner', 'notice', 'lastSent', 'gate', 'timeline', 'resend', 'closed', 'composer'];
+const PART_ORDER = ['header', 'banner', 'notice', 'lastSent', 'gate', 'timeline', 'resend', 'closed', 'dock', 'composer'];
 
 /** 같은 방 재렌더: 작성창은 절대 교체하지 않고(IME), 타임라인은 행만 맞추고, 나머지는 서명이 바뀐 것만 교체. */
 function patchRoomScreen(screen, built, room) {
@@ -1427,6 +1523,7 @@ function patchRoomScreen(screen, built, room) {
     const after = PART_ORDER.slice(PART_ORDER.indexOf(name) + 1).map((n) => screen.querySelector(`:scope > [data-part="${n}"]`)).find(Boolean);
     screen.insertBefore(fresh, after ?? null);
   }
+  syncTurnDock(screen);   // 도크가 새로 그려졌거나 타임라인 행이 바뀌었을 수 있다
 }
 
 /** 목록 pane + 방 pane. 휴대폰은 data-view 로 하나씩, 900px 부터 나란히. room 이 null 이면 안내 자리. */

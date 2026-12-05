@@ -706,6 +706,22 @@ export const strings = {
     row: (n, label, recommended) => `${n}번: ${label}${recommended ? ' (권장)' : ''}`,
     answered: (numbers, labels) => `✓ ${numbers.join(', ')}번 선택 — ${labels.join(' · ')}`,
     keysHint: '⌥1~9 체크 · ⌥Enter 보내기',   // 단축키 안내(#629 §3.1) — `(pointer: fine)` 일 때만 열린 카드 아래
+    // 「내 차례」 가족(리디자인 4차 1b · #954 ④): 카드 머리 · 도크 · 직접 답변 카드 · 접힌 줄 꼬리말.
+    turn: '내 차례',
+    kindOne: '하나만 선택',
+    kindMany: '여러 개 선택',
+    alertKind: '알림 확인',
+    chooseWho: (name) => `${name}${subjectParticle(name)} 선택을 기다립니다`,
+    confirmWho: (name) => `${name}${subjectParticle(name)} 확인을 기다립니다`,
+    sendIdle: '고른 뒤 보내기',
+    askKind: '직접 답변',
+    askWho: (name) => `${name}${subjectParticle(name)} 답을 기다립니다`,
+    askHint: '입력창에 이 질문을 인용해 둡니다. 답은 평소처럼 씁니다.',
+    askWrite: '답 쓰기',
+    elsewhere: '다른 기기에서 보냄',
+    // 도크 한 줄: 「하나만 선택 · 1. (권장) 웹부터 구현」(방향안 1b) — 개수는 카드에 있으니 뺀다.
+    dockChoice: ({mode, number, label}) => `${mode === 'many' ? '여러 개 선택' : '하나만 선택'} · ${number}. ${label}`,
+    dockJump: '질문으로 가기',
   },
   // 🔔 알림(#521): 받은 초대와 그 처리 상태 — 오너 기기의 자동 참여가 실패해도 로그가 아니라 여기 남는다.
   notify: {
