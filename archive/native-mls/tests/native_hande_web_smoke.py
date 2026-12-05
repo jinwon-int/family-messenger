@@ -7,8 +7,8 @@ product screens only — zero Python-side relay calls:
   requests to join (key package) → owner invites mom from the invite sheet → mom
   joins from the Welcome → messages both ways (sender labels) → owner's relay
   cursor acked → mom reloads the page and the sealed history (#370) comes back.
-  … and at the end the typing line (#562/#635, #639 A2): mom composes → owner's room header
-  shows 「타닥타닥…」 (1:1) / 「mom이 타닥타닥…」 (three people) → gone once mom clears or sends.
+  … and at the end the typing line (#562/#635, #639 A2; activity line since #954 ⑥): mom composes →
+  owner's timeline bottom shows 「mom 입력 중」 (1:1 and three people) → gone once mom clears or sends.
 
 Access mode is disabled (loopback, no JWT), membership enforcement off; the hande
 host is a Host header the page never sees. Synthetic only (disposable keys).
@@ -532,13 +532,13 @@ def run_flow(Dev, receipt, screenshot=None, relay_base=None):
     receipt['checks']['room_list_keeps_scroll_and_focus_across_sync'] = True
     owner.page.set_viewport_size({'width': 1280, 'height': 900})
 
-    # ---- typing indicator (#562 / #635, #639 A2): mom composes in the family room → owner's room
-    # header shows the typing line (data-testid="typing", strings.chat.typing) → it goes away once
-    # mom stops. Page side only: mom's composer → R.session.typing → POST /typing (TTL 6 s), owner's
-    # 4 s room poll → GET /events `typing` → typingLabel. 1:1 (two people) drops the name by design
-    # (strings.js typingNames), so the name is checked after dad joins as a third person.
+    # ---- typing indicator (#562 / #635, #639 A2 → redesign 4 1a activity line, #954 ⑥): mom composes
+    # in the family room → owner's timeline bottom shows the activity line (data-testid="typing-line",
+    # 「<name> 입력 중」) → it goes away once mom stops. Page side only: mom's composer → R.session.typing
+    # → POST /typing (TTL 6 s), owner's 4 s room poll → GET /events `typing` → typingPeople. The
+    # activity line names the person in 1:1 rooms too; the group check after dad joins stays.
     def typing_line(dev):
-        return dev.page.evaluate("() => document.querySelector('[data-testid=\"typing\"]')?.textContent ?? null")
+        return dev.page.evaluate("() => document.querySelector('[data-testid=\"typing-line\"]')?.textContent?.trim() ?? null")
 
     def wait_typing_shown(dev, expect, timeout_s=30):
         """Keep mom typing (one key a second; the page re-posts every 3 s) until dev's header
@@ -548,7 +548,7 @@ def run_flow(Dev, receipt, screenshot=None, relay_base=None):
         while True:
             composer.press_sequentially('.')
             try:
-                dev.page.wait_for_function("t => document.querySelector('[data-testid=\"typing\"]')?.textContent === t",
+                dev.page.wait_for_function("t => document.querySelector('[data-testid=\"typing-line\"]')?.textContent?.trim() === t",
                                            arg=expect, timeout=1000)
                 return round(time.monotonic() - started, 2)
             except Exception:  # noqa: BLE001 — playwright TimeoutError: not yet, type on
@@ -557,7 +557,7 @@ def run_flow(Dev, receipt, screenshot=None, relay_base=None):
 
     def wait_typing_gone(dev, timeout_s=15):
         started = time.monotonic()
-        dev.page.wait_for_function("() => !document.querySelector('[data-testid=\"typing\"]')",
+        dev.page.wait_for_function("() => !document.querySelector('[data-testid=\"typing-line\"]')",
                                    timeout=timeout_s * 1000)
         return round(time.monotonic() - started, 2)
 
@@ -565,13 +565,13 @@ def run_flow(Dev, receipt, screenshot=None, relay_base=None):
     mom.open_room_id(ROOM)
     assert typing_line(owner) is None and typing_line(mom) is None, (typing_line(owner), typing_line(mom))
     mom.page.fill('[data-testid="composer"]', '타자 치는 중')
-    shown_1to1 = wait_typing_shown(owner, '타닥타닥…')
+    shown_1to1 = wait_typing_shown(owner, 'mom 입력 중')
     assert typing_line(mom) is None, ('own typing must not show on mom\'s screen', typing_line(mom))
     mom.page.fill('[data-testid="composer"]', '')   # draft cleared, nothing sent → POST /typing {clear}
     gone_1to1 = wait_typing_gone(owner)
     assert not any('타자 치는 중' in b for b in owner.bubbles()), 'a draft is never sent'
     receipt['checks']['typing_shown_on_peer_screen_and_gone_after_draft_cleared_1to1'] = {
-        'label': '타닥타닥…', 'shown_after_secs': shown_1to1, 'gone_after_clear_secs': gone_1to1}
+        'label': 'mom 입력 중', 'shown_after_secs': shown_1to1, 'gone_after_clear_secs': gone_1to1}
 
     # Three people for the named line: owner founds fam4 and adds dad, then mom. This relay tracks
     # no membership (no -device-state), so an online member that merges someone else's add commit
@@ -607,8 +607,8 @@ def run_flow(Dev, receipt, screenshot=None, relay_base=None):
     mom.wait_room(room3, 3)
     owner.open_room_id(room3)
     mom.open_room_id(room3)
-    # mom's display name = participantName('mom-web-…') = 'mom' (no Korean nickname → particle 이).
-    label = 'mom이 타닥타닥…'
+    # mom's display name = participantName('mom-web-…') = 'mom'.
+    label = 'mom 입력 중'
     mom.page.fill('[data-testid="composer"]', '셋이서 타자 치는 중')
     shown_group = wait_typing_shown(owner, label)
     mom.page.press('[data-testid="composer"]', 'Enter')   # sending ends it (clear + the relay drops it on store)
