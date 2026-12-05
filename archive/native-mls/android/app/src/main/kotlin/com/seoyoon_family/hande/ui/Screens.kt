@@ -39,12 +39,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -88,7 +88,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -97,7 +96,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -135,6 +133,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -171,6 +170,7 @@ import com.seoyoon_family.hande.core.PdfPages
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
@@ -197,6 +197,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.seoyoon_family.hande.BuildConfig
+import com.seoyoon_family.hande.core.ActivityLine
 import com.seoyoon_family.hande.core.AgentActors
 import com.seoyoon_family.hande.core.AgentChoiceKeys
 import com.seoyoon_family.hande.core.AgentChoices
@@ -204,6 +205,7 @@ import com.seoyoon_family.hande.core.AgentMarkdown
 import com.seoyoon_family.hande.core.AgentSkills
 import com.seoyoon_family.hande.core.AlertRefs
 import com.seoyoon_family.hande.core.RoomListReturn
+import com.seoyoon_family.hande.core.RoomBoard
 import com.seoyoon_family.hande.core.RoomListSlot
 import com.seoyoon_family.hande.core.AppLogin
 import com.seoyoon_family.hande.core.BottomFollow
@@ -229,7 +231,6 @@ import com.seoyoon_family.hande.core.RoomUi
 import com.seoyoon_family.hande.core.SelfService
 import com.seoyoon_family.hande.core.ServerDiscovery
 import com.seoyoon_family.hande.core.Settings
-import com.seoyoon_family.hande.core.StatusUi
 import com.seoyoon_family.hande.core.TextLinks
 import com.seoyoon_family.hande.core.ThumbnailSizing
 import com.seoyoon_family.hande.core.TwoPane
@@ -243,7 +244,6 @@ import com.seoyoon_family.hande.ui.theme.DotsRow
 import com.seoyoon_family.hande.ui.theme.EmptyCampfireArt
 import com.seoyoon_family.hande.ui.theme.FieldLabel
 import com.seoyoon_family.hande.ui.theme.FingerprintList
-import com.seoyoon_family.hande.ui.theme.FlameIcon
 import com.seoyoon_family.hande.ui.theme.HandeCard
 import com.seoyoon_family.hande.ui.theme.HandeColors
 import com.seoyoon_family.hande.ui.theme.HandeIcons
@@ -1109,6 +1109,10 @@ fun RoomListScreen(
                 }
                 HorizontalDivider(color = colors.stroke)
             }
+            // 4차 1a(#954 ⑤): 맨 위 「내 차례」 모음 — 답을 기다리는 방 이름만(목록 순서 그대로), 순서 편집 중에는 없다.
+            // LazyColumn 밖에 둔다 — 행 번호(키보드 표시 · 돌아올 때 보이기)가 ui.rooms 번호와 같게.
+            val turnRooms = remember(ui.rooms, ordering) { RoomBoard.turnRooms(ui.rooms, editing = ordering) }
+            if (turnRooms.isNotEmpty()) TurnRooms(turnRooms, current = selectedRoom, onOpen = onOpen)
             if (ui.rooms.isEmpty()) {
                 Column(
                     Modifier.weight(1f).fillMaxWidth().padding(horizontal = 40.dp),
@@ -1236,11 +1240,10 @@ private fun OrderStepButton(symbol: String, label: String, enabled: Boolean, onC
 }
 
 /**
- * 방 행 카드: 원형 아이콘(불 세기 1~3단 불꽃 / 꺼진 자리는 장작) · 이름 · 미리보기 · 좌석 점 · 안 읽음 주황 점(개수 없음).
- * 「불지기」 배지는 목록에 넣지 않는다(오너 2026-10-31 iOS #613 · 웹 #540 — 디자인 1차 1b 보다 이 결정이 우선). 에이전트는 좌석 점의 파란 점으로 보인다.
- * 「오늘의 불 세기」는 시각이 화면 모델에 없어(`MessageUi` 에 received_at 없음) 보관된 글 수로 가늠한다 — 12건 이상 3단 · 3건 이상 2단 · 그 밖 1단. 숫자는 보이지 않는다.
- * 꺼진 자리 = 60% 흐림 + 장작 + 「불이 꺼진 자리 · 운영자가 닫음」(`room_closed` 일 때만 — 다른 정지 사유는 토큰을 그대로 적는다).
- * 낮불(2차-B): 흐림(투명도) 금지 → 점선 1.5 회색 #8A8178 테두리 + 회색 글자 + 장작 · 아이콘 원은 면 대신 먹 선 1.5 · 안 읽음은 주황 점 대신 먹 알약 「새 글」 + 이름 800(작은 점은 e-ink 잔상에 묻힌다).
+ * 방 행 카드(리디자인 4차 1a · #954 ⑤ 목록 관제판): 왼쪽 표지(누구 방인지만 — `RoomMark`) · 이름 · 좌석 점 · 미리보기 · 오른쪽 상태 열 한 칸(`RoomStatusCell`).
+ * 「오늘의 불 세기」는 목록 행에서 뺐다(1e). 「불지기」 배지는 목록에 넣지 않는다(오너 2026-10-31 iOS #613 · 웹 #540). 에이전트는 좌석 점의 파란 점으로 보인다.
+ * 꺼진 자리 = 60% 흐림 + 점선 표지 + 「불이 꺼진 자리 · 운영자가 닫음」(`room_closed` 일 때만 — 다른 정지 사유는 토큰을 그대로 적는다).
+ * 낮불(2차-B): 흐림(투명도) 금지 → 점선 1.5 회색 #8A8178 테두리 + 회색 글자 · 안 읽음은 주황 점 대신 먹 알약 「새 글」 + 이름 800(작은 점은 e-ink 잔상에 묻힌다).
  */
 @Composable
 private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit) {
@@ -1249,17 +1252,16 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
     val halted = r.halted != null
     val closedDay = halted && day
     val shape = RoundedCornerShape(16.dp)
-    val level = when {
-        r.messages.size >= 12 -> 3
-        r.messages.size >= 3 -> 2
-        else -> 1
-    }
     val textColor = if (closedDay) colors.ash else colors.ink
     // #870: 마지막 글의 [답변 필요] 카드가 열렸는가(웹·iOS 와 같은 판정). 저장된 글에서 매번 계산하고 저장하지 않는다.
     val answer = remember(r.messages) { AgentChoices.roomAnswer(r.messages) }
     // §7.1(#954): 열린 카드가 없을 때만 마지막 글의 「직접 답변」을 본다(웹 `roomAnswerNeeded ?? roomAskNeeded` 와 같은 순서).
     val ask = remember(r.messages, answer) { if (answer == null) AgentChoices.roomAsk(r.messages) else null }
     val slot = RoomListSlot.kind(halted = halted, joined = r.joined, working = r.working, answer = answer, ask = ask)
+    // 4차 1a(#954 ⑤): 오른쪽 상태 열 한 칸 — 상태 알약 > 답변 필요 > 새 글 > 작업 중·대기 중(> 시각: Android 화면 모델에는 시각이 없다).
+    val status = RoomBoard.statusKind(slot, r.unread)
+    // 왼쪽 표지 종류(웹 app.js `kind`): 명단이 화면 모델에 없어 좌석 점처럼 보관된 글의 보낸 이로 가늠한다.
+    val kind = remember(r.messages) { RoomBoard.roomKind(r.messages.map { it.sender }) }
     Row(
         Modifier
             .fillMaxWidth()
@@ -1286,14 +1288,7 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
             .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val ring = if (day) {
-            Modifier.border(1.5.dp, if (halted) colors.ash else colors.ink, CircleShape)
-        } else {
-            Modifier.background(colors.ember.copy(alpha = if (halted) 0.06f else 0.12f))
-        }
-        Box(Modifier.size(48.dp).clip(CircleShape).then(ring), contentAlignment = Alignment.Center) {
-            if (halted) LogIcon() else FlameIcon(level, dim = false, contentDescription = Strings.fireLevel(level))
-        }
+        RoomMark(kind, AgentActors.roomLabel(r.room), out = halted)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             // 자리 점은 이름 옆에(오너 2026-10-31, iOS `CampfireCard` 와 같다): 맨 아래 줄을 점만 차지하지 않게. 이름이 길면 이름이 줄고 점은 그대로.
@@ -1304,28 +1299,25 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 SeatDots(r.messages)
-                // #870(AGENT-CHOICES §7): 마지막 글의 [답변 필요] 카드가 열린 방(§7.1: 또는 「직접 답변」으로 물은 방) — 「새 글」 알약과 같은 모양(`ListPill`), 에이전트 색 면.
-                if (slot == RoomListSlot.Kind.ANSWER) {
-                    Spacer(Modifier.width(6.dp))
-                    ListPill(Strings.answerNeededPill, fill = colors.agentText, text = colors.bgTop)
-                }
             }
             Spacer(Modifier.height(3.dp))
-            // 미리보기 자리: 꺼진 자리·참여 전 > 답변 필요(#870) > status-v1 「⏳ Working/대기 중」 줄(#560, 오너 2026-10-30) > 마지막 글.
+            // 미리보기 자리: 꺼진 자리·참여 전 > 답변 필요(#870) > status 줄의 내용(4차 1a: `Bash: ls` · `PR #963 CI` — 상태는 상태 열이 말한다) > 마지막 글.
+            val lastText = r.messages.lastOrNull()?.text?.let { ReplyQuote.visibleText(it) } ?: ""
             val preview = when (slot) {
                 RoomListSlot.Kind.HALTED -> if (r.halted == "room_closed") Strings.roomClosedPreview else "${Strings.halted} · ${r.halted}"
                 RoomListSlot.Kind.NOT_JOINED -> Strings.notJoined
                 RoomListSlot.Kind.ANSWER -> if (answer != null) Strings.answerNeededPreview(answer) else Strings.askNeededPreview(ask.orEmpty())
-                RoomListSlot.Kind.WORKING -> r.working.orEmpty()
-                RoomListSlot.Kind.PREVIEW -> r.messages.lastOrNull()?.text?.let { ReplyQuote.visibleText(it) } ?: ""
+                RoomListSlot.Kind.WORKING, RoomListSlot.Kind.WAITING -> RoomListSlot.detail(r.working).ifEmpty { lastText }
+                RoomListSlot.Kind.PREVIEW -> lastText
             }
-            val workingShown = slot == RoomListSlot.Kind.WORKING
+            // 내용이 있는 status 줄만 에이전트 색으로(내용이 없으면 원래 미리보기 그대로 — 웹 `.preview.working`).
+            val workingShown = (slot == RoomListSlot.Kind.WORKING || slot == RoomListSlot.Kind.WAITING) && RoomListSlot.detail(r.working).isNotEmpty()
             val answerShown = slot == RoomListSlot.Kind.ANSWER
             Text(
                 preview, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = when {
                     answerShown -> colors.ink
-                    workingShown -> colors.ember
+                    workingShown -> colors.agentText
                     closedDay -> colors.ash
                     else -> colors.inkDim
                 },
@@ -1335,11 +1327,80 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
                 } else Modifier,
             )
         }
-        // 안 읽음(#571 후속): 밤 = 주황 점 하나 + 빛남(개수 없음 — 글자는 접근성 문구로만) · 낮불 = 먹 알약 「새 글」(`ListPill` — 최소 20dp · 종이 12 굵게).
-        // 같은 사람의 다른 기기(PC 웹·iPhone)에서 읽으면 다음 poll 에 꺼진다.
-        if (r.unread) {
+        RoomStatusCell(status, halted = r.halted, unread = r.unread)
+    }
+}
+
+/**
+ * 행 왼쪽 표지(4차 1a · #954 ⑤, 웹 `roomMark`): 40 원 안 이름 첫 글자 — 에이전트 1:1 방 파랑 ● · 사람 방 크림 ● · 서비스 봇 방 둥근 네모.
+ * 꺼진 자리는 점선 + 빈 면 + 흐린 글자. 글자는 장식이라 보조기기에는 종류(「에이전트 방」·「대화방」·「알림 봇 방」)만 읽힌다.
+ */
+@Composable
+private fun RoomMark(kind: RoomBoard.RoomKind, name: String, out: Boolean) {
+    val colors = LocalHandeColors.current
+    val shape: Shape = if (kind == RoomBoard.RoomKind.SERVICE) RoundedCornerShape(10.dp) else CircleShape
+    val fill = when {
+        out -> Color.Transparent
+        colors.isDay -> colors.surface
+        kind == RoomBoard.RoomKind.AGENT -> colors.agent.copy(alpha = 0.18f)
+        kind == RoomBoard.RoomKind.SERVICE -> colors.surface
+        else -> colors.person.copy(alpha = 0.16f)
+    }
+    val line = when {
+        out -> colors.ash
+        kind == RoomBoard.RoomKind.AGENT -> colors.agent
+        kind == RoomBoard.RoomKind.SERVICE -> colors.stroke
+        else -> colors.person
+    }
+    val glyph = when {
+        out -> colors.inkDim
+        kind == RoomBoard.RoomKind.AGENT -> colors.agentText
+        kind == RoomBoard.RoomKind.SERVICE -> colors.inkDim
+        else -> colors.ink
+    }
+    val label = Strings.roomKindLabel(kind)
+    Box(
+        Modifier
+            .size(40.dp)
+            .clip(shape)
+            .background(fill)
+            .then(if (out) Modifier.dashedBorder(1.5.dp, line, shape) else Modifier.border(1.5.dp, line, shape))
+            .clearAndSetSemantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(RoomBoard.roomInitial(name), color = glyph, fontSize = 16.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+    }
+}
+
+/**
+ * 행 오른쪽 상태 열 한 칸(4차 1a · #954 ⑤, 웹 `roomStatusCell`): 상태 알약(정지·닫힘·초대 대기) · 「답변 필요」 불 채움 알약(「내 차례」 표지와 같은 모양) ·
+ * 새 글(밤 주황 점 / 낮불 먹 알약 「새 글」) · 작업 중(파랑 ● + 글자) · 대기 중(파랑 ○ + 글자). 시각은 Android 화면 모델에 없어 그 밖에는 비운다.
+ */
+@Composable
+private fun RoomStatusCell(status: RoomBoard.Status, halted: String?, unread: Boolean) {
+    val colors = LocalHandeColors.current
+    when (status) {
+        RoomBoard.Status.STATE -> {
             Spacer(Modifier.width(8.dp))
-            if (day) {
+            if (halted != null) {
+                StatePill(if (halted == "room_closed") Strings.roomStateClosed else Strings.roomStateHalted, line = colors.ash, text = colors.inkDim)
+            } else {
+                StatePill(Strings.roomStatePending, line = colors.warn, text = colors.ink)
+            }
+        }
+        RoomBoard.Status.ANSWER -> {
+            Spacer(Modifier.width(8.dp))
+            // 안 읽음이 상태 열에 안 보일 때(답변 필요가 앞섬)도 보조기기에는 알린다(웹 visually-hidden unreadLabel).
+            val label = if (unread) "${Strings.answerNeededPill}, ${Strings.unread}" else Strings.answerNeededPill
+            Box(Modifier.clearAndSetSemantics { contentDescription = label }) {
+                ListPill(Strings.answerNeededPill, fill = colors.ember, text = colors.onEmber)
+            }
+        }
+        RoomBoard.Status.UNREAD -> {
+            // 안 읽음(#571 후속): 밤 = 주황 점 하나 + 빛남(개수 없음 — 글자는 접근성 문구로만) · 낮불 = 먹 알약 「새 글」(`ListPill`).
+            // 같은 사람의 다른 기기(PC 웹·iPhone)에서 읽으면 다음 poll 에 꺼진다.
+            Spacer(Modifier.width(8.dp))
+            if (colors.isDay) {
                 ListPill(Strings.newPostPill, fill = colors.ink, text = colors.bgTop)
             } else {
                 Box(
@@ -1350,6 +1411,81 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
                         .background(colors.ember)
                         .semantics { contentDescription = Strings.unread },
                 )
+            }
+        }
+        RoomBoard.Status.WORKING, RoomBoard.Status.WAITING -> {
+            Spacer(Modifier.width(8.dp))
+            val waiting = status == RoomBoard.Status.WAITING
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .then(if (waiting) Modifier.border(1.5.dp, colors.agent, CircleShape) else Modifier.background(colors.agent)),
+                )
+                Text(
+                    if (waiting) Strings.roomWaiting else Strings.roomWorking, color = colors.agentText, fontSize = 12.sp, lineHeight = 16.sp,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+                )
+            }
+        }
+        RoomBoard.Status.TIME -> Unit
+    }
+}
+
+/** 상태 열의 상태 알약(웹 `.pill.state-*`): 정지·닫힘 = 재 선, 초대 대기 = 주의 선. 면은 불투명(낮불 투명도 금지와 같이). */
+@Composable
+private fun StatePill(label: String, line: Color, text: Color) {
+    val colors = LocalHandeColors.current
+    Box(
+        Modifier.heightIn(min = 20.dp).clip(CircleShape).background(colors.surface).border(1.dp, line, CircleShape).padding(horizontal = 7.dp, vertical = 1.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, color = text, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+}
+
+/**
+ * 맨 위 「내 차례」 모음(4차 1a · #954 ⑤, 웹 `.turn-rooms`): 차례 표지 + 「답을 기다리는 방」 + 방 이름 칩(개수 없음, 목록 순서 그대로).
+ * 칩을 누르면 그 방을 연다. 순서 편집 중에는 그리지 않는다(호출자가 `RoomBoard.turnRooms(…, editing)` 로 비운다).
+ */
+@Composable
+private fun TurnRooms(rooms: List<RoomUi>, current: String?, onOpen: (String) -> Unit) {
+    val colors = LocalHandeColors.current
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 2.dp)
+            .clip(shape)
+            .then(
+                if (colors.isDay) Modifier.background(colors.surface).dashedBorder(1.5.dp, colors.agent, shape)
+                else Modifier.background(colors.agent.copy(alpha = 0.08f)).border(1.5.dp, colors.agent.copy(alpha = 0.45f), shape),
+            )
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            Modifier.semantics { contentDescription = Strings.turnTitle },
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TurnPill()
+            Text(Strings.turnHint, color = colors.inkDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (room in rooms) {
+                val chip = RoundedCornerShape(16.dp)
+                val active = room.room == current
+                Box(
+                    Modifier
+                        .heightIn(min = 36.dp)
+                        .clip(chip)
+                        .background(if (active && !colors.isDay) colors.ember.copy(alpha = 0.16f) else colors.surface)
+                        .border(if (active) 1.5.dp else 1.dp, if (active) colors.ember else colors.stroke, chip)
+                        .clickable(role = Role.Button) { onOpen(room.room) }
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(AgentActors.roomLabel(room.room), color = colors.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                }
             }
         }
     }
@@ -1376,7 +1512,7 @@ private fun SeatDots(messages: List<MessageUi>) {
 }
 
 /**
- * 대화방(한데 디자인 1차): 말풍선(`MessageRow`) · 작업 상태(`StatusRow`) · 알약 입력창 + 주황 보내기 원(`Composer`).
+ * 대화방(한데 디자인 1차): 말풍선(`MessageRow`) · 맨 아래 활동 줄(`ActivityRow`, 4차 1a) · 알약 입력창 + 주황 보내기 원(`Composer`).
  * 꺼진 자리(2차-A §A6): 제목 아래 「불이 꺼진 자리」, 지난 말풍선 60%, 입력창 자리를 안내 상자(`HaltedBox`)로 교체 — 「덮어 두기」(보관)는 Android 에 없어 두지 않는다.
  * 하드웨어 키보드(#833): 판정은 `core/HardwareKeys`·`AgentChoiceKeys`, 모드 = 작성창 포커스(작성창) · 타임라인 포커스(대화 읽기) · 키로 고른 말풍선(선택 모드).
  */
@@ -1576,6 +1712,8 @@ fun RoomScreen(
     }
     // agent-choices(#620 · §6 #671 PR D): 에이전트가 `[답변 필요]` 로 명시한 번호 선택지 → 말풍선 아래 카드(open/answered). 상태는 타임라인에서 계산(저장 안 함).
     val choiceCards = remember(room.messages) { AgentChoices.cards(room.messages) }
+    // 4차 1a(#954 ⑥) 활동 줄: status 줄(오래된 것부터) — 개수는 room.statuses 와 같다(맨 아래 따라가기 계산 그대로).
+    val activityLines = remember(room.statuses) { ActivityLine.lines(room.statuses) }
     val canChoose = halted == null && room.joined && live
     // 4차 1b(#954 ④, 웹 `openTurn`): 방의 열린 「내 차례」 하나 — 직접 답변 카드와 입력창 위 도크가 쓴다. 꺼진 자리에는 없다(목록 「답변 필요」와 같다).
     val turn = remember(room.messages, halted) { if (halted != null) null else AgentChoices.openTurn(room.messages) }
@@ -1890,8 +2028,9 @@ fun RoomScreen(
                 }
                 // #837: 아직 확정되지 않은 내 글(누른 순서) — 받으면 위의 이력 행이 되고 여기서 빠진다.
                 items(room.outgoing, key = { "out:${it.id}" }) { o -> OutgoingRow(o, onRetrySend = if (live) onRetrySend else null) }
-                // status-v1(#560): 보낸이별 임시 말풍선 하나 — 키가 보낸이라 제자리에서 본문만 바뀐다.
-                items(room.statuses, key = { "status:${it.sender}" }) { s -> StatusRow(s) }
+                // 4차 1a(#954 ⑥): status-v1(#560) 말풍선 대신 맨 아래 활동 줄 — 보낸이마다 한 줄, 키가 보낸이라 제자리에서 글만 바뀐다.
+                // 입력 중(typing)은 Android 에 데이터가 없어 status 줄만 온다. 대화 글(itemsIndexed(room.messages))이 늘 맨 앞 — 도크·알림 이동의 항목 번호.
+                itemsIndexed(activityLines, key = { _, l -> l.key }) { i, l -> ActivityRow(l, first = i == 0) }
             }
             // 4차 1b(#954 ④): 입력창 위 「내 차례」 도크 — 열린 카드·직접 답변 글이 화면 밖일 때만. 꺼진 자리에는 차례가 없다(`turn` = null).
             val dockTurn = turn
@@ -2856,22 +2995,55 @@ private fun Modifier.dashedBorder(width: Dp, color: Color, shape: Shape): Modifi
     }
 }
 
-/** status-v1(#560) 작업 상태 말풍선: 에이전트 색(파랑 stroke 35%·fill 10%, 낮불은 흰 면 + 파랑 실선)과 「· 불지기」 라벨로 일반 말풍선과 구분만 한다(오너 2026-10-30). */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * 활동 줄 한 줄(리디자인 4차 1a · #954 ⑥, 웹 `activityRow`): 타임라인 맨 아래, 보낸이마다 하나 — 점(에이전트 파랑 · 사람 크림, 대기 중은 빈 점) ·
+ * 이름 · 상태(「입력 중」·「생각하는 중」·「작업 중」·「대기 중」) · 내용(고정폭, 한 줄 말줄임). 말풍선 상자 없이 첫 줄 위에만 점선.
+ * status-v1(#560) 말풍선을 대신한다 — 키가 보낸이라 제자리에서 글만 바뀌고, 답이 오면 사라진다(저장·안 읽음·새 글 따라가기 밖은 그대로).
+ */
 @Composable
-private fun StatusRow(s: StatusUi) {
+private fun ActivityRow(line: ActivityLine.Line, first: Boolean) {
     val colors = LocalHandeColors.current
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.Start) {
-        OutlinedCard(
-            border = BorderStroke(if (colors.isDay) colors.lineWidth else 1.dp, if (colors.isDay) colors.agent else colors.agent.copy(alpha = 0.35f)),
-            colors = CardDefaults.outlinedCardColors(containerColor = if (colors.isDay) colors.surface else colors.agent.copy(alpha = 0.10f), contentColor = colors.ink),
-        ) {
-            Column(Modifier.padding(10.dp)) {
-                Text("${AgentActors.displayName(s.sender)} · ${Strings.agentBadge}", style = MaterialTheme.typography.bodySmall, color = colors.agentText)
-                Text(s.text)
-            }
+    val waiting = line.kind == ActivityLine.Kind.WAITING
+    val rule = if (colors.isDay) colors.agent else colors.agent.copy(alpha = 0.35f)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(
+                if (first) Modifier.drawBehind {
+                    drawLine(
+                        rule, start = Offset(0f, 0f), end = Offset(size.width, 0f), strokeWidth = 1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())),
+                    )
+                } else Modifier,
+            )
+            .padding(start = 4.dp, end = 4.dp, top = if (first) 6.dp else 2.dp, bottom = 6.dp)
+            .semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .then(
+                    if (waiting) Modifier.border(1.5.dp, colors.agent, CircleShape)
+                    else Modifier.background(if (line.agent) colors.agent else colors.person),
+                ),
+        )
+        Text(line.name, color = colors.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        val kind = line.kind
+        if (kind != null) {
+            Text(
+                Strings.activityLabel(kind), color = if (line.agent) colors.agentText else colors.inkDim, fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+            )
         }
-        Spacer(Modifier.width(48.dp))
+        if (line.detail.isNotEmpty()) {
+            Text(
+                line.detail, Modifier.weight(1f, fill = false), color = colors.inkDim, fontSize = 12.sp, fontFamily = FontFamily.Monospace,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

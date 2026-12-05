@@ -1,10 +1,12 @@
 // 화면 문구 — iOS `FamilyChat/App/Strings.swift` 와 같은 말을 쓴다(가족이 두 플랫폼에서 같은 안내를 본다).
 package com.seoyoon_family.hande.ui
 
+import com.seoyoon_family.hande.core.ActivityLine
 import com.seoyoon_family.hande.core.AgentActors
 import com.seoyoon_family.hande.core.AgentChoices
 import com.seoyoon_family.hande.core.AppLogin
 import com.seoyoon_family.hande.core.HardwareKeys
+import com.seoyoon_family.hande.core.RoomBoard
 
 object Strings {
     const val appName = "한데"
@@ -407,6 +409,32 @@ object Strings {
     /** §7.1(#954): 카드 없이 「직접 답변」으로 물은 방 — 웹 `strings.rooms.askPreview` 와 같은 글 「직접 답변 · 질문」. */
     fun askNeededPreview(question: String): String = "$directAnswerLabel · $question"
     fun askNeededA11y(question: String): String = "$answerNeededPill, ${askNeededPreview(question)}"
+
+    // ---- 목록 관제판(리디자인 4차 1a · #954 ⑤) — 웹 strings.rooms.working · waiting · turnTitle · turnHint · kindLabel 과 같은 말
+    const val roomWorking = "작업 중"
+    const val roomWaiting = "대기 중"
+    /** 맨 위 「내 차례」 모음의 접근성 이름 · 알약 옆 안내(개수 없음). */
+    const val turnTitle = "내 차례 — 답을 기다리는 방"
+    const val turnHint = "답을 기다리는 방"
+    /** 행 왼쪽 표지 종류(보조기기용 — 표지 글자는 장식). */
+    fun roomKindLabel(kind: RoomBoard.RoomKind): String = when (kind) {
+        RoomBoard.RoomKind.AGENT -> "에이전트 방"
+        RoomBoard.RoomKind.PERSON -> "대화방"
+        RoomBoard.RoomKind.SERVICE -> "알림 봇 방"
+    }
+    /** 상태 열의 상태 알약(웹 strings.rooms.pending · halted · closed). */
+    const val roomStatePending = "초대 대기"
+    const val roomStateHalted = "정지"
+    const val roomStateClosed = "닫힘"
+
+    // ---- 활동 줄(리디자인 4차 1a · #954 ⑥) — 웹 strings.chat.activity · activityRegion 과 같은 말
+    fun activityLabel(kind: ActivityLine.Kind): String = when (kind) {
+        ActivityLine.Kind.TYPING -> "입력 중"
+        ActivityLine.Kind.THINKING -> "생각하는 중"
+        ActivityLine.Kind.WORKING -> "작업 중"
+        ActivityLine.Kind.WAITING -> "대기 중"
+    }
+    const val activityRegion = "활동"
 
     // ---- 하드웨어 키보드(#833 — iOS `Strings+Agent.swift`·`Strings+Copy.swift` 와 같은 말)
     /** 설정 「화면」 — 하드웨어 키보드로 대화를 읽을 때 ↑/↓ 한 번의 이동(`HardwareKeys.ArrowScrollStep`). */
