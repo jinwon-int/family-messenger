@@ -93,10 +93,6 @@ struct RoomView: View {
     @State private var toast: String?
     /// 「내 마지막 말」 패널이 내려와 있다(우측 상단 버튼으로 여닫음, 오너 2026-11-19). 방을 나가면 닫는다.
     @State private var showLastSent = false
-    /// 바 가운데 방 이름 왼쪽 끝의 화면 x · 「타닥타닥…」 글자 폭 — 「타닥타닥…」을 뒤로가기와 방 이름 사이 가운데에 두는 데 쓴다.
-    @State private var titleMinX: Double = 0
-    @State private var typingTextWidth: Double = 0
-
 
     var body: some View {
         VStack(spacing: 0) {
@@ -141,10 +137,12 @@ struct RoomView: View {
                         ForEach(messages.dropFirst(tailStart)) { item in
                             row(item, proxy).accessibilityHidden(a11yHidden.contains(item.id))
                         }
-                        // 「…의 답 기다리는 중」 줄은 오너 요청(2026-11-01)으로 없앴다 — 실제 작업 신호는 아래 status-v1 말풍선(#560)이 보여 준다.
-                        // status-v1(#560): 에이전트 작업 상태 임시 말풍선(보낸이마다 하나 — 제자리 갱신, 답이 오면·5분 뒤 사라짐). 저장하지 않는다.
-                        ForEach(model.agentStatuses[room] ?? []) { status in
-                            AgentStatusRow(name: AgentRoster.displayName(device: status.sender, names: Strings.agentNames), text: status.text)
+                        // 「…의 답 기다리는 중」 줄은 오너 요청(2026-11-01)으로 없앴다 — 실제 작업 신호는 아래 활동 줄이 보여 준다.
+                        // 리디자인 4차 1a(#954 ⑥) 활동 줄: status-v1(#560) 줄(보낸이마다 하나 — 제자리 갱신, 답이 오면·5분 뒤 사라짐) 다음
+                        // 입력 중(#562 — 머리글에서 옮겨 옴). 저장하지 않는다(안 읽음 · 새 메시지 판정 밖).
+                        let lines = activityLines
+                        ForEach(lines) { line in
+                            ActivityLineRow(line: line, name: AgentRosterNames.person(line.sender), first: line.id == lines.first?.id)
                         }
                         Color.clear.frame(height: 1).id(Self.bottomSentinelID)
                             // 표지의 **실제** 위치(스크롤 뷰 좌표) — 배치가 끝난 뒤 표지가 화면 아래에 남아 있으면 한 번 더 맞춘다.
@@ -363,46 +361,9 @@ struct RoomView: View {
         .toolbar {
             // 오너 2026-11-19: 바 가운데에는 방 이름 한 줄만(자리 요약 줄 「●●● 가족 · ● 불지기」는 없앴다 — 대화 칸을 위까지).
             // 제목 칸이 길면 UIKit 이 칸을 옆으로 밀어 방 이름이 화면 가운데에서 벗어난다. 꺼진 자리·연결 중은 작성창 자리 안내·경고 배너가 알린다.
+            // 입력 중(#562 「타닥타닥…」)은 리디자인 4차 1a(#954 ⑥)부터 머리글이 아니라 타임라인 맨 아래 활동 줄(「쩡이 입력 중」)에 있다.
             ToolbarItem(placement: .principal) {
                 Text(Strings.roomLabel(room)).font(.headline).foregroundStyle(p.ink).lineLimit(1)
-                    // 방 이름 왼쪽 끝의 화면 위치(「타닥타닥…」 자리 계산).
-                    .background(GeometryReader { geo in
-                        Measured(value: Double(geo.frame(in: .global).minX)) { titleMinX = $0 }
-                    })
-                    // 「타닥타닥…」은 이름 없이, **뒤로가기 화살표와 방 이름 사이 가운데**(오너 2026-11-19 — #846 의 「방 이름 왼쪽 6pt」는
-                    // `alignmentGuide` 가 바 안에서 먹지 않아 방 이름 위에 겹쳤다). 겹쳐 그려(overlay) 제목 칸 폭에 들어가지 않으니 방 이름은
-                    // 가운데 그대로. 폭 0 칸의 가운데 = 방 이름 왼쪽 끝에서 `TypingPlacement.place` 만큼 왼쪽으로 옮긴다(offset — 정렬 기준에 기대지 않음).
-                    // 누가 치는지는 VoiceOver 로만 읽는다.
-                    .overlay(alignment: .leading) {
-                        ZStack {
-                            // 글자 폭 재기(보이지 않음).
-                            typingText.fixedSize().hidden()
-                                .background(GeometryReader { geo in
-                                    Measured(value: Double(geo.size.width)) { typingTextWidth = $0 }
-                                })
-                            if let label = typingLabel {
-                                let place = TypingPlacement.place(titleMinX: titleMinX,
-                                                                  backTrailing: Double(Self.windowLeadingInset) + TypingPlacement.backButtonTrailing,
-                                                                  fullWidth: TypingPlacement.fullWidth(textWidth: typingTextWidth),
-                                                                  compactWidth: TypingPlacement.compactWidth)
-                                // 오너 2026-11-20: 점 색 = 치는 쪽(에이전트만이면 파랑), 글자 옆에 불 그림 애니메이션(1→2→3, 0.5초씩).
-                                HStack(spacing: TypingPlacement.dotSpacing) {
-                                    SeatDot(agent: typingByAgentOnly, size: TypingPlacement.dotWidth)
-                                    if place.shape == .full { typingText }
-                                    if place.shape != .dotOnly { TypingFlame() }
-                                }
-                                .fixedSize()
-                                // 오너 2026-11-20: 가로 자리는 그대로, 세로는 방 이름 줄보다 `drop` 만큼 아래(바 아래쪽 가장자리).
-                                .offset(x: -place.shift, y: TypingPlacement.drop)
-                                .transition(.opacity)
-                                .accessibilityElement(children: .ignore)
-                                .accessibilityLabel(label)
-                                .accessibilityIdentifier("room-typing")
-                            }
-                        }
-                        .frame(width: 0)
-                    }
-                    .animation(.easeOut(duration: 0.2), value: typingLabel)
             }
             // 오너 2026-11-19: 우측 아이콘(💬 · 🔔 · 초대)은 **한 항목 안의 좁은 HStack** — 따로 둔 ToolbarItem 셋은 시스템 간격이 넓어
             // 오른쪽이 길어지고, 그만큼 제목(방 이름)이 가운데에서 밀렸다. 칸 규격은 `Hande.toolbarIconWidth`·`toolbarIconSpacing`(목록과 같음).
@@ -442,15 +403,6 @@ struct RoomView: View {
             CameraPicker(isPresented: $showCamera) { image in Task { await sendCapturedPhoto(image) } }
                 .ignoresSafeArea()
         }
-    }
-
-    private var typingText: some View {
-        Text(Strings.typing).font(.system(size: 12)).foregroundStyle(p.inkDim)
-    }
-
-    /// 창의 왼쪽 안전 영역(가로 화면의 노치 쪽) — 뒤로가기 버튼이 그만큼 안쪽에서 시작한다.
-    @MainActor static var windowLeadingInset: CGFloat {
-        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets.left ?? 0
     }
 
     /// 이 방에서 가장 최근 내 말(없으면 nil — 버튼·패널 모두 없음).
@@ -656,31 +608,11 @@ struct RoomView: View {
             .id(item.id)
     }
 
-    /// #405 P2: 이 방의 자리 요약(제목 아래 점 · 작성창 안내).
-    private var glance: RoomGlance { RoomGlance.make(messages.map(\.record), roster: model.agentRoster) }
-
-    /// #562: 제목 옆 「입력중…」. 릴레이가 준 기기 가운데 내 다른 기기(같은 actor)는 빼고, 사람(이름)별로 한 번만 센다(기기가 여럿이어도).
-    /// 1:1 방(말한 사람 ≤ 2 · 에이전트 없음)은 누구인지 뻔하므로 이름 없이. 아무도 없으면 nil(표시 없음).
-    /// 지금 치고 있는 기기(같은 사람의 내 기기는 뺀다).
-    private var typingDevices: [DeviceID] {
-        let me = MessageRecord.actor(of: model.deviceId)
-        return (model.typing[room] ?? []).filter { model.deviceId.isEmpty || MessageRecord.actor(of: $0) != me }
-    }
-
-    /// 치는 쪽이 모두 에이전트 — 「타닥타닥…」 앞 점을 파랑으로(오너 2026-11-20).
-    private var typingByAgentOnly: Bool {
-        TypingIndicator.agentOnly(devices: typingDevices, agentActors: model.agentRoster.actors)
-    }
-
-    private var typingLabel: String? {
-        var names: [String] = []
-        for device in typingDevices {
-            let name = AgentRosterNames.person(device)
-            if !names.contains(name) { names.append(name) }
-        }
-        if names.isEmpty { return nil }
-        if glance.people.count <= 2 && glance.agents.isEmpty { return Strings.typing }
-        return Strings.typingLabel(names)
+    /// 리디자인 4차 1a(#954 ⑥) 활동 줄: status 줄(오래된 것부터) 다음 입력 중(#562 — 내 기기 · 같은 사람의 둘째 기기는 뺀다).
+    /// status 가 있는 보낸이의 입력 중은 겹치지 않게 뺀다. 1:1 방에서도 이름을 쓴다(Core `ActivityLine.rows`).
+    private var activityLines: [ActivityLine] {
+        ActivityLine.rows(statuses: model.agentStatuses[room] ?? [], typing: model.typing[room] ?? [],
+                          myDevice: model.deviceId, agentActors: model.agentRoster.actors)
     }
 
     /// 작성창 뒤: 밤은 아래로 짙어지는 불빛, 낮불은 종이 위 선 하나(그라데이션 금지).
@@ -2424,72 +2356,6 @@ struct DayDivider: View {
         }
         .padding(.vertical, 6)
         .accessibilityAddTraits(.isHeader)
-    }
-}
-
-/// 「타닥타닥…」 자리(오너 2026-11-19): 뒤로가기 버튼 오른쪽 끝과 방 이름 왼쪽 끝 **사이 가운데**. 화면 x 좌표(pt).
-/// 결과 `shift` = 방 이름 왼쪽 끝에서 배지 가운데까지 왼쪽으로 옮길 거리. 배지가 다 들어가지 않으면 점 + 불(`compact`),
-/// 그마저 좁으면 점만(`dotOnly`) — 어느 쪽이든 방 이름과는 `minGap` 이상 띄운다.
-enum TypingPlacement {
-    /// 뒤로가기 버튼 오른쪽 끝 = 안전 영역 + 바 여백 16 + 버튼 44(iOS 26 둥근 버튼 · 화살표만). 실측이 다르면 이 값만 고친다.
-    static let backButtonTrailing: Double = 16 + 44
-    static let dotWidth: Double = 6
-    static let dotSpacing: Double = 4
-    /// 「타닥타닥…」 옆 불 그림(FlameIcon) 한 변.
-    static let flameSize: Double = 14
-    static let minGap: Double = 4
-    /// 방 이름 줄 가운데에서 아래로 내리는 거리(오너 2026-11-20 「8pt 내려 바 아래쪽에 붙이기」). 바(44pt) 밖으로 잘리지 않게 10 이하.
-    static let drop: Double = 8
-    static let maxDrop: Double = 10
-
-    enum Shape: Equatable { case full, compact, dotOnly }
-    struct Result: Equatable { let shape: Shape; let shift: Double }
-
-    /// 점 + 글자 + 불 / 점 + 불 의 폭.
-    static func fullWidth(textWidth: Double) -> Double { dotWidth + dotSpacing + textWidth + dotSpacing + flameSize }
-    static var compactWidth: Double { dotWidth + dotSpacing + flameSize }
-
-    static func place(titleMinX: Double, backTrailing: Double, fullWidth: Double, compactWidth: Double) -> Result {
-        let room = titleMinX - backTrailing
-        if room >= fullWidth + 2 * minGap { return Result(shape: .full, shift: room / 2) }
-        if room >= compactWidth + 2 * minGap { return Result(shape: .compact, shift: room / 2) }
-        return Result(shape: .dotOnly, shift: max(room / 2, dotWidth / 2 + minGap))
-    }
-}
-
-/// 「타닥타닥…」 꾸밈(오너 2026-11-20): 불 그림 세 장(FlameIcon 1→2→3 — 켜진 갈래 수)을 0.5초씩 돌리고,
-/// 앞 점은 치는 쪽이 모두 에이전트면 파랑(`SeatDot(agent:)`), 사람이 하나라도 있으면 크림색.
-enum TypingIndicator {
-    static let frameInterval: TimeInterval = 0.5
-    static let frames = 3
-    /// 그 시각에 보일 불 세기(1…3).
-    static func flameLevel(at date: Date) -> Int {
-        let tick = Int((date.timeIntervalSinceReferenceDate / frameInterval).rounded(.down))
-        return ((tick % frames) + frames) % frames + 1
-    }
-    /// 치는 기기(내 기기 뺀)가 모두 에이전트인가. 비어 있으면 false.
-    static func agentOnly(devices: [DeviceID], agentActors: Set<String>) -> Bool {
-        !devices.isEmpty && devices.allSatisfy { agentActors.contains(MessageRecord.actor(of: $0)) }
-    }
-}
-
-/// 「타닥타닥…」 옆 불 그림. 동작 줄이기가 켜져 있으면 2단계에 멈춘다. 보이는 동안만 0.5초마다 다시 그린다.
-struct TypingFlame: View {
-    var size: CGFloat = CGFloat(TypingPlacement.flameSize)
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        Group {
-            if reduceMotion {
-                FlameIcon(level: 2, size: size)
-            } else {
-                TimelineView(.periodic(from: .now, by: TypingIndicator.frameInterval)) { context in
-                    FlameIcon(level: TypingIndicator.flameLevel(at: context.date), size: size)
-                }
-            }
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
     }
 }
 

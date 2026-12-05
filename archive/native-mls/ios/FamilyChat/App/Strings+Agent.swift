@@ -122,6 +122,37 @@ extension Strings {
         case .ask(_, let question): return askNeededPreview(question)
         }
     }
+
+    // 목록 관제판(리디자인 4차 1a · #954 ⑤): 상태 열 · 「내 차례」 모음 · 왼쪽 표지 종류(보조기기용) — 웹 strings.rooms.working · waiting ·
+    // turnTitle · turnHint · kindLabel · halted · closed 와 같은 말.
+    static let roomWorking = "작업 중"
+    static let roomWaiting = "대기 중"
+    static let roomTurnTitle = "내 차례 — 답을 기다리는 방"
+    static let roomTurnHint = "답을 기다리는 방"
+    static let roomStateHalted = "정지"
+    static let roomStateClosed = "닫힘"
+    static func roomKindLabel(_ kind: RoomBoard.Kind) -> String {
+        switch kind {
+        case .agent: return "에이전트 방"
+        case .person: return "대화방"
+        case .service: return "알림 봇 방"
+        }
+    }
+
+    // 활동 줄(4차 1a · #954 ⑥): 타임라인 맨 아래 보낸이마다 한 줄 — 웹 strings.chat.activity · activityRegion 과 같은 말.
+    static func activityLabel(_ kind: StatusActivity.Kind) -> String {
+        switch kind {
+        case .typing: return "입력 중"
+        case .thinking: return "생각하는 중"
+        case .working: return "작업 중"
+        case .waiting: return "대기 중"
+        }
+    }
+    static let activityRegion = "활동"
+    /// 화면 낭독·복사용 한 줄: 칸 사이는 실제 공백 글자(「mom 입력 중」 · 「서서 작업 중 Bash: ls」). 빈 칸은 건너뛴다.
+    static func activityAccessibility(name: String, label: String?, detail: String) -> String {
+        [name, label ?? "", detail].filter { !$0.isEmpty }.joined(separator: " ")
+    }
 }
 
 // #405 P2 모닥불 테마 문구.
