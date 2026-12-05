@@ -2112,9 +2112,10 @@ private fun MessageRow(
     onReply: (() -> Unit)? = null,
     /** 꾹 누르기 메뉴 「선택해서 복사」 — 그 글을 「선택해서 복사」 창으로. */
     onSelectCopy: ((String) -> Unit)? = null,
-    onAlertRef: ((String) -> Unit)? = null,
     /** 4차 1b(#954 ④): 이 글의 직접 답변 카드가 열려 있다 — 서식 본문의 「직접 답변」 줄은 카드로 옮긴다(복사 글은 그대로). */
     hideAsk: Boolean = false,
+    // 마지막 자리 유지: 호출부가 끝 람다 `{ id -> … }` 로 넘긴다.
+    onAlertRef: ((String) -> Unit)? = null,
 ) {
     val colors = LocalHandeColors.current
     val haptic = LocalHapticFeedback.current
