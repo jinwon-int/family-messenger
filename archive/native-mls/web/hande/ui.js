@@ -77,6 +77,41 @@ function copyButton(copy, label = strings.copy) {
   return button;
 }
 
+/**
+ * 시스템 공유 시트를 쓸 수 있는 브라우저인가(Web Share API — 모바일 Safari·Chrome 등). 없으면 「공유」 단추를 그리지 않는다.
+ * canShare 가 있으면 글 공유가 되는지까지 묻는다.
+ */
+export function canShareText(nav = globalThis.navigator) {
+  if (typeof nav?.share !== 'function') return false;
+  try { return typeof nav.canShare !== 'function' || nav.canShare({ text: '한데' }) === true; } catch { return false; }
+}
+
+/**
+ * 「공유」: 시스템 공유 시트로 글만 보낸다(Android `shareMessage` · iOS `ShareLink` 와 같은 뜻).
+ * 돌려주는 값: 'shared' 보냄 · 'cancelled' 사용자가 닫음(아무것도 안 함) · 'copied' 공유가 안 돼 복사로 대신함 · 'failed' 복사도 실패.
+ */
+export async function shareText(text, { nav = globalThis.navigator, copy = copyText } = {}) {
+  try {
+    await nav.share({ text });
+    return 'shared';
+  } catch (err) {
+    if (err?.name === 'AbortError') return 'cancelled';
+  }
+  return (await copy(text)) ? 'copied' : 'failed';
+}
+
+/** 보고서 머리의 「공유」 단추. 공유가 안 돼 복사로 대신하면 복사 단추와 같은 알림을 잠깐 보인다. */
+function shareButton(text) {
+  const label = strings.chat.reportShare;
+  const button = el('button', { type: 'button', class: 'ghost small report-share', 'data-testid': 'report-share', onclick: async () => {
+    const result = await shareText(text);
+    if (result !== 'copied' && result !== 'failed') return;
+    button.textContent = result === 'copied' ? strings.app.copied : strings.app.copyFailed;
+    setTimeout(() => { button.textContent = label; }, 1800);
+  } }, label);
+  return button;
+}
+
 const statusLine = (text, tone = 'info', extra = {}) => (text ? el('p', { class: `status ${tone}`, role: tone === 'danger' ? 'alert' : 'status', ...extra }, text) : null);
 
 // ---- 디자인 2차-A 공용 조각(iOS OnboardingKit 과 같은 결) ----
@@ -875,7 +910,7 @@ function reportHead(entry, text, time) {
   }, collapsed ? strings.chat.reportExpand : strings.chat.reportCollapse);
   return el('div', { class: 'report-head', 'data-testid': 'report-head' },
     el('span', { class: 'report-kind' }, time ? `${strings.chat.reportLabel} · ${time}` : strings.chat.reportLabel),
-    el('span', { class: 'report-actions' }, toggle, copyButton(() => copyText(text))));
+    el('span', { class: 'report-actions' }, toggle, copyButton(() => copyText(text)), canShareText() ? shareButton(text) : null));
 }
 
 function agentMarkdownBody(text) {

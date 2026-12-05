@@ -485,6 +485,8 @@ export const strings = {
     reportLabel: '보고서',
     reportCollapse: '접기',
     reportExpand: '펼치기',
+    /** 보고서 머리의 「공유」(시스템 공유 시트, 지원 브라우저에서만 보인다). */
+    reportShare: '공유',
     reportCode: (lines) => `코드 ${lines}줄`,
     invite: '초대',
     image: '사진',

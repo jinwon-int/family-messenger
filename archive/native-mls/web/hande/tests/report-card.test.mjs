@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { reportSummary } from '../ui.js';
+import { reportSummary, canShareText, shareText } from '../ui.js';
 import { strings } from '../strings.js';
 
 test('reportSummary: 첫 제목, 없으면 첫 글줄 — 서식 기호를 걷어낸 한 줄', () => {
@@ -17,6 +17,38 @@ test('문구: 보고서 · 접기 · 펼치기 · 코드 N줄', () => {
   assert.equal(strings.chat.reportCollapse, '접기');
   assert.equal(strings.chat.reportExpand, '펼치기');
   assert.equal(strings.chat.reportCode(5), '코드 5줄');
+  assert.equal(strings.chat.reportShare, '공유');
+});
+
+test('canShareText: Web Share API 가 있을 때만(canShare 가 있으면 글 공유 가능 여부까지)', () => {
+  assert.equal(canShareText(undefined), false);
+  assert.equal(canShareText({}), false);
+  assert.equal(canShareText({ share: async () => {} }), true);
+  assert.equal(canShareText({ share: async () => {}, canShare: () => true }), true);
+  assert.equal(canShareText({ share: async () => {}, canShare: () => false }), false);
+  assert.equal(canShareText({ share: async () => {}, canShare: () => { throw new Error('x'); } }), false);
+});
+
+test('shareText: 보냄 · 닫음(아무것도 안 함) · 공유 실패면 복사로 대신', async () => {
+  const sent = [];
+  const copied = [];
+  const copy = async (t) => { copied.push(t); return true; };
+  assert.equal(await shareText('본문', { nav: { share: async (d) => { sent.push(d); } }, copy }), 'shared');
+  assert.deepEqual(sent, [{ text: '본문' }]);
+  const abort = Object.assign(new Error('closed'), { name: 'AbortError' });
+  assert.equal(await shareText('본문', { nav: { share: async () => { throw abort; } }, copy }), 'cancelled');
+  assert.deepEqual(copied, []);
+  const denied = Object.assign(new Error('denied'), { name: 'NotAllowedError' });
+  assert.equal(await shareText('본문', { nav: { share: async () => { throw denied; } }, copy }), 'copied');
+  assert.deepEqual(copied, ['본문']);
+  assert.equal(await shareText('본문', { nav: { share: async () => { throw denied; } }, copy: async () => false }), 'failed');
+});
+
+test('reportHead: 접기 · 복사 옆에 「공유」 — 지원 브라우저에서만', () => {
+  const source = readFileSync(new URL('../ui.js', import.meta.url), 'utf8');
+  const start = source.indexOf('function reportHead(');
+  const body = source.slice(start, source.indexOf('\n}\n', start));
+  assert.match(body, /toggle, copyButton\(\(\) => copyText\(text\)\), canShareText\(\) \? shareButton\(text\) : null/);
 });
 
 test('bubble: 에이전트 글에만(서비스 봇 제외) 보고서 카드, 시각은 머리로', () => {
