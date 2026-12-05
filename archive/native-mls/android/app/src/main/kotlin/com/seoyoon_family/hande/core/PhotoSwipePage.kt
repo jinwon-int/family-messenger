@@ -1,5 +1,6 @@
 // 전체 화면 사진 보기 「좌우로 밀어 이전·다음 사진」 판정(오너 2026-12-05, #960) — iOS `FamilyMLSCore/PhotoSwipePage` 와 같은 규칙.
-// android.* 없이 JVM 에서 돈다(`PhotoSwipePageTest`). 끄는 동안 사진은 따라 움직이지 않고, 손을 뗄 때 이 판정으로 넘긴다.
+// android.* 없이 JVM 에서 돈다(`PhotoSwipePageTest`). 넘길지는 손을 뗄 때 이 판정으로 정한다. 끄는 동안 사진은 손가락을 따라 옆으로
+// 움직이고(오너 2026-12-05 2차), 그쪽에 사진이 없으면(끝) [PhotoSwipePage.edgeOffset] 만큼만 — 고무줄처럼 끌리다 손을 떼면 튕겨 돌아간다.
 //
 // 방향(iOS 사진 앱과 같다): **왼쪽으로 밀기 = 다음(더 최신) 사진**, 오른쪽으로 밀기 = 이전(더 오래된) 사진.
 // 판정(모두 만족해야 넘김):
@@ -14,6 +15,19 @@ object PhotoSwipePage {
     const val MIN_DISTANCE_DP = 60f
     /** 가로 이동이 세로 이동의 이 배수보다 커야 한다. */
     const val HORIZONTAL_DOMINANCE = 1.5f
+    /** 끝에서 끌 때의 저항 — iOS 스크롤 바운스와 같은 식의 계수. 작을수록 덜 따라온다. */
+    const val EDGE_RESISTANCE = 0.55f
+
+    /**
+     * 끝(그쪽에 넘길 사진이 없음)에서 [dx] 만큼 끌었을 때 사진이 실제로 움직일 거리 — 고무줄(오너 2026-12-05 2차, iOS `edgeOffset` 과 같은 식).
+     * 단위는 [dx]·[width] 와 같다(px 끼리 넣으면 px). 처음엔 손가락의 약 [EDGE_RESISTANCE] 배로 따라오다 멀리 끌수록 무거워진다.
+     * 부호는 [dx] 와 같고, 크기는 늘 `|dx|` 보다 작으며 [width] 를 넘지 않는다. [width] 가 0 이하면 0.
+     */
+    fun edgeOffset(dx: Float, width: Float): Float {
+        if (width <= 0f || dx == 0f) return 0f
+        val pulled = abs(dx) * width * EDGE_RESISTANCE / (width + EDGE_RESISTANCE * abs(dx))
+        return if (dx < 0f) -pulled else pulled
+    }
 
     /**
      * 넘길 방향: `+1` = 다음(더 최신, 왼쪽으로 밀기) · `-1` = 이전(더 오래된, 오른쪽으로 밀기) · `0` = 넘기지 않음.
