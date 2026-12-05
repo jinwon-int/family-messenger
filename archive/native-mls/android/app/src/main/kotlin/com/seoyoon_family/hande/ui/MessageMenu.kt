@@ -94,8 +94,8 @@ private fun MessageMenuItem(label: String, icon: ImageVector, onDismiss: () -> U
     )
 }
 
-/** 「공유」: 시스템 공유 시트(ACTION_SEND, text/plain)로 글만. 받을 앱이 없으면 [onFailed](복사로 대신한다). */
-private fun shareMessage(context: Context, text: String, onFailed: () -> Unit) {
+/** 「공유」: 시스템 공유 시트(ACTION_SEND, text/plain)로 글만. 받을 앱이 없으면 [onFailed](복사로 대신한다). 보고서 카드 머리(#954)도 쓴다. */
+internal fun shareMessage(context: Context, text: String, onFailed: () -> Unit) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
     try {
         context.startActivity(Intent.createChooser(send, null))

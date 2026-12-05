@@ -68,7 +68,7 @@ struct AgentMessageCard: View {
 }
 
 /// 리디자인 4차-3 결정 1(#954, 방향안 1c): 에이전트의 긴 답(Core `AgentMarkdown.isReport` — 제목·표·코드 또는 12줄 초과) = 보고서 카드.
-/// 웹 `ui.js` `reportHead` · `reportSummary` · `reportBody` 와 같은 모양: 머리 「보고서 · 시각」 + 접기/펼치기 + 복사(스킬 줄을 뗀 본문),
+/// 웹 `ui.js` `reportHead` · `reportSummary` · `reportBody` 와 같은 모양: 머리 「보고서 · 시각」 + 접기/펼치기 + 복사 + 공유(스킬 줄을 뗀 본문),
 /// 접으면 한 줄 요약만, 코드는 「코드 N줄」로 접어 둔다. 시각은 카드 아래 대신 머리에. 면·선은 `AgentMessageCard` 와 같은 에이전트 토큰(낮불 점선).
 struct AgentReportCard: View {
     let name: String
@@ -78,7 +78,7 @@ struct AgentReportCard: View {
     var time: Date? = nil
     /// 접힘(방이 글 seq 별로 들고 있다 — 이 방 화면이 열려 있는 동안만, 저장하지 않는다).
     @Binding var collapsed: Bool
-    /// 「복사」가 담을 글(꾹 누르기 메뉴의 「복사」와 같은 글). nil 이면 버튼 없음.
+    /// 「복사」·「공유」가 담을 글(꾹 누르기 메뉴의 「복사」·「공유」와 같은 글). nil 이면 두 버튼 모두 없음.
     var copyText: String? = nil
     /// 복사한 뒤 방 화면의 「복사했어요」 알림.
     var copied: () -> Void = {}
@@ -116,6 +116,14 @@ struct AgentReportCard: View {
                     .foregroundStyle(p.agentText)
                     .frame(minHeight: 32)
                     .accessibilityIdentifier("report-copy")
+                    // 「공유」: 꾹 누르기 메뉴와 같은 iOS 공유 시트 — 복사와 같은 글(스킬 줄을 뗀 본문). ShareLink 가 아니라
+                    // 평범한 Button 이다(행마다 ShareLink 를 두면 접근성 순회가 무거워진다 — #927, `MessageCopy.share` 주석).
+                    Button(Strings.messageShare) { MessageCopy.share(copyText) }
+                        .buttonStyle(.borderless)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(p.agentText)
+                        .frame(minHeight: 32)
+                        .accessibilityIdentifier("report-share")
                 }
             }
             if collapsed {

@@ -23,6 +23,24 @@ enum MessageCopy {
         UIPasteboard.general.string = text
     }
 
+    /// 「공유」를 누를 때만 iOS 공유 시트(글만)를 띄운다 — 보고서 카드 머리(#954)용.
+    /// 행마다 `ShareLink` 를 두면 접근성 트리 순회가 눈에 띄게 무거워져(#927 측정: 8행 스냅숏 0.33 s → 0.70 s,
+    /// 120행은 UI 조회 시간 초과) 평범한 Button + 누를 때 띄우는 UIActivityViewController 로 한다(꾹 누르기 메뉴 ShareLink 와 같은 시트).
+    @MainActor static func share(_ text: String) {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        guard var top = scene?.keyWindow?.rootViewController ?? scene?.windows.first?.rootViewController else { return }
+        while let presented = top.presentedViewController { top = presented }
+        let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+        if let popover = sheet.popoverPresentationController {
+            // iPad: 시트를 팝오버로 띄울 기준점 — 화면 가운데, 화살표 없이.
+            popover.sourceView = top.view
+            popover.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
+            popover.permittedArrowDirections = []
+        }
+        top.present(sheet, animated: true)
+    }
+
     /// 붙여넣을 글(대화 읽기·선택 모드 ⌘V).
     @MainActor static var clipboardText: String? {
         UIPasteboard.general.string

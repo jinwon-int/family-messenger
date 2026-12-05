@@ -1,6 +1,6 @@
 // 보고서 카드(리디자인 4차-3 결정 1 · 방향안 1c, #954) — 에이전트의 긴 답(제목·표·코드 또는 12줄 초과, `core/AgentMarkdown.isReport`)을
 // 말풍선 대신 대화 칸 전체 폭 카드로. 웹 `ui.js reportHead`·`reportSummary`·`reportBody` · `styles.css` 「보고서 카드」와 같은 구성.
-// 머리 = 「보고서」 + 접기/펼치기 + 복사(스킬 줄을 뗀 본문 그대로). 접으면 한 줄 요약만(본문·스킬 칩 숨김). 코드는 「코드 N줄」 뒤로 접힘.
+// 머리 = 「보고서」 + 접기/펼치기 + 복사 + 공유(스킬 줄을 뗀 본문 그대로 — 공유는 꾹 누르기 메뉴의 「공유」와 같은 시스템 공유 시트). 접으면 한 줄 요약만(본문·스킬 칩 숨김). 코드는 「코드 N줄」 뒤로 접힘.
 // 시각: Android 화면 모델(`MessageUi`)에는 글 시각이 없어 말풍선에도 시각이 없다 — 머리는 「보고서」만(웹은 「보고서 · 시각」).
 // 높이를 고정하지 않는다(#886) — 글자 크기는 sp, 간격만 dp. 낮불은 투명도 없이 면·선(카드 모양은 호출 쪽이 말풍선과 같은 것을 넘긴다).
 package com.seoyoon_family.hande.ui
@@ -47,7 +47,7 @@ internal fun AgentReportCard(
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // 머리: 「보고서」(보조 글자) · 오른쪽에 접기/펼치기 · 복사. 단추는 글자만(TextButton) — 낮불에서도 면 없이 에이전트 글자색.
+        // 머리: 「보고서」(보조 글자) · 오른쪽에 접기/펼치기 · 복사 · 공유. 단추는 글자만(TextButton) — 낮불에서도 면 없이 에이전트 글자색.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(Strings.reportLabel, Modifier.weight(1f), color = colors.inkDim, style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = onToggle, contentPadding = ReportHeadPadding) {
@@ -62,6 +62,18 @@ internal fun AgentReportCard(
                 contentPadding = ReportHeadPadding,
             ) {
                 Text(Strings.messageCopy, color = colors.agentText)
+            }
+            TextButton(
+                onClick = {
+                    // 꾹 누르기 메뉴의 「공유」와 같다: 받을 앱이 없으면 복사로 대신하고 알린다.
+                    shareMessage(context, text) {
+                        clipboard.setText(AnnotatedString(text))
+                        Toast.makeText(context, Strings.copiedToast, Toast.LENGTH_SHORT).show()
+                    }
+                },
+                contentPadding = ReportHeadPadding,
+            ) {
+                Text(Strings.messageShare, color = colors.agentText)
             }
         }
         if (collapsed) {
