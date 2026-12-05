@@ -116,8 +116,9 @@ struct AgentReportCard: View {
                     .foregroundStyle(p.agentText)
                     .frame(minHeight: 32)
                     .accessibilityIdentifier("report-copy")
-                    // 「공유」: 꾹 누르기 메뉴(MessageCopy)의 ShareLink 와 같은 시스템 공유 시트 — 복사와 같은 글(스킬 줄을 뗀 본문).
-                    ShareLink(item: copyText) { Text(Strings.messageShare) }
+                    // 「공유」: 꾹 누르기 메뉴와 같은 iOS 공유 시트 — 복사와 같은 글(스킬 줄을 뗀 본문). ShareLink 가 아니라
+                    // 평범한 Button 이다(행마다 ShareLink 를 두면 접근성 순회가 무거워진다 — #927, `MessageCopy.share` 주석).
+                    Button(Strings.messageShare) { MessageCopy.share(copyText) }
                         .buttonStyle(.borderless)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(p.agentText)
