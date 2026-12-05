@@ -1236,7 +1236,9 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
     val textColor = if (closedDay) colors.ash else colors.ink
     // #870: 마지막 글의 [답변 필요] 카드가 열렸는가(웹·iOS 와 같은 판정). 저장된 글에서 매번 계산하고 저장하지 않는다.
     val answer = remember(r.messages) { AgentChoices.roomAnswer(r.messages) }
-    val slot = RoomListSlot.kind(halted = halted, joined = r.joined, working = r.working, answer = answer)
+    // §7.1(#954): 열린 카드가 없을 때만 마지막 글의 「직접 답변」을 본다(웹 `roomAnswerNeeded ?? roomAskNeeded` 와 같은 순서).
+    val ask = remember(r.messages, answer) { if (answer == null) AgentChoices.roomAsk(r.messages) else null }
+    val slot = RoomListSlot.kind(halted = halted, joined = r.joined, working = r.working, answer = answer, ask = ask)
     Row(
         Modifier
             .fillMaxWidth()
@@ -1281,7 +1283,7 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 SeatDots(r.messages)
-                // #870(AGENT-CHOICES §7): 마지막 글의 [답변 필요] 카드가 열린 방 — 「새 글」 알약과 같은 모양(`ListPill`), 에이전트 색 면.
+                // #870(AGENT-CHOICES §7): 마지막 글의 [답변 필요] 카드가 열린 방(§7.1: 또는 「직접 답변」으로 물은 방) — 「새 글」 알약과 같은 모양(`ListPill`), 에이전트 색 면.
                 if (slot == RoomListSlot.Kind.ANSWER) {
                     Spacer(Modifier.width(6.dp))
                     ListPill(Strings.answerNeededPill, fill = colors.agentText, text = colors.bgTop)
@@ -1292,7 +1294,7 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
             val preview = when (slot) {
                 RoomListSlot.Kind.HALTED -> if (r.halted == "room_closed") Strings.roomClosedPreview else "${Strings.halted} · ${r.halted}"
                 RoomListSlot.Kind.NOT_JOINED -> Strings.notJoined
-                RoomListSlot.Kind.ANSWER -> Strings.answerNeededPreview(answer!!)
+                RoomListSlot.Kind.ANSWER -> if (answer != null) Strings.answerNeededPreview(answer) else Strings.askNeededPreview(ask.orEmpty())
                 RoomListSlot.Kind.WORKING -> r.working.orEmpty()
                 RoomListSlot.Kind.PREVIEW -> r.messages.lastOrNull()?.text?.let { ReplyQuote.visibleText(it) } ?: ""
             }
@@ -1307,7 +1309,9 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
                     else -> colors.inkDim
                 },
                 fontWeight = if (workingShown || answerShown) FontWeight.SemiBold else FontWeight.Normal,
-                modifier = if (answerShown) Modifier.semantics { contentDescription = Strings.answerNeededA11y(answer!!) } else Modifier,
+                modifier = if (answerShown) {
+                    Modifier.semantics { contentDescription = if (answer != null) Strings.answerNeededA11y(answer) else Strings.askNeededA11y(ask.orEmpty()) }
+                } else Modifier,
             )
         }
         // 안 읽음(#571 후속): 밤 = 주황 점 하나 + 빛남(개수 없음 — 글자는 접근성 문구로만) · 낮불 = 먹 알약 「새 글」(`ListPill` — 최소 20dp · 종이 12 굵게).
@@ -2022,6 +2026,15 @@ private fun MessageRow(
     // #887 1단계: 에이전트 글이 서식 글(제목·목록·코드·굵게 …)이면 블록으로 그린다. 판정·나누기는 글마다 한 번(`remember`) — 서식이 없거나
     // 상한(`AgentMarkdown.MAX_SOURCE`)을 넘는 글, 사람 글, 첨부 자리 글은 null 이라 아래 평문 경로 그대로다. 선택지 카드·복사는 원문(m.text) 기준 그대로.
     val markdown = remember(shown, agent, m.attachment) { if (agent && !m.attachment) AgentMarkdown.blocksIfMarkdown(shown) else null }
+    // 4차-3 결정 1(#954, 방향안 1c): 에이전트의 긴 답(제목·표·코드 또는 12줄 초과)은 말풍선 대신 보고서 카드. 사람·서비스 봇 글은 말풍선 그대로
+    // (`agent` 는 에이전트 기기만 — 서비스 봇은 아니다). 판정은 스킬 줄을 뗀 글(`shown`)로. 상한을 넘는 글은 블록 없이 평문(링크만) 카드.
+    val report = remember(shown, agent, m.attachment) { agent && !m.attachment && AgentMarkdown.isReport(shown) }
+    val reportBlocks = remember(shown, report, markdown) {
+        if (!report || shown.length > AgentMarkdown.MAX_SOURCE) null else markdown ?: AgentMarkdown.parseBlocks(shown)
+    }
+    // 접은 보고서는 글마다 기억한다(웹 `collapsedReports` 와 같은 뜻 — 대화 목록 행(글 키)의 저장 상태라 스크롤로 나갔다 와도 접힌 채로.
+    // 설정·messages.db 에는 저장하지 않는다).
+    var reportCollapsed by rememberSaveable(m.seq) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalAlignment = if (m.mine) Alignment.End else Alignment.Start) {
         if (!m.mine) {
             val name = AgentActors.displayName(m.sender)
@@ -2067,8 +2080,9 @@ private fun MessageRow(
         }
         // 서식 글 말풍선은 조금 더 넓게(웹 `.bubble:has(.body.md)` 의 88% 와 같은 값) — 표·코드 블록이 한 열이라도 더 보이게.
         // 너비 상한·정렬은 바깥 상자(`bubbleSlot`)가 쥔다 — 메뉴가 말풍선 자리(빈 여백 말고)에 붙고, 꾹 누르기도 말풍선 위에서만 받게.
+        // 보고서 카드는 대화 칸 전체 폭(웹 `.bubble.report { width: 100% }`).
         val bubbleSlot = Modifier
-            .fillMaxWidth(if (markdown != null) 0.88f else 0.82f)
+            .fillMaxWidth(if (report) 1f else if (markdown != null) 0.88f else 0.82f)
             .wrapContentWidth(if (m.mine) Alignment.End else Alignment.Start)
         val longPress = if (copyText != null) {
             Modifier.messageLongPress(Strings.messageMenuHint) {
@@ -2085,7 +2099,13 @@ private fun MessageRow(
         val textColor = if (m.mine) colors.onEmber else colors.ink
         val bubble: @Composable () -> Unit = {
             Box(bubbleSlot) {
-                if (markdown != null) {
+                if (report) {
+                    AgentReportCard(
+                        text = shown, blocks = reportBlocks, plain = body,
+                        collapsed = reportCollapsed, onToggle = { reportCollapsed = !reportCollapsed },
+                        modifier = Modifier.fillMaxWidth().then(bubbleModifier), textColor = textColor,
+                    )
+                } else if (markdown != null) {
                     AgentMarkdownBody(markdown, bubbleModifier, textColor)
                 } else if (reply == null) {
                     Text(body, bubbleModifier, color = textColor, style = MaterialTheme.typography.bodyLarge)
@@ -2107,8 +2127,9 @@ private fun MessageRow(
         // #698 C2: 사진으로 판별된 첨부는 자리 표시 글 대신 썸네일(누르면 같은 뷰어). 사진이 아니거나 받지 못하면 글 그대로.
         if (thumb != null) AttachmentThumbnail(thumb, shape, opening, onAttachment, fallback = bubble) else bubble()
         // #887 3단계: 답이 쓴 스킬 — 말풍선 아래 칩 줄(서식 글 말풍선과 같은 최대 너비 안에서 여러 줄로 넘어간다).
+        // 접은 보고서는 스킬 칩도 숨긴다(웹 `.bubble.report.collapsed .skill-chips`).
         val skills = skillSplit?.skills.orEmpty()
-        if (skills.isNotEmpty()) AgentSkillChips(skills, Modifier.padding(start = 4.dp, top = 6.dp).fillMaxWidth(0.88f))
+        if (skills.isNotEmpty() && !(report && reportCollapsed)) AgentSkillChips(skills, Modifier.padding(start = 4.dp, top = 6.dp).fillMaxWidth(0.88f))
         // #683 2단계 · #690 v2: 사람 말풍선(내 글 포함, 첨부 자리 글 제외)의 카드 대상(v2 = preview 사이트의 첫 링크, 폴백 = 첫 x.com 글 링크)
         // → 릴레이 미리보기 카드. 없거나 실패면 아무것도 그리지 않는다.
         if (!agent && !m.attachment && previews != null) {

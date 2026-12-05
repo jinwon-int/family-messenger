@@ -1,4 +1,5 @@
 // #870(AGENT-CHOICES-V1 §7) 방 목록 「답변 필요」 — 웹 roomAnswerNeeded · iOS AgentChoices.roomAnswer 와 같은 공유 벡터 `roomList`.
+// §7.1(#954) 직접 답변 — 웹 roomAskNeeded 와 같은 공유 벡터 `roomListAsk`(`AgentChoices.roomAsk`).
 package com.seoyoon_family.hande.core
 
 import java.io.File
@@ -55,16 +56,41 @@ class RoomListAnswerTest {
         }
     }
 
+    /** §7.1(#954): 직접 답변 — 웹 roomAskNeeded 와 같은 공유 벡터 `roomListAsk`. 시스템 줄 entry 는 `roomList` 와 같이 [toMessages] 가 건너뛴다. */
+    @Test fun roomListAskVectors() {
+        val cases = fixture["roomListAsk"] as List<*>
+        assertTrue(cases.size >= 18, "roomListAsk vectors loaded")
+        for (c in cases) {
+            c as Map<*, *>
+            val name = c["name"] as String
+            val got = AgentChoices.roomAsk(toMessages(c["entries"] as List<*>))
+            val expected = c["expected"] as Map<*, *>?
+            assertEquals(expected?.get("ask") as String?, got, "[$name]")
+        }
+    }
+
     private val answer = AgentChoices.RoomAnswer(AgentChoices.Mode.ONE, 3, 1, "(권장) A안")
 
     @Test fun answerComesBeforeWaitingLine() {
         assertEquals(RoomListSlot.Kind.ANSWER, RoomListSlot.kind(halted = false, joined = true, working = "⏳ 대기 중 · PR CI", answer = answer))
         assertEquals(RoomListSlot.Kind.WORKING, RoomListSlot.kind(halted = false, joined = true, working = "⏳ Working — 10s", answer = null))
         assertEquals(RoomListSlot.Kind.PREVIEW, RoomListSlot.kind(halted = false, joined = true, working = null, answer = null))
+        // §7.1: 직접 답변도 같은 자리(Working/대기 줄보다 먼저).
+        assertEquals(RoomListSlot.Kind.ANSWER, RoomListSlot.kind(halted = false, joined = true, working = "⏳ 대기 중", answer = null, ask = "서버 주소?"))
     }
 
     @Test fun haltedAndNotJoinedWin() {
         assertEquals(RoomListSlot.Kind.HALTED, RoomListSlot.kind(halted = true, joined = true, working = "⏳", answer = answer))
         assertEquals(RoomListSlot.Kind.NOT_JOINED, RoomListSlot.kind(halted = false, joined = false, working = "⏳", answer = answer))
+        assertEquals(RoomListSlot.Kind.HALTED, RoomListSlot.kind(halted = true, joined = true, working = null, answer = null, ask = "서버 주소?"))
+        assertEquals(RoomListSlot.Kind.NOT_JOINED, RoomListSlot.kind(halted = false, joined = false, working = null, answer = null, ask = "서버 주소?"))
+    }
+
+    /** §7.1: 열린 카드가 먼저다 — 카드와 직접 답변이 한 글에 있으면 목록은 카드 요약(화면은 카드가 없을 때만 `roomAsk` 를 본다). */
+    @Test fun openCardWinsOverDirectAnswer() {
+        val body = "**[직접 답변]** 서버 주소를 알려 주세요.\n\n[답변 필요] 하나만 선택\n1. (권장) A안\n2. B안"
+        val messages = listOf(MessageUi(seq = 1L, sender = "bot-gongmyoung", text = body, mine = false))
+        assertEquals(AgentChoices.RoomAnswer(AgentChoices.Mode.ONE, 2, 1, "(권장) A안"), AgentChoices.roomAnswer(messages))
+        assertEquals("서버 주소를 알려 주세요.", AgentChoices.roomAsk(messages), "roomAsk alone still sees the ask")
     }
 }

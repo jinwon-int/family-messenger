@@ -96,6 +96,39 @@ class AgentMarkdownTest {
         }
     }
 
+    /** 4차-3 결정 1(#954): 보고서 카드 판정 — 웹 `isReport` 와 같은 공유 벡터 `report`(사례 + 줄 수 기준 `min_lines`). */
+    @Test fun reportVectors() {
+        val report = fixture["report"] as Map<*, *>
+        assertEquals((report["min_lines"] as Number).toInt(), AgentMarkdown.REPORT_MIN_LINES)
+        val cases = report["cases"] as List<*>
+        assertTrue(cases.size >= 13, "report vectors loaded")
+        for (c in cases) {
+            c as Map<*, *>
+            assertEquals(c["expected"] as Boolean, AgentMarkdown.isReport(c["text"] as String), c["name"] as String)
+        }
+    }
+
+    /** 판정 상한을 넘는 글은 블록을 보지 않고 줄 수로만 본다(웹 `isReport` 와 같다). */
+    @Test fun reportOverSourceLimitCountsLinesOnly() {
+        assertFalse(AgentMarkdown.isReport(null))
+        val headed = "## 결과\n" + "a".repeat(AgentMarkdown.MAX_SOURCE)
+        assertFalse(AgentMarkdown.isReport(headed), "heading ignored over the cap")
+        assertTrue(AgentMarkdown.isReport(headed.substring(0, 100)), "heading counts under the cap")
+        val long = (1..13).joinToString("\n") { "$it" } + "\n" + "a".repeat(AgentMarkdown.MAX_SOURCE)
+        assertTrue(AgentMarkdown.isReport(long), "more than 12 lines is a report even over the cap")
+    }
+
+    /** 접힌 보고서 한 줄 — 웹 `report-card.test.mjs` 의 reportSummary 사례와 같다. */
+    @Test fun reportSummaryMatchesWeb() {
+        assertEquals("#947 카메라 촬영 — 리뷰 결과", AgentMarkdown.reportSummary("리뷰를 마쳤습니다.\n\n## #947 카메라 촬영 — 리뷰 결과\n본문"))
+        assertEquals("확정 사실", AgentMarkdown.reportSummary("\n\n**확정 사실**\n- a"))
+        assertEquals("첫 항목", AgentMarkdown.reportSummary("- 첫 항목\n- 둘째"))
+        assertEquals(120, AgentMarkdown.reportSummary("x".repeat(200)).length)
+        assertTrue(AgentMarkdown.reportSummary("x".repeat(200)).endsWith("…"))
+        assertEquals("둘째 줄", AgentMarkdown.reportSummary("  \n> 둘째 줄"))
+        assertEquals("3단계 x", AgentMarkdown.reportSummary("12. 3단계 `x`"))
+    }
+
     /** #913: 「직접 답변」 줄 — 웹 `#913 askText` 시험과 같은 사례. 블록 사례는 공유 벡터(blocks 의 「ask #913」)가 고정한다. */
     @Test fun askTextOnlyAtLineStartAndStripsOuterBold() {
         assertEquals("서버 주소는?", AgentMarkdown.askText("**[직접 답변]** 서버 주소는?"))

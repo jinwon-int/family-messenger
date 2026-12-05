@@ -72,4 +72,18 @@ class StringsTest {
         assertEquals("여러 개 선택 · 2개 · 2. B", Strings.answerNeededPreview(many))
         assertEquals("답변 필요, 여러 개 선택 · 2개 · 2. B", Strings.answerNeededA11y(many))
     }
+
+    // §7.1(#954): 직접 답변 미리보기 — 웹 strings.rooms.askPreview 와 같은 글
+    @Test fun askNeededPreviewMatchesWeb() {
+        assertEquals("직접 답변 · 서버 주소를 알려 주세요.", Strings.askNeededPreview("서버 주소를 알려 주세요."))
+        assertEquals("답변 필요, 직접 답변 · 서버 주소?", Strings.askNeededA11y("서버 주소?"))
+    }
+
+    /** 4차-3 결정 1(#954): 보고서 카드 문구 — 웹 `report-card.test.mjs` 의 문구 사례와 같다. */
+    @Test fun reportCardLabels() {
+        assertEquals("보고서", Strings.reportLabel)
+        assertEquals("접기", Strings.reportCollapse)
+        assertEquals("펼치기", Strings.reportExpand)
+        assertEquals("코드 5줄", Strings.reportCode(5))
+    }
 }
