@@ -116,6 +116,18 @@ struct RoomListView: View {
                     }
                 }
             }
+            // 4차 1a(#954 ⑤): 맨 위 「내 차례」 모음 — 답을 기다리는 방 이름만(개수 없음), 목록 순서 그대로. 누르면 그 방이 열린다.
+            // 순서 편집 중에는 없다. 방 순서는 건드리지 않는다.
+            let turnIds = turnRoomIds
+            if !turnIds.isEmpty {
+                Section {
+                    TurnRoomsStrip(rooms: turnIds) { navigator.open($0) }
+                        .listRowInsets(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 14))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .moveDisabled(true)
+                }
+            }
             // 오너 요청(2026-10-28): 받은 초대(수락·다시 시도·무시)는 목록에 칸을 두지 않고 🔔 알림 시트에만 둔다 —
             // 배지 수가 🔔 에 보이므로 목록은 대화방 카드만. 방이 하나도 없고 초대만 있으면 🔔 로 안내한다.
             // 디자인 2차 2c: 빈 상태에만 불 그림(꺼진 장작 + 불씨 1점 + 흐린 자리 점 2) — 초대가 있으면 건수 없이 「있어요」 카드.
@@ -157,12 +169,14 @@ struct RoomListView: View {
                 let card = CampfireCard(room: room, glance: glance,
                                         unread: Unread.isUnread(last: glance.last, myDevice: model.deviceId, readSeq: readSeq),
                                         muted: model.relayMuted[room.room] == true,
-                                        // status-v1(#560, 오너 2026-10-30): 에이전트가 일하는 중이면 미리보기 대신 최신 「⏳ Working …」 줄.
-                                        working: AgentStatusBoard.listLine(model.agentStatuses[room.room] ?? []),
-                                        // #870: 답할 카드가 열린 방은 「답변 필요」가 Working/대기 중 줄보다 앞선다.
+                                        // status-v1(#560) → 4차 1a(#954 ⑤): 최신 status 줄을 상태 열(「작업 중」·「대기 중」) + 미리보기 내용으로 나눈다.
+                                        activity: StatusActivity.of(AgentStatusBoard.listLine(model.agentStatuses[room.room] ?? [])),
+                                        // #870: 답할 카드가 열린 방은 「답변 필요」가 작업 상태보다 앞선다.
                                         answer: answers[room.room],
                                         // §7.1(#954): 카드가 없을 때만 — 직접 답변도 같은 자리·같은 우선순위.
-                                        ask: asks[room.room])
+                                        ask: asks[room.room],
+                                        // 4차 1a(#954 ⑤): 왼쪽 표지 = 누구 방인지(에이전트 1:1 · 사람 · 서비스 봇).
+                                        kind: RoomBoard.kind(glance, serviceActors: Set(Strings.serviceNames.keys)))
                 Group {
                     if orderEditing {
                         // 순서 모드(디자인 2차 2c): 불 세기·미리보기·안 읽음은 숨기고 이름 + 고정 핀 + ▲▼ 만(끝에서는 비활성) + 시스템 ≡ 끌기.
@@ -270,6 +284,14 @@ extension RoomListView {
     fileprivate var orderedRooms: [RoomRecord] { RoomOrder.apply(model.listedRooms, saved: prefs.roomOrder) }
     fileprivate var orderedIds: [RoomID] { orderedRooms.map(\.room) }
 
+    /// 「내 차례」 모음(4차 1a · #954 ⑤): 미리보기 자리가 「답변 필요」인 방(열린 카드 · 직접 답변, 꺼진 자리 제외) — 목록 순서, 순서 편집 중엔 없음.
+    fileprivate var turnRoomIds: [RoomID] {
+        let waiting = RoomBoard.turnRooms(orderedRooms, editing: orderEditing) { room in
+            room.haltedReason == nil && (answers[room.room] != nil || asks[room.room] != nil)
+        }
+        return waiting.map(\.room)
+    }
+
     /// GameController 로 받은 키(`HardwareKeyRouter`). 판정은 Core `HardwareKeys.listAction`(웹 keyboard.js `listPageMove`).
     /// 창(참여 요청·자리 만들기·알림함)이 떠 있거나 대화방·설정이 덮고 있으면 쓰지 않는다.
     fileprivate func handleKey(_ press: HardwareKeys.Press, _ proxy: ScrollViewProxy) {
@@ -332,9 +354,10 @@ extension Strings {
     static let unreadPill = "새 글"
 }
 
-/// #405 P2 → 디자인 1차 1b: 방 = 모닥불 카드(면 + 따뜻한 선, 반경 16). 아이콘 원 안 불꽃 1~3단 = 오늘의 불 세기(숫자 없음),
-/// 자리 점, 안 읽음 = 주황 점 하나(개수 없음). 꺼진 자리는 60% 흐림 + 장작 아이콘.
-/// 2차-B 낮불: 아이콘 원 = 1.5 먹 테두리(면 없음) · 안 읽음 = 먹 알약 「새 글」 + 이름 800 · 꺼진 자리 = 점선 #8A8178 테두리 + 회색 글자 + 장작(투명도 0).
+/// #405 P2 → 디자인 1차 1b → 리디자인 4차 1a 목록 관제판(#954 ⑤): 방 = 모닥불 카드(면 + 따뜻한 선, 반경 16).
+/// 왼쪽 = 누구 방인지만(`RoomMark` — 에이전트 1:1 파랑 ● · 사람 크림 ● · 서비스 봇 네모, 꺼진 자리 점선). 오늘의 불 세기는 목록 행에서 뺐다(1e).
+/// 오른쪽 = 상태 열 한 칸(`RoomStatusCell` — 정지·닫힘 > 답변 필요 > 새 글 > 작업 중 · 대기 중 > 시각).
+/// 꺼진 자리는 60% 흐림. 2차-B 낮불: 안 읽음 = 먹 알약 「새 글」 + 이름 800 · 꺼진 자리 = 점선 #8A8178 테두리 + 회색 글자(투명도 0).
 struct CampfireCard: View {
     let room: RoomRecord
     let glance: RoomGlance
@@ -342,14 +365,16 @@ struct CampfireCard: View {
     var unread = false
     /// 방별 알림(server/mute.go): 이 사람이 이 방 알림을 껐다 — 이름 옆 🔕(웹 목록 `room-muted` 와 같다).
     var muted = false
-    /// status-v1(#560): 이 방 에이전트의 지금 작업 줄(`⏳ Working — 10s | Bash: …`) — 있으면 미리보기 자리에 에이전트 색으로.
-    /// 안 읽음 점·굵기·정렬은 바꾸지 않는다(저장된 글이 아니다). 답이 오거나 5분 지나면 nil → 평소 미리보기.
-    var working: String? = nil
-    /// #870(AGENT-CHOICES §7): 마지막 글의 `[답변 필요]` 카드가 열려 있다 — 이름 옆 「답변 필요」 알약 + 미리보기 자리에 질문 요약.
-    /// 미리보기 자리 우선순위: 답변 필요 > Working/대기 중 줄 > 평소 미리보기(웹 `roomPreviewSlot` 과 같다). 꺼진 자리는 평소 미리보기.
+    /// status-v1(#560) → 4차 1a(#954 ⑤): 최신 status 줄을 나눈 것(`StatusActivity.of`) — 상태 열 「작업 중」·「대기 중」 + 미리보기 자리에
+    /// 내용(`Bash: ls` · `PR #963 CI`, 없으면 평소 미리보기)을 에이전트 색으로. 저장된 글이 아니다. 답이 오거나 5분 지나면 nil.
+    var activity: StatusActivity? = nil
+    /// #870(AGENT-CHOICES §7): 마지막 글의 `[답변 필요]` 카드가 열려 있다 — 상태 열 「답변 필요」 알약 + 미리보기 자리에 질문 요약.
+    /// 미리보기 자리 우선순위: 답변 필요 > 작업 상태 내용 > 평소 미리보기(웹 `roomPreviewSlot` 과 같다). 꺼진 자리는 평소 미리보기.
     var answer: AgentChoices.RoomAnswer? = nil
     /// §7.1(#954): 카드 없이 「직접 답변」으로 물은 질문(한 줄) — `answer` 가 없을 때만 같은 알약 + 미리보기 자리 `직접 답변 · 질문`.
     var ask: String? = nil
+    /// 4차 1a(#954 ⑤): 왼쪽 표지 종류(`RoomBoard.kind`).
+    var kind: RoomBoard.Kind = .person
     @Environment(\.hande) private var p
 
     private var out: Bool { room.haltedReason != nil }
@@ -357,92 +382,22 @@ struct CampfireCard: View {
     private var mutedText: Color { p.isDay ? p.ash : p.inkDim }
     /// 낮불 안 읽음 = 이름 800(밤은 굵기 그대로 — 주황 점이 말한다).
     private var nameFont: Font { p.isDay && unread && !out ? .headline.weight(.heavy) : .headline }
+    private var needsAnswer: Bool { !out && (answer != nil || ask != nil) }
+    private var status: RoomBoard.Status {
+        RoomBoard.status(out: out, answer: needsAnswer, unread: unread && !out, activity: activity)
+    }
+    /// 안 읽음이 상태 열에 안 보일 때(답변 필요·작업 중이 앞섬)도 보조기기에는 알린다(웹과 같다).
+    private var hiddenUnread: Bool { unread && !out && status != .unread }
 
     var body: some View {
-        HStack(spacing: 14) {
-            ZStack {
-                if p.isDay {
-                    Circle().stroke(out ? p.ash : p.stroke, lineWidth: 1.5)
-                } else {
-                    Circle().fill(out ? p.ink.opacity(0.05) : p.ember.opacity(0.12))
-                }
-                if out {
-                    LogIcon(size: 24)
-                } else {
-                    FlameIcon(level: glance.fireLevel, size: 26)
-                }
-            }
-            .frame(width: 48, height: 48)
+        HStack(alignment: .top, spacing: 12) {
+            RoomMark(kind: kind, initial: RoomBoard.initial(Strings.roomLabel(room.room)), out: out)
             VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 8) {
-                    Text(Strings.roomLabel(room.room)).font(nameFont).foregroundStyle(out ? mutedText : p.ink)
-                        .lineLimit(1).truncationMode(.tail)
-                    if muted && !out {
-                        Image(systemName: "bell.slash").font(.caption).foregroundStyle(p.inkDim)
-                            .accessibilityLabel(Strings.mutedLabel)
-                    }
-                    // 「불지기」 배지는 넣지 않는다(오너 2026-10-31 #613 — 웹 #540 과 같다; 디자인 1차 1b 의 배지보다 이 결정이 우선).
-                    // 자리 점(사람 크림 ● · 에이전트 파랑)은 이름 줄의 🔕 옆에(오너 2026-10-31: 맨 아래 줄을 점만 차지해 공간 낭비).
-                    // 이름이 길면 이름이 줄고(…) 점은 줄지 않는다.
-                    if !out && (!glance.people.isEmpty || glance.hasAgent) {
-                        SeatDots(people: glance.people.count, agents: glance.agents.count, size: 8).fixedSize()
-                    }
-                    if (answer != nil || ask != nil) && !out {
-                        // 「새 글」 알약과 같은 치수(20pt · 반경 10 · 12/700), 에이전트 색 바탕 — 밤·낮불 공통.
-                        Text(Strings.answerNeededPill)
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(p.bgTop)
-                            .padding(.horizontal, 7)
-                            .frame(height: 20)
-                            .background(Capsule().fill(p.agentText))
-                            .fixedSize()
-                            .accessibilityIdentifier("room-answer")
-                    }
-                }
-                if let answer, !out {
-                    Text(Strings.answerNeededPreview(answer)).font(.footnote.weight(.semibold))
-                        .foregroundStyle(p.ink).lineLimit(1).truncationMode(.tail)
-                        .accessibilityLabel(Strings.answerNeededListAccessibility(answer))
-                } else if let ask, !out {
-                    Text(Strings.askNeededPreview(ask)).font(.footnote.weight(.semibold))
-                        .foregroundStyle(p.ink).lineLimit(1).truncationMode(.tail)
-                        .accessibilityLabel(Strings.askNeededListAccessibility(ask))
-                } else if let working, !out {
-                    Text(working).font(.footnote.weight(.medium))
-                        .foregroundStyle(p.agentText).lineLimit(1).truncationMode(.tail)
-                        .accessibilityLabel(Strings.agentWorkingListAccessibility(working))
-                } else {
-                    Text(preview).font(unread && !out ? .footnote.weight(.semibold) : .footnote)
-                        .foregroundStyle(out ? mutedText : (unread ? p.ink : p.inkDim)).lineLimit(1)
-                }
+                nameRow
+                previewText
             }
             Spacer(minLength: 0)
-            // 오른쪽 칸: 위 = 마지막 말 시각(방금 · N분 전 · N시간 전 …, 오너 2026-10-30), 아래 = 안 읽음 점.
-            VStack(alignment: .trailing, spacing: 8) {
-                if let last = glance.last, !out {
-                    // 목록을 열어 둔 동안에도 「N분 전」이 흘러가도록 30초마다 다시 그린다.
-                    TimelineView(.periodic(from: .now, by: 30)) { context in
-                        Text(Strings.relativeTime(last.receivedAt, now: context.date))
-                            .font(.caption2).foregroundStyle(p.inkDim)
-                            .fixedSize()
-                    }
-                }
-                if unread && !out {
-                    if p.isDay {
-                        // 2차-B: 먹 알약 「새 글」 20pt · 반경 10 · 12/700 종이 글자.
-                        Text(Strings.unreadPill)
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(p.bgTop)
-                            .padding(.horizontal, 7)
-                            .frame(height: 20)
-                            .background(Capsule().fill(p.ink))
-                            .accessibilityLabel(Strings.unreadLabel)
-                    } else {
-                        Circle().fill(p.ember).frame(width: 10, height: 10).shadow(color: p.ember.opacity(0.6 * p.glow), radius: 4)
-                            .accessibilityLabel(Strings.unreadLabel)
-                    }
-                }
-            }
+            RoomStatusCell(status: status, closed: room.haltedReason == SyncHaltReason.roomClosed, last: glance.last?.receivedAt)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
@@ -452,6 +407,44 @@ struct CampfireCard: View {
         // 낮불은 투명도 금지 — 꺼진 자리는 점선·회색으로만.
         .opacity(out && !p.isDay ? 0.6 : 1)
         .accessibilityElement(children: .combine)
+        .accessibilityValue(hiddenUnread ? Strings.unreadLabel : "")
+    }
+
+    private var nameRow: some View {
+        HStack(spacing: 8) {
+            Text(Strings.roomLabel(room.room)).font(nameFont).foregroundStyle(out ? mutedText : p.ink)
+                .lineLimit(1).truncationMode(.tail)
+            if muted && !out {
+                Image(systemName: "bell.slash").font(.caption).foregroundStyle(p.inkDim)
+                    .accessibilityLabel(Strings.mutedLabel)
+            }
+            // 「불지기」 배지는 넣지 않는다(오너 2026-10-31 #613 — 웹 #540 과 같다; 디자인 1차 1b 의 배지보다 이 결정이 우선).
+            // 자리 점(사람 크림 ● · 에이전트 파랑)은 이름 줄의 🔕 옆에(오너 2026-10-31: 맨 아래 줄을 점만 차지해 공간 낭비).
+            // 이름이 길면 이름이 줄고(…) 점은 줄지 않는다.
+            if !out && (!glance.people.isEmpty || glance.hasAgent) {
+                SeatDots(people: glance.people.count, agents: glance.agents.count, size: 8).fixedSize()
+            }
+        }
+    }
+
+    @ViewBuilder private var previewText: some View {
+        if let answer, !out {
+            Text(Strings.answerNeededPreview(answer)).font(.footnote.weight(.semibold))
+                .foregroundStyle(p.ink).lineLimit(1).truncationMode(.tail)
+                .accessibilityLabel(Strings.answerNeededListAccessibility(answer))
+        } else if let ask, !out {
+            Text(Strings.askNeededPreview(ask)).font(.footnote.weight(.semibold))
+                .foregroundStyle(p.ink).lineLimit(1).truncationMode(.tail)
+                .accessibilityLabel(Strings.askNeededListAccessibility(ask))
+        } else if let activity, !out {
+            // 4차 1a(#954 ⑤): 상태는 상태 열이 말하고, 미리보기 자리에는 내용만 — 내용이 없으면 평소 미리보기(웹 `roomPreviewSlot`).
+            Text(activity.detail.isEmpty ? preview : activity.detail).font(.footnote.weight(.semibold))
+                .foregroundStyle(p.agentText).lineLimit(1).truncationMode(.tail)
+                .accessibilityIdentifier("room-working")
+        } else {
+            Text(preview).font(unread && !out ? .footnote.weight(.semibold) : .footnote)
+                .foregroundStyle(out ? mutedText : (unread ? p.ink : p.inkDim)).lineLimit(1)
+        }
     }
 
     private var preview: String {
@@ -462,6 +455,196 @@ struct CampfireCard: View {
         let body = last.kind.isFile ? Strings.attachmentImage : AgentSkills.split(ReplyQuote.visibleText(last.body)).body
         // 1:1 방은 방 이름이 곧 상대라 「이름: 」 접두를 빼고 내용만(오너 2026-10-30, 웹 한데와 같다). 여럿이 말한 방은 누가 했는지 남긴다.
         return Strings.previewLine(name: glance.isOneToOne ? "" : AgentRosterNames.person(last.senderDevice), body: body)
+    }
+}
+
+/// 방 행 왼쪽 표지(리디자인 4차 1a · #954 ⑤ — 「누구 방인지만」): 40pt, 이름 첫 글자. 에이전트 1:1 방 = 파랑 원(낮불 점선) · 사람 방 = 크림 원 ·
+/// 서비스 봇 방 = 둥근 네모. 꺼진 자리는 점선 + 면 없음. 글자는 장식, 종류는 보조기기만 말로(「에이전트 방」 · 「대화방」 · 「알림 봇 방」).
+struct RoomMark: View {
+    let kind: RoomBoard.Kind
+    let initial: String
+    var out = false
+    var size: CGFloat = 40
+    @Environment(\.hande) private var p
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: kind == .service ? 10 : size / 2) }
+
+    private var tint: Color {
+        switch kind {
+        case .agent: return p.agent
+        case .person: return p.person
+        case .service: return p.stroke
+        }
+    }
+
+    /// 면: 낮불은 투명도 금지라 없음, 꺼진 자리도 없음.
+    private var fillColor: Color {
+        if out || p.isDay { return .clear }
+        switch kind {
+        case .agent: return p.agent.opacity(0.18)
+        case .person: return p.person.opacity(0.16)
+        case .service: return p.ink.opacity(0.06)
+        }
+    }
+
+    private var textColor: Color {
+        if out { return p.isDay ? p.ash : p.inkDim }
+        switch kind {
+        case .agent: return p.agentText
+        case .person: return p.ink
+        case .service: return p.inkDim
+        }
+    }
+
+    private var dash: [CGFloat] {
+        if out { return [3, 3] }
+        return kind == .agent ? p.agentDash : []
+    }
+
+    var body: some View {
+        Text(initial)
+            .font(.system(size: 16, weight: .bold))
+            .foregroundStyle(textColor)
+            .lineLimit(1)
+            .frame(width: size, height: size)
+            .background(shape.fill(fillColor))
+            .overlay(shape.strokeBorder(tint, style: StrokeStyle(lineWidth: 1.5, dash: dash)))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Strings.roomKindLabel(kind))
+    }
+}
+
+/// 방 행 오른쪽 상태 열 한 칸(리디자인 4차 1a · #954 ⑤, 웹 `roomStatusCell`): 정지·닫힘 알약 > 「답변 필요」 알약(불 채움 — 「내 차례」 표지와
+/// 같은 모양) > 새 글(밤 불 점 / 낮불 먹 알약 「새 글」) + 시각 > 작업 중(파랑 ●) · 대기 중(파랑 ○) > 시각.
+struct RoomStatusCell: View {
+    let status: RoomBoard.Status
+    /// 운영자가 닫은 방(`SyncHaltReason.roomClosed`) — 「닫힘」, 그 밖의 꺼진 자리는 「정지」.
+    var closed = false
+    /// 마지막 글 시각. 없으면 시각 칸이 없다.
+    var last: Date? = nil
+    @Environment(\.hande) private var p
+
+    var body: some View {
+        HStack(spacing: 6) {
+            content
+        }
+        .frame(minHeight: 20)
+        .fixedSize()
+    }
+
+    @ViewBuilder private var content: some View {
+        switch status {
+        case .state:
+            statePill
+        case .answer:
+            answerPill
+        case .unread:
+            unreadMark
+            timeText
+        case .working, .waiting:
+            ActivityDot(agent: true, hollow: status == .waiting)
+            Text(status == .waiting ? Strings.roomWaiting : Strings.roomWorking)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(p.agentText)
+        case .time:
+            timeText
+        }
+    }
+
+    private var statePill: some View {
+        Text(closed ? Strings.roomStateClosed : Strings.roomStateHalted)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(p.isDay ? p.ash : p.inkDim)
+            .padding(.horizontal, 8)
+            .frame(height: 20)
+            .overlay(Capsule().stroke(p.ash, lineWidth: p.lineWidth))
+    }
+
+    /// 「답변 필요」 — 불 채움 알약(`TurnPill` 과 같은 면 · 글자색, 12/700 · 높이 20), 밤·낮불 공통.
+    private var answerPill: some View {
+        Text(Strings.answerNeededPill)
+            .font(.system(size: 12, weight: .bold))
+            .foregroundStyle(p.onEmber)
+            .padding(.horizontal, 8)
+            .frame(height: 20)
+            .background(Capsule().fill(p.ember))
+            .accessibilityIdentifier("room-answer")
+    }
+
+    @ViewBuilder private var unreadMark: some View {
+        if p.isDay {
+            // 2차-B: 먹 알약 「새 글」 20pt · 반경 10 · 12/700 종이 글자.
+            Text(Strings.unreadPill)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(p.bgTop)
+                .padding(.horizontal, 7)
+                .frame(height: 20)
+                .background(Capsule().fill(p.ink))
+                .accessibilityLabel(Strings.unreadLabel)
+        } else {
+            Circle().fill(p.ember).frame(width: 10, height: 10).shadow(color: p.ember.opacity(0.6 * p.glow), radius: 4)
+                .accessibilityLabel(Strings.unreadLabel)
+        }
+    }
+
+    /// 마지막 말 시각(방금 · N분 전 · N시간 전 …, 오너 2026-10-30) — 목록을 열어 둔 동안에도 흘러가도록 30초마다 다시 그린다.
+    @ViewBuilder private var timeText: some View {
+        if let last {
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                Text(Strings.relativeTime(last, now: context.date))
+                    .font(.caption2).foregroundStyle(p.inkDim)
+                    .fixedSize()
+            }
+        }
+    }
+}
+
+/// 목록 맨 위 「내 차례」 모음(리디자인 4차 1a · #954 ⑤): 「내 차례」 알약 + 「답을 기다리는 방」 + 방 이름 버튼(목록 순서, 누르면 그 방).
+/// 개수는 쓰지 않는다. 버튼은 가로로 밀어 본다(웹은 줄바꿈).
+struct TurnRoomsStrip: View {
+    let rooms: [RoomID]
+    let open: (RoomID) -> Void
+    @Environment(\.hande) private var p
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                TurnPill()
+                Text(Strings.roomTurnHint).font(.caption).foregroundStyle(p.inkDim)
+            }
+            .accessibilityElement(children: .combine)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(rooms, id: \.self) { room in
+                        roomButton(room)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14).fill(p.isDay ? p.surface : p.agent.opacity(0.08)))
+        .overlay(RoundedRectangle(cornerRadius: 14)
+            .strokeBorder(p.isDay ? p.agent : p.agent.opacity(0.45), style: StrokeStyle(lineWidth: 1.5, dash: p.agentDash)))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Strings.roomTurnTitle)
+        .accessibilityIdentifier("turn-rooms")
+    }
+
+    private func roomButton(_ room: RoomID) -> some View {
+        Button { open(room) } label: {
+            Text(Strings.roomLabel(room))
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(p.ink)
+                .lineLimit(1)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 32)
+                .background(Capsule().fill(p.surface))
+                .overlay(Capsule().stroke(p.stroke, lineWidth: p.lineWidth))
+        }
+        .buttonStyle(.borderless)
+        .accessibilityIdentifier("turn-room")
     }
 }
 
