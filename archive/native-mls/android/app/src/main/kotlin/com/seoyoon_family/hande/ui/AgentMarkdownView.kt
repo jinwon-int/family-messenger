@@ -2,7 +2,7 @@
 // 파서(`core/AgentMarkdown`)가 돌려준 문자열을 Text 로만 그린다: 받은 글을 HTML·그림으로 해석하지 않고, 링크는 파서가 걸러 준 http(s) 주소뿐이다.
 // 큰 글자 설정에서 잘리지 않게 높이를 고정하지 않는다(#886) — 글자 크기는 sp, 간격만 dp. 낮불은 투명도 없이 선·면으로 구분한다.
 // 범위(#887): 1단계 = 제목 · 문단 · 목록 · 인용 · 구분선 · 코드 블록 · 줄 안 굵게/기울임/취소선/코드/링크. 2단계 = 표(열 너비를 내용에 맞추고 넘치면 가로 스크롤).
-// 스킬 칩은 3단계. #913: 「직접 답변」 블록(라벨 + 굵게·밑줄 질문).
+// 스킬 칩은 3단계. #913: 「직접 답변」 블록(라벨 + 굵게·밑줄 질문). #954: 보고서 카드 본문(`report` — 넓은 글줄 · 코드 접힘, 카드는 `AgentReportCard.kt`).
 package com.seoyoon_family.hande.ui
 
 import androidx.compose.foundation.background
@@ -11,6 +11,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,9 +23,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -62,15 +65,24 @@ import com.seoyoon_family.hande.ui.theme.LocalHandeColors
  * 블록마다 그릴 글은 `remember` 로 붙잡는다(긴 대화에서 다시 그릴 때마다 줄 안 서식을 다시 나누지 않게).
  */
 @Composable
-internal fun AgentMarkdownBody(blocks: List<AgentMarkdown.Block>, modifier: Modifier = Modifier, textColor: Color = LocalHandeColors.current.ink) {
+internal fun AgentMarkdownBody(
+    blocks: List<AgentMarkdown.Block>,
+    modifier: Modifier = Modifier,
+    textColor: Color = LocalHandeColors.current.ink,
+    /** 4차-3 결정 1(#954): 보고서 카드 본문 — 글자 한 단계 크고 행간·블록 간격이 넓으며, 코드 블록은 「코드 N줄」 뒤로 접힌다(웹 `.bubble.report .body.md`). */
+    report: Boolean = false,
+) {
     val colors = LocalHandeColors.current
-    val base = MaterialTheme.typography.bodyLarge
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val base = if (report) reportTextStyle(MaterialTheme.typography.bodyLarge) else MaterialTheme.typography.bodyLarge
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (report) 12.dp else 8.dp)) {
         blocks.forEachIndexed { index, block ->
             when (block) {
                 is AgentMarkdown.Block.Heading -> {
-                    // 웹과 같이 3단계까지만 크기를 나눈다(4~6 은 3 과 같다). 셋째 단계는 에이전트 글자색으로 구분.
+                    // 웹과 같이 3단계까지만 크기를 나눈다(4~6 은 3 과 같다). 셋째 단계는 에이전트 글자색으로 구분. 보고서는 한 단계씩 크게(웹 h1 1.375rem).
                     val level = minOf(block.level, 3)
+                    val step = if (report) 1 else 0
+                    val size = step + when (level) { 1 -> 21; 2 -> 19; else -> 17 }
+                    val leading = 2 * step + when (level) { 1 -> 28; 2 -> 26; else -> 24 }
                     Text(
                         remember(block, colors) { inlineText(block.text, colors) },
                         // 앞에 다른 블록이 있으면 제목 위를 조금 더 띄운다.
@@ -78,8 +90,8 @@ internal fun AgentMarkdownBody(blocks: List<AgentMarkdown.Block>, modifier: Modi
                         color = if (level == 3) colors.agentText else textColor,
                         style = base.copy(
                             fontWeight = FontWeight.Bold,
-                            fontSize = when (level) { 1 -> 21.sp; 2 -> 19.sp; else -> 17.sp },
-                            lineHeight = when (level) { 1 -> 28.sp; 2 -> 26.sp; else -> 24.sp },
+                            fontSize = size.sp,
+                            lineHeight = leading.sp,
                         ),
                     )
                 }
@@ -103,10 +115,29 @@ internal fun AgentMarkdownBody(blocks: List<AgentMarkdown.Block>, modifier: Modi
                 // #913: 선택지 없는 필수 질문 — 라벨(에이전트 글자색 · 굵게) + 질문(굵게 + 밑줄). 웹 `.md-ask` 와 같이 한 글로 이어 그린다(질문이 여러 줄이어도 라벨 뒤에서 흐른다).
                 is AgentMarkdown.Block.Ask -> Text(remember(block, colors) { askLine(block.text, colors) }, color = textColor, style = base)
                 AgentMarkdown.Block.Rule -> Box(Modifier.fillMaxWidth().height(colors.lineWidth).background(colors.stroke))
-                is AgentMarkdown.Block.Code -> CodeBlock(block.text, colors, textColor)
+                is AgentMarkdown.Block.Code -> if (report) ReportCodeBlock(block.text, colors, textColor) else CodeBlock(block.text, colors, textColor)
                 is AgentMarkdown.Block.Table -> TableBlock(block, colors, textColor)
             }
         }
+    }
+}
+
+/** 보고서 카드 본문 글자(웹 `.bubble.report .body.md` 의 1rem · 행간 1.7 과 같은 뜻): bodyLarge(17/24)보다 한 단계 크고 넓게. 크기는 sp 라 큰 글자 설정을 따른다. */
+internal fun reportTextStyle(bodyLarge: TextStyle): TextStyle = bodyLarge.copy(fontSize = 18.sp, lineHeight = 28.sp)
+
+/**
+ * 보고서 카드의 코드(방향안 1c, 웹 `reportCodeBlock`): 「코드 N줄」 단추 + 접힘이 기본. 펼치면 평소 코드 상자([CodeBlock]) 그대로.
+ * 펼침은 그려진 동안만 기억한다(웹 `<details>` 와 같이 저장하지 않는다).
+ */
+@Composable
+private fun ReportCodeBlock(text: String, colors: HandeColors, textColor: Color) {
+    var open by remember(text) { mutableStateOf(false) }
+    val lines = if (text.isEmpty()) 0 else text.count { it == '\n' } + 1
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        TextButton(onClick = { open = !open }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+            Text((if (open) "▾ " else "▸ ") + Strings.reportCode(lines), color = colors.inkDim, fontSize = 15.sp)
+        }
+        if (open) CodeBlock(text, colors, textColor)
     }
 }
 

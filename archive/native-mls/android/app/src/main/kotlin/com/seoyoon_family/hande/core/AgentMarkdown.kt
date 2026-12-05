@@ -178,6 +178,39 @@ object AgentMarkdown {
     /** 웹 `hasMarkdown` 과 같은 판정. */
     fun hasMarkdown(source: String?): Boolean = blocksIfMarkdown(source) != null
 
+    /** 보고서 카드 줄 수 기준(웹 `REPORT_MIN_LINES`, 공유 벡터 `report.min_lines`): 빈 줄을 뺀 줄이 이보다 많으면 보고서. */
+    const val REPORT_MIN_LINES = 12
+
+    /**
+     * 보고서 카드로 그릴 글인가(4차-3 결정 1 · 방향안 1c, #954 — 웹 `isReport` 와 같은 판정, 공유 벡터 `report`). **에이전트 글에만** 쓴다 —
+     * 에이전트 여부와 스킬 줄(#834) 떼기는 호출 쪽 몫. 제목 · 표 · 코드 블록이 하나라도 있거나, 빈 줄(스페이스·탭뿐)을 뺀 줄이 [REPORT_MIN_LINES] 를 넘으면 true.
+     * [MAX_SOURCE] 를 넘는 글은 블록을 나누지 않고 줄 수로만 본다.
+     */
+    fun isReport(source: String?): Boolean {
+        if (source.isNullOrEmpty()) return false
+        val lines = source.replace("\r\n", "\n").split('\n').count { trimWs(it).isNotEmpty() }
+        if (lines > REPORT_MIN_LINES) return true
+        if (source.length > MAX_SOURCE) return false
+        return parseBlocks(source).any { it is Block.Heading || it is Block.Table || it is Block.Code }
+    }
+
+    /** 접힌 보고서 한 줄의 최대 길이(UTF-16, 웹 `reportSummary` 와 같다) — 넘치면 앞 119자 + "…". */
+    private const val REPORT_SUMMARY_MAX = 120
+    /** 첫 글줄의 줄머리 표시(`# ` · `> ` · `- ` · `* ` · `+ ` · `1. ` · `1) `) — 웹 `reportSummary` 의 정규식과 같다(JVM `^` 는 글 처음에서만). */
+    private val SUMMARY_MARKER = Regex("^[ \\t]*(?:#{1,6}[ \\t]+|>[ \\t]?|[-*+][ \\t]+|[0-9]{1,3}[.)][ \\t]+)")
+    private val SUMMARY_SPACES = Regex("[ \\t]+")
+
+    /**
+     * 접힌 보고서의 한 줄(웹 `ui.js reportSummary`): 첫 제목, 없으면 첫 글줄(줄머리 표시만 뗀다 — 제목 글 안의 `#947` 같은 글자는 그대로).
+     * 그 뒤 `**` · `__` · `` ` `` 를 걷어내고 연속 공백을 한 칸으로. [MAX_SOURCE] 를 넘는 글은 제목을 찾지 않고 첫 글줄을 쓴다.
+     */
+    fun reportSummary(text: String): String {
+        val heading = if (text.length > MAX_SOURCE) null else parseBlocks(text).firstNotNullOfOrNull { it as? Block.Heading }
+        val raw = heading?.text ?: text.splitToSequence('\n').firstOrNull { it.isNotBlank() }.orEmpty().replaceFirst(SUMMARY_MARKER, "")
+        val plain = raw.replace("**", "").replace("__", "").replace("`", "").replace(SUMMARY_SPACES, " ").trim()
+        return if (plain.length > REPORT_SUMMARY_MAX) plain.substring(0, REPORT_SUMMARY_MAX - 1) + "…" else plain
+    }
+
     fun cells(row: String): List<String> {
         var s = trimWs(row)
         if (s.startsWith("|")) s = s.substring(1)

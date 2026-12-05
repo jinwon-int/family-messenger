@@ -128,6 +128,11 @@ object Strings {
     fun skillsLabel(skills: List<String>): String = "사용한 스킬: ${skills.joinToString(", ")}"
     /** #913: 에이전트 「직접 답변」 줄(선택지 없는 필수 질문) 앞 라벨 — 웹 `strings.chat.directAnswerLabel` · iOS `Strings.directAnswerLabel` 과 같은 말. */
     const val directAnswerLabel = "직접 답변"
+    // 4차-3 결정 1(#954): 에이전트의 긴 답 = 보고서 카드 — 웹 `strings.chat.reportLabel`·`reportCollapse`·`reportExpand`·`reportCode` 와 같은 말.
+    const val reportLabel = "보고서"
+    const val reportCollapse = "접기"
+    const val reportExpand = "펼치기"
+    fun reportCode(lines: Int) = "코드 ${lines}줄"
     /** x.com 링크 미리보기 카드(#683 2단계)의 탭 동작 접근성 문구. */
     const val linkPreviewOpen = "링크 열기"
     const val keyCustody = "키 보관"
@@ -356,6 +361,9 @@ object Strings {
         "${if (a.mode == AgentChoices.Mode.MANY) "여러 개 선택" else "하나만 선택"} · ${a.count}개 · ${a.number}. ${a.label}"
     /** 화면 낭독기: 「답변 필요, 하나만 선택 · 3개 · 1. …」. */
     fun answerNeededA11y(a: AgentChoices.RoomAnswer): String = "$answerNeededPill, ${answerNeededPreview(a)}"
+    /** §7.1(#954): 카드 없이 「직접 답변」으로 물은 방 — 웹 `strings.rooms.askPreview` 와 같은 글 「직접 답변 · 질문」. */
+    fun askNeededPreview(question: String): String = "$directAnswerLabel · $question"
+    fun askNeededA11y(question: String): String = "$answerNeededPill, ${askNeededPreview(question)}"
 
     // ---- 하드웨어 키보드(#833 — iOS `Strings+Agent.swift`·`Strings+Copy.swift` 와 같은 말)
     /** 설정 「화면」 — 하드웨어 키보드로 대화를 읽을 때 ↑/↓ 한 번의 이동(`HardwareKeys.ArrowScrollStep`). */

@@ -296,6 +296,21 @@ data class AgentChoices(
             return RoomAnswer(choices.mode, choices.items.size, item.number, item.label)
         }
 
+        private val ASK_SPACES = Regex("[ \\t\\n]+")
+
+        /**
+         * §7.1(#954 — 공유 벡터 `roomListAsk`, 웹 `roomAskNeeded` 와 같은 답): 방의 마지막 저장 글이 에이전트 또는 알림 전용 서비스 봇의
+         * 텍스트이고(내 글 아님), 스킬 줄(#834)을 뗀 본문의 마크다운 블록(§8) 중 「직접 답변」(`Ask`)이 있으면 첫 블록의 글을 연속 공백(스페이스·탭·줄바꿈)
+         * 한 칸으로 줄인 한 줄, 아니면 null. 열린 카드(`roomAnswer`)가 먼저다 — 호출 쪽이 카드가 없을 때만 본다.
+         */
+        fun roomAsk(messages: List<MessageUi>): String? {
+            val last = messages.lastOrNull() ?: return null
+            if (!isAgentText(last) || last.undecryptable) return null
+            val ask = AgentMarkdown.parseBlocks(AgentSkills.split(last.text).body)
+                .firstNotNullOfOrNull { it as? AgentMarkdown.Block.Ask } ?: return null
+            return ask.text.replace(ASK_SPACES, " ").trim { it == ' ' }.ifEmpty { null }
+        }
+
         /** 타임라인 전체 → 글마다 카드(없거나 closed 면 null). 결과 크기 = `messages.size`. */
         fun cards(messages: List<MessageUi>): List<Card?> = messages.mapIndexed { i, m ->
             if (!isAgentText(m)) return@mapIndexed null
