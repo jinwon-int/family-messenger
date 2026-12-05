@@ -405,6 +405,12 @@ export const strings = {
     answerPreview: ({mode, count, number, label}) => `${mode === 'many' ? '여러 개 선택' : '하나만 선택'} · ${count}개 · ${number}. ${label}`,
     // §7.1(#954): 직접 답변 — 방향안 1a 「직접 답변 · 정부24 신청내역의 처리 상태를 알려 주세요.」
     askPreview: (question) => `직접 답변 · ${question}`,
+    // 4차 1a(#954 ⑤) 목록 관제판: 상태 열 · 「내 차례」 모음 · 왼쪽 표지 종류(보조기기용).
+    working: '작업 중',
+    waiting: '대기 중',
+    turnTitle: '내 차례 — 답을 기다리는 방',
+    turnHint: '답을 기다리는 방',
+    kindLabel: { agent: '에이전트 방', person: '대화방', service: '알림 봇 방' },
     justNow: '방금',
     minutesAgo: (n) => `${n}분 전`,
     hoursAgo: (n) => `${n}시간 전`,

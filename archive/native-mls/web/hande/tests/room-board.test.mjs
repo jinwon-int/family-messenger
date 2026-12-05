@@ -1,0 +1,68 @@
+// 리디자인 4차 1a 목록 관제판(#954 조각 ⑤): 상태 열 · 왼쪽 표지 · 「내 차례」 모음 · status 줄 나누기. DOM 없는 CI 용 — 순수 함수와 소스 규칙만.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { roomPreviewSlot, roomStatusKind, roomInitial } from '../ui.js';
+import { activityOf } from '../status-v1.js';
+import { strings } from '../strings.js';
+
+test('activityOf: Working 은 작업 중 + 도구 줄, 결과 대기는 대기 중 + 대상', () => {
+  assert.deepEqual(activityOf('⏳ Working — 10s | Bash: ls'), { kind: 'working', detail: 'Bash: ls' });
+  assert.deepEqual(activityOf('⏳ Working — 5s'), { kind: 'working', detail: '' });
+  assert.deepEqual(activityOf('⏳ Waiting for progress — 30s'), { kind: 'working', detail: '' });
+  assert.deepEqual(activityOf('⏳ Waiting for results · PR #963 CI checks'), { kind: 'waiting', detail: 'PR #963 CI checks' });
+  assert.deepEqual(activityOf('⏳ 대기 중 · PR #870 CI'), { kind: 'waiting', detail: 'PR #870 CI' });
+  assert.equal(activityOf(''), null);
+  assert.equal(activityOf('⏳ '), null);
+  assert.equal(activityOf(null), null);
+});
+
+const slot = (room) => roomPreviewSlot({ preview: 'p', ...room });
+
+test('roomStatusKind: 하나만 — 상태 알약 > 답변 필요 > 새 글 > 작업 중·대기 중 > 시각', () => {
+  const answer = { mode: 'one', count: 2, number: 1, label: 'A' };
+  const kind = (room) => roomStatusKind(room, slot(room));
+  assert.equal(kind({ state: 'halted', unread: true, answer }), 'state');
+  assert.equal(kind({ state: 'pending' }), 'state');
+  assert.equal(kind({ state: 'joined', unread: true, answer, working: '⏳ Working' }), 'answer');
+  assert.equal(kind({ state: 'joined', unread: true, working: '⏳ Working' }), 'unread');
+  assert.equal(kind({ state: 'joined', working: '⏳ Working | Bash: ls' }), 'working');
+  assert.equal(kind({ state: 'joined', working: '⏳ 대기 중 · PR #1 CI' }), 'waiting');
+  assert.equal(kind({ state: 'joined', time: '방금' }), 'time');
+});
+
+test('roomInitial: 첫 글자 — 이모지 · 계정 마커 · 공백은 건너뛴다', () => {
+  assert.equal(roomInitial('노숙'), '노');
+  assert.equal(roomInitial('✳️ 육손'), '육');
+  assert.equal(roomInitial('🍎family'), 'F');
+  assert.equal(roomInitial(''), '?');
+  assert.equal(roomInitial(null), '?');
+});
+
+test('문구: 작업 중 · 대기 중 · 내 차례 모음 · 표지 종류', () => {
+  assert.equal(strings.rooms.working, '작업 중');
+  assert.equal(strings.rooms.waiting, '대기 중');
+  assert.equal(strings.rooms.turnHint, '답을 기다리는 방');
+  assert.deepEqual(Object.keys(strings.rooms.kindLabel).sort(), ['agent', 'person', 'service']);
+});
+
+const ui = readFileSync(new URL('../ui.js', import.meta.url), 'utf8');
+const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+
+test('행: 왼쪽은 표지(불 세기 아님), 오른쪽은 상태 열 한 칸', () => {
+  const start = ui.indexOf('function roomListItem(');
+  const body = ui.slice(start, ui.indexOf('\n}\n', start));
+  assert.match(body, /roomMark\(kind, name, out\)/);
+  assert.doesNotMatch(body, /fireMark\(/, '오늘의 불 세기는 목록 행에서 뺀다(1e)');
+  assert.match(body, /roomStatusCell\(status, room\)/);
+});
+
+test('「내 차례」 모음: 답변 필요 방만, 순서 편집 중에는 없음, 틀 서명 밖이라 따로 맞춘다', () => {
+  assert.match(ui, /const turnRooms = editing \? \[\] : rooms\.filter\(\(room\) => roomPreviewSlot\(room\)\.kind === 'answer'\);/);
+  const update = ui.slice(ui.indexOf('function updateListPane('));
+  assert.match(update.slice(0, update.indexOf('\n}\n')), /querySelector\(':scope > \.turn-rooms'\)/);
+});
+
+test('app.js: 방 종류 — 서비스 봇 방 · 에이전트 1:1 · 그 밖', () => {
+  assert.match(app, /kind: S\.roster\.some\(isServiceDevice\) \? 'service' : S\.roster\.some\(isAgentDevice\) && isOneToOne\(S\.roster\) \? 'agent' : 'person'/);
+});
