@@ -1,8 +1,10 @@
 // 디자인 2차-A 문구 조립 고정(ui/Strings.kt — android.* 없음): 후보 카드 시각 줄·지문 행 접근성·승인 꺼짐 문구. iOS `Strings+Onboarding.swift` 와 같은 결과.
 package com.seoyoon_family.hande.ui
 
+import com.seoyoon_family.hande.core.ActivityLine
 import com.seoyoon_family.hande.core.AgentChoices
 import com.seoyoon_family.hande.core.HardwareKeys
+import com.seoyoon_family.hande.core.RoomBoard
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -106,6 +108,28 @@ class StringsTest {
         assertEquals("여러 개 선택 · 2. B", Strings.choiceDockChoice(AgentChoices.RoomAnswer(AgentChoices.Mode.MANY, 2, 2, "B")))
         assertEquals("직접 답변 · 서버 주소?", Strings.choiceDockAsk("서버 주소?"))
         assertEquals("질문으로 가기", Strings.choiceDockJump)
+    }
+
+    /** 4차 1a(#954 ⑤): 목록 관제판 — 웹 strings.rooms.working · waiting · turnTitle · turnHint · kindLabel · pending/halted/closed 와 같은 말. */
+    @Test fun roomBoardLabels() {
+        assertEquals("작업 중", Strings.roomWorking)
+        assertEquals("대기 중", Strings.roomWaiting)
+        assertEquals("내 차례 — 답을 기다리는 방", Strings.turnTitle)
+        assertEquals("답을 기다리는 방", Strings.turnHint)
+        assertEquals(
+            listOf("에이전트 방", "대화방", "알림 봇 방"),
+            listOf(RoomBoard.RoomKind.AGENT, RoomBoard.RoomKind.PERSON, RoomBoard.RoomKind.SERVICE).map { Strings.roomKindLabel(it) },
+        )
+        assertEquals(listOf("초대 대기", "정지", "닫힘"), listOf(Strings.roomStatePending, Strings.roomStateHalted, Strings.roomStateClosed))
+    }
+
+    /** 4차 1a(#954 ⑥): 활동 줄 — 웹 strings.chat.activity 와 같은 말(입력 중 · 생각하는 중 · 작업 중 · 대기 중). */
+    @Test fun activityLineLabels() {
+        assertEquals(
+            listOf("입력 중", "생각하는 중", "작업 중", "대기 중"),
+            listOf(ActivityLine.Kind.TYPING, ActivityLine.Kind.THINKING, ActivityLine.Kind.WORKING, ActivityLine.Kind.WAITING).map { Strings.activityLabel(it) },
+        )
+        assertEquals("활동", Strings.activityRegion)
     }
 
     /** 4차-3 결정 1(#954): 보고서 카드 문구 — 웹 `report-card.test.mjs` 의 문구 사례와 같다. */
