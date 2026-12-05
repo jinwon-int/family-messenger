@@ -1049,6 +1049,41 @@ main.shell[data-view="room"] .pane-list { display: none; }
 .choices .choice-actions { display: flex; justify-content: flex-end; }
 .choices .choice-hint { margin: 0; font-size: var(--text-xs); color: var(--text-2); text-align: right; }
 .bubble .choices-answered { margin: 2px 0 0; padding: 0 var(--space-1); max-width: 100%; font-size: var(--text-s); font-weight: 600; color: var(--agent-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 「내 차례」 가족(리디자인 4차 1b · #954 ④): 머리(차례 표지 · 종류 · 누가) → 본문 → 불 버튼 하나. 묻는 쪽 선: 에이전트 파랑 45% + 면 8%,
+   서비스 봇(플릿 알림) 중립. 불(주황)은 「내가 할 일」(표지·주 버튼)에만. 낮불은 --agent-border-style(점선)·토큰을 그대로 따른다. */
+.bubble .turn-card { margin-top: var(--space-2); display: flex; flex-direction: column; gap: var(--space-3); padding: 14px var(--space-4) var(--space-4); border-radius: 20px;
+  border: 1.5px var(--agent-border-style) color-mix(in srgb, var(--agent) 45%, transparent); background: color-mix(in srgb, var(--agent) 8%, transparent); }
+.bubble .turn-card[data-asker="service"] { border-style: solid; border-color: var(--line-strong); background: var(--surface); }
+.turn-card .turn-head { display: flex; flex-direction: column; gap: 2px; }
+.turn-card .turn-title { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.turn-pill { flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 10px; background: var(--brand); color: var(--on-brand); font-size: 12px; font-weight: 700; line-height: 1; white-space: nowrap; }
+.turn-card .turn-kind { font-size: var(--text-s); font-weight: 600; color: var(--text); }
+.turn-card .turn-who { margin: 0; font-size: var(--text-xs); color: var(--text-2); }
+.turn-card .choice-list { gap: 0; border: 1px solid var(--line-strong); border-radius: 14px; overflow: hidden; }
+.turn-card .choice-row { min-height: 50px; align-items: center; border: none; border-radius: 0; border-top: 1px solid var(--line); padding: var(--space-2) var(--space-3); }
+.turn-card .choice-row:first-child { border-top: none; }
+.turn-card .choice-row[aria-checked="true"] { border-color: var(--line); background: color-mix(in srgb, var(--agent) 20%, transparent); }
+.turn-card .choice-check { width: 20px; height: 20px; margin-top: 0; border-radius: 6px; }
+.turn-card[data-mode="one"] .choice-check { border-radius: 50%; }
+.turn-card .turn-actions { display: flex; }
+.turn-card .turn-action { flex: 1; min-height: 48px; border-radius: 16px; background: var(--brand); color: var(--on-brand); border: none; font-weight: 700; }
+.turn-card .turn-action:active:not(:disabled) { background: var(--brand-strong); }
+.turn-card .turn-action:disabled { background: var(--brand-soft); color: var(--text-2); opacity: 1; }
+.turn-card[data-sending="true"] .choice-list { opacity: 0.7; }
+.turn-card .turn-question { margin: 0; font-weight: 700; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.turn-card .turn-hint { margin: 0; font-size: var(--text-xs); color: var(--text-2); }
+/* 직접 답변 카드가 열린 동안 본문의 같은 줄은 카드로 옮긴다(복사 글은 그대로). */
+.bubble.turn-ask-open .body.md .md-ask { display: none; }
+/* 보냄 — 한 줄로 접힘(차례 표지 없음) + 내 다른 기기에서 답했으면 꼬리말. */
+.bubble .choices-done { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bubble .choices-elsewhere { margin: 0; padding: 0 var(--space-1); font-size: var(--text-xs); color: var(--text-2); }
+/* 입력창 위 도크: 열린 카드가 화면 밖일 때만(ui.js syncTurnDock). */
+.turn-dock { flex: none; display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) var(--space-3) 0; padding: 6px 6px 6px 10px; border-radius: 14px;
+  border: 1.5px var(--agent-border-style) color-mix(in srgb, var(--agent) 45%, transparent); background: color-mix(in srgb, var(--agent) 8%, var(--bg)); }
+.turn-dock[hidden] { display: none; }
+.turn-dock .turn-dock-text { flex: 1; min-width: 0; font-size: var(--text-s); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.turn-dock .turn-dock-jump { flex: none; }
+.room-screen[data-closed="true"] .turn-dock { display: none; }
 .bubble .body.media, .bubble .body.file { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
 /* 사진 말풍선: 베젤 최소화(3px)·사진 확대 — 오너 요청 2026-10-27, iOS #533 과 같은 모양(사진이 말풍선을 거의 채운다).
    모서리 15px = 말풍선 곡률 18px − 3px. 사진에는 「내려받기」 버튼이 없다(크게 보기에서 저장). */
