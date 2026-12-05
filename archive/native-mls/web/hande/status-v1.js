@@ -81,3 +81,15 @@ export function activityOf(text) {
   const bar = line.lastIndexOf(' | ');
   return {kind: 'working', detail: bar < 0 ? '' : line.slice(bar + 3).trim()};
 }
+
+/**
+ * 활동 줄(리디자인 4차 1a · #954 조각 ⑥): status 한 줄 → 「생각하는 중」·「작업 중」·「대기 중」 + 내용.
+ * 도구 줄이 없는 Working(경과 시간뿐)·Waiting for progress 는 「생각하는 중」 — 에이전트는 생각하는 중 → 작업 중 → 대기 중.
+ * @param {unknown} text
+ * @returns {null | {kind: 'thinking' | 'working' | 'waiting', detail: string}}
+ */
+export function activityLineOf(text) {
+  const a = activityOf(text);
+  if (!a) return null;
+  return a.kind === 'working' && !a.detail ? {kind: 'thinking', detail: ''} : a;
+}

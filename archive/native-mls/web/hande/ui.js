@@ -19,7 +19,7 @@ import {FALLBACK_LINKS} from './preview-sites.js';
 import {isCaretMode} from './timeline-caret.js';
 import {icon} from './icons.js';
 import {choiceToggle} from './agent-choices.js';
-import {activityOf} from './status-v1.js';
+import {activityOf, activityLineOf} from './status-v1.js';
 
 // ---- DOM 도우미 ----
 
@@ -1247,10 +1247,37 @@ function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, l
  * 매 5초 갱신이 화면 낭독기로 계속 읽히지 않게 aria-live 는 끈다.
  */
 function statusRow(st) {
-  return signed(el('li', { class: 'bubble kind-status agent transient', 'data-key': `status:${st.sender}`, 'data-me': 'false', 'data-testid': 'status-bubble', 'aria-live': 'off' },
-    el('span', { class: 'who' }, senderLabel(st.senderName || displayName(st.sender), true)),
-    el('div', { class: 'body' }, st.text)),
-  JSON.stringify(['status', st.sender, st.senderName ?? '', st.text]));
+  // 4차 1a(#954 ⑥): 말풍선 대신 점선 활동 줄 한 줄 — 「서서 작업 중 · Bash: xcodebuild test」. 모르는 모양은 원문 그대로.
+  const line = activityLineOf(st.text);
+  const name = st.senderName || displayName(st.sender);
+  return signed(activityRow(`status:${st.sender}`, 'agent', name, line ? strings.chat.activity[line.kind] : null, line ? line.detail : st.text, line?.kind ?? 'working', 'status-bubble'),
+    JSON.stringify(['status', st.sender, st.senderName ?? '', st.text]));
+}
+
+/**
+ * 활동 줄 한 줄(4차 1a): 점(에이전트 파랑 · 사람 크림, 대기 중은 빈 점) · 이름 · 상태 · 내용. 보낸이마다 하나, 키가 보낸이라서 같은 자리에서
+ * 글만 바뀐다. `bubble transient` 는 그대로 — 캐럿 이동 · 새 메시지 배지 · 안 읽음에서 빠진다. 5초마다 바뀌므로 aria-live 는 끈다.
+ */
+function activityRow(key, who, name, label, detail, kind, testid) {
+  return el('li', { class: `bubble kind-status activity-line transient${who === 'agent' ? ' agent' : ''}`, 'data-key': key, 'data-me': 'false', 'data-testid': testid, 'data-activity': kind, 'aria-live': 'off' },
+    el('span', { class: 'activity-dot', 'aria-hidden': 'true' }),
+    el('span', { class: 'activity-name' }, name),
+    label ? el('span', { class: 'activity-state' }, label) : null,
+    detail ? el('span', { class: 'activity-detail', title: detail }, detail) : null);
+}
+
+/** 사람(또는 아직 status 를 안 보낸 에이전트)의 입력 중 → 활동 줄. 에이전트는 「생각하는 중」. */
+function typingRow(person) {
+  const kind = person.isAgent ? 'thinking' : 'typing';
+  return signed(activityRow(`typing:${person.sender}`, person.isAgent ? 'agent' : 'person', person.name, strings.chat.activity[kind], '', kind, 'typing-line'),
+    JSON.stringify(['typing', person.sender, person.name, kind]));
+}
+
+/** 타임라인 맨 아래 활동 줄들: status 줄(오래된 것부터) 다음 입력 중 — status 가 있는 보낸이의 입력 중은 겹치지 않게 뺀다. */
+function activityRows(statuses, typing) {
+  const list = Array.isArray(statuses) ? statuses : [];
+  const busy = new Set(list.map((st) => st.sender));
+  return [...list.map(statusRow), ...(Array.isArray(typing) ? typing : []).filter((p) => !busy.has(p.sender)).map(typingRow)];
 }
 
 /**
@@ -1533,8 +1560,7 @@ function buildRoom(room) {
     el('button', { type: 'button', class: 'icon ghost back', 'aria-label': strings.chat.back, onclick: () => liveProps.get(screen)?.onBack?.() }, '←'),
     el('div', { class: 'titles' },
       el('h2', {}, fireMark(room.halted ? 0 : Math.min(3, Math.max(1, Number(room.fire) || 1)), 18), ' ', room.name || room.roomId),
-      // 입력 중(#562): 머리글에만(목록 행에는 없음). 서명에 들어가므로 바뀔 때 머리글만 다시 그린다.
-      room.typing ? el('span', { class: 'typing', role: 'status', 'aria-live': 'polite', 'data-testid': 'typing' }, room.typing) : null,
+      // 입력 중(#562)은 4차 1a(#954 ⑥)부터 머리글이 아니라 타임라인 맨 아래 활동 줄(「쩡이 입력 중」)에 있다.
       // 멤버 수는 사람 단위(같은 사람의 PC·폰 = 한 명, 2026-10-28 오너) — 멤버 시트의 사람 묶음과 같은 수. 닫힌 방은 「불이 꺼진 자리」(§A6).
       el('span', { class: 'subtitle' }, room.halted?.reason === 'room_closed' ? strings.closed.subtitle : strings.chat.members(participantCount(members)))),
     el('div', { class: 'tools' },
@@ -1546,11 +1572,11 @@ function buildRoom(room) {
       room.onOpenBox ? el('button', { type: 'button', class: 'ghost small box-toggle', 'data-testid': 'open-box', 'aria-label': strings.box.toggle, onclick: () => liveProps.get(screen)?.onOpenBox?.() }, '🗂') : null,
       el('button', { type: 'button', class: 'ghost small', onclick: () => liveProps.get(screen)?.onOpenMembers?.() }, strings.chat.membersButton),
       el('button', { type: 'button', class: 'secondary small', 'data-testid': 'open-invite', disabled: room.joined ? null : true, onclick: () => liveProps.get(screen)?.onOpenInvite?.() }, strings.chat.invite))),
-  JSON.stringify([room.name, room.roomId, participantCount(members), Boolean(room.halted), room.halted?.reason ?? null, Boolean(room.joined), Boolean(room.onOpenBox), room.typing ?? '', typeof room.muted === 'boolean' ? room.muted : null, room.fire ?? null]));
+  JSON.stringify([room.name, room.roomId, participantCount(members), Boolean(room.halted), room.halted?.reason ?? null, Boolean(room.joined), Boolean(room.onOpenBox), typeof room.muted === 'boolean' ? room.muted : null, room.fire ?? null]));
   const notice = room.notice?.text ? signed(el('p', { class: `status ${room.notice.tone || 'info'}`, role: 'status', 'data-part': 'notice' }, room.notice.text), JSON.stringify(room.notice)) : null;
   const list = el('ul', { class: 'timeline', tabindex: '-1', 'aria-live': 'polite', 'aria-label': strings.chat.timelineLabel, 'data-testid': 'timeline' },
     room.timeline.length === 0 ? signed(el('li', { class: 'empty', 'data-key': 'empty' }, strings.chat.empty), 'empty') : timelineRows(room.timeline, room.onOpenAttachment, room.onRetryPreview ?? null, room.choices ?? null, room.links ?? FALLBACK_LINKS, (entry) => liveProps.get(screen)?.onRetrySend?.(entry)),
-    (Array.isArray(room.statuses) ? room.statuses : []).map(statusRow));
+    activityRows(room.statuses, room.typingPeople));
   const badge = el('button', { type: 'button', class: 'new-messages', hidden: true, onclick: () => { list.scrollTop = list.scrollHeight; badge.hidden = true; } }, strings.chat.newMessages);
   list.addEventListener('scroll', () => { if (isNearBottom(list)) badge.hidden = true; syncTurnDock(list.closest('.room-screen')); }, { passive: true });
   const timelineWrap = el('div', { class: 'timeline-wrap', 'data-part': 'timeline' }, list, badge);

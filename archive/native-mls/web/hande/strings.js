@@ -176,6 +176,27 @@ export function subjectParticle(name) {
 }
 
 /** 방 머리글의 입력 중 문구: 다른 사람이 아무도 입력 중이 아니면 ''(표시 없음). */
+/**
+ * 활동 줄의 입력 중(리디자인 4차 1a · #954 ⑥): 내 것이 아닌 입력 중 기기 → 사람 단위 [{sender, name}](같은 사람의 PC·폰은 하나).
+ * 1:1 방에서도 이름을 준다 — 활동 줄은 「쩡이 입력 중」처럼 누가인지 늘 쓴다(머리글 typingLabel 과 다름).
+ * @param {string[]} devices
+ * @param {{device: string, actor: string}} me
+ * @returns {{sender: string, name: string}[]}
+ */
+export function typingPeople(devices, me) {
+  const list = Array.isArray(devices) ? devices.filter(Boolean) : [];
+  const seen = new Set();
+  const out = [];
+  for (const d of list) {
+    if (isMine(d, me)) continue;
+    const who = participantOf(d);
+    if (seen.has(who)) continue;
+    seen.add(who);
+    out.push({sender: d, name: participantName(d)});
+  }
+  return out;
+}
+
 export function typingLabel(devices, me) {
   const list = Array.isArray(devices) ? devices.filter(Boolean) : [];
   if (!list.some((d) => !isMine(d, me))) return '';
@@ -485,6 +506,9 @@ export const strings = {
     muteFailed: '알림 설정을 바꾸지 못했습니다. 잠시 뒤 다시 시도해 주세요.',
     // 입력 중 표시(#562 → 디자인 1차 「타닥타닥」): 단체방은 「정인이 타닥타닥…」(조사는 마지막 이름의 받침으로), 1:1 방은 문구만.
     typing: (names) => (names.length ? `${names.join(', ')}${subjectParticle(names[names.length - 1])} 타닥타닥…` : '타닥타닥…'),
+    // 활동 줄(4차 1a · #954 ⑥): 타임라인 맨 아래 보낸이마다 한 줄 — 사람 「입력 중」, 에이전트 「생각하는 중 → 작업 중 → 대기 중」.
+    activity: { typing: '입력 중', thinking: '생각하는 중', working: '작업 중', waiting: '대기 중' },
+    activityRegion: '활동',
     // 보낸 이 라벨의 불지기 표시: 「공명✴️ · 불지기」(에이전트 = 불지기, 설명문에만 「AI 에이전트」 병기).
     agentBadge: '불지기',
     skillsLabel: '사용한 스킬',   // #834 답 아래 스킬 칩 줄

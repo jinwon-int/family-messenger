@@ -1046,6 +1046,17 @@ main.shell[data-view="room"] .pane-list { display: none; }
 .bubble.kind-undecryptable .body { color: var(--text-2); font-style: italic; border-style: dashed; background: transparent; }
 /* status-v1(#560): 에이전트 작업 상태 임시 말풍선 — 흐린 톤·한 줄 크기, 답이 오면 사라진다. */
 .bubble.kind-status .body { color: var(--text); font-size: 0.9em; border-style: dashed; border-color: var(--agent-stroke); background: var(--agent-soft); }
+/* 활동 줄(리디자인 4차 1a · #954 ⑥): 타임라인 맨 아래, 보낸이마다 한 줄 — 점선 위 선 · 점 · 이름 · 상태 · 내용(말줄임). 말풍선 상자 없음. */
+.bubble.activity-line { align-self: stretch; max-width: 100%; display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: 6px var(--space-1);
+  border-top: 1px dashed var(--agent-stroke); font-size: var(--text-s); color: var(--text-2); background: none; }
+.bubble.activity-line + .bubble.activity-line { border-top: none; padding-top: 2px; }
+.activity-line .activity-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--person); }
+.activity-line.agent .activity-dot { background: var(--agent); }
+.activity-line[data-activity="waiting"] .activity-dot { background: transparent; border: 1.5px solid var(--agent); width: 7px; height: 7px; }
+.activity-line .activity-name { flex: none; font-weight: 600; color: var(--text); }
+.activity-line .activity-state { flex: none; color: var(--agent-text); font-weight: 600; }
+.activity-line:not(.agent) .activity-state { color: var(--text-2); }
+.activity-line .activity-detail { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, "SF Mono", Menlo, Consolas, "D2Coding", monospace; font-size: var(--text-xs); color: var(--text-2); }
 /* 에이전트 선택지 카드(#620, AGENT-CHOICES-V1.md §3): 말풍선 아래 · 행 = 체크 상자(둥근 사각, 복수 선택 #624) + 번호 + 라벨(최대 3줄) + 「권장」 알약.
    선택 행 = 파랑 선 + 파랑 14% 면(낮불의 agent-soft 는 흰색이라 color-mix 로 둘 다 구분되게). 답한 뒤에는 한 줄 「✓ N번 선택 — 라벨」(여럿이면 「✓ 1, 3번 선택 — 라벨1 · 라벨3」). */
 .bubble .choices { margin-top: var(--space-1); display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); border-radius: var(--radius); border: var(--line-w) var(--agent-border-style) var(--agent-stroke); background: var(--surface); }

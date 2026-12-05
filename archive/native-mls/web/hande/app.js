@@ -6,7 +6,7 @@
 // (owner actors join automatically, family devices accept with one tap — iOS
 // AppModel.discoverLobbyWelcomes / acceptInvite).
 import * as screens from './ui.js';
-import {strings, displayName, isAgentDevice, isServiceDevice, isMine, isOneToOne, participantCount, roomLabel, previewLine, relativeTime, typingLabel} from './strings.js';
+import {strings, displayName, isAgentDevice, isServiceDevice, isMine, isOneToOne, participantCount, roomLabel, previewLine, relativeTime, typingPeople} from './strings.js';
 import {splitSkills} from './agent-markdown.js';
 import {orderRooms, moveRoom, readRoomOrder, writeRoomOrder, createRoomOrderSync} from './room-order.js';
 import {fireLevel, recentMessageCount} from './icons.js';
@@ -238,7 +238,8 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
         consentRequired: consentRequired(R), onOpenConsent: () => openConsentSheet(app.current),
         // 입력 중 신호(#562): 글이 있으면 「입력 중」(3초에 한 번), 비우면 해제. 릴레이 응답은 보지 않는다.
         onDraft: text => { app.draft.set(app.current, text); writeDraft(storage, app.device, app.current, text); R.session.typing(text.trim().length === 0); },
-        typing: typingLabel(S.typing, {device: app.device, actor: app.actor, roster: S.roster}),
+        // 입력 중(#562) → 4차 1a(#954 ⑥) 활동 줄: 타임라인 맨 아래 「쩡이 입력 중」(에이전트는 「생각하는 중」). 머리글에는 없다.
+        typingPeople: typingPeople(S.typing, {device: app.device, actor: app.actor}).map(p => ({...p, isAgent: isAgentDevice(p.sender)})),
         // 방별 알림(mute.go): 같은 사람의 모든 기기에 한 값. null(옛 릴레이·아직 모름)이면 머리글에 버튼이 없다.
         muted: S.joined && !S.halted ? S.muted : null, onToggleMute: () => toggleMute(app.current),
         // #837: 글 보내기는 작성창을 잠그지 않는다(말풍선이 「보내는 중」을 보인다) — 잠그는 것은 첨부 전송뿐.
