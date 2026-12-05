@@ -39,6 +39,69 @@ final class AgentStringsTests: XCTestCase {
         XCTAssertTrue(Strings.reportHead(Date(timeIntervalSince1970: 0)).hasPrefix("보고서 · "))
     }
 
+    /// 리디자인 4차 1b 「내 차례」(#954 ④): 웹 tests/my-turn.test.mjs 「문구」와 같은 말.
+    func testMyTurnStrings() {
+        XCTAssertEqual(Strings.turnPill, "내 차례")
+        XCTAssertEqual(Strings.turnKindOne, "하나만 선택")
+        XCTAssertEqual(Strings.turnKindMany, "여러 개 선택")
+        XCTAssertEqual(Strings.turnAlertKind, "알림 확인")
+        XCTAssertEqual(Strings.turnKind(.one, service: true), "알림 확인 · 하나만 선택")
+        XCTAssertEqual(Strings.turnKind(.many, service: false), "여러 개 선택")
+        XCTAssertEqual(Strings.turnChooseWho("서서"), "서서가 선택을 기다립니다")
+        XCTAssertEqual(Strings.turnAskWho("순욱"), "순욱이 답을 기다립니다")
+        XCTAssertEqual(Strings.turnConfirmWho("플릿 알림"), "플릿 알림이 확인을 기다립니다")
+        // 웹 subjectParticle 과 같이 꼬리 이모지를 건너뛴다 · 한글이 없으면 「이」.
+        XCTAssertEqual(Strings.turnChooseWho("공명✴️"), "공명✴️이 선택을 기다립니다")
+        XCTAssertEqual(Strings.turnChooseWho("bot"), "bot이 선택을 기다립니다")
+        XCTAssertEqual(Strings.turnSendIdle, "고른 뒤 보내기")
+        XCTAssertEqual(Strings.turnSendLabel([], sending: false), "고른 뒤 보내기")
+        XCTAssertEqual(Strings.turnSendLabel([1], sending: false), "1번 보내기")
+        XCTAssertEqual(Strings.turnSendLabel([3, 1], sending: false), "1, 3번 보내기")
+        XCTAssertEqual(Strings.turnSendLabel([1], sending: true), "보내는 중…")
+        XCTAssertEqual(Strings.turnAskKind, "직접 답변")
+        XCTAssertEqual(Strings.turnAskHint, "입력창에 이 질문을 인용해 둡니다. 답은 평소처럼 씁니다.")
+        XCTAssertEqual(Strings.turnAskWrite, "답 쓰기")
+        XCTAssertEqual(Strings.turnElsewhere, "다른 기기에서 보냄")
+        XCTAssertEqual(Strings.turnDockChoice(AgentChoices.RoomAnswer(mode: .one, count: 2, number: 1, label: "(권장) 웹부터 구현")),
+                       "하나만 선택 · 1. (권장) 웹부터 구현")
+        XCTAssertEqual(Strings.turnDockSummary(.ask(seq: 7, question: "서버 주소는?")), "직접 답변 · 서버 주소는?")
+        XCTAssertEqual(Strings.turnDockJump, "질문으로 가기")
+    }
+
+    /// 「답 쓰기」: `> 질문` 한 줄을 작성창 맨 앞에 — 같은 인용을 두 번 넣지 않는다(웹 app.js quoteIntoDraft).
+    func testMyTurnQuoteIntoDraft() {
+        XCTAssertEqual(MyTurn.quotedDraft("", quoting: "서버 주소는?"), "> 서버 주소는?\n")
+        XCTAssertEqual(MyTurn.quotedDraft("쓰던 글", quoting: "서버  주소는?\n\t어디"), "> 서버 주소는? 어디\n쓰던 글")
+        let once = MyTurn.quotedDraft("쓰던 글", quoting: "서버 주소는?")
+        XCTAssertEqual(MyTurn.quotedDraft(once, quoting: "서버 주소는?"), once)
+    }
+
+    /// 답한 줄 「다른 기기에서 보냄」: 바로 다음 저장 글을 이 기기가 아닌 곳(내 다른 기기)에서 보냈을 때만(웹 app.js answeredElsewhere).
+    func testMyTurnAnsweredElsewhere() {
+        let roster = AgentRoster(setting: "bot")
+        let me: DeviceID = "owner-iphone-27a879"
+        let card = "**[답변 필요]** 하나만 선택\n1. 가\n2. 나"
+        func rec(_ seq: Int64, _ device: DeviceID, _ body: String, kind: MessageRecord.Kind = .text) -> MessageRecord {
+            MessageRecord(room: "family-acc", seq: seq, senderDevice: device, clientId: "c\(seq)", kind: kind, body: body,
+                          attachment: nil, receivedAt: Date(timeIntervalSince1970: 0), decryptedBy: .app)
+        }
+        let fromPC = [rec(1, "bot-gongmyoung", card), rec(2, "relay", "입장", kind: .system), rec(3, "owner-pc", "1. 가")]
+        XCTAssertEqual(MyTurn.answeredElsewhere(fromPC, cards: AgentChoices.cards(fromPC, roster: roster, myDevice: me), myDevice: me), [1])
+        let fromHere = [rec(1, "bot-gongmyoung", card), rec(2, me, "2. 나")]
+        XCTAssertEqual(MyTurn.answeredElsewhere(fromHere, cards: AgentChoices.cards(fromHere, roster: roster, myDevice: me), myDevice: me), [])
+        let open = [rec(1, "bot-gongmyoung", card)]
+        XCTAssertEqual(MyTurn.answeredElsewhere(open, cards: AgentChoices.cards(open, roster: roster, myDevice: me), myDevice: me), [])
+    }
+
+    /// 도크 보이기: 카드가 타임라인 보이는 칸과 8pt 넘게 겹치면 보인다(웹 syncTurnDock) · 칸 높이를 모르면 보인다고 본다.
+    func testTurnCardSpanVisibility() {
+        XCTAssertTrue(TurnCardSpan(minY: 100, maxY: 300).visible(viewport: 600))
+        XCTAssertFalse(TurnCardSpan(minY: -300, maxY: 4).visible(viewport: 600), "위로 지나감")
+        XCTAssertFalse(TurnCardSpan(minY: 596, maxY: 800).visible(viewport: 600), "아래에 있음")
+        XCTAssertTrue(TurnCardSpan(minY: -300, maxY: 900).visible(viewport: 600), "칸보다 큰 카드")
+        XCTAssertTrue(TurnCardSpan(minY: 2000, maxY: 2100).visible(viewport: 0), "칸 높이 실측 전")
+    }
+
     func testSubjectParticleFollowsTheFinalConsonant() {
         XCTAssertEqual(Strings.approvalTitle("공명"), "공명이 허락을 구합니다")
         XCTAssertEqual(Strings.approvalTitle("루나"), "루나가 허락을 구합니다")

@@ -385,6 +385,46 @@ final class AgentChoicesTests: XCTestCase {
         XCTAssertNil(AgentChoices.roomAsk([], roster: roster, myDevice: me))
     }
 
+    // MARK: - 리디자인 4차 1b 「내 차례」(#954 조각 ④) — 웹 tests/my-turn.test.mjs 의 openTurn 표와 같은 답
+
+    let turnCard = "고르세요\n\n**[답변 필요]** 하나만 선택\n1. 앱 먼저\n2. (권장) 웹부터 구현"
+    let turnAsk = "정리했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요."
+
+    func testOpenTurnChoiceUsesFirstRecommended() {
+        XCTAssertEqual(AgentChoices.openTurn([rec(1, bot, turnCard)], roster: roster, myDevice: me),
+                       .choice(seq: 1, answer: AgentChoices.RoomAnswer(mode: .one, count: 2, number: 2, label: "(권장) 웹부터 구현")))
+    }
+
+    func testOpenTurnAskIsTheFirstQuestionLine() {
+        XCTAssertEqual(AgentChoices.openTurn([rec(1, bot, turnAsk)], roster: roster, myDevice: me),
+                       .ask(seq: 1, question: "정부24 신청내역의 처리 상태를 알려 주세요."))
+    }
+
+    /// §7.1: 카드와 직접 답변이 함께 있으면 카드가 앞선다.
+    func testOpenTurnCardBeatsAsk() {
+        let turn = AgentChoices.openTurn([rec(1, bot, "\(turnAsk)\n\n\(turnCard)")], roster: roster, myDevice: me)
+        guard case .choice? = turn else { return XCTFail("expected a choice turn, got \(String(describing: turn))") }
+    }
+
+    /// 답했거나(다음 글이 있음) 사람 글 · 내 글 · 빈 목록이면 nil.
+    func testOpenTurnNilWhenAnsweredHumanMineOrEmpty() {
+        XCTAssertNil(AgentChoices.openTurn([rec(1, bot, turnCard), rec(2, me, "2")], roster: roster, myDevice: me))
+        XCTAssertNil(AgentChoices.openTurn([rec(1, bot, turnAsk), rec(2, me, "처리 중이에요")], roster: roster, myDevice: me))
+        XCTAssertNil(AgentChoices.openTurn([rec(1, other, turnAsk)], roster: roster, myDevice: me))
+        XCTAssertNil(AgentChoices.openTurn([rec(1, me, turnAsk)], roster: roster, myDevice: me))
+        XCTAssertNil(AgentChoices.openTurn([], roster: roster, myDevice: me))
+    }
+
+    /// 시스템 줄은 건너뛰고 마지막 저장 글의 seq 를 준다.
+    func testOpenTurnSkipsSystemRowsAndKeepsTheLastStoredSeq() {
+        let turn = AgentChoices.openTurn([rec(1, bot, turnAsk), rec(2, "relay", "입장", kind: .system)], roster: roster, myDevice: me)
+        XCTAssertEqual(turn?.seq, 1)
+        // 서비스 봇(플릿 알림)은 serviceActors 로 넘겼을 때만.
+        let alert = "#69pgri ⏰ 재통지\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj"
+        XCTAssertNil(AgentChoices.openTurn([rec(1, "fleet-bot", alert)], roster: roster, myDevice: me))
+        XCTAssertEqual(AgentChoices.openTurn([rec(1, "fleet-bot", alert)], roster: roster, myDevice: me, serviceActors: ["fleet"])?.seq, 1)
+    }
+
     func testRoomAnswerIgnoresUndecryptableTail() {
         // 복호화 실패 줄은 「저장된 메시지」가 아니다(§2) — 그 뒤에 와도 카드는 열린 채다.
         let records = [rec(1, bot, choices), rec(2, other, "", kind: .undecryptable)]

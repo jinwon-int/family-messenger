@@ -373,6 +373,36 @@ public struct AgentChoices: Equatable {
         return nil
     }
 
+    /// 방의 열린 「내 차례」 하나(리디자인 4차 1b · #954 조각 ④ — 웹 `openTurn` 과 같은 답). 카드·도크가 함께 쓴다.
+    public enum Turn: Equatable {
+        /// 열린 선택 카드(§7 `roomAnswer` 요약 — 대표 항목 = 첫 권장, 없으면 1번).
+        case choice(seq: Int64, answer: RoomAnswer)
+        /// 직접 답변 줄(§7.1 `roomAsk` — 첫 질문 한 줄).
+        case ask(seq: Int64, question: String)
+
+        /// 그 차례를 낸 글(방의 마지막 저장 메시지) seq.
+        public var seq: Int64 {
+            switch self {
+            case .choice(let seq, _): return seq
+            case .ask(let seq, _): return seq
+            }
+        }
+    }
+
+    /// 새 판정은 없다: 열린 카드(§7 `roomAnswer`)가 먼저, 없으면 직접 답변(§7.1 `roomAsk`). 둘 다 마지막 저장 글(글·첨부,
+    /// 시스템 줄·복호화 실패 제외)에만 생기므로 방당 많아야 하나다. 없으면 nil.
+    public static func openTurn(_ records: [MessageRecord], roster: AgentRoster, myDevice: DeviceID,
+                                serviceActors: Set<String> = []) -> Turn? {
+        guard let last = records.last(where: { $0.kind == .text || $0.kind.isFile }) else { return nil }
+        if let answer = roomAnswer(records, roster: roster, myDevice: myDevice, serviceActors: serviceActors) {
+            return .choice(seq: last.seq, answer: answer)
+        }
+        if let question = roomAsk(records, roster: roster, myDevice: myDevice, serviceActors: serviceActors) {
+            return .ask(seq: last.seq, question: question)
+        }
+        return nil
+    }
+
     /// 선택지 글 seq → 상태(`cards` 의 상태만).
     public static func states(_ records: [MessageRecord], roster: AgentRoster, myDevice: DeviceID,
                               serviceActors: Set<String> = []) -> [Int64: State] {

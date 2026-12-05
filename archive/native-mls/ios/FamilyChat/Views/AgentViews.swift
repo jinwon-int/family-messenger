@@ -33,16 +33,22 @@ struct AgentMessageCard: View {
     let name: String
     let text: String
     var time: Date? = nil
+    /// 리디자인 4차 1b(#954 ④): 이 글의 직접 답변 카드(`AgentAskCard`)가 열려 있다 — 본문의 「직접 답변」 줄은 카드로 옮긴다
+    /// (웹 `.turn-ask-open .md-ask` 숨김 · 복사 글은 그대로). 본문이 그 줄뿐이면 본문 블록을 그리지 않는다.
+    var hideAsk = false
     @Environment(\.hande) private var p
 
     var body: some View {
         // #834: 답 끝 `📘 a · b` 줄은 본문에서 떼어 카드 아래 칩으로(Core `AgentSkills`, 웹 `splitSkills` 와 같은 규칙).
         let split = AgentSkills.split(text)
+        let blocks = hideAsk ? AgentMarkdown.withoutAsk(AgentMarkdown.parse(split.body)) : AgentMarkdown.parse(split.body)
         VStack(alignment: .leading, spacing: 8) {
             AgentHeader(name: name)
-            MarkdownBlocksView(blocks: AgentMarkdown.parse(split.body))
-                // 링크 색 = 카드 글자색(+ InlineMarkdown 의 밑줄) — 디자인 시스템 「링크 = 밑줄(색 대신)」, 말풍선(#824)과 같다.
-                .tint(p.ink)
+            if !blocks.isEmpty {
+                MarkdownBlocksView(blocks: blocks)
+                    // 링크 색 = 카드 글자색(+ InlineMarkdown 의 밑줄) — 디자인 시스템 「링크 = 밑줄(색 대신)」, 말풍선(#824)과 같다.
+                    .tint(p.ink)
+            }
             if !split.skills.isEmpty { SkillChipsRow(skills: split.skills) }
             // 시간은 카드 오른쪽 아래(오너 2026-10-30 — 전에는 머리줄 오른쪽 위). 글을 다 읽은 자리에 둔다.
             if let time {
@@ -76,7 +82,16 @@ struct AgentReportCard: View {
     var copyText: String? = nil
     /// 복사한 뒤 방 화면의 「복사했어요」 알림.
     var copied: () -> Void = {}
+    /// #954 ④: 직접 답변 카드가 열려 있으면 본문의 「직접 답변」 줄은 카드로 옮긴다(`AgentMessageCard.hideAsk` 와 같다).
+    var hideAsk = false
     @Environment(\.hande) private var p
+
+    /// 펼친 본문 블록 — 판정 상한(`maxSource`)을 넘는 긴 글은 블록으로 나누지 않고 한 문단(웹 `reportBody` 와 같다).
+    private var blocks: [AgentMarkdown.Block] {
+        if text.utf16.count > AgentMarkdown.maxSource { return [AgentMarkdown.Block.paragraph(text)] }
+        let parsed = AgentMarkdown.parse(text)
+        return hideAsk ? AgentMarkdown.withoutAsk(parsed) : parsed
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -109,9 +124,7 @@ struct AgentReportCard: View {
                     .lineLimit(1).truncationMode(.tail)
                     .accessibilityIdentifier("report-summary")
             } else {
-                // 판정 상한(`maxSource`)을 넘는 긴 글은 블록으로 나누지 않고 한 문단(웹 `reportBody` 와 같다).
-                MarkdownBlocksView(blocks: text.utf16.count > AgentMarkdown.maxSource ? [AgentMarkdown.Block.paragraph(text)] : AgentMarkdown.parse(text),
-                                   report: true)
+                MarkdownBlocksView(blocks: blocks, report: true)
                     // 웹 보고서 줄 높이 1.7 에 가깝게.
                     .lineSpacing(6)
                     .tint(p.ink)
@@ -589,6 +602,14 @@ struct AgentChoicesCard: View {
     @Binding var selected: Set<Int>
     /// 고른 번호(오름차순).
     let send: ([Int]) -> Void
+    /// 리디자인 4차 1b(#954 ④): 「보내기」로 보내는 중 — 카드 전체 잠김 + 버튼 「보내는 중…」(`enabled` 는 이때 false 로 온다).
+    var sending = false
+    /// 묻는 쪽 이름 — 머리 아래 줄 「공명이 선택을 기다립니다」(서비스 봇은 「…확인을 기다립니다」). nil 이면 그 줄 없음.
+    var asker: String? = nil
+    /// 묻는 쪽이 알림 전용 서비스 봇(플릿 알림) — 종류 앞 「알림 확인 · 」 + 파랑 대신 중립 선(사람도 에이전트도 아님).
+    var service = false
+    /// answered 의 답을 이 기기가 아닌 곳(내 다른 기기)에서 보냈다 — 접힌 줄 아래 「다른 기기에서 보냄」.
+    var elsewhere = false
     @Environment(\.hande) private var p
 
     var body: some View {
@@ -605,13 +626,22 @@ struct AgentChoicesCard: View {
                 }
             }
         case .answered(let numbers):
-            Text(Strings.choiceAnswered(numbers, labels: numbers.map { choices.label(of: $0) ?? "" }))
-                .font(.footnote)
-                .foregroundStyle(p.inkDim)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .padding(.horizontal, 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            // 보냄 — 한 줄로 접히고 차례 표지는 사라진다(4차 1b). 내 다른 기기에서 답했으면 꼬리말.
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Strings.choiceAnswered(numbers, labels: numbers.map { choices.label(of: $0) ?? "" }))
+                    .font(.footnote)
+                    .foregroundStyle(p.inkDim)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if elsewhere {
+                    Text(Strings.turnElsewhere)
+                        .font(.caption2)
+                        .foregroundStyle(p.inkDim)
+                        .accessibilityIdentifier("choice-elsewhere")
+                }
+            }
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
         case .closed:
             EmptyView()
         }
@@ -620,43 +650,55 @@ struct AgentChoicesCard: View {
     /// [보내기] 가능: many = 하나 이상 · one = 정확히 하나(규격 §5.1).
     private var canSend: Bool { isOne ? selected.count == 1 : !selected.isEmpty }
 
+    /// 4차 1b 「내 차례」 카드: 머리(차례 표지 · 종류 · 누가) → 한 묶음(반경 14) 안 줄 선으로 나눈 행 → 불 버튼 하나(48 · 반경 16).
     private var openCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(choices.items, id: \.number) { item in
-                row(item)
+        VStack(alignment: .leading, spacing: 12) {
+            TurnHead(kind: Strings.turnKind(choices.mode, service: service),
+                     who: asker.map { service ? Strings.turnConfirmWho($0) : Strings.turnChooseWho($0) })
+            VStack(spacing: 0) {
+                ForEach(Array(choices.items.enumerated()), id: \.element.number) { index, item in
+                    if index > 0 {
+                        Rectangle().fill(p.stroke).frame(height: p.lineWidth).accessibilityHidden(true)
+                    }
+                    row(item)
+                }
             }
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.stroke, lineWidth: p.lineWidth))
+            .opacity(sending ? 0.7 : 1)
             Button {
                 if canSend { send(selected.sorted()) }
             } label: {
-                Text(Strings.choiceSend)
+                // 고르기 전 「고른 뒤 보내기」(비활성) → 「1, 3번 보내기」 → 보내는 중 「보내는 중…」.
+                Text(Strings.turnSendLabel(selected.sorted(), sending: sending))
             }
-            .buttonStyle(HandePrimaryButtonStyle())
+            .buttonStyle(TurnPrimaryButtonStyle())
             .disabled(!canSend)
             .accessibilityLabel(Strings.choiceSendA11y(selected.sorted()))
+            .accessibilityIdentifier("choice-send")
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Hande.radiusM).fill(p.isDay ? p.surface : p.agent.opacity(0.06)))
-        .overlay(RoundedRectangle(cornerRadius: Hande.radiusM).stroke(p.agentStroke, lineWidth: p.lineWidth))
+        .modifier(TurnCardFrame(service: service))
         .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.6)
+        .opacity(enabled || sending ? 1 : 0.6)
     }
 
     /// #671 PR B(규격 §5.1): 「하나만」 블록 = 라디오(바꿔 고르기). many·v1 은 체크 상자 그대로.
     private var isOne: Bool { choices.mode == .one }
 
     /// 행 = 체크 상자(둥근 사각 — 복수 선택 관례, `one` 이면 둥근 라디오) + 번호 + 라벨(최대 3줄) + 권장 알약.
-    /// 선택 표시는 에이전트 파랑(주황은 보내기 버튼만). 탭은 Core `AgentChoices.toggle`(⌥N 과 같은 규칙).
+    /// 선택 표시는 에이전트 파랑 20% 면(주황은 보내기 버튼만) — 4차 1b: 행 테두리 없이 묶음 안에서 줄 선으로 나눈다, 최소 높이 50.
+    /// 탭은 Core `AgentChoices.toggle`(⌥N 과 같은 규칙).
     private func row(_ item: AgentChoices.Item) -> some View {
         let isSelected = selected.contains(item.number)
         let isRecommended = choices.recommendedNumbers.contains(item.number)   // 권장 번호 모두(§1.7 — 접두 `(권장)` 여럿)
         return Button {
             selected = Set(AgentChoices.toggle(selected: Array(selected), number: item.number, mode: choices.mode))
         } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .center, spacing: 10) {
                 Image(systemName: isOne ? (isSelected ? "largecircle.fill.circle" : "circle")
                                         : (isSelected ? "checkmark.square.fill" : "square"))
-                    .font(.body)
+                    .font(.system(size: 20))
+                    .frame(width: 20, height: 20)
                     .foregroundStyle(isSelected ? p.agent : p.inkDim)
                 Text("\(item.number)")
                     .font(.callout.weight(.semibold).monospacedDigit())
@@ -677,18 +719,236 @@ struct AgentChoicesCard: View {
                         .overlay(Capsule().stroke(p.agent.opacity(0.5), lineWidth: 1))
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 9)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Hande.radiusS).fill(isSelected ? p.agent.opacity(0.12) : Color.clear))
-            .overlay(RoundedRectangle(cornerRadius: Hande.radiusS).stroke(isSelected ? p.agent : p.stroke, lineWidth: p.lineWidth))
-            .contentShape(RoundedRectangle(cornerRadius: Hande.radiusS))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+            .background(isSelected ? p.agent.opacity(0.2) : Color.clear)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Strings.choiceRowA11y(item.number, label: item.label, recommended: isRecommended))
         .accessibilityValue(isOne ? Strings.choiceRadioA11yValue(isSelected) : Strings.choiceRowA11yValue(isSelected))
         .accessibilityHint(isOne ? Strings.choiceRadioA11yHint : Strings.choiceA11yHint)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+}
+
+// MARK: - 리디자인 4차 1b 「내 차례」 가족(#954 조각 ④) — 웹 ui.js turnHead · askCard · turnDock · styles.css .turn-*
+
+/// 차례 표지(불 알약): 높이 20 · 반경 10 · 면 불(#F59E42) · 글자 #1B0F06 12/700. 카드 머리와 입력창 위 도크에 같은 모양.
+struct TurnPill: View {
+    @Environment(\.hande) private var p
+    var body: some View {
+        Text(Strings.turnPill)
+            .font(.system(size: 12, weight: .bold))
+            .foregroundStyle(p.onEmber)
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .frame(height: 20)
+            .background(RoundedRectangle(cornerRadius: 10).fill(p.ember))
+            .fixedSize()
+            .accessibilityIdentifier("turn-pill")
+    }
+}
+
+/// 「내 차례」 머리: 차례 표지 · 종류 → 아래 줄 「누가 무엇을 기다립니다」(없으면 줄 없음).
+struct TurnHead: View {
+    let kind: String
+    var who: String? = nil
+    @Environment(\.hande) private var p
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                TurnPill()
+                Text(kind).font(.subheadline.weight(.semibold)).foregroundStyle(p.ink).lineLimit(1)
+            }
+            if let who {
+                Text(who).font(.caption).foregroundStyle(p.inkDim)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// 「내 차례」 카드 틀: 반경 20 · 선 1.5 · 안쪽 14/16/16. 묻는 쪽이 에이전트면 파랑 선 45% + 면 8%(낮불: 흰 면 + 파랑 점선),
+/// 서비스 봇(플릿 알림)이면 따뜻한 중립 선(#FFBF78 40%) + 면(흰 7%).
+struct TurnCardFrame: ViewModifier {
+    let service: Bool
+    @Environment(\.hande) private var p
+
+    func body(content: Content) -> some View {
+        content
+            .padding(EdgeInsets(top: 14, leading: 16, bottom: 16, trailing: 16))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 20).fill(fill))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(stroke, style: StrokeStyle(lineWidth: 1.5, dash: service ? [] : p.agentDash)))
+    }
+
+    private var fill: Color { service || p.isDay ? p.surface : p.agent.opacity(0.08) }
+    private var stroke: Color {
+        if service { return p.isDay ? p.stroke : Color(hande: 0xFFBF78).opacity(0.4) }
+        return p.isDay ? p.agent : p.agent.opacity(0.45)
+    }
+}
+
+/// 「내 차례」 주 버튼: 높이 48 · 반경 16 · 불(#F59E42) / 눌림 #E8833A / 비활성 면 18% — 면·글자는 `HandePrimaryButtonStyle` 과 같은 상태표.
+struct TurnPrimaryButtonStyle: ButtonStyle {
+    @Environment(\.hande) private var p
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        let face = p.buttonFace(.primary, pressed: configuration.isPressed, enabled: enabled)
+        return configuration.label
+            .font(.body.weight(.bold))
+            .foregroundStyle(face.text)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(RoundedRectangle(cornerRadius: 16).fill(face.fill))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(face.stroke, style: face.strokeStyle))
+            .contentShape(RoundedRectangle(cornerRadius: 16))
+    }
+}
+
+/// 직접 답변 카드(§8 「직접 답변」 줄 · 4차 1b ②): 질문(굵게 + 밑줄) + 안내 + 「답 쓰기」 — 작성창 맨 앞에 질문을 `> 질문` 으로 인용하고
+/// 커서를 둔다(방 화면 `quoteIntoDraft`). 답은 평소처럼 쓴다 — 보내는 글은 사용자가 친 그대로.
+struct AgentAskCard: View {
+    let question: String
+    /// 묻는 쪽 이름 — 「순욱이 답을 기다립니다」. nil 이면 그 줄 없음.
+    var asker: String? = nil
+    var service = false
+    /// 방이 준비됐다(쓸 수 있다).
+    var enabled = true
+    let write: () -> Void
+    @Environment(\.hande) private var p
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            TurnHead(kind: Strings.turnAskKind, who: asker.map { Strings.turnAskWho($0) })
+            Text(question).bold().underline()
+                .foregroundStyle(p.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("ask-question")
+            Text(Strings.turnAskHint).font(.caption).foregroundStyle(p.inkDim)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(action: write) {
+                Text(Strings.turnAskWrite)
+            }
+            .buttonStyle(TurnPrimaryButtonStyle())
+            .disabled(!enabled)
+            .accessibilityIdentifier("ask-write")
+        }
+        .modifier(TurnCardFrame(service: service))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("ask-card")
+    }
+}
+
+/// 입력창 위 「내 차례」 도크: 열린 카드가 타임라인 보이는 칸 밖일 때만(방 화면이 `TurnCardSpan` 으로 판정). 표지 + 한 줄 요약 +
+/// 「질문으로 가기」(그 카드로 스크롤).
+struct TurnDock: View {
+    let summary: String
+    let jump: () -> Void
+    @Environment(\.hande) private var p
+
+    var body: some View {
+        HStack(spacing: 8) {
+            TurnPill()
+            Text(summary)
+                .font(.footnote)
+                .foregroundStyle(p.ink)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(Strings.turnDockJump, action: jump)
+                .buttonStyle(.borderless)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(p.agentText)
+                .frame(minHeight: 32)
+                .fixedSize()
+                .accessibilityIdentifier("turn-dock-jump")
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, 6)
+        .padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 14).fill(p.isDay ? p.surface : p.agent.opacity(0.08)))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.isDay ? p.agent : p.agent.opacity(0.45),
+                                                          style: StrokeStyle(lineWidth: 1.5, dash: p.agentDash)))
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("turn-dock")
+    }
+}
+
+/// 열린 「내 차례」 카드의 세로 자리(타임라인 스크롤 뷰 좌표 `timeline` — 스크롤하면 바뀐다).
+struct TurnCardSpan: Equatable {
+    let minY: Double
+    let maxY: Double
+
+    /// 타임라인 보이는 칸(높이 `viewport`)과 겹치는가 — 웹 `syncTurnDock` 와 같이 위아래 8pt 여유. 칸 높이를 아직 모르면(0) 보인다고 본다
+    /// (방 진입 첫 프레임에 도크가 깜빡이지 않게).
+    func visible(viewport: Double) -> Bool {
+        viewport <= 0 || (maxY > 8 && minY < viewport - 8)
+    }
+}
+
+/// 카드 뒤에 깔아 자리를 보고한다: 처음 한 번 + 바뀔 때마다, 카드가 빠지면(lazy 행이 사라짐 · 카드 닫힘) nil.
+struct TurnCardSpanReporter: View {
+    let span: TurnCardSpan
+    let report: (TurnCardSpan?) -> Void
+    var body: some View {
+        Color.clear
+            .onAppear { report(span) }
+            .onChange(of: span) { report($0) }
+            .onDisappear { report(nil) }
+    }
+}
+
+extension View {
+    /// 열린 「내 차례」 카드면(`report` 가 nil 이 아니면) 그 세로 자리를 방 화면에 보고한다.
+    @ViewBuilder func reportTurnCardSpan(_ report: ((TurnCardSpan?) -> Void)?) -> some View {
+        if let report {
+            background(GeometryReader { geo in
+                TurnCardSpanReporter(span: TurnCardSpan(minY: Double(geo.frame(in: .named("timeline")).minY),
+                                                        maxY: Double(geo.frame(in: .named("timeline")).maxY)),
+                                     report: report)
+            })
+        } else {
+            self
+        }
+    }
+}
+
+/// 「내 차례」 화면 판정(화면 없이 테스트) — 웹 app.js `quoteIntoDraft` · `answeredElsewhere` 와 같은 규칙.
+enum MyTurn {
+    /// 「답 쓰기」(4차 1b): 질문을 `> 질문` 한 줄로 작성창 맨 앞에 인용한다 — 이미 그 인용으로 시작하면 두 번 넣지 않는다.
+    static func quotedDraft(_ draft: String, quoting question: String) -> String {
+        let flat = question.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\n" || $0 == "\r\n" || $0 == "\r" })
+            .joined(separator: " ")
+        let quote = "> \(flat)\n"
+        return draft.hasPrefix(quote) ? draft : quote + draft
+    }
+
+    /// answered 카드 가운데 답(바로 다음 저장 글 — 글·첨부)을 이 기기가 아닌 곳에서 보낸 글 seq. `records` 는 저장된 글만(seq 오름차순).
+    /// 「내 답」 판정(같은 사람의 다른 기기 포함)은 Core `AgentChoices.cards` 가 이미 했다 — 여기서는 보낸 기기만 본다.
+    static func answeredElsewhere(_ records: [MessageRecord], cards: [Int64: AgentChoices.Card], myDevice: DeviceID) -> Set<Int64> {
+        let visible = records.filter { $0.kind == .text || $0.kind.isFile }
+        var result: Set<Int64> = []
+        for (index, record) in visible.enumerated() where index + 1 < visible.count {
+            guard let state = cards[record.seq]?.state, case .answered = state else { continue }
+            let sender = visible[index + 1].senderDevice
+            if !sender.isEmpty && sender != myDevice { result.insert(record.seq) }
+        }
+        return result
+    }
+}
+
+extension AgentMarkdown {
+    /// 「직접 답변」 블록을 뺀 본문 블록 — 직접 답변 카드가 열린 동안 그 줄은 카드로 옮긴다(웹 `.turn-ask-open .md-ask` 숨김).
+    static func withoutAsk(_ blocks: [AgentMarkdown.Block]) -> [AgentMarkdown.Block] {
+        blocks.filter { block in
+            if case .ask = block { return false }
+            return true
+        }
     }
 }
 
