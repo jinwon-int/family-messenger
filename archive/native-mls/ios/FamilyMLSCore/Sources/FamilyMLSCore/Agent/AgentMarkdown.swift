@@ -182,6 +182,57 @@ public enum AgentMarkdown {
     /// 이보다 긴 글은 사람 말풍선에서 블록으로 나누지 않는다(렌더 비용 상한, 웹 `MAX_SOURCE` 와 같다).
     public static let maxSource = 100_000
 
+    /// 보고서 카드 줄 수 문턱(리디자인 4차-3 결정 1, #954 — 웹 `REPORT_MIN_LINES`): 빈 줄을 뺀 줄이 이보다 많으면 보고서.
+    public static let reportMinLines = 12
+
+    /// 보고서 카드로 그릴 글인가(4차-3 결정 1 · 방향안 1c — 웹 `agent-markdown.js` `isReport` 와 같은 판정, 공유 벡터 `report`).
+    /// **에이전트 글에만** 쓴다(사람·서비스 봇 여부는 호출 쪽이 본다). 스킬 줄(#834)은 호출 쪽이 떼고 준다.
+    /// 제목 · 표 · 코드 블록이 하나라도 있거나, 빈 줄(스페이스·탭만)을 뺀 줄이 `reportMinLines` 를 넘으면 참.
+    /// `maxSource` 를 넘는 글은 블록을 보지 않고 줄 수로만 본다.
+    public static func isReport(_ source: String) -> Bool {
+        guard !source.isEmpty else { return false }
+        let blankChars = CharacterSet(charactersIn: " \t")
+        let lines = source.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+            .filter { !$0.trimmingCharacters(in: blankChars).isEmpty }.count
+        if lines > reportMinLines { return true }
+        if source.utf16.count > maxSource { return false }
+        return parse(source).contains { block in
+            switch block {
+            case .heading, .table, .code: return true
+            default: return false
+            }
+        }
+    }
+
+    /// 접힌 보고서 카드의 한 줄(웹 `ui.js` `reportSummary` 와 같은 규칙): 첫 제목, 없으면 첫 글줄. 첫 글줄은 줄머리 표시
+    /// (`# ` · `> ` · `- ` · `* ` · `+ ` · `1. ` · `1) `)만 뗀다 — 제목 글 안의 `#947` 같은 글자는 그대로. `**` · `__` · `` ` `` 는 걷어내고
+    /// 연속 스페이스·탭은 한 칸, 120자를 넘으면 119자 + 「…」. `maxSource` 를 넘는 글은 블록을 보지 않는다(첫 글줄).
+    public static func reportSummary(_ source: String) -> String {
+        let text = source.replacingOccurrences(of: "\r\n", with: "\n")
+        let blocks = text.utf16.count > maxSource ? [] : parse(text)
+        var heading: String?
+        for block in blocks {
+            if case .heading(_, let title) = block { heading = title; break }
+        }
+        let raw: String
+        if let heading {
+            raw = heading
+        } else {
+            let line = text.components(separatedBy: "\n").first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? ""
+            let marker = "^[ \\t]*(?:#{1,6}[ \\t]+|>[ \\t]?|[-*+][ \\t]+|[0-9]{1,3}[.)][ \\t]+)"
+            if let range = line.range(of: marker, options: .regularExpression) {
+                raw = String(line[range.upperBound...])
+            } else {
+                raw = line
+            }
+        }
+        let plain = raw.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "__", with: "")
+            .replacingOccurrences(of: "`", with: "")
+            .replacingOccurrences(of: "[ \\t]+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return plain.count > 120 ? String(plain.prefix(119)) + "…" : plain
+    }
+
     /// 짝이 맞는 줄 안 서식 — 웹 `inlineSpans` 의 규칙(INLINE · LINK)을 옮겼다. 밑줄 하나(_x_)는 snake_case 를 깨뜨리므로 보지 않는다.
     private static let inlinePatterns: [NSRegularExpression] = [
         "(`+)(?!`)[\\s\\S]*?[^`]\\1(?!`)",

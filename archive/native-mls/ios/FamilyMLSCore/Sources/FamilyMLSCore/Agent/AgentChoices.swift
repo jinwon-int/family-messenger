@@ -355,6 +355,24 @@ public struct AgentChoices: Equatable {
         return RoomAnswer(mode: choices.mode, count: choices.items.count, number: item.number, label: item.label)
     }
 
+    /// 방 목록 「답변 필요」 — 직접 답변(§7.1, 리디자인 4차-3 결정 4 · #954, 공유 벡터 `roomListAsk`, 웹 `roomAskNeeded` 와 같은 답).
+    /// 방의 마지막 저장 메시지(글·첨부, 시스템 줄·복호화 실패 제외)가 에이전트·알림 전용 서비스 봇의 글이고(내 글 아님) 스킬 줄(#834)을 뗀
+    /// 본문에 「직접 답변」 블록(`AgentMarkdown.Block.ask`, #913)이 있으면 첫 블록의 질문 — 연속 공백(스페이스·탭·줄바꿈)을 한 칸으로 줄인
+    /// 한 줄. 아니면 nil. 열린 카드(§7 `roomAnswer`)가 앞선다 — 호출 쪽이 카드를 먼저 본다. 답하면 다음 저장 글이 생겨 nil 이 된다.
+    public static func roomAsk(_ records: [MessageRecord], roster: AgentRoster, myDevice: DeviceID,
+                               serviceActors: Set<String> = []) -> String? {
+        guard let last = records.last(where: { $0.kind == .text || $0.kind.isFile }),
+              last.kind == .text, !last.isMine(device: myDevice),
+              roster.isAgent(last) || serviceActors.contains(last.senderActor) else { return nil }
+        for block in AgentMarkdown.parse(AgentSkills.split(last.body).body) {
+            guard case .ask(let text) = block else { continue }
+            // 첫 「직접 답변」 블록만 본다(웹 `find`) — 그 글이 비면 뒤 블록으로 넘어가지 않고 nil.
+            let flat = text.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\n" }).joined(separator: " ")
+            return flat.isEmpty ? nil : flat
+        }
+        return nil
+    }
+
     /// 선택지 글 seq → 상태(`cards` 의 상태만).
     public static func states(_ records: [MessageRecord], roster: AgentRoster, myDevice: DeviceID,
                               serviceActors: Set<String> = []) -> [Int64: State] {

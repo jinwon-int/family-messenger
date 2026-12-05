@@ -27,6 +27,18 @@ final class AgentStringsTests: XCTestCase {
         XCTAssertEqual(Strings.choiceSendA11y([]), "보내기")
     }
 
+    /// #954: 방 목록 직접 답변 미리보기(웹 strings.rooms.askPreview) · 보고서 카드 문구(웹 strings.chat.report*)와 같은 말.
+    func testAskPreviewAndReportStrings() {
+        XCTAssertEqual(Strings.askNeededPreview("서버 주소는?"), "직접 답변 · 서버 주소는?")
+        XCTAssertEqual(Strings.askNeededListAccessibility("서버 주소는?"), "답변 필요, 직접 답변 · 서버 주소는?")
+        XCTAssertEqual(Strings.reportLabel, "보고서")
+        XCTAssertEqual(Strings.reportCollapse, "접기")
+        XCTAssertEqual(Strings.reportExpand, "펼치기")
+        XCTAssertEqual(Strings.reportCode(5), "코드 5줄")
+        XCTAssertEqual(Strings.reportHead(nil), "보고서")
+        XCTAssertTrue(Strings.reportHead(Date(timeIntervalSince1970: 0)).hasPrefix("보고서 · "))
+    }
+
     func testSubjectParticleFollowsTheFinalConsonant() {
         XCTAssertEqual(Strings.approvalTitle("공명"), "공명이 허락을 구합니다")
         XCTAssertEqual(Strings.approvalTitle("루나"), "루나가 허락을 구합니다")

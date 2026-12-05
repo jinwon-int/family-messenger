@@ -16,6 +16,8 @@ struct RoomListView: View {
     @State private var glances: [RoomID: RoomGlance] = [:]
     /// #870(AGENT-CHOICES §7): 마지막 글의 `[답변 필요]` 카드가 열린 방 → 요약(목록 「답변 필요」 알약 + 질문 미리보기).
     @State private var answers: [RoomID: AgentChoices.RoomAnswer] = [:]
+    /// §7.1(#954): 열린 카드가 없고 마지막 글이 「직접 답변」으로 묻는 방 → 첫 질문 한 줄(같은 「답변 필요」 알약 + `직접 답변 · 질문`).
+    @State private var asks: [RoomID: String] = [:]
     /// #549: 「↕ 순서」 모드(웹 한데 `orderEditing`) — 행마다 ▲▼, ≡ 끌기, 행 탭으로 방이 열리지 않음. 시스템 `편집` 대신 이 버튼이 켠다.
     @State private var editMode: EditMode = .inactive
     @Environment(\.hande) private var p
@@ -158,7 +160,9 @@ struct RoomListView: View {
                                         // status-v1(#560, 오너 2026-10-30): 에이전트가 일하는 중이면 미리보기 대신 최신 「⏳ Working …」 줄.
                                         working: AgentStatusBoard.listLine(model.agentStatuses[room.room] ?? []),
                                         // #870: 답할 카드가 열린 방은 「답변 필요」가 Working/대기 중 줄보다 앞선다.
-                                        answer: answers[room.room])
+                                        answer: answers[room.room],
+                                        // §7.1(#954): 카드가 없을 때만 — 직접 답변도 같은 자리·같은 우선순위.
+                                        ask: asks[room.room])
                 Group {
                     if orderEditing {
                         // 순서 모드(디자인 2차 2c): 불 세기·미리보기·안 읽음은 숨기고 이름 + 고정 핀 + ▲▼ 만(끝에서는 비활성) + 시스템 ≡ 끌기.
@@ -303,15 +307,23 @@ extension RoomListView {
     fileprivate func reloadGlances() {
         var next: [RoomID: RoomGlance] = [:]
         var nextAnswers: [RoomID: AgentChoices.RoomAnswer] = [:]
+        var nextAsks: [RoomID: String] = [:]
         let services = Set(Strings.serviceNames.keys)   // 플릿 알림 ok/hold 도 답할 카드다(§6.1)
         for room in model.listedRooms {
             let records = model.messages(room: room.room).map(\.record)
             next[room.room] = RoomGlance.make(records, roster: model.agentRoster)
-            nextAnswers[room.room] = AgentChoices.roomAnswer(records, roster: model.agentRoster, myDevice: model.deviceId,
-                                                             serviceActors: services)
+            let answer = AgentChoices.roomAnswer(records, roster: model.agentRoster, myDevice: model.deviceId,
+                                                 serviceActors: services)
+            nextAnswers[room.room] = answer
+            // §7.1(#954): 열린 카드가 먼저 — 카드가 없을 때만 직접 답변을 본다(웹 `roomAnswerNeeded ?? roomAskNeeded`).
+            if answer == nil {
+                nextAsks[room.room] = AgentChoices.roomAsk(records, roster: model.agentRoster, myDevice: model.deviceId,
+                                                           serviceActors: services)
+            }
         }
         glances = next
         answers = nextAnswers
+        asks = nextAsks
     }
 }
 
@@ -336,6 +348,8 @@ struct CampfireCard: View {
     /// #870(AGENT-CHOICES §7): 마지막 글의 `[답변 필요]` 카드가 열려 있다 — 이름 옆 「답변 필요」 알약 + 미리보기 자리에 질문 요약.
     /// 미리보기 자리 우선순위: 답변 필요 > Working/대기 중 줄 > 평소 미리보기(웹 `roomPreviewSlot` 과 같다). 꺼진 자리는 평소 미리보기.
     var answer: AgentChoices.RoomAnswer? = nil
+    /// §7.1(#954): 카드 없이 「직접 답변」으로 물은 질문(한 줄) — `answer` 가 없을 때만 같은 알약 + 미리보기 자리 `직접 답변 · 질문`.
+    var ask: String? = nil
     @Environment(\.hande) private var p
 
     private var out: Bool { room.haltedReason != nil }
@@ -373,7 +387,7 @@ struct CampfireCard: View {
                     if !out && (!glance.people.isEmpty || glance.hasAgent) {
                         SeatDots(people: glance.people.count, agents: glance.agents.count, size: 8).fixedSize()
                     }
-                    if answer != nil && !out {
+                    if (answer != nil || ask != nil) && !out {
                         // 「새 글」 알약과 같은 치수(20pt · 반경 10 · 12/700), 에이전트 색 바탕 — 밤·낮불 공통.
                         Text(Strings.answerNeededPill)
                             .font(.system(size: 12, weight: .bold))
@@ -389,6 +403,10 @@ struct CampfireCard: View {
                     Text(Strings.answerNeededPreview(answer)).font(.footnote.weight(.semibold))
                         .foregroundStyle(p.ink).lineLimit(1).truncationMode(.tail)
                         .accessibilityLabel(Strings.answerNeededListAccessibility(answer))
+                } else if let ask, !out {
+                    Text(Strings.askNeededPreview(ask)).font(.footnote.weight(.semibold))
+                        .foregroundStyle(p.ink).lineLimit(1).truncationMode(.tail)
+                        .accessibilityLabel(Strings.askNeededListAccessibility(ask))
                 } else if let working, !out {
                     Text(working).font(.footnote.weight(.medium))
                         .foregroundStyle(p.agentText).lineLimit(1).truncationMode(.tail)

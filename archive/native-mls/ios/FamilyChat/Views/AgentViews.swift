@@ -61,6 +61,72 @@ struct AgentMessageCard: View {
     }
 }
 
+/// 리디자인 4차-3 결정 1(#954, 방향안 1c): 에이전트의 긴 답(Core `AgentMarkdown.isReport` — 제목·표·코드 또는 12줄 초과) = 보고서 카드.
+/// 웹 `ui.js` `reportHead` · `reportSummary` · `reportBody` 와 같은 모양: 머리 「보고서 · 시각」 + 접기/펼치기 + 복사(스킬 줄을 뗀 본문),
+/// 접으면 한 줄 요약만, 코드는 「코드 N줄」로 접어 둔다. 시각은 카드 아래 대신 머리에. 면·선은 `AgentMessageCard` 와 같은 에이전트 토큰(낮불 점선).
+struct AgentReportCard: View {
+    let name: String
+    /// 스킬 줄(#834)을 뗀 본문(`AgentSkills.split(_:).body`).
+    let text: String
+    var skills: [String] = []
+    var time: Date? = nil
+    /// 접힘(방이 글 seq 별로 들고 있다 — 이 방 화면이 열려 있는 동안만, 저장하지 않는다).
+    @Binding var collapsed: Bool
+    /// 「복사」가 담을 글(꾹 누르기 메뉴의 「복사」와 같은 글). nil 이면 버튼 없음.
+    var copyText: String? = nil
+    /// 복사한 뒤 방 화면의 「복사했어요」 알림.
+    var copied: () -> Void = {}
+    @Environment(\.hande) private var p
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            AgentHeader(name: name)
+            HStack(spacing: 12) {
+                Text(Strings.reportHead(time)).font(.caption).foregroundStyle(p.inkDim)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Button(collapsed ? Strings.reportExpand : Strings.reportCollapse) { collapsed.toggle() }
+                    .buttonStyle(.borderless)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(p.agentText)
+                    .frame(minHeight: 32)
+                    .accessibilityIdentifier("report-toggle")
+                if let copyText {
+                    Button(Strings.messageCopy) {
+                        MessageCopy.copy(copyText)
+                        copied()
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(p.agentText)
+                    .frame(minHeight: 32)
+                    .accessibilityIdentifier("report-copy")
+                }
+            }
+            if collapsed {
+                // 접힌 카드: 첫 제목(없으면 첫 글줄)을 굵게 한 줄.
+                Text(AgentMarkdown.reportSummary(text)).font(.body.weight(.semibold))
+                    .lineLimit(1).truncationMode(.tail)
+                    .accessibilityIdentifier("report-summary")
+            } else {
+                // 판정 상한(`maxSource`)을 넘는 긴 글은 블록으로 나누지 않고 한 문단(웹 `reportBody` 와 같다).
+                MarkdownBlocksView(blocks: text.utf16.count > AgentMarkdown.maxSource ? [AgentMarkdown.Block.paragraph(text)] : AgentMarkdown.parse(text),
+                                   report: true)
+                    // 웹 보고서 줄 높이 1.7 에 가깝게.
+                    .lineSpacing(6)
+                    .tint(p.ink)
+                if !skills.isEmpty { SkillChipsRow(skills: skills) }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(p.ink)
+        .background(RoundedRectangle(cornerRadius: 18).fill(p.agentFill))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(p.agentStroke, style: StrokeStyle(lineWidth: p.lineWidth, dash: p.agentDash)))
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18))
+    }
+}
+
 /// #834: 답이 쓴 스킬 칩 줄 — 에이전트 색 톤, 본문보다 작은 글씨. 많으면 가로로 민다.
 struct SkillChipsRow: View {
     let skills: [String]
@@ -89,12 +155,14 @@ struct SkillChipsRow: View {
 
 struct MarkdownBlocksView: View {
     let blocks: [AgentMarkdown.Block]
+    /// #954 보고서 카드(`AgentReportCard`): 본문 한 단계 크게(.body) · 제목 강조 · 블록 사이 넓게 · 코드는 「코드 N줄」로 접어 둔다.
+    var report = false
     @Environment(\.hande) private var p
     /// 사람 말풍선이면 그 말풍선의 허용 호스트 — 「직접 답변」 질문을 `InlineMarkdown.text` 로 직접 그릴 때 넘긴다(#913).
     @Environment(\.markdownPersonHosts) private var personHosts
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: report ? 12 : 8) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 blockView(block, index: index)
             }
@@ -104,16 +172,16 @@ struct MarkdownBlocksView: View {
     @ViewBuilder private func blockView(_ block: AgentMarkdown.Block, index: Int) -> some View {
         switch block {
         case .heading(let level, let text):
-            InlineMarkdown(text).font(level <= 1 ? .title3.weight(.bold) : level == 2 ? .headline : .subheadline.weight(.semibold))
+            InlineMarkdown(text).font(headingFont(level))
         case .paragraph(let text):
-            InlineMarkdown(text).font(.callout)
+            InlineMarkdown(text).font(bodyFont)
         case .list(let items):
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(item.marker ?? "•").font(.callout).foregroundStyle(.secondary)
+                        Text(item.marker ?? "•").font(bodyFont).foregroundStyle(.secondary)
                             .frame(minWidth: item.marker == nil ? 10 : 18, alignment: .trailing)
-                        InlineMarkdown(item.text).font(.callout)
+                        InlineMarkdown(item.text).font(bodyFont)
                     }
                     .padding(.leading, CGFloat(item.level) * 14)
                 }
@@ -122,15 +190,16 @@ struct MarkdownBlocksView: View {
             MarkdownTable(header: header, rows: rows)
                 .modifier(SideScrollZoneMark(id: index))
         case .code(let text):
-            ScrollView(.horizontal, showsIndicators: false) {
-                Text(text).font(.system(.caption, design: .monospaced)).padding(8)
+            if report {
+                ReportCodeBlock(text: text, index: index)
+            } else {
+                MarkdownCodeBox(text: text)
+                    .modifier(SideScrollZoneMark(id: index))
             }
-            .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
-            .modifier(SideScrollZoneMark(id: index))
         case .quote(let text):
             HStack(spacing: 8) {
                 RoundedRectangle(cornerRadius: 1).fill(p.agent.opacity(0.6)).frame(width: 3)
-                InlineMarkdown(text).font(.callout).foregroundStyle(.secondary)
+                InlineMarkdown(text).font(bodyFont).foregroundStyle(.secondary)
             }
         case .ask(let text):
             askView(text)
@@ -144,7 +213,62 @@ struct MarkdownBlocksView: View {
     private func askView(_ text: String) -> Text {
         let label = Text(Strings.directAnswerLabel).bold().foregroundColor(p.agentText)
         let question = InlineMarkdown.text(text, personHosts: personHosts).bold().underline()
-        return Text("\(label) \(question)").font(.callout)
+        return Text("\(label) \(question)").font(bodyFont)
+    }
+
+    /// 본문 글자: 평소 `.callout`, 보고서는 한 단계 큰 `.body`(웹 보고서 16px · 줄 높이 1.7 — 줄 간격은 카드가 `.lineSpacing` 으로 준다).
+    private var bodyFont: Font { report ? .body : .callout }
+
+    /// 제목: 보고서는 한 단계씩 크게(웹 보고서 h1 22px · h2 18px, 650).
+    private func headingFont(_ level: Int) -> Font {
+        if report {
+            return level <= 1 ? .title2.weight(.semibold) : level == 2 ? .title3.weight(.semibold) : .headline
+        }
+        return level <= 1 ? .title3.weight(.bold) : level == 2 ? .headline : .subheadline.weight(.semibold)
+    }
+}
+
+/// 코드 상자: 가로로 넘치면 옆으로 민다(말풍선 · 보고서 카드 공용).
+struct MarkdownCodeBox: View {
+    let text: String
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            Text(text).font(.system(.caption, design: .monospaced)).padding(8)
+        }
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
+    }
+}
+
+/// #954 보고서 카드의 코드(방향안 1c, 웹 `reportCodeBlock`): 「코드 N줄」 머리 + 접힘이 기본. 펼치면 평소 코드 상자.
+/// 펼침은 이 블록이 화면에 있는 동안만 기억한다(웹 `<details>` 와 같이 저장하지 않는다).
+struct ReportCodeBlock: View {
+    let text: String
+    /// 카드 안 블록 번호 — 펼친 코드 상자의 옆 밀기 영역 보고(#737 `SideScrollZoneMark`).
+    let index: Int
+    @State private var expanded = false
+    @Environment(\.hande) private var p
+
+    /// 웹과 같은 줄 수: 빈 코드는 0, 아니면 `\n` 으로 나눈 줄 수.
+    private var lineCount: Int { text.isEmpty ? 0 : text.components(separatedBy: "\n").count }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button { expanded.toggle() } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right").font(.caption2.weight(.semibold))
+                    Text(Strings.reportCode(lineCount))
+                }
+            }
+            .buttonStyle(.borderless)
+            .font(.footnote)
+            .foregroundStyle(p.inkDim)
+            .accessibilityIdentifier("report-code")
+            if expanded {
+                MarkdownCodeBox(text: text)
+                    .lineSpacing(0)
+                    .modifier(SideScrollZoneMark(id: index))
+            }
+        }
     }
 }
 

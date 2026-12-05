@@ -53,6 +53,8 @@ struct RoomView: View {
     @State private var choiceSending: Set<Int64> = []
     /// 선택지 카드의 체크(글 seq → 번호). 카드가 아니라 방이 들고 있어 §3.1(#629) ⌥1~9 단축키도 같은 선택을 토글한다.
     @State private var choiceSelections: [Int64: Set<Int>] = [:]
+    /// #954 보고서 카드를 접은 글 seq — 다시 그려도(lazy 행이 다시 생겨도) 접힌 채로. 이 방 화면이 열려 있는 동안만(저장 안 함, 웹 `collapsedReports`).
+    @State private var collapsedReports: Set<Int64> = []
     /// #405 시간 표시: 행별 시간 보임 여부 · 날짜 구분선.
     @State private var stamps: [Int64: TimelineStamps.Stamp] = [:]
     /// 최하단 표지(높이 1pt, 항상 있음) — 진입·새 메시지·내용 증가 때의 스크롤 목표. 「생각하는 중」 줄은 에이전트가 바로 답하는 방
@@ -623,7 +625,9 @@ struct RoomView: View {
                    retry: { Task { await model.retry(outgoingId: item.id, room: room) } },
                    selectText: { selecting = SelectableMessage(text: $0) },
                    reply: isReady && haltedReason == nil ? { startReply(item) } : nil,
-                   openReplyTarget: { jumpToReplyTarget($0, proxy) })
+                   openReplyTarget: { jumpToReplyTarget($0, proxy) },
+                   reportCollapsed: reportCollapse(item.id),
+                   copied: { toast = Strings.notifyCopied })
             // 선택 모드: 고른 말풍선 점선 테두리(웹 캐럿 모드의 점선 테두리와 같은 표시).
             .overlay {
                 if selectingByKey && keyCursor == item.id {
@@ -705,6 +709,12 @@ struct RoomView: View {
         choiceSending.insert(seq)
         defer { choiceSending.remove(seq) }
         _ = await model.send(room: room, text: text)
+    }
+
+    /// #954 보고서 카드 접힘(글 seq 별) 바인딩.
+    private func reportCollapse(_ seq: Int64) -> Binding<Bool> {
+        Binding(get: { collapsedReports.contains(seq) },
+                set: { if $0 { collapsedReports.insert(seq) } else { collapsedReports.remove(seq) } })
     }
 
     /// 선택지 카드 체크(글 seq 별) 바인딩 — 탭과 ⌥1~9 단축키가 같은 선택을 쓴다.
@@ -1195,6 +1205,9 @@ struct MessageRow: View {
     var reply: (() -> Void)? = nil
     /// 인용 상자를 누르면 그 seq 글로(방 화면이 스크롤).
     var openReplyTarget: (Int64) -> Void = { _ in }
+    /// #954: 보고서 카드 접힘(방이 글 seq 별로 들고 있다) · 카드 「복사」 뒤 방의 「복사했어요」.
+    var reportCollapsed: Binding<Bool> = .constant(false)
+    var copied: () -> Void = {}
     @Environment(\.hande) private var p
     /// #647(오너 요청 2026-11-01): 사진 말풍선 옆 공유 아이콘의 공유 파일 — 말풍선(AttachmentBubble)이 준비되면 알려 준다.
     @State private var photoShareURL: URL?
@@ -1248,10 +1261,19 @@ struct MessageRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .center)
         } else {
+            // #834: 복사·답장 글에는 스킬 줄(칩)을 넣지 않는다.
+            let copyText = MessageCopy.text(of: message).map { AgentSkills.split($0).body }
+            let split = AgentSkills.split(message.body)
             VStack(alignment: .leading, spacing: 6) {
-                AgentMessageCard(name: name, text: message.body, time: time)
-                    // #834: 복사·답장 글에는 스킬 줄(칩)을 넣지 않는다.
-                    .messageCopyMenu(MessageCopy.text(of: message).map { AgentSkills.split($0).body }, select: selectText, reply: reply)
+                if AgentMarkdown.isReport(split.body) {
+                    // #954: 긴 답(제목·표·코드 또는 12줄 초과) = 보고서 카드 — 시각은 머리로. 에이전트 글에만(사람·서비스 봇은 이 행에 오지 않는다).
+                    AgentReportCard(name: name, text: split.body, skills: split.skills, time: time,
+                                    collapsed: reportCollapsed, copyText: copyText, copied: copied)
+                        .messageCopyMenu(copyText, select: selectText, reply: reply)
+                } else {
+                    AgentMessageCard(name: name, text: message.body, time: time)
+                        .messageCopyMenu(copyText, select: selectText, reply: reply)
+                }
                 // 선택지(open = 체크 + 보내기, answered = 한 줄). closed 는 말풍선만.
                 if let card = choiceCard, card.state != .closed {
                     AgentChoicesCard(choices: card.choices, state: card.state, enabled: canAnswer && !choiceSending,
