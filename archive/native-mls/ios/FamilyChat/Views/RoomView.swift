@@ -1896,7 +1896,7 @@ struct AttachmentBubble: View {
             DispatchQueue.main.async { PhotoViewerPresence.active = false }
         }) { photo in
             // 실제로 떴을 때만 세운다(못 뜨면 onDismiss 도 없어 영영 남는다).
-            ImageViewer(image: photo.image, shareURL: preview?.shareURL)
+            ImageViewer(photo: photo, pager: PhotoPager(model: model, room: message.room, scale: displayScale))
                 .onAppear { PhotoViewerPresence.active = true }
         }
         .task(id: "\(message.seq)#\(reload)") {
@@ -1925,9 +1925,7 @@ struct AttachmentBubble: View {
         do {
             let bytes = try await model.fileV2Bytes(room: message.room, seq: message.seq)
             if Task.isCancelled { return }
-            let shown = MessageRecord(room: message.room, seq: message.seq, senderDevice: message.senderDevice, clientId: message.clientId,
-                                      kind: .attachment, body: AttachmentFormat.sniffMime(bytes), attachment: nil,
-                                      receivedAt: message.receivedAt, decryptedBy: message.decryptedBy)
+            let shown = Self.shownRecord(message, bytes: bytes)
             // #851: 보낸 쪽 이름 힌트는 공유 파일 이름·말풍선 표시에만 — 종류(미리보기·QuickLook)는 위에서 sniff 한 내용으로 정한다.
             preview = await AttachmentPreviewCache.shared.prepare(record: shown, bytes: bytes, scale: displayScale, nameHint: descriptor.name)
             onShareURL(preview?.shareURL)
@@ -1936,6 +1934,13 @@ struct AttachmentBubble: View {
         } catch {
             if !Task.isCancelled { unreadable = true }   // 화면 밖으로 나가 취소된 것은 실패가 아니다
         }
+    }
+
+    /// file-v2 행을 받은 바이트로 표시용 행으로 바꾼다 — 종류는 내용을 sniff 한 MIME, 설명자(키)는 싣지 않는다. 사진 넘기기(#960)도 쓴다.
+    static func shownRecord(_ message: MessageRecord, bytes: Data) -> MessageRecord {
+        MessageRecord(room: message.room, seq: message.seq, senderDevice: message.senderDevice, clientId: message.clientId,
+                      kind: .attachment, body: AttachmentFormat.sniffMime(bytes), attachment: nil,
+                      receivedAt: message.receivedAt, decryptedBy: message.decryptedBy)
     }
 
     private func photoFrame<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -1968,14 +1973,65 @@ struct AttachmentBubble: View {
     private func openViewer() {
         let original = isV2 ? preview?.shareURL.flatMap { try? Data(contentsOf: $0) } : model.attachment(room: message.room, seq: message.seq)
         guard let data = original, let image = UIImage(data: data) else { return }
-        viewer = ViewerPhoto(image: image)
+        viewer = ViewerPhoto(image: image, seq: message.seq, shareURL: preview?.shareURL)
     }
 }
 
 /// 전체 화면으로 띄울 사진 한 장(#844) — `fullScreenCover(item:)` 의 항목. 누를 때마다 새 id 라 같은 사진을 다시 눌러도 새로 뜬다.
+/// `seq`·`shareURL`(#960): 좌우로 넘길 때 지금 자리와, 공유 버튼이 지금 보이는 사진의 파일을 가리키게.
 struct ViewerPhoto: Identifiable {
     let id = UUID()
     let image: UIImage
+    var seq: Int64 = 0
+    var shareURL: URL? = nil
+}
+
+/// 사진 보기 좌우 넘기기(오너 2026-12-05, #960): 같은 방의 사진 첨부 목록과, 그중 하나를 전체 화면용으로 여는 일.
+/// 목록 = 지금 타임라인 창(`messages(room:)`)의 받은 첨부 중 사진 — 캐시에 준비물이 있으면 그 판정(썸네일 유무, 내용 기준),
+/// 없으면 MIME 힌트(v1 = 받을 때 sniff, file-v2 = 보낸 쪽 힌트). 그래서 PDF·파일은 넘기려고 받지 않는다.
+/// 연 사진은 말풍선과 같은 준비물 캐시에 넣는다(공유 파일 · 나중에 그 말풍선이 보일 때 다시 준비하지 않게).
+@MainActor
+struct PhotoPager {
+    let model: AppModel
+    let room: RoomID
+    let scale: CGFloat
+    /// 한 번 밀 때 열어 볼 후보 수 상한 — 열 수 없는 사진이 이어져도 받기를 끝없이 하지 않는다.
+    static let maxAttempts = 5
+
+    /// seq → 행. 보내는 중인 글(seq 음수)은 뺀다.
+    func photos() -> [Int64: MessageRecord] {
+        var found: [Int64: MessageRecord] = [:]
+        for record in model.messages(room: room).map(\.record) where record.seq > 0 && record.kind.isFile {
+            let isPhoto = AttachmentPreviewCache.shared.preview(room: room, seq: record.seq).map { $0.thumbnail != nil }
+                ?? AttachmentFormat.isImage(mime: record.body)
+            if isPhoto { found[record.seq] = record }
+        }
+        return found
+    }
+
+    /// 사진 하나를 전체 화면용으로 연다 — 말풍선의 `openViewer`·`loadFileV2` 와 같은 원본. 사진으로 열 수 없으면 nil.
+    func open(_ record: MessageRecord) async -> ViewerPhoto? {
+        let cached = AttachmentPreviewCache.shared.preview(room: room, seq: record.seq)
+        let bytes: Data
+        var shown = record
+        var nameHint: String?
+        if record.kind == .fileV2 {
+            if let url = cached?.shareURL, let data = try? Data(contentsOf: url) {
+                bytes = data
+            } else {
+                guard let data = try? await model.fileV2Bytes(room: room, seq: record.seq) else { return nil }
+                bytes = data
+            }
+            shown = AttachmentBubble.shownRecord(record, bytes: bytes)
+            nameHint = model.fileV2Descriptor(room: room, seq: record.seq)?.name
+        } else {
+            guard let data = model.attachment(room: room, seq: record.seq) else { return nil }
+            bytes = data
+        }
+        guard let image = UIImage(data: bytes) else { return nil }
+        let prepared = await AttachmentPreviewCache.shared.prepare(record: shown, bytes: bytes, scale: scale, nameHint: nameHint)
+        return ViewerPhoto(image: image, seq: record.seq, shareURL: prepared.shareURL)
+    }
 }
 
 /// PDF 카드(오너 요청 2026-11-06): 고정 크기(`PDFFirstPage.cardWidth` × 미리보기 칸 + 아래 줄) — 첫 장 미리보기(없으면 문서 아이콘)와
@@ -2115,17 +2171,26 @@ enum PhotoViewerPresence {
 
 /// 전체 화면 사진 보기: 검은 바탕 · UIKit 줌(핀치 위치 기준 1~4배, 두 번 탭은 탭 위치로 2.5배/원래, `ZoomableImageView`) · 저장·공유.
 /// 닫기는 사진을 한 번 탭하거나 줌 1 에서 위·아래로 밀기(X 버튼 없음). VoiceOver 는 「닫기」 접근성 동작.
+/// #960: 줌 1 에서 왼쪽으로 밀면 다음(더 최신) 사진, 오른쪽으로 밀면 이전 사진(`PhotoPager`) — 끝에서는 아무 일도 없다. VoiceOver 는 「다음 사진」·「이전 사진」 동작.
 struct ImageViewer: View {
-    let image: UIImage
-    let shareURL: URL?
+    let pager: PhotoPager?
+    @State private var photo: ViewerPhoto
+    /// 넘기는 중(이웃 사진을 받는 중) — 그동안 더 민 것은 무시한다.
+    @State private var paging = false
     @Environment(\.dismiss) private var dismiss
+
+    init(photo: ViewerPhoto, pager: PhotoPager? = nil) {
+        self.pager = pager
+        _photo = State(initialValue: photo)
+    }
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Color.black.ignoresSafeArea()
-            ZoomableImageView(image: image, onSingleTap: { dismiss() }, onSwipeDismiss: { dismiss() })
+            ZoomableImageView(image: photo.image, onSingleTap: { dismiss() }, onSwipeDismiss: { dismiss() },
+                              onSwipePage: pager == nil ? nil : { page($0) })
                 .ignoresSafeArea()
-            if let shareURL {
+            if let shareURL = photo.shareURL {
                 ShareLink(item: shareURL) { Image(systemName: "square.and.arrow.up") }
                     .accessibilityLabel(Strings.attachmentSave)
                     .accessibilityIdentifier("photo-viewer-share")
@@ -2136,7 +2201,27 @@ struct ImageViewer: View {
         }
         .accessibilityHint(Strings.attachmentViewerHint)
         .accessibilityAction(named: Text(Strings.attachmentViewerClose)) { dismiss() }
+        .accessibilityAction(named: Text(Strings.attachmentViewerNext)) { page(1) }
+        .accessibilityAction(named: Text(Strings.attachmentViewerPrevious)) { page(-1) }
         .preferredColorScheme(.dark)
+    }
+
+    /// `step` 방향의 가까운 사진부터 열어 보고, 사진으로 열리는 첫 것으로 바꾼다(`PhotoSwipePage.candidates`). 없으면 그대로.
+    private func page(_ step: Int) {
+        guard let pager, !paging else { return }
+        paging = true
+        let from = photo.seq
+        Task { @MainActor in
+            defer { paging = false }
+            let records = pager.photos()
+            for seq in PhotoSwipePage.candidates(Array(records.keys), from: from, step: step).prefix(PhotoPager.maxAttempts) {
+                guard let record = records[seq] else { continue }
+                if let next = await pager.open(record) {
+                    photo = next
+                    return
+                }
+            }
+        }
     }
 }
 

@@ -33,7 +33,10 @@ extension Strings {
     static let alertRefMissing = "원래 알림이 이 화면에 없어요"
     /// 전체 화면 사진 보기(사진 탭). 닫기는 한 번 탭(VoiceOver 접근성 동작 이름으로도 쓴다).
     static let attachmentViewerClose = "닫기"
-    static let attachmentViewerHint = "한 번 탭하거나 위나 아래로 밀면 닫기 · 두 손가락으로 확대 · 두 번 탭"
+    static let attachmentViewerHint = "한 번 탭하거나 위나 아래로 밀면 닫기 · 왼쪽·오른쪽으로 밀면 다음·이전 사진 · 두 손가락으로 확대 · 두 번 탭"
+    /// #960: 좌우 넘기기의 VoiceOver 접근성 동작 이름(세 손가락 밀기 대신).
+    static let attachmentViewerNext = "다음 사진"
+    static let attachmentViewerPrevious = "이전 사진"
     static func attachmentLoading(_ bytes: Int) -> String { "📎 불러오는 중 · \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))" }
     static let attachHint = FileV2Format.sendDefault
         ? "첨부는 50 MiB 까지입니다. 사진은 원본 그대로 보냅니다(HEIC 사진은 JPEG 로 바꿔 보냅니다). 파일 이름은 보내지 않습니다(받는 쪽에는 종류와 크기만 보입니다)."
