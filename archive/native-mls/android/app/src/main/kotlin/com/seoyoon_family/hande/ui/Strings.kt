@@ -179,6 +179,9 @@ object Strings {
     const val cameraNoApp = "카메라를 열 수 없어요"
     const val cameraUnreadable = "찍은 사진을 읽지 못했어요. 다시 찍어 주세요."
     const val attachmentShare = "공유"
+    /** #960 사진 보기 좌우 넘기기의 TalkBack 동작 이름(왼쪽으로 밀기 = 다음, 오른쪽으로 밀기 = 이전). */
+    const val photoNext = "다음 사진"
+    const val photoPrevious = "이전 사진"
     const val attachmentOpenWith = "다른 앱으로 열기"
     const val attachmentNoApp = "열 수 있는 앱이 없어요"
     /** #698 C3: 앱 안 PDF 뷰어가 열지 못한 PDF(비밀번호로 보호·손상). 아래 「공유」·「다른 앱으로 열기」는 그대로 남는다. */

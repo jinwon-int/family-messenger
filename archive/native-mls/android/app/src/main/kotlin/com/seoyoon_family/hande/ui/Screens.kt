@@ -37,6 +37,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -153,8 +154,10 @@ import androidx.compose.ui.window.DialogProperties
 import com.seoyoon_family.hande.core.AttachmentFiles
 import com.seoyoon_family.hande.core.PdfPages
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -206,6 +209,7 @@ import com.seoyoon_family.hande.core.LoginLauncher
 import com.seoyoon_family.hande.core.MessageUi
 import com.seoyoon_family.hande.core.OutgoingUi
 import com.seoyoon_family.hande.core.Phase
+import com.seoyoon_family.hande.core.PhotoSwipePage
 import com.seoyoon_family.hande.core.RoomUi
 import com.seoyoon_family.hande.core.SelfService
 import com.seoyoon_family.hande.core.ServerDiscovery
@@ -1384,6 +1388,10 @@ fun RoomScreen(
     val attachContext = LocalContext.current
     var opening by remember(room.room) { mutableStateOf<Long?>(null) }
     var viewing by remember(room.room) { mutableStateOf<AttachmentFiles.Opened?>(null) }
+    /** #960: 보고 있는 사진의 seq(좌우 넘기기의 기준)와, 넘겨서 연 사진의 미리 디코드한 비트맵(처음 연 사진은 null — 뷰어가 디코드한다). */
+    var viewingSeq by remember(room.room) { mutableStateOf<Long?>(null) }
+    var viewingBitmap by remember(room.room) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var paging by remember(room.room) { mutableStateOf(false) }
     var pdfViewing by remember(room.room) { mutableStateOf<AttachmentFiles.Opened?>(null) }
     val toast: (String) -> Unit = { text -> android.widget.Toast.makeText(attachContext, text, android.widget.Toast.LENGTH_SHORT).show() }
     val openAttachment: ((MessageUi) -> Unit)? = onOpenAttachment?.let { open ->
@@ -1395,12 +1403,44 @@ fun RoomScreen(
                     opening = null
                     when (result) {
                         is AttachmentFiles.Opened -> when {
-                            result.kind == "image" -> viewing = result
+                            result.kind == "image" -> { viewing = result; viewingSeq = m.seq; viewingBitmap = null }
                             // 받은 바이트로 PDF 라고 판별한 것만 앱 안에서(평문이 다른 앱으로 가지 않게). 다른 앱은 뷰어 메뉴로만.
                             PdfPages.opensInApp(result.mime) -> pdfViewing = result
                             else -> AttachmentIo.openWith(attachContext, result, Strings.attachmentOpenWith)
                         }
                         is AttachmentFiles.OpenFailed -> toast(result.message)
+                    }
+                }
+            }
+        }
+    }
+    // #960 사진 보기 좌우 넘기기(오너 2026-12-05): 같은 방 첨부 중 `step` 방향으로 가까운 것부터. 이력의 미리보기 판정이 사진 후보가 아닌 것
+    // (PDF 힌트·큰 파일)은 받지 않고 건너뛰고, 받은 것도 사진으로 디코드될 때만 바꾼다 — 디코드 실패로 다른 앱이 열리지 않게(처음 열 때의 규칙).
+    // 실제로 받는 것은 한 번 밀 때 최대 `PHOTO_PAGE_OPENS` 개. 끝이면 그대로. 넘기는 동안 더 민 것은 무시한다.
+    val pagePhoto: ((Int) -> Unit)? = onOpenAttachment?.let { open ->
+        { step: Int ->
+            val from = viewingSeq
+            if (!paging && from != null) {
+                paging = true
+                val seqs = room.messages.filter { it.attachment && !it.undecryptable }.map { it.seq }
+                attachScope.launch {
+                    try {
+                        var opens = 0
+                        for (seq in PhotoSwipePage.candidates(seqs, from, step)) {
+                            if (opens >= PHOTO_PAGE_OPENS) break
+                            if (onAttachmentPreview != null && onAttachmentPreview(seq)?.candidate != true) continue
+                            opens++
+                            val result = open(seq)
+                            if (result !is AttachmentFiles.Opened || result.kind != "image") continue
+                            val bitmap = withContext(Dispatchers.Default) { AttachmentIo.decodeImage(result.bytes) } ?: continue
+                            if (viewingSeq != from) break   // 그사이 닫았거나 다른 사진을 열었다
+                            viewing = result
+                            viewingBitmap = bitmap
+                            viewingSeq = seq
+                            break
+                        }
+                    } finally {
+                        paging = false
                     }
                 }
             }
@@ -1454,9 +1494,11 @@ fun RoomScreen(
     viewing?.let { v ->
         AttachmentViewer(
             v,
+            preDecoded = viewingBitmap,
             onShare = { if (!AttachmentIo.share(attachContext, v, Strings.attachmentShare)) toast(Strings.attachmentNoApp) },
             onOpenWith = { AttachmentIo.openWith(attachContext, v, Strings.attachmentOpenWith) },
-            onClose = { viewing = null },
+            onClose = { viewing = null; viewingSeq = null; viewingBitmap = null },
+            onPage = pagePhoto,
         )
     }
     pdfViewing?.let { v ->
@@ -2224,19 +2266,56 @@ private fun AttachmentThumbnail(thumb: ThumbSource, shape: Shape, opening: Boole
     }
 }
 
+/** #960: 사진 보기에서 한 번 밀 때 실제로 받아 볼 첨부 수 상한 — 열 수 없는 사진이 이어져도 받기를 끝없이 하지 않는다. */
+private const val PHOTO_PAGE_OPENS = 5
+
 /**
  * 첨부 이미지 뷰어(#366 C): 검은 바탕 전체 화면 Dialog — 이미지(긴 변 ≤ 2048px 로 줄여 디코딩, 비율 유지) + 아래 「공유」·「다른 앱으로 열기」·「닫기」.
  * 디코딩은 화면 스레드 밖에서. 디코딩할 수 없으면(형식·손상) 다른 앱으로 넘기고 닫는다. 바이트는 이 화면 상태에만 있다(이력 저장 안 함).
+ * #960: [onPage] 가 있으면 사진을 왼쪽으로 밀어 다음(+1)·오른쪽으로 밀어 이전(-1) 사진(판정 `PhotoSwipePage`, 손을 뗄 때) · TalkBack 「다음 사진」·「이전 사진」.
+ * 넘겨서 연 사진은 방 화면이 미리 디코드해 [preDecoded] 로 준다(다시 디코드하지 않는다).
  */
 @Composable
-private fun AttachmentViewer(opened: AttachmentFiles.Opened, onShare: () -> Unit, onOpenWith: () -> Unit, onClose: () -> Unit) {
-    val decoded by produceState<Any?>(initialValue = Unit, opened) {
-        value = withContext(Dispatchers.Default) { AttachmentIo.decodeImage(opened.bytes) }
+private fun AttachmentViewer(
+    opened: AttachmentFiles.Opened,
+    preDecoded: androidx.compose.ui.graphics.ImageBitmap? = null,
+    onShare: () -> Unit,
+    onOpenWith: () -> Unit,
+    onClose: () -> Unit,
+    onPage: ((Int) -> Unit)? = null,
+) {
+    // produceState 의 값은 key 가 바뀌어도 처음 값으로 돌아가지 않는다 — 넘기는 동안 앞 사진이 보이다가 새 비트맵으로 바뀐다.
+    val decoded by produceState<Any?>(initialValue = preDecoded ?: Unit, opened) {
+        value = preDecoded ?: withContext(Dispatchers.Default) { AttachmentIo.decodeImage(opened.bytes) }
     }
     LaunchedEffect(decoded) { if (decoded == null) { onOpenWith(); onClose() } }
+    val page by rememberUpdatedState(onPage)
+    val swipe = if (onPage == null) Modifier else Modifier
+        .pointerInput(Unit) {
+            var dx = 0f
+            var dy = 0f
+            detectDragGestures(
+                onDragStart = { dx = 0f; dy = 0f },
+                onDragEnd = {
+                    // PointerInputScope 는 Density — px 를 dp 로 바꿔 판정한다.
+                    val step = PhotoSwipePage.step(dx / density, dy / density)
+                    if (step != 0) page?.invoke(step)
+                },
+            ) { change, amount ->
+                change.consume()
+                dx += amount.x
+                dy += amount.y
+            }
+        }
+        .semantics {
+            customActions = listOf(
+                CustomAccessibilityAction(Strings.photoNext) { page?.invoke(1); true },
+                CustomAccessibilityAction(Strings.photoPrevious) { page?.invoke(-1); true },
+            )
+        }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(Color.Black)) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f).fillMaxWidth().then(swipe), contentAlignment = Alignment.Center) {
                 val bitmap = decoded as? androidx.compose.ui.graphics.ImageBitmap
                 if (bitmap != null) {
                     Image(bitmap, contentDescription = opened.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
