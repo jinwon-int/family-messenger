@@ -28,6 +28,17 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -106,6 +117,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -120,6 +132,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -131,6 +144,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -250,6 +264,7 @@ import com.seoyoon_family.hande.ui.theme.SectionRow
 import com.seoyoon_family.hande.ui.theme.StepBar
 import com.seoyoon_family.hande.ui.theme.WarnBox
 import com.seoyoon_family.hande.ui.theme.fixedSp
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -1394,6 +1409,8 @@ fun RoomScreen(
     var viewingSeq by remember(room.room) { mutableStateOf<Long?>(null) }
     var viewingBitmap by remember(room.room) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     var paging by remember(room.room) { mutableStateOf(false) }
+    /** 보고 있는 사진의 다음(first)·이전(second) 쪽에 넘길 사진 후보가 있는지 — 없는 쪽은 끝(뷰어가 고무줄로 끌리다 튕겨 돌려놓는다). 계산 전엔 있다고 본다. */
+    var photoNeighbors by remember(room.room, viewingSeq) { mutableStateOf(true to true) }
     var pdfViewing by remember(room.room) { mutableStateOf<AttachmentFiles.Opened?>(null) }
     val toast: (String) -> Unit = { text -> android.widget.Toast.makeText(attachContext, text, android.widget.Toast.LENGTH_SHORT).show() }
     val openAttachment: ((MessageUi) -> Unit)? = onOpenAttachment?.let { open ->
@@ -1419,13 +1436,25 @@ fun RoomScreen(
     // #960 사진 보기 좌우 넘기기(오너 2026-12-05): 같은 방 첨부 중 `step` 방향으로 가까운 것부터. 이력의 미리보기 판정이 사진 후보가 아닌 것
     // (PDF 힌트·큰 파일)은 받지 않고 건너뛰고, 받은 것도 사진으로 디코드될 때만 바꾼다 — 디코드 실패로 다른 앱이 열리지 않게(처음 열 때의 규칙).
     // 실제로 받는 것은 한 번 밀 때 최대 `PHOTO_PAGE_OPENS` 개. 끝이면 그대로. 넘기는 동안 더 민 것은 무시한다.
-    val pagePhoto: ((Int) -> Unit)? = onOpenAttachment?.let { open ->
-        { step: Int ->
+    // 결과는 `done(넘겼는지)` 로 뷰어에 알린다 — 못 넘겼으면 뷰어가 사진을 튕겨 제자리로(오너 2026-12-05 2차). 넘기지 않을 때도 꼭 한 번 부른다.
+    val photoSeqs = remember(room.messages) { room.messages.filter { it.attachment && !it.undecryptable }.map { it.seq } }
+    LaunchedEffect(viewingSeq, photoSeqs) {
+        val from = viewingSeq ?: return@LaunchedEffect
+        // 사진 후보만 센다(넘기기와 같은 미리보기 판정). 가까운 것부터 보므로 보통 첫 것에서 끝난다.
+        suspend fun has(step: Int) = PhotoSwipePage.candidates(photoSeqs, from, step)
+            .any { seq -> onAttachmentPreview == null || onAttachmentPreview(seq)?.candidate == true }
+        photoNeighbors = has(1) to has(-1)
+    }
+    val pagePhoto: ((Int, (Boolean) -> Unit) -> Unit)? = onOpenAttachment?.let { open ->
+        { step: Int, done: (Boolean) -> Unit ->
             val from = viewingSeq
-            if (!paging && from != null) {
+            if (paging || from == null) {
+                done(false)
+            } else {
                 paging = true
-                val seqs = room.messages.filter { it.attachment && !it.undecryptable }.map { it.seq }
+                val seqs = photoSeqs
                 attachScope.launch {
+                    var moved = false
                     try {
                         var opens = 0
                         for (seq in PhotoSwipePage.candidates(seqs, from, step)) {
@@ -1439,10 +1468,12 @@ fun RoomScreen(
                             viewing = result
                             viewingBitmap = bitmap
                             viewingSeq = seq
+                            moved = true
                             break
                         }
                     } finally {
                         paging = false
+                        done(moved)
                     }
                 }
             }
@@ -1501,6 +1532,7 @@ fun RoomScreen(
             onOpenWith = { AttachmentIo.openWith(attachContext, v, Strings.attachmentOpenWith) },
             onClose = { viewing = null; viewingSeq = null; viewingBitmap = null },
             onPage = pagePhoto,
+            hasNeighbor = { step -> if (step > 0) photoNeighbors.first else photoNeighbors.second },
         )
     }
     pdfViewing?.let { v ->
@@ -2346,6 +2378,9 @@ private const val PHOTO_PAGE_OPENS = 5
  * 디코딩은 화면 스레드 밖에서. 디코딩할 수 없으면(형식·손상) 다른 앱으로 넘기고 닫는다. 바이트는 이 화면 상태에만 있다(이력 저장 안 함).
  * #960: [onPage] 가 있으면 사진을 왼쪽으로 밀어 다음(+1)·오른쪽으로 밀어 이전(-1) 사진(판정 `PhotoSwipePage`, 손을 뗄 때) · TalkBack 「다음 사진」·「이전 사진」.
  * 넘겨서 연 사진은 방 화면이 미리 디코드해 [preDecoded] 로 준다(다시 디코드하지 않는다).
+ * 모션(오너 2026-12-05 2차): 가로로 끄는 동안 사진이 손가락을 따라 옆으로 움직이고, 넘기면 지금 사진이 옆으로 빠지며 새 사진이 반대쪽에서 밀려 들어온다.
+ * [hasNeighbor] 가 false 인 쪽(끝)은 고무줄처럼 덜 따라오다(`PhotoSwipePage.edgeOffset`) 손을 떼면 튕겨 제자리로 — 「여기가 끝」.
+ * [onPage] 는 결과를 `done(넘겼는지)` 로 꼭 한 번 알려야 한다 — 못 넘겼으면 끝처럼 튕겨 돌려놓는다.
  */
 @Composable
 private fun AttachmentViewer(
@@ -2354,7 +2389,8 @@ private fun AttachmentViewer(
     onShare: () -> Unit,
     onOpenWith: () -> Unit,
     onClose: () -> Unit,
-    onPage: ((Int) -> Unit)? = null,
+    onPage: ((Int, (Boolean) -> Unit) -> Unit)? = null,
+    hasNeighbor: (Int) -> Boolean = { true },
 ) {
     // produceState 의 값은 key 가 바뀌어도 처음 값으로 돌아가지 않는다 — 넘기는 동안 앞 사진이 보이다가 새 비트맵으로 바뀐다.
     val decoded by produceState<Any?>(initialValue = preDecoded ?: Unit, opened) {
@@ -2362,37 +2398,96 @@ private fun AttachmentViewer(
     }
     LaunchedEffect(decoded) { if (decoded == null) { onOpenWith(); onClose() } }
     val page by rememberUpdatedState(onPage)
+    val neighbor by rememberUpdatedState(hasNeighbor)
+    val motion = rememberCoroutineScope()
+    /** 사진(과 넘겨 들어오는 사진)을 옆으로 옮긴 거리(px). */
+    val offsetX = remember { Animatable(0f) }
+    /** 넘기는 방향(+1 다음 · -1 이전) — 새 사진이 들어올 쪽. 0 = 처음 연 사진(밀어 넣지 않는다). */
+    var direction by remember { mutableIntStateOf(0) }
+    /** 이웃 사진을 받는 중 — 사진은 손을 뗀 자리에 머물고, 그동안 끄는 것은 무시한다. */
+    var waiting by remember { mutableStateOf(false) }
+    val bitmap = decoded as? androidx.compose.ui.graphics.ImageBitmap
+    // 새 사진이 오면(넘김) 밀려 들어오는 것과 같은 움직임으로 손을 뗀 자리에서 0 까지 — 두 사진이 붙은 채로 함께 간다.
+    LaunchedEffect(bitmap) { if (offsetX.value != 0f && !waiting) offsetX.animateTo(0f, tween(PHOTO_SLIDE_MS, easing = FastOutSlowInEasing)) }
+    val requestPage: (Int) -> Unit = { step ->
+        val p = page
+        if (p == null) {
+            motion.launch { offsetX.animateTo(0f, PhotoEdgeBounce) }
+        } else {
+            waiting = true
+            direction = step
+            p(step) { moved ->
+                waiting = false
+                motion.launch { offsetX.animateTo(0f, if (moved) tween(PHOTO_SLIDE_MS, easing = FastOutSlowInEasing) else PhotoEdgeBounce) }
+            }
+        }
+    }
+    val release: (Int) -> Unit = { step ->
+        if (!waiting) {
+            val open = step != 0 && neighbor(step)
+            when {
+                open && page != null -> requestPage(step)
+                // 끝에서 밀었으면 튕기며, 짧게·비스듬히 밀었으면 조용히 제자리로.
+                else -> motion.launch { offsetX.animateTo(0f, if (step != 0) PhotoEdgeBounce else PhotoSettle) }
+            }
+        }
+    }
     val swipe = if (onPage == null) Modifier else Modifier
         .pointerInput(Unit) {
             var dx = 0f
             var dy = 0f
+            var horizontal: Boolean? = null
             detectDragGestures(
-                onDragStart = { dx = 0f; dy = 0f },
+                onDragStart = { dx = 0f; dy = 0f; horizontal = null },
                 onDragEnd = {
                     // PointerInputScope 는 Density — px 를 dp 로 바꿔 판정한다.
-                    val step = PhotoSwipePage.step(dx / density, dy / density)
-                    if (step != 0) page?.invoke(step)
+                    release(PhotoSwipePage.step(dx / density, dy / density))
                 },
+                onDragCancel = { release(0) },
             ) { change, amount ->
                 change.consume()
                 dx += amount.x
                 dy += amount.y
+                // 처음 움직인 방향으로 정한다 — 세로로 시작한 끌기는 사진을 옆으로 움직이지 않는다.
+                val axis = horizontal ?: (abs(dx) >= abs(dy)).also { horizontal = it }
+                if (axis && !waiting && dx != 0f) {
+                    val step = if (dx < 0f) 1 else -1
+                    val target = if (neighbor(step)) dx else PhotoSwipePage.edgeOffset(dx, size.width.toFloat())
+                    motion.launch { offsetX.snapTo(target) }
+                }
             }
         }
         .semantics {
             customActions = listOf(
-                CustomAccessibilityAction(Strings.photoNext) { page?.invoke(1); true },
-                CustomAccessibilityAction(Strings.photoPrevious) { page?.invoke(-1); true },
+                CustomAccessibilityAction(Strings.photoNext) { requestPage(1); true },
+                CustomAccessibilityAction(Strings.photoPrevious) { requestPage(-1); true },
             )
         }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(Color.Black)) {
-            Box(Modifier.weight(1f).fillMaxWidth().then(swipe), contentAlignment = Alignment.Center) {
-                val bitmap = decoded as? androidx.compose.ui.graphics.ImageBitmap
-                if (bitmap != null) {
-                    Image(bitmap, contentDescription = opened.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                } else {
-                    Text(Strings.attachmentOpening, color = Color.White)
+            // 끄는 자리(바깥 상자)는 움직이지 않고, 안쪽만 옆으로 옮긴다 — 손가락 거리가 되먹임되지 않는다.
+            Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().then(swipe), contentAlignment = Alignment.Center) {
+                AnimatedContent(
+                    targetState = bitmap,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { translationX = offsetX.value },
+                    transitionSpec = {
+                        val dir = direction
+                        if (dir == 0) {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        } else {
+                            val slide = tween<IntOffset>(PHOTO_SLIDE_MS, easing = FastOutSlowInEasing)
+                            slideInHorizontally(slide) { w -> dir * w } togetherWith slideOutHorizontally(slide) { w -> -dir * w }
+                        }
+                    },
+                    label = "photo-page",
+                ) { shown ->
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        if (shown != null) {
+                            Image(shown, contentDescription = opened.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                        } else {
+                            Text(Strings.attachmentOpening, color = Color.White)
+                        }
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -2403,6 +2498,13 @@ private fun AttachmentViewer(
         }
     }
 }
+
+/** #960 2차: 넘길 때 두 사진이 함께 밀려 가는 시간(ms) — 들어오는 사진과 손을 뗀 자리의 되돌림이 같은 곡선이라 두 사진이 붙어 간다. */
+private const val PHOTO_SLIDE_MS = 280
+/** 끝에서 놓았을 때 — 살짝 지나쳤다 돌아오는 튕김. */
+private val PhotoEdgeBounce = spring<Float>(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow)
+/** 넘기지 않고 놓았을 때 — 조용히 제자리로. */
+private val PhotoSettle = spring<Float>(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium)
 
 /**
  * 「선택해서 복사」 창(#833, iOS `SelectableTextSheet` 의 Android 판): 선택 모드 Enter 로 연다. 글 칸은 읽기 전용 입력칸이라 하드웨어 키보드로

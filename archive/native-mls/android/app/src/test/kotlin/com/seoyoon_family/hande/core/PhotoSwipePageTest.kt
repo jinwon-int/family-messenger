@@ -4,6 +4,7 @@ package com.seoyoon_family.hande.core
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class PhotoSwipePageTest {
     @Test fun leftSwipeGoesToNext() {
@@ -47,6 +48,25 @@ class PhotoSwipePageTest {
     @Test fun candidatesWhenCurrentIsNotListedOrDuplicated() {
         assertEquals(listOf(8L), PhotoSwipePage.candidates(listOf(2L, 8L, 8L, 4L), from = 5L, step = 1))
         assertEquals(listOf(4L, 2L), PhotoSwipePage.candidates(listOf(2L, 8L, 8L, 4L), from = 5L, step = -1))
+    }
+
+    /** 끝에서 끌기(오너 2026-12-05 2차): 고무줄 — 같은 방향, 손가락보다 덜, 멀리 끌수록 더 무겁게, 화면 너비를 넘지 않게(iOS 와 같은 표). */
+    @Test fun edgeOffsetFollowsLessThanFinger() {
+        val width = 1080f
+        assertEquals(0f, PhotoSwipePage.edgeOffset(0f, width))
+        assertEquals(0f, PhotoSwipePage.edgeOffset(100f, 0f), "no width yet — do not move")
+        assertEquals(width * 0.55f / 1.55f, PhotoSwipePage.edgeOffset(width, width), 0.01f, "a full screen of drag ≈ 0.35 screen")
+        assertEquals(-width * 0.55f / 1.55f, PhotoSwipePage.edgeOffset(-width, width), 0.01f, "mirrored to the left")
+        var previous = 0f
+        for (i in 1..5000) {
+            val dx = i.toFloat()
+            val pulled = PhotoSwipePage.edgeOffset(dx, width)
+            assertTrue(pulled > previous, "keeps moving the same way, dx=$dx")
+            assertTrue(pulled <= dx * PhotoSwipePage.EDGE_RESISTANCE + 1e-3f, "never more than resistance × finger, dx=$dx")
+            assertTrue(pulled < width, "never past one screen, dx=$dx")
+            assertEquals(-pulled, PhotoSwipePage.edgeOffset(-dx, width))
+            previous = pulled
+        }
     }
 
     @Test fun candidatesForNoStepAreEmpty() {

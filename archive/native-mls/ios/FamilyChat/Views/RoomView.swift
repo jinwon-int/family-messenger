@@ -2099,6 +2099,13 @@ struct PhotoPager {
         return found
     }
 
+    /// `from` 에서 다음(왼쪽으로 밀기)·이전(오른쪽으로 밀기) 쪽에 넘길 사진 후보가 있는지 — 없는 쪽은 끝(고무줄로 끌리고 튕겨 돌아간다).
+    func neighbors(from: Int64) -> (next: Bool, previous: Bool) {
+        let seqs = Array(photos().keys)
+        return (!PhotoSwipePage.candidates(seqs, from: from, step: 1).isEmpty,
+                !PhotoSwipePage.candidates(seqs, from: from, step: -1).isEmpty)
+    }
+
     /// 사진 하나를 전체 화면용으로 연다 — 말풍선의 `openViewer`·`loadFileV2` 와 같은 원본. 사진으로 열 수 없으면 nil.
     func open(_ record: MessageRecord) async -> ViewerPhoto? {
         let cached = AttachmentPreviewCache.shared.preview(room: room, seq: record.seq)
@@ -2261,13 +2268,33 @@ enum PhotoViewerPresence {
 
 /// 전체 화면 사진 보기: 검은 바탕 · UIKit 줌(핀치 위치 기준 1~4배, 두 번 탭은 탭 위치로 2.5배/원래, `ZoomableImageView`) · 저장·공유.
 /// 닫기는 사진을 한 번 탭하거나 줌 1 에서 위·아래로 밀기(X 버튼 없음). VoiceOver 는 「닫기」 접근성 동작.
-/// #960: 줌 1 에서 왼쪽으로 밀면 다음(더 최신) 사진, 오른쪽으로 밀면 이전 사진(`PhotoPager`) — 끝에서는 아무 일도 없다. VoiceOver 는 「다음 사진」·「이전 사진」 동작.
+/// #960: 줌 1 에서 왼쪽으로 밀면 다음(더 최신) 사진, 오른쪽으로 밀면 이전 사진(`PhotoPager`). VoiceOver 는 「다음 사진」·「이전 사진」 동작.
+/// 모션(오너 2026-12-05 2차): 끄는 동안 사진이 손가락을 따라 옆으로 움직이고, 넘기면 지금 사진이 옆으로 빠지며 다음 사진이 반대쪽에서 밀려 들어온다.
+/// 끝(그쪽에 사진 없음)에서는 고무줄처럼 덜 따라오다(`PhotoSwipePage.edgeOffset`) 손을 떼면 튕겨 제자리로 — 「여기가 끝」.
 struct ImageViewer: View {
     let pager: PhotoPager?
     @State private var photo: ViewerPhoto
-    /// 넘기는 중(이웃 사진을 받는 중) — 그동안 더 민 것은 무시한다.
+    /// 넘기는 중(이웃 사진을 받는 중) — 그동안 더 민 것은 무시한다. 사진은 손을 뗀 자리에 머물다가 새 사진이 오면 함께 밀려 간다.
     @State private var paging = false
+    /// 받는 데 오래 걸린다(0.3초 넘게) — 가운데 도는 표시.
+    @State private var slowPaging = false
+    /// 사진(과 넘겨 들어오는 사진)을 옆으로 옮긴 거리(pt).
+    @State private var dragOffset: CGFloat = 0
+    /// 넘기는 방향(+1 다음 · -1 이전) — 바뀌는 사진이 어느 쪽으로 나가고 어느 쪽에서 들어올지. 끄는 동안 미리 정해 둔다
+    /// (SwiftUI 는 사라지는 뷰에 마지막으로 그린 때의 전환을 쓰므로 사진을 바꾸기 전에 그려져 있어야 한다).
+    @State private var direction = 1
+    /// 이번 끌기에서 다음·이전 쪽에 넘길 사진이 있는지 — 끌기마다 처음 한 번만 본다(`PhotoPager.neighbors`).
+    @State private var neighbors: (next: Bool, previous: Bool)?
     @Environment(\.dismiss) private var dismiss
+    /// 「동작 줄이기」를 켰으면 옆으로 밀려 가는 대신 겹쳐 바꾼다.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// 넘길 때 두 사진이 함께 밀려 가는 움직임.
+    static let slide = Animation.spring(response: 0.32, dampingFraction: 0.9)
+    /// 넘기지 않고 놓았을 때 제자리로.
+    static let settle = Animation.spring(response: 0.3, dampingFraction: 0.8)
+    /// 끝에서 놓았을 때 — 살짝 지나쳤다 돌아오는 튕김.
+    static let edgeBounce = Animation.spring(response: 0.42, dampingFraction: 0.55)
 
     init(photo: ViewerPhoto, pager: PhotoPager? = nil) {
         self.pager = pager
@@ -2277,9 +2304,24 @@ struct ImageViewer: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Color.black.ignoresSafeArea()
-            ZoomableImageView(image: photo.image, onSingleTap: { dismiss() }, onSwipeDismiss: { dismiss() },
-                              onSwipePage: pager == nil ? nil : { page($0) })
-                .ignoresSafeArea()
+            ZStack {
+                // 사진마다 새 뷰(`.id`) — 바뀔 때 지금 것은 `direction` 쪽으로 빠지고 새 것은 반대쪽에서 들어온다. 둘 다 `dragOffset` 에서 출발해
+                // 0 으로 함께 움직이므로, 손을 뗀 자리에서 끊김 없이 이어서 밀려 간다.
+                ZoomableImageView(image: photo.image, onSingleTap: { dismiss() }, onSwipeDismiss: { dismiss() },
+                                  onSwipePage: pager == nil ? nil : { swiped($0) })
+                    .id(photo.id)
+                    .transition(reduceMotion ? .opacity
+                                : .asymmetric(insertion: .move(edge: direction > 0 ? .trailing : .leading),
+                                              removal: .move(edge: direction > 0 ? .leading : .trailing)))
+            }
+            .offset(x: dragOffset)
+            .ignoresSafeArea()
+            if slowPaging {
+                ProgressView()
+                    .tint(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .allowsHitTesting(false)
+            }
             if let shareURL = photo.shareURL {
                 ShareLink(item: shareURL) { Image(systemName: "square.and.arrow.up") }
                     .accessibilityLabel(Strings.attachmentSave)
@@ -2291,27 +2333,60 @@ struct ImageViewer: View {
         }
         .accessibilityHint(Strings.attachmentViewerHint)
         .accessibilityAction(named: Text(Strings.attachmentViewerClose)) { dismiss() }
-        .accessibilityAction(named: Text(Strings.attachmentViewerNext)) { page(1) }
-        .accessibilityAction(named: Text(Strings.attachmentViewerPrevious)) { page(-1) }
+        .accessibilityAction(named: Text(Strings.attachmentViewerNext)) { _ = page(1) }
+        .accessibilityAction(named: Text(Strings.attachmentViewerPrevious)) { _ = page(-1) }
         .preferredColorScheme(.dark)
     }
 
-    /// `step` 방향의 가까운 사진부터 열어 보고, 사진으로 열리는 첫 것으로 바꾼다(`PhotoSwipePage.candidates`). 없으면 그대로.
-    private func page(_ step: Int) {
-        guard let pager, !paging else { return }
+    /// 좌우 밀기: 끄는 동안 사진을 옆으로 옮기고(끝 쪽은 고무줄), 놓으면 넘기거나 제자리로 돌린다.
+    private func swiped(_ event: ZoomableImageView.PageSwipe) {
+        switch event {
+        case let .moved(dx, width):
+            guard !paging else { return }   // 앞 사진을 받는 중 — 손을 뗀 자리에 그대로 둔다
+            let sides = neighbors ?? pager?.neighbors(from: photo.seq) ?? (next: false, previous: false)
+            neighbors = sides
+            if dx != 0 { direction = dx < 0 ? 1 : -1 }
+            let open = dx < 0 ? sides.next : sides.previous
+            dragOffset = open ? dx : CGFloat(PhotoSwipePage.edgeOffset(dx: Double(dx), width: Double(width)))
+        case let .released(step):
+            let sides = neighbors ?? pager?.neighbors(from: photo.seq) ?? (next: false, previous: false)
+            neighbors = nil
+            guard !paging else { return }
+            let open = step > 0 ? sides.next : step < 0 ? sides.previous : false
+            if open, page(step) { return }
+            // 넘기지 않음: 짧게 밀었으면 조용히, 끝에서 밀었으면 튕기며 제자리로.
+            withAnimation(step != 0 ? Self.edgeBounce : Self.settle) { dragOffset = 0 }
+        }
+    }
+
+    /// `step` 방향의 가까운 사진부터 열어 보고, 사진으로 열리는 첫 것으로 바꾼다(`PhotoSwipePage.candidates`) — 두 사진이 함께 옆으로 밀려 간다.
+    /// 열리는 것이 없으면 끝처럼 튕겨 제자리로. 받기를 시작했으면 true(이미 넘기는 중이면 false).
+    @discardableResult
+    private func page(_ step: Int) -> Bool {
+        guard let pager, !paging else { return false }
         paging = true
+        direction = step
         let from = photo.seq
         Task { @MainActor in
-            defer { paging = false }
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            if paging && photo.seq == from { slowPaging = true }
+        }
+        Task { @MainActor in
+            defer { paging = false; slowPaging = false }
             let records = pager.photos()
             for seq in PhotoSwipePage.candidates(Array(records.keys), from: from, step: step).prefix(PhotoPager.maxAttempts) {
                 guard let record = records[seq] else { continue }
                 if let next = await pager.open(record) {
-                    photo = next
+                    withAnimation(Self.slide) {
+                        photo = next
+                        dragOffset = 0
+                    }
                     return
                 }
             }
+            withAnimation(Self.edgeBounce) { dragOffset = 0 }
         }
+        return true
     }
 }
 

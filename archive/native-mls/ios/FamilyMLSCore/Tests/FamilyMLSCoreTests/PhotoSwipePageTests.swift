@@ -55,6 +55,24 @@ final class PhotoSwipePageTests: XCTestCase {
         XCTAssertEqual(PhotoSwipePage.candidates([2, 8, 8, 4], from: 5, step: -1), [4, 2])
     }
 
+    /// 끝에서 끌기(오너 2026-12-05 2차): 고무줄 — 같은 방향, 손가락보다 덜, 멀리 끌수록 더 무겁게, 화면 너비를 넘지 않게.
+    func testEdgeOffsetFollowsLessThanFinger() {
+        let width = 390.0
+        XCTAssertEqual(PhotoSwipePage.edgeOffset(dx: 0, width: width), 0)
+        XCTAssertEqual(PhotoSwipePage.edgeOffset(dx: 100, width: 0), 0, "no width yet — do not move")
+        XCTAssertEqual(PhotoSwipePage.edgeOffset(dx: width, width: width), width * 0.55 / 1.55, accuracy: 1e-9, "a full screen of drag ≈ 0.35 screen")
+        XCTAssertEqual(PhotoSwipePage.edgeOffset(dx: -width, width: width), -width * 0.55 / 1.55, accuracy: 1e-9, "mirrored to the left")
+        var previous = 0.0
+        for dx in stride(from: 1.0, through: 5000, by: 1) {
+            let pulled = PhotoSwipePage.edgeOffset(dx: dx, width: width)
+            XCTAssertGreaterThan(pulled, previous, "keeps moving the same way, dx=\(dx)")
+            XCTAssertLessThan(pulled, dx * PhotoSwipePage.edgeResistance + 1e-9, "never more than resistance × finger, dx=\(dx)")
+            XCTAssertLessThan(pulled, width, "never past one screen, dx=\(dx)")
+            XCTAssertEqual(PhotoSwipePage.edgeOffset(dx: -dx, width: width), -pulled, accuracy: 1e-9)
+            previous = pulled
+        }
+    }
+
     func testCandidatesForNoStepAreEmpty() {
         XCTAssertEqual(PhotoSwipePage.candidates([1, 2, 3], from: 2, step: 0), [])
         XCTAssertEqual(PhotoSwipePage.candidates([1, 2, 3], from: 2, step: 2), [])
