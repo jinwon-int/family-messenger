@@ -215,7 +215,8 @@ final class AgentStringsTests: XCTestCase {
     /// #422 · 결정 2026-10-19 ③: 닉네임·방 이름 = Matrix 와 동일(웹 strings.test.mjs 와 같은 벡터).
     func testNamesMatchMatrix() {
         XCTAssertEqual(Strings.agentNames["gongmyoung"], "공명✴️")
-        XCTAssertEqual(Strings.agentNames.count, 12)
+        XCTAssertEqual(Strings.agentNames.count, 13)  // 노드 12 + 상향(정인 전용, 2026-12-05)
+        XCTAssertEqual(Strings.roomLabel("sanghyang"), "상향✴️")
         XCTAssertEqual(Strings.roomLabel("family"), "🏠 가족")
         XCTAssertEqual(Strings.roomLabel("family-acc"), "공명✴️")
         XCTAssertEqual(Strings.roomLabel("dungae"), "등애✳️")

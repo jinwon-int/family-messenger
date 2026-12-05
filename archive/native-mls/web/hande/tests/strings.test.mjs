@@ -200,8 +200,8 @@ test('participantCount / groupParticipants: 멤버는 사람 단위 — 같은 �
   assert.deepEqual(groupParticipants(['mom-web-1']), [{key: 'mom', name: 'mom', devices: ['mom-web-1']}]);
 });
 
-test('AGENT_ACTORS: 옛 bot + 12노드(iOS FC_AGENT_ACTORS 와 같은 목록)', () => {
-  const nodes = 'bangtong,daegyo,dungae,gongmyoung,gongyung,gwakga,jingun,nosuk,seoseo,sogyo,soonwook,yukson'.split(',');
+test('AGENT_ACTORS: 옛 bot + 12노드 + 상향(iOS FC_AGENT_ACTORS 와 같은 목록)', () => {
+  const nodes = 'bangtong,daegyo,dungae,gongmyoung,gongyung,gwakga,jingun,nosuk,seoseo,sogyo,soonwook,yukson,sanghyang'.split(',');
   assert.deepEqual([...AGENT_ACTORS].sort(), ['bot', ...nodes].sort());
   for (const node of nodes) {
     assert.ok(isAgentDevice(`${node}-bot`), node);

@@ -9,6 +9,7 @@ extension Strings {
         "bangtong": "방통✳️", "daegyo": "대교✴️", "dungae": "등애✳️", "gongmyoung": "공명✴️",
         "gongyung": "공융✴️", "gwakga": "곽가✳️", "jingun": "진군✳️", "nosuk": "노숙✳️",
         "seoseo": "서서✴️", "sogyo": "소교✴️", "soonwook": "순욱✴️", "yukson": "육손✳️",
+        "sanghyang": "상향✴️",  // 정인 전용 에이전트(플릿 밖 가족 노드, 2026-12-05)
     ]
     /// 사람 actor → 보여 줄 이름. 오너(관리자)는 「진원」(오너 결정 2026-10-21, Matrix `jinon86` 대신), 그 밖은 Matrix 닉네임. 없으면 actor 그대로.
     static let peopleNames: [String: String] = [

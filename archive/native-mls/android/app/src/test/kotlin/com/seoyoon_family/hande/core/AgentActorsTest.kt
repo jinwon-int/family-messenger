@@ -49,8 +49,8 @@ class AgentActorsTest {
         assertFalse(AgentActors.isAgentDevice("mom-iphone-aaaaaa"))
         assertFalse(AgentActors.isAgentDevice("card-bot"), "알림 서비스 봇은 에이전트가 아니다(웹 serviceNames)")
         assertFalse(AgentActors.isAgentDevice(""))
-        assertEquals(13, AgentActors.ACTORS.size, "bot + 노드 12")
-        assertEquals(12, AgentActors.NAMES.size)
+        assertEquals(14, AgentActors.ACTORS.size, "bot + 노드 12 + 상향")
+        assertEquals(13, AgentActors.NAMES.size)
     }
 
     @Test fun displayNameUsesNicknames() {

@@ -13,7 +13,8 @@
   "seoseo",
   "sogyo",
   "soonwook",
-  "yukson"
+  "yukson",
+  "sanghyang"
  ],
  "cases": [
   {
@@ -135,6 +136,11 @@
    "device": "dungaex-bot",
    "agent": false,
    "why": "노드 이름 접두만 같은 actor"
+  },
+  {
+   "device": "sanghyang-bot",
+   "agent": true,
+   "why": "정인 전용 에이전트 상향(플릿 밖 가족 노드, 2026-12-05)"
   }
  ],
  "bot_prefix_only": {
