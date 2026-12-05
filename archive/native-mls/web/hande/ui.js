@@ -1261,9 +1261,10 @@ function statusRow(st) {
 function activityRow(key, who, name, label, detail, kind, testid) {
   return el('li', { class: `bubble kind-status activity-line transient${who === 'agent' ? ' agent' : ''}`, 'data-key': key, 'data-me': 'false', 'data-testid': testid, 'data-activity': kind, 'aria-live': 'off' },
     el('span', { class: 'activity-dot', 'aria-hidden': 'true' }),
+    // 칸 사이는 실제 공백 글자 — 복사 · 화면 낭독기에서 「mom입력 중」처럼 붙지 않게(직접 답변 라벨과 같은 규칙).
     el('span', { class: 'activity-name' }, name),
-    label ? el('span', { class: 'activity-state' }, label) : null,
-    detail ? el('span', { class: 'activity-detail', title: detail }, detail) : null);
+    label ? ' ' : null, label ? el('span', { class: 'activity-state' }, label) : null,
+    detail ? ' ' : null, detail ? el('span', { class: 'activity-detail', title: detail }, detail) : null);
 }
 
 /** 사람(또는 아직 status 를 안 보낸 에이전트)의 입력 중 → 활동 줄. 에이전트는 「생각하는 중」. */
