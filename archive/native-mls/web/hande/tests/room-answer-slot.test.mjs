@@ -17,8 +17,11 @@ test('여러 개 선택 모드 문구', () => {
   assert.equal(strings.rooms.answerPreview({ mode: 'many', count: 2, number: 2, label: 'B' }), '여러 개 선택 · 2개 · 2. B');
 });
 
-test('카드가 없으면 status 줄(Working/대기 중)이 그대로 미리보기를 덮는다(#560)', () => {
-  assert.deepEqual(roomPreviewSlot({ state: 'joined', preview: 'x', working: '⏳ Working — 10s', answer: null }), { kind: 'working', text: '⏳ Working — 10s' });
+test('카드가 없으면 status 줄이 미리보기를 덮는다(#560) — 4차 1a(#954 ⑤): 상태는 상태 열, 미리보기에는 내용만', () => {
+  assert.deepEqual(roomPreviewSlot({ state: 'joined', preview: 'x', working: '⏳ Working — 10s | Bash: ls', answer: null }), { kind: 'working', text: 'Bash: ls' });
+  assert.deepEqual(roomPreviewSlot({ state: 'joined', preview: 'x', working: '⏳ 대기 중 · PR #870 CI', answer: null }), { kind: 'waiting', text: 'PR #870 CI' });
+  // 내용이 없는 status(경과 시간뿐)는 원래 미리보기를 그대로 둔다 — 상태 열이 「작업 중」을 말한다.
+  assert.deepEqual(roomPreviewSlot({ state: 'joined', preview: 'x', working: '⏳ Working — 10s', answer: null }), { kind: 'working', text: 'x' });
 });
 
 test('둘 다 없으면 원래 미리보기', () => {
@@ -34,13 +37,14 @@ test('꺼진 자리(정지·닫힘)는 답변 필요·status 를 보이지 않�
   }
 });
 
-test('roomListItem 은 roomPreviewSlot 으로 미리보기 자리를 정하고 「답변 필요」 알약을 붙인다', async () => {
+test('roomListItem 은 roomPreviewSlot 으로 미리보기 자리를 정하고 상태 열에 「답변 필요」 알약을 붙인다', async () => {
   const { readFileSync } = await import('node:fs');
   const source = readFileSync(new URL('../ui.js', import.meta.url), 'utf8');
   const start = source.indexOf('function roomListItem(');
   const body = source.slice(start, source.indexOf('\n}\n', start));
   assert.match(body, /const slot = roomPreviewSlot\(room\);/);
-  assert.match(body, /'data-testid': 'room-answer'/);
+  assert.match(body, /roomStatusCell\(status, room\)/, '4차 1a: 「답변 필요」 알약은 오른쪽 상태 열로');
+  assert.match(source, /case 'answer': return cell\(\[el\('span', \{ class: 'answer-pill', 'data-testid': 'room-answer'/);
   assert.match(body, /slot\.kind, slot\.text/, '행 signature 에 미리보기 종류·글이 들어가 바뀌면 다시 그린다');
 });
 

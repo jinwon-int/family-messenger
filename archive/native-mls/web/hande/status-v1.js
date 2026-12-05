@@ -62,3 +62,22 @@ export function visibleStatuses(board, now = Date.now()) {
   for (const [sender, s] of board.bySender) if (now - s.at > STATUS_TTL_MS) board.bySender.delete(sender);
   return [...board.bySender.values()].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
 }
+
+/**
+ * 방 목록 상태 열(리디자인 4차 1a · #954 조각 ⑤): status 한 줄 → 「작업 중」·「대기 중」 + 미리보기에 둘 내용.
+ *   `⏳ Working — 10s | Bash: ls`            → {kind: 'working', detail: 'Bash: ls'}
+ *   `⏳ Working — 10s` · `⏳ Waiting for progress — 30s` → {kind: 'working', detail: ''}(진행 대기도 턴은 도는 중)
+ *   `⏳ Waiting for results · PR #963 CI` · `⏳ 대기 중 · PR #870 CI` → {kind: 'waiting', detail: 'PR #963 CI'}
+ * 빈 글·문자열 아님 → null. 모르는 모양은 working(내용 없음) — 원문은 타임라인 말풍선에 그대로 있다.
+ * @param {unknown} text
+ * @returns {null | {kind: 'working' | 'waiting', detail: string}}
+ */
+export function activityOf(text) {
+  if (typeof text !== 'string') return null;
+  const line = text.replace(/^[\s⏳]+/u, '').replace(/[ \t\r\n]+/g, ' ').trim();
+  if (!line) return null;
+  const after = (sep) => { const i = line.indexOf(sep); return i < 0 ? '' : line.slice(i + sep.length).trim(); };
+  if (/^(Waiting for results|대기 중)/i.test(line)) return {kind: 'waiting', detail: after(' · ')};
+  const bar = line.lastIndexOf(' | ');
+  return {kind: 'working', detail: bar < 0 ? '' : line.slice(bar + 3).trim()};
+}
