@@ -153,7 +153,7 @@ final class AgentConversationTests: XCTestCase {
         let vectors = try XCTUnwrap(root, "agent-actors-vectors.json not found")
         let actors = try XCTUnwrap(vectors["agent_actors"] as? [String])
         let listed = AgentRoster(setting: actors.joined(separator: ","))
-        XCTAssertEqual(listed.actors.count, 13, "bot + 노드 12")
+        XCTAssertEqual(listed.actors.count, 14, "bot + 노드 12 + 상향")
         let cases = try XCTUnwrap(vectors["cases"] as? [[String: Any]])
         XCTAssertGreaterThanOrEqual(cases.count, 20)
         for c in cases {
