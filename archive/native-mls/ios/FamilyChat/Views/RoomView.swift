@@ -512,7 +512,7 @@ struct RoomView: View {
             Menu {
                 // #947: 카메라가 있는 기기에서만(시뮬레이터·카메라 없는 iPad 는 숨김).
                 if CameraPicker.isAvailable {
-                    Button { showCamera = true } label: { Label(Strings.attachCamera, systemImage: "camera") }
+                    Button { openCamera() } label: { Label(Strings.attachCamera, systemImage: "camera") }
                 }
                 Button { showPhotoPicker = true } label: { Label(Strings.attachPhoto, systemImage: "photo") }
                 Button { showFileImporter = true } label: { Label(Strings.attachFile, systemImage: "doc") }
@@ -1149,6 +1149,15 @@ struct RoomView: View {
         guard let raw = try? await item.loadTransferable(type: Data.self) else { model.noteError(Strings.attachPhotoUnreadable); return }
         guard let prepared = AttachmentPreparer.preparePhoto(raw) else { model.noteError(Strings.attachmentTooLarge(raw.count)); return }
         await model.sendAttachment(room: room, data: prepared)
+    }
+
+    /// #974: 「사진 찍기」 — 키보드를 먼저 닫고 카메라를 띄운다.
+    /// 시스템 키보드는 앱 화면보다 위 창에 그려져서, 입력칸이 포커스를 쥔 채 전체 화면 카메라를 띄우면 키보드가 셔터를 덮는다(오너 실기기 2026-12-06).
+    /// 포커스 바인딩만 내리면 입력칸의 응답자 해제가 다음 런루프로 밀린다(`ComposerTextView.updateUIView`). 그래서 여기서 바로 내리고, 카메라는 그다음 런루프에 띄운다.
+    private func openCamera() {
+        composerFocused = false
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        DispatchQueue.main.async { showCamera = true }
     }
 
     /// #947: 카메라로 찍은 한 장 → JPEG(방향은 `jpegData` 가 EXIF 로 담는다) → 사진 선택과 같은 준비·전송 경로.
