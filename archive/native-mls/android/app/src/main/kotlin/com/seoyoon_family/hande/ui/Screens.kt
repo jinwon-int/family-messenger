@@ -942,9 +942,15 @@ private fun Pill(text: String, color: Color, fill: Color) {
  * 20dp 는 **최소** 높이로만 두고 글자에 맞춰 자라게 한다. 모서리는 높이의 절반(`CircleShape`)이라 자라도 알약 모양이다.
  */
 @Composable
-private fun ListPill(label: String, fill: Color, text: Color) {
+private fun ListPill(label: String, fill: Color, text: Color, line: Color? = null) {
     Box(
-        Modifier.heightIn(min = 20.dp).clip(CircleShape).background(fill).padding(horizontal = 7.dp, vertical = 1.dp),
+        Modifier
+            .heightIn(min = 20.dp)
+            .clip(CircleShape)
+            .background(fill)
+            // 낮불 1d(#954 ⑦): 「새 글」 = 먹 선 알약 — 선 1.5(e-ink 1px 끊김 방지).
+            .then(if (line != null) Modifier.border(1.5.dp, line, CircleShape) else Modifier)
+            .padding(horizontal = 7.dp, vertical = 1.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = text, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
 }
@@ -1252,7 +1258,8 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
     val halted = r.halted != null
     val closedDay = halted && day
     val shape = RoundedCornerShape(16.dp)
-    val textColor = if (closedDay) colors.ash else colors.ink
+    // 낮불 꺼진 자리 글자 = 보조 먹 #3A322B(1d #954 ⑦ — 재 #8A8178 은 종이 위 대비 부족). 구별은 점선 테두리 · 점선 표지 · 상태 알약이 한다.
+    val textColor = if (closedDay) colors.inkDim else colors.ink
     // #870: 마지막 글의 [답변 필요] 카드가 열렸는가(웹·iOS 와 같은 판정). 저장된 글에서 매번 계산하고 저장하지 않는다.
     val answer = remember(r.messages) { AgentChoices.roomAnswer(r.messages) }
     // §7.1(#954): 열린 카드가 없을 때만 마지막 글의 「직접 답변」을 본다(웹 `roomAnswerNeeded ?? roomAskNeeded` 와 같은 순서).
@@ -1318,8 +1325,7 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
                 color = when {
                     answerShown -> colors.ink
                     workingShown -> colors.agentText
-                    closedDay -> colors.ash
-                    else -> colors.inkDim
+                    else -> colors.inkDim // 낮불 꺼진 자리도 보조 먹(1d #954 ⑦)
                 },
                 fontWeight = if (workingShown || answerShown) FontWeight.SemiBold else FontWeight.Normal,
                 modifier = if (answerShown) {
@@ -1393,15 +1399,17 @@ private fun RoomStatusCell(status: RoomBoard.Status, halted: String?, unread: Bo
             // 안 읽음이 상태 열에 안 보일 때(답변 필요가 앞섬)도 보조기기에는 알린다(웹 visually-hidden unreadLabel).
             val label = if (unread) "${Strings.answerNeededPill}, ${Strings.unread}" else Strings.answerNeededPill
             Box(Modifier.clearAndSetSemantics { contentDescription = label }) {
-                ListPill(Strings.answerNeededPill, fill = colors.ember, text = colors.onEmber)
+                // 낮불 1d(#954 ⑦): 먹 채움 알약(주황은 보내기·답 쓰기 버튼에만) · 밤은 불 채움.
+                if (colors.isDay) ListPill(Strings.answerNeededPill, fill = colors.ink, text = colors.bgTop)
+                else ListPill(Strings.answerNeededPill, fill = colors.ember, text = colors.onEmber)
             }
         }
         RoomBoard.Status.UNREAD -> {
-            // 안 읽음(#571 후속): 밤 = 주황 점 하나 + 빛남(개수 없음 — 글자는 접근성 문구로만) · 낮불 = 먹 알약 「새 글」(`ListPill`).
-            // 같은 사람의 다른 기기(PC 웹·iPhone)에서 읽으면 다음 poll 에 꺼진다.
+            // 안 읽음(#571 후속): 밤 = 주황 점 하나 + 빛남(개수 없음 — 글자는 접근성 문구로만) · 낮불 = 먹 **선** 알약 「새 글」
+            // (1d #954 ⑦: 먹 채움은 「답변 필요」가 쓰므로 새 글은 선으로 바꿨다). 같은 사람의 다른 기기(PC 웹·iPhone)에서 읽으면 다음 poll 에 꺼진다.
             Spacer(Modifier.width(8.dp))
             if (colors.isDay) {
-                ListPill(Strings.newPostPill, fill = colors.ink, text = colors.bgTop)
+                ListPill(Strings.newPostPill, fill = colors.surface, text = colors.ink, line = colors.stroke)
             } else {
                 Box(
                     Modifier
@@ -1416,7 +1424,14 @@ private fun RoomStatusCell(status: RoomBoard.Status, halted: String?, unread: Bo
         RoomBoard.Status.WORKING, RoomBoard.Status.WAITING -> {
             Spacer(Modifier.width(8.dp))
             val waiting = status == RoomBoard.Status.WAITING
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            // 낮불 1d(#954 ⑦): 파랑 **점선** 알약 안에 ●/○ + 글자(색 대신 모양 — 먹 채움 「답변 필요」·먹 선 「새 글」과 구별) · 밤은 알약 없이 점 + 글자.
+            val pill = RoundedCornerShape(10.dp)
+            Row(
+                if (colors.isDay) {
+                    Modifier.heightIn(min = 20.dp).clip(pill).background(colors.surface).dashedBorder(1.5.dp, colors.agent, pill).padding(horizontal = 7.dp, vertical = 1.dp)
+                } else Modifier,
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Box(
                     Modifier
                         .size(8.dp)
@@ -1457,7 +1472,8 @@ private fun TurnRooms(rooms: List<RoomUi>, current: String?, onOpen: (String) ->
             .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 2.dp)
             .clip(shape)
             .then(
-                if (colors.isDay) Modifier.background(colors.surface).dashedBorder(1.5.dp, colors.agent, shape)
+                // 낮불 1d(#954 ⑦): 에이전트 카드 = 파랑 실선 2(말풍선만 점선).
+                if (colors.isDay) Modifier.background(colors.surface).border(2.dp, colors.agent, shape)
                 else Modifier.background(colors.agent.copy(alpha = 0.08f)).border(1.5.dp, colors.agent.copy(alpha = 0.45f), shape),
             )
             .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1479,7 +1495,11 @@ private fun TurnRooms(rooms: List<RoomUi>, current: String?, onOpen: (String) ->
                         .heightIn(min = 36.dp)
                         .clip(chip)
                         .background(if (active && !colors.isDay) colors.ember.copy(alpha = 0.16f) else colors.surface)
-                        .border(if (active) 1.5.dp else 1.dp, if (active) colors.ember else colors.stroke, chip)
+                        // 낮불 1d(#954 ⑦): 지금 방 칩 = 먹 선 2.5(주황 없이 굵기로), 그 밖 먹 선 1.5.
+                        .border(
+                            if (colors.isDay) (if (active) 2.5.dp else colors.lineWidth) else (if (active) 1.5.dp else 1.dp),
+                            if (active && !colors.isDay) colors.ember else colors.stroke, chip,
+                        )
                         .clickable(role = Role.Button) { onOpen(room.room) }
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
@@ -2330,6 +2350,8 @@ private fun MessageRow(
         val shape = if (m.mine) RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp) else RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp)
         val fill = when {
             m.mine -> Modifier.background(colors.ember)
+            // 낮불 1d(#954 ⑦): 에이전트 말풍선 = 파랑 점선 1.5 · 보고서 카드 = 파랑 실선 2.
+            agent && colors.isDay && report -> Modifier.background(colors.surface).border(2.dp, colors.agent, shape)
             agent && colors.isDay -> Modifier.background(colors.surface).dashedBorder(1.5.dp, colors.agent, shape)
             agent -> Modifier.background(colors.agent.copy(alpha = 0.10f)).border(1.dp, colors.agent.copy(alpha = 0.35f), shape)
             else -> Modifier.background(colors.surface).border(colors.lineWidth, colors.stroke, shape)
@@ -2828,7 +2850,8 @@ private fun AgentChoicesCard(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 50.dp)
-                        .background(if (on) colors.agent.copy(alpha = 0.20f) else Color.Transparent)
+                        // 낮불은 반투명 금지(1d #954 ⑦) → 고른 줄 = 불투명 눌림 면 #E9E4DA + 먹 체크.
+                        .background(if (!on) Color.Transparent else if (colors.isDay) colors.pressed else colors.agent.copy(alpha = 0.20f))
                         .clickable(enabled = active, role = if (one) Role.RadioButton else Role.Checkbox) {
                             onPicked(AgentChoices.toggle(picked, item.number, mode))
                         }
@@ -2844,29 +2867,35 @@ private fun AgentChoicesCard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // 체크 20: 하나만 = 원, 여러 개 = 둥근 네모 6(방향안 1b).
+                    // 체크 20: 하나만 = 원, 여러 개 = 둥근 네모 6(방향안 1b). 낮불은 먹(1d #954 ⑦ — 주황은 보내기 버튼에만).
+                    val mark = if (colors.isDay) colors.ink else colors.ember
+                    val onMark = if (colors.isDay) colors.bgTop else colors.onEmber
                     if (one) {
                         Box(
                             Modifier
                                 .size(20.dp)
                                 .clip(CircleShape)
-                                .border(1.5.dp, if (on) colors.ember else colors.inkDim, CircleShape),
+                                .border(1.5.dp, if (on) mark else colors.inkDim, CircleShape),
                             contentAlignment = Alignment.Center,
-                        ) { if (on) Box(Modifier.size(10.dp).clip(CircleShape).background(colors.ember)) }
+                        ) { if (on) Box(Modifier.size(10.dp).clip(CircleShape).background(mark)) }
                     } else {
                         Box(
                             Modifier
                                 .size(20.dp)
                                 .clip(RoundedCornerShape(6.dp))
-                                .then(if (on) Modifier.background(colors.ember) else Modifier.border(1.5.dp, colors.inkDim, RoundedCornerShape(6.dp))),
+                                .then(if (on) Modifier.background(mark) else Modifier.border(1.5.dp, colors.inkDim, RoundedCornerShape(6.dp))),
                             contentAlignment = Alignment.Center,
-                        ) { if (on) Text("✓", color = colors.onEmber, fontSize = fixedSp(12.dp), fontWeight = FontWeight.Bold) } // 고정 20dp 상자 안의 표시 — 글자 크기 설정을 따라 커지지 않게
+                        ) { if (on) Text("✓", color = onMark, fontSize = fixedSp(12.dp), fontWeight = FontWeight.Bold) } // 고정 20dp 상자 안의 표시 — 글자 크기 설정을 따라 커지지 않게
                     }
                     Text("${item.number}", color = colors.agentText, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyLarge)
                     // 라벨은 최대 6줄(규격 §3 — Android 만 6줄, 오너 2026-11-25): 폭이 좁고 글자를 키운 기기(674dp · 배율 1.3)에서는 한 줄이 20자 안팎이라
                     // 3줄이면 승인 대상(PR 번호·head)이 든 긴 선택지의 뒤가 잘린다. 보내는 글은 라벨 전체 그대로다.
                     Text(item.label, Modifier.weight(1f), color = colors.ink, style = MaterialTheme.typography.bodyLarge, maxLines = CHOICE_LABEL_MAX_LINES, overflow = TextOverflow.Ellipsis)
-                    if (recommended) Pill(Strings.choiceRecommended, colors.ink, colors.ember.copy(alpha = 0.22f))
+                    if (recommended) {
+                        // 낮불: 반투명 불 면 대신 먹 선 알약(1d #954 ⑦).
+                        if (colors.isDay) ListPill(Strings.choiceRecommended, fill = colors.surface, text = colors.ink, line = colors.stroke)
+                        else Pill(Strings.choiceRecommended, colors.ink, colors.ember.copy(alpha = 0.22f))
+                    }
                 }
             }
         }
@@ -2877,22 +2906,26 @@ private fun AgentChoicesCard(
     }
 }
 
-/** 「내 차례」 카드 틀(4차 1b): 반경 20 · 선 1.5 — 에이전트 파랑 45% + 면 8%(낮불 흰 면 + 파랑 점선), 알림 전용 서비스 봇은 따뜻한 중립 선(#FFBF78 40%, 낮불 먹) + 면. */
+/** 「내 차례」 카드 틀(4차 1b): 반경 20 · 선 1.5 — 에이전트 파랑 45% + 면 8%(낮불 흰 면 + 파랑 실선 2 — 1d #954 ⑦, 점선은 말풍선만), 알림 전용 서비스 봇은 따뜻한 중립 선(#FFBF78 40%, 낮불 먹) + 면. */
 private fun Modifier.turnCardFrame(colors: HandeColors, service: Boolean): Modifier {
     val shape = RoundedCornerShape(20.dp)
     val clipped = this.clip(shape)
     return when {
         service -> clipped.background(colors.surface).border(1.5.dp, if (colors.isDay) colors.stroke else colors.stroke.copy(alpha = 0.40f), shape)
-        colors.isDay -> clipped.background(colors.surface).dashedBorder(1.5.dp, colors.agent, shape)
+        colors.isDay -> clipped.background(colors.surface).border(2.dp, colors.agent, shape)
         else -> clipped.background(colors.agent.copy(alpha = 0.08f)).border(1.5.dp, colors.agent.copy(alpha = 0.45f), shape)
     }
 }
 
-/** 「내 차례」 표지(불 알약 — 높이 20 · 반경 10 · 12 굵게, 면 불 · 글자 불 위 글자). 카드 머리와 도크가 같은 모양을 쓴다. */
+/**
+ * 「내 차례」 표지(불 알약 — 높이 20 · 반경 10 · 12 굵게, 면 불 · 글자 불 위 글자). 카드 머리와 도크·목록 모음이 같은 모양을 쓴다.
+ * 낮불은 먹 채움 + 종이 글자(1d #954 ⑦ — 목록 「답변 필요」와 같은 모양, 주황은 보내기·답 쓰기 버튼에만).
+ */
 @Composable
 private fun TurnPill() {
     val colors = LocalHandeColors.current
-    ListPill(Strings.choiceTurn, fill = colors.ember, text = colors.onEmber)
+    if (colors.isDay) ListPill(Strings.choiceTurn, fill = colors.ink, text = colors.bgTop)
+    else ListPill(Strings.choiceTurn, fill = colors.ember, text = colors.onEmber)
 }
 
 /** 「내 차례」 머리: 차례 표지 · 종류 → 아래 줄 「누가 무엇을 기다립니다」(보조 글자). */
@@ -2970,7 +3003,8 @@ private fun TurnDock(summary: String, onJump: () -> Unit) {
             .padding(start = 12.dp, end = 12.dp, top = 8.dp)
             .clip(shape)
             .then(
-                if (colors.isDay) Modifier.background(colors.surface).dashedBorder(1.5.dp, colors.agent, shape)
+                // 낮불 1d(#954 ⑦): 카드와 같이 파랑 실선 2.
+                if (colors.isDay) Modifier.background(colors.surface).border(2.dp, colors.agent, shape)
                 else Modifier.background(colors.agent.copy(alpha = 0.08f)).border(1.5.dp, colors.agent.copy(alpha = 0.45f), shape),
             )
             .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
