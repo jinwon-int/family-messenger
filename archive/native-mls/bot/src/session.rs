@@ -1495,11 +1495,17 @@ fn route_mention(state: &mut RoomState, ev: &StoredRow, sender_device: &str, pla
         }));
         return Ok(None);
     }
+    let mut brief = None;
     if moderator.is_some() && moderator.as_deref() == Some(state.debate.own_actor.as_str()) {
-        // The owner called the moderator: a new topic.
+        // The owner called the moderator: a new topic. Its first turn carries
+        // the moderator brief (who it may call) after the fenced transcript.
         state.debate.new_topic();
+        brief = debate::moderator_brief(&debate::roster_for(state.state_path.as_deref()), &state.debate.own_actor);
     }
-    let context = debate::transcript(&state.recent, ev.seq);
+    let context = match (debate::transcript(&state.recent, ev.seq), brief) {
+        (Some(context), Some(brief)) => Some(format!("{context}\n\n{brief}")),
+        (context, brief) => context.or(brief),
+    };
     offer_text_with(state, ev, sender_device, text, agent, Some("mention"), context, false)
 }
 
