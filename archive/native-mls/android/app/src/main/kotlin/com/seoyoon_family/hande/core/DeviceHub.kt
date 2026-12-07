@@ -545,7 +545,8 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
      * 화면 스레드에서 불러도 된다(네트워크 없음).
      */
     private fun reorder(change: (List<String>) -> List<String>?) {
-        val next = change(_ui.value.rooms.map { it.room }) ?: return
+        // 화면 목록(닫힌 방 제외)에서 옮긴다 — 숨은 방과 한 칸 바꾸느라 아무 일도 안 일어난 것처럼 보이지 않게. 숨은 ID 는 withHidden 이 보존.
+        val next = change(RoomListSlot.listed(_ui.value.rooms) { it.halted }.map { it.room }) ?: return
         roomOrder.move(RoomOrder.withHidden(next, roomOrder.order))
         if (!live()) return // #766 B: 세션 확인 전 — 로컬에만 적어 두고(`roomOrderPending`) 준비 단계의 `kickRoomOrder` 가 올린다
         orderScope.launch {

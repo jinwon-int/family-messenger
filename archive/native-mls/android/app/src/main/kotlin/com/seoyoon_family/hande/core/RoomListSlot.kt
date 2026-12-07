@@ -18,6 +18,16 @@ object RoomListSlot {
         }
     }
 
+    /** 운영자·오너가 닫은 방의 정지 사유(릴레이 410 `room_closed`). */
+    const val CLOSED = "room_closed"
+
+    /**
+     * 대화 목록에 둘 방(2026-12-07 오너: 닫힌 방은 「불이 꺼진 자리」로 남기지 말고 목록에서 안 보이게). 목록에서만 뺀다 —
+     * 열려 있는 방 화면(`ui.rooms` 원본에서 찾는다)과 저장된 순서(`RoomOrder.withHidden` 이 숨은 ID 를 보존)는 그대로.
+     * 웹 `listedRoomIds`·iOS `AppModel.listedRooms` 와 같은 규칙.
+     */
+    fun <T> listed(rooms: List<T>, halted: (T) -> String?): List<T> = rooms.filter { halted(it) != CLOSED }
+
     /** WORKING·WAITING 자리의 미리보기 내용(웹 `roomPreviewSlot` 의 `activity.detail`). 내용이 없으면 "" — 화면은 원래 미리보기를 둔다. */
     fun detail(working: String?): String = ActivityLine.of(working)?.detail.orEmpty()
 }

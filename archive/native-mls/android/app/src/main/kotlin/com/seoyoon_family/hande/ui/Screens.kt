@@ -347,6 +347,8 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
             Phase.Stored, Phase.Ready -> {
                 val live = phase is Phase.Ready
                 val room = openRoom?.let { name -> ui.rooms.firstOrNull { it.room == name } }
+                // 목록에 보일 방 — 닫힌 방은 뺀다(2026-12-07 오너). 열려 있는 방은 위 `room` 이 원본에서 찾으므로 그대로 보인다.
+                val listedUi = remember(ui) { ui.copy(rooms = RoomListSlot.listed(ui.rooms) { it.halted }) }
                 if (room != null) {
                     // 보고 있는 방의 읽음 위치(#571 후속): 열 때 한 번, 그 뒤 마지막 seq 가 움직일 때마다(새 글·내 전송) · 세션이 확인될 때(#766 B).
                     LaunchedEffect(room.room, room.messages.lastOrNull()?.seq, live) { hub.markRead(scope, room.room) }
@@ -362,7 +364,7 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
                         onSendAttachment = { bytes, name -> hub.sendAttachment(scope, r.room, bytes, name) },
                         live = live,
                         // #833 PageUp/PageDown: 목록 순서의 이전·다음 방(끝에서는 그대로).
-                        onSwitchRoom = { step -> HardwareKeys.neighbor(r.room, ui.rooms.map { it.room }, step)?.let { openRoom = it } },
+                        onSwitchRoom = { step -> HardwareKeys.neighbor(r.room, listedUi.rooms.map { it.room }, step)?.let { openRoom = it } },
                         arrowStep = arrowStep,
                         // 2단에서는 목록이 옆에 있으니 뒤로 버튼을 두지 않는다(시스템 뒤로는 여전히 오른쪽 방을 닫는다).
                         showBack = !twoPane,
@@ -372,7 +374,7 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
                 // 「내 기기」는 설정 → 기기 관리에서 연다(3차-A: 목록 오른쪽 위는 설정 아이콘 하나).
                 val listPane: @Composable () -> Unit = {
                     RoomListScreen(
-                        ui, onOpen = { openRoom = it }, onRequestJoin = { hub.requestJoin(scope) },
+                        listedUi, onOpen = { openRoom = it }, onRequestJoin = { hub.requestJoin(scope) },
                         onCompare = { approveId = it }, onIgnore = { hub.dismissCandidate(scope, it) },
                         onSettings = { showSettings = true }, onNoticeShown = hub::clearNotice,
                         onMoveRoom = hub::moveRoom, onMoveRoomToTop = hub::moveRoomToTop,

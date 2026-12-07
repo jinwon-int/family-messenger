@@ -723,9 +723,17 @@ final class AppModel: ObservableObject {
 
     /// 대화 목록에 보일 방. 가족 기기(D1 B)가 아직 수락하지 않은 로비 초대 방은 🔔 알림 시트의 「새 대화방 초대」 칸에만 둔다 —
     /// 봇의 commit 이 이 기기를 로스터에 넣는 순간 `GET /v2/rooms` 가 그 방을 돌려주므로(#388 리스크) 기록은 이미 있다.
+    /// 닫힌 방(`roomClosed`)도 빼낸다(2026-12-07 오너: 「닫힘」으로 남지 말고 목록에서 안 보이게). 목록에서만 뺀다 — 열려 있는 방 화면
+    /// (경로 기반이라 닫히지 않는다)·설정의 「불이 꺼진 자리」(`haltedRooms` = 전체 `rooms`)·「목록에서 지우기」는 그대로이고, 저장된 순서는
+    /// `RoomOrderSync.localOrder` 가 목록에 없는 ID 를 뒤에 붙여 보존한다. 웹 `listedRoomIds`·Android `RoomListSlot.listed` 와 같은 규칙.
     var listedRooms: [RoomRecord] {
         let invited = Set(pendingInvites.map(\.room))
-        return rooms.filter { !invited.contains($0.room) }
+        return rooms.filter { !invited.contains($0.room) && !Self.hiddenFromList(reason: $0.haltedReason) }
+    }
+
+    /// 대화 목록에서 뺄 정지 사유: 운영자·오너가 닫은 방.
+    nonisolated static func hiddenFromList(reason: String?) -> Bool {
+        reason == SyncHaltReason.roomClosed
     }
 
     /// 내보내졌거나 닫힌 방을 이 기기에서 잊는다(모두 `serial` 안): 동기화 객체 폐기 → MLS 방 상태 삭제 → pending outbox reconciled

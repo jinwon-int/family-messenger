@@ -176,6 +176,19 @@ final class HaltRecoveryTests: XCTestCase {
         XCTAssertFalse(AppModel.blocksDevice(reason: nil))
     }
 
+    func testClosedRoomLeavesTheListButStaysInHaltedRooms() async throws {
+        let closed = RoomRecord(room: "closed-room", epoch: 3, revision: 19, haltedReason: SyncHaltReason.roomClosed, displayOrder: 0)
+        let (model, _, _) = makeModel(stateStore: RemovableInMemoryStateStore(), rooms: [closed, Self.halted], transport: InMemoryRelay())
+        await model.bootstrap()
+        XCTAssertFalse(model.listedRooms.map(\.room).contains("closed-room"), "a closed room is not shown in the room list (owner 2026-12-07)")
+        XCTAssertTrue(model.listedRooms.map(\.room).contains(Self.halted.room), "other halts stay listed")
+        XCTAssertTrue(model.haltedRooms.map(\.room).contains("closed-room"), "still reachable under settings to forget it")
+        XCTAssertTrue(AppModel.hiddenFromList(reason: SyncHaltReason.roomClosed))
+        XCTAssertFalse(AppModel.hiddenFromList(reason: SyncHaltReason.removedFromRoom))
+        XCTAssertFalse(AppModel.hiddenFromList(reason: SyncHaltReason.historyGap))
+        XCTAssertFalse(AppModel.hiddenFromList(reason: nil))
+    }
+
     func testForgetRoomIsUnsupportedWhenTheStoreCannotRemoveState() async {
         let (model, _, _) = makeModel(stateStore: InMemoryStateStore(), rooms: [Self.removed])
         await model.bootstrap()

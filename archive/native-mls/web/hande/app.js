@@ -13,7 +13,7 @@ import {fireLevel, recentMessageCount} from './icons.js';
 import {readDraft, writeDraft} from './drafts.js';
 import {readReadSeq, writeReadSeq, latestSeq, isUnread} from './read-seq.js';
 import {readConsent, writeConsent, agentsIn, needsConsent} from './agent-consent.js';
-import {isLocalOnlyRoom, forgetRoomKeys, welcomeReplacesRoom, canCloseRoom, isClosedRoom} from './local-room.js';
+import {isLocalOnlyRoom, forgetRoomKeys, welcomeReplacesRoom, canCloseRoom, isClosedRoom, listedRoomIds} from './local-room.js';
 import {createStatusBoard, applyStatus, clearStatusOnMessage, visibleStatuses} from './status-v1.js';
 import {choiceState, composeChoice, openTurn, roomAnswerNeeded, roomAskNeeded} from './agent-choices.js';
 import {createWorkerBridge} from './worker-bridge.js';
@@ -172,7 +172,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
   }
   /** 대화 목록에서 방 하나를 옮긴다 — 화면은 즉시, 저장은 이 기기 localStorage(패밀리챗 moveRoomInList) + 릴레이 PUT(#715, 백그라운드). */
   function moveRoomInList(roomId, toIndex, focus = null) {
-    const visibleIds = orderRooms([...app.rooms.keys()].map(roomRow), app.roomOrder).map(r => r.roomId);
+    const visibleIds = orderRooms(listedRoomIds(app.rooms).map(roomRow), app.roomOrder).map(r => r.roomId);
     const next = moveRoom(visibleIds, roomId, toIndex, app.roomOrder);
     if (!next) return;
     app.roomOrder = next;
@@ -216,7 +216,8 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
         onOpenApprove: null, onWipe: confirmWipe, error: app.error});
       return;
     }
-    const rows = orderRooms([...app.rooms.keys()].map(roomRow), app.roomOrder);
+    // 닫힌 방(room_closed)은 목록에서 뺀다(2026-12-07 오너) — 열려 있으면 방 화면은 그대로.
+    const rows = orderRooms(listedRoomIds(app.rooms).map(roomRow), app.roomOrder);
     // #760 후속: watch 가 정상 응답한 시각(변화 없음 포함)도 「동기화」 시각이다 — 방별 폴링이 60 s 안전망일 때 줄이 멈춰 보이지 않게.
     const anySynced = [...[...app.rooms.values()].map(R => R.session.state.syncedAt), app.watchAliveAt].filter(Boolean).sort().at(-1) ?? app.lastCheckedAt ?? null;
     const list = {
@@ -532,7 +533,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
       if (!app.stored) await connectRooms();
       logLine(`방 ${boot.opened}개 열림(실패 ${boot.failed}) — ${Date.now() - bootStarted} ms`);
       timing.mark('rooms');
-      if (window.matchMedia?.('(min-width: 900px)').matches && app.rooms.size) { app.current = [...app.rooms.keys()][0]; app.roomOpen = true; markRoomRead(app.current); promptConsentOnce(app.current); }
+      if (window.matchMedia?.('(min-width: 900px)').matches && listedRoomIds(app.rooms).length) { app.current = listedRoomIds(app.rooms)[0]; app.roomOpen = true; markRoomRead(app.current); promptConsentOnce(app.current); }
       if (app.stored) {
         render();
         // 순서는 예전 그대로 둔다: 방별 첫 sync 가 끝나기 전에는 refresh(탭 복귀·「지금 동기화」)가 시작되지 않는다.
