@@ -25,12 +25,14 @@ final class StatusActivityTests: XCTestCase {
         XCTAssertEqual(StatusActivity.of("⏳ 대기 중"), act(.waiting, ""))
     }
 
-    /// 상태 열은 하나만 — 상태 알약 > 답변 필요 > 새 글 > 작업 중·대기 중 > 시각.
+    /// 상태 열은 하나만 — 상태 알약 > 답변 필요 > 작업 중 > 새 글 > 대기 중 > 시각.
     func testStatusPriority() {
         let working = StatusActivity.of("⏳ Working")
         XCTAssertEqual(RoomBoard.status(out: true, answer: true, unread: true, activity: working), .state)
         XCTAssertEqual(RoomBoard.status(out: false, answer: true, unread: true, activity: working), .answer)
-        XCTAssertEqual(RoomBoard.status(out: false, answer: false, unread: true, activity: working), .unread)
+        XCTAssertEqual(RoomBoard.status(out: false, answer: false, unread: true, activity: working), .working)
+        XCTAssertEqual(RoomBoard.status(out: false, answer: false, unread: true, activity: StatusActivity.of("⏳ 대기 중 · PR #1 CI")), .unread)
+        XCTAssertEqual(RoomBoard.status(out: false, answer: false, unread: true, activity: nil), .unread)
         XCTAssertEqual(RoomBoard.status(out: false, answer: false, unread: false, activity: StatusActivity.of("⏳ Working | Bash: ls")), .working)
         XCTAssertEqual(RoomBoard.status(out: false, answer: false, unread: false, activity: StatusActivity.of("⏳ 대기 중 · PR #1 CI")), .waiting)
         XCTAssertEqual(RoomBoard.status(out: false, answer: false, unread: false, activity: nil), .time)

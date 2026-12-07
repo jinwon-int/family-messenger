@@ -361,8 +361,8 @@ export function roomPreviewSlot(room) {
 }
 
 /**
- * 방 행 오른쪽 상태 열(리디자인 4차 1a · #954 ⑤): 하나만 — 답변 필요(불 채움 알약) > 새 글(불 점 + 시각) > 작업 중(파랑 ●) ·
- * 대기 중(파랑 ○) > 시각. 꺼진 자리(정지·닫힘)·참여 대기는 상태 알약. 순수 함수 — DOM 없는 CI 테스트용.
+ * 방 행 오른쪽 상태 열(리디자인 4차 1a · #954 ⑤): 하나만 — 답변 필요(불 채움 알약) > 작업 중(파랑 ●) > 새 글(불 점 + 시각) >
+ * 대기 중(파랑 ○) > 시각. 작업 중에는 중간 말풍선이 계속 새 글로 들어와 「작업 중」을 가리므로 작업 중이 새 글보다 앞선다. 꺼진 자리(정지·닫힘)·참여 대기는 상태 알약. 순수 함수 — DOM 없는 CI 테스트용.
  * @param {{state?: string, unread?: boolean, time?: string}} room
  * @param {{kind: string}} slot roomPreviewSlot 결과
  * @returns {'answer'|'unread'|'working'|'waiting'|'state'|'time'}
@@ -370,8 +370,9 @@ export function roomPreviewSlot(room) {
 export function roomStatusKind(room, slot) {
   if (STATE_LABEL[room.state]) return 'state';
   if (slot.kind === 'answer') return 'answer';
+  if (slot.kind === 'working') return 'working';
   if (room.unread) return 'unread';
-  if (slot.kind === 'working' || slot.kind === 'waiting') return slot.kind;
+  if (slot.kind === 'waiting') return 'waiting';
   return 'time';
 }
 

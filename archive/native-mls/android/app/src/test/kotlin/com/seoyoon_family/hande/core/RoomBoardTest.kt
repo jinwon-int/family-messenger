@@ -31,14 +31,16 @@ class RoomBoardTest {
 
     private val answer = AgentChoices.RoomAnswer(AgentChoices.Mode.ONE, 2, 1, "A")
 
-    /** 웹 roomStatusKind: 하나만 — 상태 알약 > 답변 필요 > 새 글 > 작업 중·대기 중 > 시각. */
+    /** 웹 roomStatusKind: 하나만 — 상태 알약 > 답변 필요 > 작업 중 > 새 글 > 대기 중 > 시각. */
     @Test fun statusKindPicksOne() {
         fun kind(halted: Boolean = false, joined: Boolean = true, unread: Boolean = false, working: String? = null, answer: AgentChoices.RoomAnswer? = null) =
             RoomBoard.statusKind(RoomListSlot.kind(halted = halted, joined = joined, working = working, answer = answer), unread)
         assertEquals(RoomBoard.Status.STATE, kind(halted = true, unread = true, answer = answer))
         assertEquals(RoomBoard.Status.STATE, kind(joined = false))
         assertEquals(RoomBoard.Status.ANSWER, kind(unread = true, answer = answer, working = "⏳ Working"))
-        assertEquals(RoomBoard.Status.UNREAD, kind(unread = true, working = "⏳ Working"))
+        assertEquals(RoomBoard.Status.WORKING, kind(unread = true, working = "⏳ Working"))
+        assertEquals(RoomBoard.Status.UNREAD, kind(unread = true, working = "⏳ 대기 중 · PR #1 CI"))
+        assertEquals(RoomBoard.Status.UNREAD, kind(unread = true))
         assertEquals(RoomBoard.Status.WORKING, kind(working = "⏳ Working | Bash: ls"))
         assertEquals(RoomBoard.Status.WAITING, kind(working = "⏳ 대기 중 · PR #1 CI"))
         assertEquals(RoomBoard.Status.TIME, kind())
