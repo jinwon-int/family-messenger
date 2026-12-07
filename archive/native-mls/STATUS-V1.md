@@ -50,6 +50,19 @@
 - 켜는 순서: 릴레이(푸시 예외) → 봇 교체 → 앱 배포 → 브리지 `status_frames`. 순서가 바뀌면 "일반 글"로
   5초마다 쌓인다(옛 봇/앱의 폴백).
 
+### 4-1. 「작업 중」·「대기 중」 판정 (#954 ⑤ · #996)
+
+앱 3종(웹 `status-v1.js` `activityOf` · iOS `StatusActivity.of` · Android `ActivityLine.of`)은 status 글을 **줄 단위**로 본다.
+턴이 끝난 뒤의 대기 글(ccc-node `external_wait_status`)은 대기 한 건당 한 줄이고, 방금 끝난 대기의 결과 줄(`✅ CI green → continuing · …`)이 앞에 올 수 있다.
+
+| 줄의 시작(앞의 공백·⏳ 제외, 대소문자 무시) | 판정 |
+|---|---|
+| `Working` · `Waiting for progress` — 하나라도 있으면 | 작업 중(내용 = 글 전체의 마지막 ` \| ` 뒤) |
+| 위가 없고 `Waiting for results` · `대기 중` · `Running detached` · `Running in background` | 대기 중(내용 = 그 첫 줄의 ` · ` 뒤) |
+| 그 밖(모르는 모양) | 작업 중(내용 없음) |
+
+브리지가 새 대기 문구를 더하면 이 표와 세 앱의 접두 목록을 함께 고친다.
+
 ## 5. 수용 기준
 
 1. 한데 방에서 긴 작업 중 `⏳ Working — Ns | <도구>` 말풍선이 **하나** 보이고 제자리(최하단)에서 갱신된다(웹·iOS).

@@ -15,6 +15,23 @@ class ActivityLineTest {
         assertNull(ActivityLine.lineOf(""))
     }
 
+    /** #996: 턴이 끝난 뒤의 대기 글 — 분리 실행·백그라운드도 「대기 중」, 결과 줄이 앞에 와도 대기 줄을 찾는다(웹 room-board.test.mjs 와 같은 벡터). */
+    @Test fun postTurnWaitLinesAreWaiting() {
+        val waiting = ActivityLine.Kind.WAITING
+        val working = ActivityLine.Kind.WORKING
+        assertEquals(ActivityLine.Parsed(waiting, "fm-verify — 확인 (registered 20:42, up to 6h)"),
+            ActivityLine.of("⏳ Running detached · fm-verify — 확인 (registered 20:42, up to 6h)"))
+        assertEquals(ActivityLine.Parsed(waiting, "task-1 (since 20:42; resumes automatically when done)"),
+            ActivityLine.of("⏳ Running in background · task-1 (since 20:42; resumes automatically when done)"))
+        assertEquals(ActivityLine.Parsed(waiting, "PR #1351 merge queue"),
+            ActivityLine.of("✅ CI green → continuing · PR #1351 CI (21:31)\n⏳ Waiting for results · PR #1351 merge queue"))
+        assertEquals(ActivityLine.Parsed(waiting, "b"), ActivityLine.of("✅ detached job finished → continuing · a (20:37)\r\n⏳ Running detached · b"))
+        assertEquals(ActivityLine.Parsed(working, "Bash: echo Waiting for results · x"), ActivityLine.of("⏳ Working — 3s | Bash: echo Waiting for results · x"))
+        assertEquals(ActivityLine.Parsed(working, "Read"), ActivityLine.of("⏳ Waiting for results · PR #1 CI\n⏳ Working — 3s | Read"))
+        assertEquals(ActivityLine.Parsed(working, ""), ActivityLine.of("✅ CI green → continuing · X"))
+        assertEquals(ActivityLine.Parsed(waiting, "CI"), ActivityLine.of("⏳ waiting FOR RESULTS · CI"))
+    }
+
     /** 웹 activityRows: status 줄(받은 순서) 다음 입력 중 — status 가 있는 보낸이의 입력 중은 겹치지 않게 뺀다. */
     @Test fun statusRowsFirstThenTypingWithoutDuplicates() {
         val statuses = listOf(

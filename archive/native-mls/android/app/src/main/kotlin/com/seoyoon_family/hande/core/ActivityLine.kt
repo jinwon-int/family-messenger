@@ -12,15 +12,22 @@ object ActivityLine {
      * 방 목록 상태 열(⑤, 웹 `activityOf`): status 한 줄 → WORKING·WAITING + 내용.
      *   `⏳ Working — 10s | Bash: ls` → WORKING `Bash: ls` · `⏳ Working — 10s`·`⏳ Waiting for progress — 30s` → WORKING ""
      *   `⏳ Waiting for results · PR #963 CI`·`⏳ 대기 중 · PR #870 CI` → WAITING `PR #963 CI`
-     * null·빈 글(⏳·공백뿐) → null. 모르는 모양은 WORKING(내용 없음).
+     *   `⏳ Running detached · job-a …`·`⏳ Running in background · task …` → WAITING `job-a …`
+     * 턴이 끝난 뒤의 대기 글은 대기 한 건당 한 줄이고 방금 끝난 대기의 결과 줄(`✅ …`)이 앞에 올 수 있어 줄 단위로 본다(#996):
+     * 턴 줄(`Working`·`Waiting for progress`)이 하나라도 있으면 WORKING, 없고 대기 줄이 있으면 WAITING(내용은 그 첫 대기 줄).
+     * null·빈 글(⏳·공백뿐) → null. 그 밖의 모르는 모양은 WORKING(내용 없음).
      */
     fun of(text: String?): Parsed? {
         if (text == null) return null
-        val line = text.trimStart { it.isWhitespace() || it == '⏳' }.replace(SPACES, " ").trim()
+        val line = fold(text)
         if (line.isEmpty()) return null
-        if (line.startsWith("Waiting for results", ignoreCase = true) || line.startsWith("대기 중")) {
-            val i = line.indexOf(" · ")
-            return Parsed(Kind.WAITING, if (i < 0) "" else line.substring(i + 3).trim())
+        val lines = text.split('\n', '\r').map(::fold).filter { it.isNotEmpty() }
+        if (lines.none { l -> TURN_PREFIXES.any { l.startsWith(it, ignoreCase = true) } }) {
+            val wait = lines.firstOrNull { l -> WAIT_PREFIXES.any { l.startsWith(it, ignoreCase = true) } }
+            if (wait != null) {
+                val i = wait.indexOf(" · ")
+                return Parsed(Kind.WAITING, if (i < 0) "" else wait.substring(i + 3).trim())
+            }
         }
         val bar = line.lastIndexOf(" | ")
         return Parsed(Kind.WORKING, if (bar < 0) "" else line.substring(bar + 3).trim())
@@ -53,6 +60,13 @@ object ActivityLine {
         }
         return status + typed
     }
+
+    /** 앞의 공백·⏳ 를 떼고 공백 묶음을 하나로 접는다(웹 `fold`). */
+    private fun fold(s: String): String = s.trimStart { it.isWhitespace() || it == '⏳' }.replace(SPACES, " ").trim()
+
+    /** 턴이 도는 중인 줄 · 턴이 끝나고 결과를 기다리는 줄(#996, 웹 `TURN_LINE`·`WAIT_LINE`). */
+    private val TURN_PREFIXES = listOf("Working", "Waiting for progress")
+    private val WAIT_PREFIXES = listOf("Waiting for results", "대기 중", "Running detached", "Running in background")
 
     private val SPACES = Regex("[ \\t\\r\\n]+")
 }
