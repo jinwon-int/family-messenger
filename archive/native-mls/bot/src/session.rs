@@ -1405,13 +1405,21 @@ fn offer_text(state: &mut RoomState, ev: &StoredRow, sender_device: &str, text: 
     offer_text_with(state, ev, sender_device, text, agent, policy, None, false)
 }
 
-/// `offer_text` plus #989: `context` (the group-room transcript) goes in front
-/// of the message after any reply quote was expanded, and `via_moderator`
-/// marks a turn the bridge must run opinion-only.
+/// What a group-room turn carries in front of its message (#989): the room
+/// transcript without `exclude_seq`, then the moderator brief if any.
+struct GroupContext {
+    exclude_seq: i64,
+    brief: Option<String>,
+}
+
+/// `offer_text` plus #989: `context` (the group-room transcript, sized to
+/// what the message leaves of the prompt) goes in front of the message after
+/// any reply quote was expanded, and `via_moderator` marks a turn the bridge
+/// must run opinion-only.
 #[allow(clippy::too_many_arguments)]
 fn offer_text_with(
     state: &mut RoomState, ev: &StoredRow, sender_device: &str, text: String, agent: &mut Responder,
-    policy: Option<&str>, context: Option<String>, via_moderator: bool,
+    policy: Option<&str>, context: Option<GroupContext>, via_moderator: bool,
 ) -> Result<Option<String>, BotError> {
     // #728: a ReplyQuote v2 head (`> 이름 #seq: 요약`) becomes the whole
     // original when this room still holds it; otherwise the text as sent.
@@ -1420,6 +1428,9 @@ fn offer_text_with(
         reply_quote::Expansion::Miss { seq } => (text, serde_json::json!({ "seq": seq, "outcome": "miss" })),
         reply_quote::Expansion::Hit { seq, text } => (text, serde_json::json!({ "seq": seq, "outcome": "expanded" })),
     };
+    // The message is never what gets cut: the transcript takes what is left.
+    let context = context
+        .and_then(|c| debate::context_for(&state.recent, c.exclude_seq, c.brief.as_deref(), text.len(), responder::PROMPT_MAX_BYTES));
     let text = match context {
         Some(context) => format!("{context}\n\n[지금 받은 메시지]\n{text}"),
         None => text,
@@ -1502,10 +1513,7 @@ fn route_mention(state: &mut RoomState, ev: &StoredRow, sender_device: &str, pla
         state.debate.new_topic();
         brief = debate::moderator_brief(&debate::roster_for(state.state_path.as_deref()), &state.debate.own_actor);
     }
-    let context = match (debate::transcript(&state.recent, ev.seq), brief) {
-        (Some(context), Some(brief)) => Some(format!("{context}\n\n{brief}")),
-        (context, brief) => context.or(brief),
-    };
+    let context = Some(GroupContext { exclude_seq: ev.seq, brief });
     offer_text_with(state, ev, sender_device, text, agent, Some("mention"), context, false)
 }
 
@@ -1556,7 +1564,7 @@ fn route_moderated(state: &mut RoomState, ev: &StoredRow, sender_device: &str, p
         skipped("moderator_rate");
         return Ok(None);
     }
-    let context = debate::transcript(&state.recent, ev.seq);
+    let context = Some(GroupContext { exclude_seq: ev.seq, brief: None });
     offer_text_with(state, ev, sender_device, format!("[사회자 질문]\n{body}"), agent, Some("moderator"), context, true)
 }
 
@@ -1565,7 +1573,7 @@ fn route_moderated(state: &mut RoomState, ev: &StoredRow, sender_device: &str, p
 /// any moderator turn; the reply it produces is stamped by the post path.
 fn moderator_turn(ctx: &Ctx, state: &mut RoomState, agent: &mut Responder, due: debate::Due) -> Result<(), BotError> {
     let mut text = debate::moderator_prompt(due);
-    if let Some(context) = debate::transcript(&state.recent, 0) {
+    if let Some(context) = debate::context_for(&state.recent, 0, None, text.len(), responder::PROMPT_MAX_BYTES) {
         text = format!("{context}\n\n{text}");
     }
     let seq = state.cursor;
