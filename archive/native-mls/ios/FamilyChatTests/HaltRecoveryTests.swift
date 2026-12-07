@@ -153,6 +153,29 @@ final class HaltRecoveryTests: XCTestCase {
         XCTAssertFalse(AppModel.canForget(reason: nil))
     }
 
+    // MARK: 닫힌 방은 앱 전체 정지 배너를 띄우지 않는다(#993)
+
+    func testClosedRoomAloneDoesNotHaltTheDevice() async throws {
+        let closed = RoomRecord(room: "siheom", epoch: 3, revision: 19, haltedReason: SyncHaltReason.roomClosed, displayOrder: 0)
+        let (model, _, _) = makeModel(stateStore: RemovableInMemoryStateStore(), rooms: [closed], transport: InMemoryRelay())
+        await model.bootstrap(); model.login(.bearer("t")); await model.refresh()
+        XCTAssertEqual(model.phase, .ready, "a room the owner closed is not a device halt — no app-wide banner")
+        XCTAssertEqual(model.haltedRooms.map(\.room), ["siheom"], "the closed room is still listed (「닫힘」, 「목록에서 지우기」)")
+        model.halt(reason: SyncHaltReason.roomClosed, room: "siheom")
+        XCTAssertEqual(model.phase, .ready, "a room_closed answer while sending does not halt the device either")
+    }
+
+    func testOtherHaltStillRaisesTheBannerNextToAClosedRoom() async throws {
+        let closed = RoomRecord(room: "siheom", epoch: 3, revision: 19, haltedReason: SyncHaltReason.roomClosed, displayOrder: 0)
+        let (model, _, _) = makeModel(stateStore: RemovableInMemoryStateStore(), rooms: [closed, Self.halted], transport: InMemoryRelay())
+        await model.bootstrap(); model.login(.bearer("t")); await model.refresh()
+        XCTAssertEqual(model.phase, .halted(SyncHaltReason.historyGap), "the closed room is skipped, the real halt still shows")
+        XCTAssertTrue(AppModel.blocksDevice(reason: SyncHaltReason.historyGap))
+        XCTAssertTrue(AppModel.blocksDevice(reason: SyncHaltReason.removedFromRoom))
+        XCTAssertFalse(AppModel.blocksDevice(reason: SyncHaltReason.roomClosed))
+        XCTAssertFalse(AppModel.blocksDevice(reason: nil))
+    }
+
     func testForgetRoomIsUnsupportedWhenTheStoreCannotRemoveState() async {
         let (model, _, _) = makeModel(stateStore: InMemoryStateStore(), rooms: [Self.removed])
         await model.bootstrap()
