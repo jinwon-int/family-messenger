@@ -587,6 +587,7 @@ struct RoomView: View {
                    previewSites: model.previewSites,
                    loadLinkPreview: { await model.linkPreviewCard(for: $0) },
                    retry: { Task { await model.retry(outgoingId: item.id, room: room) } },
+                   discard: { Task { await model.discard(outgoingId: item.id, room: room) } },
                    selectText: { selecting = SelectableMessage(text: $0) },
                    reply: isReady && haltedReason == nil ? { startReply(item) } : nil,
                    openReplyTarget: { jumpToReplyTarget($0, proxy) },
@@ -1207,6 +1208,8 @@ struct MessageRow: View {
     var loadLinkPreview: (URL) async -> LinkPreviewStore.Card? = { _ in nil }
     /// 보내는 글이 실패했을 때 「다시 보내기」.
     var retry: () -> Void = {}
+    /// 아직 나가지 않은 글(연결되면 보냅니다·전송 안 됨)의 「삭제」 — 다시 보내지 않고 버린다.
+    var discard: () -> Void = {}
     /// 꾹 누르기 메뉴 「선택해서 복사」 — 방 화면이 창을 띄운다.
     var selectText: (String) -> Void = { _ in }
     /// 꾹 누르기 메뉴 「답장」 — nil 이면 항목 없음(보낼 수 없는 방).
@@ -1306,13 +1309,19 @@ struct MessageRow: View {
         }
     }
 
-    /// 보내는 글의 상태(말풍선 아래): 보내는 중 · 연결되면 보냅니다 · 전송 안 됨 + 다시 보내기.
+    /// 보내는 글의 상태(말풍선 아래): 보내는 중 · 연결되면 보냅니다 + 삭제 · 전송 안 됨 + 다시 보내기 + 삭제.
     @ViewBuilder private var outgoingStatus: some View {
         switch item.outgoing {
         case .sending?:
             Text(Strings.outgoingSending).font(.caption2).foregroundStyle(p.inkDim)
         case .queued?:
-            Label(Strings.outgoingQueued, systemImage: "clock").font(.caption2).foregroundStyle(p.inkDim)
+            HStack(spacing: 4) {
+                Label(Strings.outgoingQueued, systemImage: "clock").foregroundStyle(p.inkDim)
+                Text("·").foregroundStyle(p.inkDim)
+                Button(Strings.outgoingDiscard, action: discard).buttonStyle(.borderless).font(.caption2.weight(.semibold)).foregroundStyle(p.inkDim)
+                    .accessibilityIdentifier("outgoing-discard")
+            }
+            .font(.caption2)
         case .failed(let reason)?:
             // 주의/실패 = 붉은 잉걸 + 글자(디자인 2차 2d: 「전송 안 됨 · 다시 보내기」, 링크 600) — 색만이 아니라 글자로 남긴다.
             // 2차-B B3: 글자 600, 밤은 #F08A70(붉은 잉걸 위 가독).
@@ -1320,6 +1329,9 @@ struct MessageRow: View {
                 Text("\(Strings.outgoingFailed) ·").foregroundStyle(p.warnText)
                 Button(Strings.outgoingRetry, action: retry).buttonStyle(.borderless).font(.caption2.weight(.semibold)).foregroundStyle(p.warnText)
                     .accessibilityIdentifier("outgoing-retry")
+                Text("·").foregroundStyle(p.warnText)
+                Button(Strings.outgoingDiscard, action: discard).buttonStyle(.borderless).font(.caption2.weight(.semibold)).foregroundStyle(p.warnText)
+                    .accessibilityIdentifier("outgoing-discard")
             }
             .font(.caption2.weight(.semibold))
             .accessibilityHint(reason)

@@ -107,6 +107,8 @@ enum Strings {
     static let outgoingQueued = "연결되면 보냅니다"
     static let outgoingFailed = "전송 안 됨"
     static let outgoingRetry = "다시 보내기"
+    /// 아직 나가지 않은 내 글(연결되면 보냅니다·전송 안 됨)을 버린다(오너 요청 2026-12-07).
+    static let outgoingDiscard = "삭제"
     static let outgoingAttachment = "사진·파일 보내는 중"
     /// #497: 위로 읽는 동안 아래에 새 글이 왔다(누르면 최하단).
     static let newMessagesBelow = "새 메시지"

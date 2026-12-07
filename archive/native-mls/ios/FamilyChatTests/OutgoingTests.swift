@@ -658,6 +658,78 @@ extension OutgoingTests {
         XCTAssertTrue(try stores.ownPending.ownPending(room: "family").isEmpty)
     }
 
+    // MARK: - 「삭제」(오너 요청 2026-12-07): 아직 나가지 않은 글을 버리면 연결 뒤에도·재시작 뒤에도 나가지 않는다
+
+    /// outbox 에 보관된 글(clientId 있음)을 지우면 말풍선이 빠지고, 연결이 돌아온 동기화가 같은 바이트를 보내지 않는다.
+    func testDiscardingAStoredQueuedMessageNeverSendsIt() async throws {
+        let stores = RestartableStores()
+        let model = await readyModel(over: stores)
+        await sendFirstSoTheRoomIsListed(model)
+        stores.relay.failNextPosts([.network("lost")])
+        guard case .queued? = await model.send(room: "family", text: "later") else { return XCTFail() }
+        let id = try XCTUnwrap(model.messages(room: "family").last?.id)
+
+        await model.discard(outgoingId: id, room: "family")
+
+        XCTAssertNil(model.outgoing["family"], "the bubble is gone at once")
+        XCTAssertEqual(model.messages(room: "family").map(\.record.body), ["hi"])
+        XCTAssertTrue(try stores.ownPending.ownPending(room: "family").isEmpty, "no material left to restore")
+        await model.refresh()
+        XCTAssertEqual(stores.relay.applicationEvents(room: "family"), 1, "only hi — the stored bytes were not flushed")
+        XCTAssertNil(model.outgoing["family"], "not reopened as a reconciled resend")
+        XCTAssertEqual(model.messages(room: "family").map(\.record.body), ["hi"])
+    }
+
+    /// 지운 글은 앱을 다시 열어도 「연결되면 보냅니다」로 되살아나지 않고 나가지도 않는다.
+    func testDiscardedMessageStaysGoneAfterARestart() async throws {
+        let stores = RestartableStores()
+        let first = await readyModel(over: stores)
+        await sendFirstSoTheRoomIsListed(first)
+        stores.relay.failNextPosts([.network("lost")])
+        guard case .queued? = await first.send(room: "family", text: "later") else { return XCTFail() }
+        await first.discard(outgoingId: try XCTUnwrap(first.messages(room: "family").last?.id), room: "family")
+
+        let second = await readyModel(over: stores)
+
+        XCTAssertNil(second.outgoing["family"])
+        XCTAssertEqual(second.messages(room: "family").map(\.record.body), ["hi"])
+        XCTAssertEqual(stores.relay.applicationEvents(room: "family"), 1)
+    }
+
+    /// outbox 에 들어가기 전에 막힌 글(clientId 없음 — 평문만)을 지우면 연결이 돌아와도 새로 암호화해 보내지 않는다.
+    func testDiscardingAnUnsentQueuedMessageSkipsTheResend() async throws {
+        let (model, relay) = await readyModel()
+        try await relay.stop()
+        _ = await model.send(room: "family", text: "later")
+        let item = try XCTUnwrap(model.messages(room: "family").last)
+        XCTAssertEqual(item.outgoing, .queued)
+
+        await model.discard(outgoingId: item.id, room: "family")
+        XCTAssertNil(model.outgoing["family"])
+
+        try await relay.start()
+        await model.refresh()
+        XCTAssertNil(model.outgoing["family"])
+        XCTAssertTrue(model.messages(room: "family").isEmpty, "nothing was resent")
+        XCTAssertEqual(relay.applicationEvents(room: "family"), 0)
+    }
+
+    /// 「전송 안 됨」 글도 지울 수 있다. 다른 글은 그대로 남는다.
+    func testDiscardingAFailedMessageRemovesOnlyThatBubble() async throws {
+        let (model, _) = await readyModel(joined: false)
+        _ = await model.send(room: "family", text: "one")
+        _ = await model.send(room: "family", text: "two")
+        let items = model.messages(room: "family")
+        XCTAssertEqual(items.map(\.record.body), ["one", "two"])
+        guard case .failed? = items[0].outgoing else { return XCTFail("\(items.map(\.outgoing))") }
+
+        await model.discard(outgoingId: items[0].id, room: "family")
+
+        let left = model.messages(room: "family")
+        XCTAssertEqual(left.map(\.record.body), ["two"])
+        XCTAssertEqual(left.map(\.id), [items[1].id])
+    }
+
     /// 재료는 있는데 outbox 항목이 이미 `sent`(기록 전에 죽음)거나 없다 — 포기하고 치운다(종전과 같다, 되풀이 없음).
     func testOrphanedMaterialIsDroppedQuietly() async throws {
         let stores = RestartableStores()
