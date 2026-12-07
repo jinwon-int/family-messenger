@@ -448,6 +448,27 @@ test('#837 실패하면 그 말풍선이 「전송 안 됨」이 되고, 다시 
   assert.deepEqual(r.posted, ['다시 갈 글', '다시 갈 글'], '다시 보내기는 새로 암호화해 한 번 더 POST');
 });
 
+test('「삭제」(오너 2026-12-07): 「전송 안 됨」 말풍선을 지우면 다시 보내지 않고, 다른 글은 그대로다', async t => {
+  const r = sendRelay({post: (_payload, n) => (n === 1 ? {status: 500, body: {error: 'internal'}} : null)});
+  const h = launch(t, {dev: device([family()]), net: r.net});
+  await until(() => ready(h), '시작 마무리');
+  assert.equal(await h.shell().room.onSend('지울 글'), true);
+  await until(() => mine(h.shell().room).some(e => e.state === 'failed'), '전송 안 됨');
+  const failed = mine(h.shell().room)[0];
+  // 보내는 중인 글은 지우지 않는다(이미 릴레이로 가는 중일 수 있다) — 실패한 글만.
+  failed.state = 'sending';
+  h.shell().room.onDiscardSend(failed);
+  assert.equal(mine(h.shell().room).length, 1, '실패 상태가 아닌 글은 그대로');
+  failed.state = 'failed';
+  h.shell().room.onDiscardSend(failed);
+  assert.deepEqual(mine(h.shell().room), [], '실패 말풍선이 사라졌다');
+  assert.deepEqual(bodies(h.shell().room), ['안녕', '잘 받았어요'], '받은 글은 그대로');
+  assert.equal(await h.shell().room.onSend('다음 글'), true);
+  await until(() => mine(h.shell().room).every(e => e.state === null) && mine(h.shell().room).length === 1, '다음 글 확정');
+  assert.deepEqual(mine(h.shell().room).map(e => e.body), ['다음 글']);
+  assert.deepEqual(r.posted, ['지울 글', '다음 글'], '지운 글은 다시 POST 하지 않는다');
+});
+
 test('#837 릴레이가 이미 있는 seq 로 답해도(겹쳐 받음) 말풍선은 하나만 남는다', async t => {
   // seq 2 는 보관 이력에 이미 있는 내 글 — 릴레이가 그 seq 를 다시 돌려주는 경우(중복 POST 의 duplicate 응답).
   const r = sendRelay({post: () => ({status: 201, body: {seq: 2, epoch: 1, duplicate: true}})});
@@ -464,6 +485,10 @@ test('#837 화면 배선: 말풍선 아래 전송 상태와 「다시 보내기�
   assert.match(ui, /entry\.state === 'sending' \|\| entry\.state === 'queued' \|\| entry\.state === 'failed'/);
   assert.match(ui, /const retrySend = sendState === 'failed' && onRetrySend/);
   assert.match(ui, /\(entry\) => liveProps\.get\(screen\)\?\.onRetrySend\?\.\(entry\)/);
+  // 「삭제」도 실패한 내 글에만, 같은 최신 핸들러 경로로.
+  assert.match(ui, /const discardSend = sendState === 'failed' && onDiscardSend/);
+  assert.match(ui, /\(entry\) => liveProps\.get\(screen\)\?\.onDiscardSend\?\.\(entry\)/);
+  assert.match(ui, /retrySend, discardSend\), signature\)/);
 });
 
 // ---- #868 · #869: 폐기·예전 기기 ----

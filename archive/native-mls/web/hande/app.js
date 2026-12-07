@@ -245,7 +245,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
         // #837: 글 보내기는 작성창을 잠그지 않는다(말풍선이 「보내는 중」을 보인다) — 잠그는 것은 첨부 전송뿐.
         // #813: 릴레이와 어긋난 방(room.js S.diverged)은 머리 아래 안내를 둔다 — 알리기만 한다.
         // #980: 동기화가 멈춘 방(room.js S.stall.shown)도 같은 자리에 — 어긋남이 먼저.
-        notice: S.diverged ? {text: strings.room.relayDiverged, tone: 'warn'} : S.stall?.shown ? {text: strings.room.syncStalled, tone: 'warn'} : null, sending: S.transferring, onRetrySend: entry => retrySend(roomId, entry),
+        notice: S.diverged ? {text: strings.room.relayDiverged, tone: 'warn'} : S.stall?.shown ? {text: strings.room.syncStalled, tone: 'warn'} : null, sending: S.transferring, onRetrySend: entry => retrySend(roomId, entry), onDiscardSend: entry => discardSend(roomId, entry),
         // #766 B: 저장분으로 먼저 그린 방은 첫 sync 시도가 끝날 때까지 작성창·선택지를 잠근다(room.js S.live — 보내기 전제는 예전 그대로).
         syncing: S.joined && !S.halted && !S.live,
         // 에이전트 선택지(#620): open·answered 인 에이전트 글만. 카드의 [보내기]는 작성창과 같은 sendText 로 줄마다 `"N. 라벨"`(#624)을 보낸다
@@ -1047,6 +1047,13 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     try { R.session.checkSend(); } catch (error) { status(error.message, 'danger'); return; }
     removeEntry(R, entry);
     queueSend(roomId, R, entry.body);
+  }
+  /** 「삭제」(오너 요청 2026-12-07): 실패한 말풍선을 다시 보내지 않고 지운다. 웹의 실패 글은 메모리에만 있고 자동 재전송도 없어 목록에서 빼면 끝이다. */
+  function discardSend(roomId, entry) {
+    const R = app.rooms.get(roomId);
+    if (!R || entry?.state !== 'failed' || !R.entries.includes(entry)) return;
+    removeEntry(R, entry);
+    render();
   }
   async function sendAttachment(file) {
     const s = cur();

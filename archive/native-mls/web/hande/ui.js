@@ -1162,7 +1162,7 @@ const askOnly = (text) => {
   return blocks.length > 0 && blocks.every((b) => b.type === 'ask');
 };
 
-function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, links = FALLBACK_LINKS, onRetrySend = null) {
+function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, links = FALLBACK_LINKS, onRetrySend = null, onDiscardSend = null) {
   const time = formatTime(entry.ts);
   // 전송 상태(2차-B B3): entry.state 'sending'(보내는 중, #837) · 'queued'(연결되면 보냄) · 'failed'(전송 안 됨) 가 오면 내 말풍선의 면·선과
   // 아래 줄이 바뀐다. app.js 는 누르는 즉시 'sending' 말풍선을 올리고, 실패하면 'failed' + 「다시 보내기」(onRetrySend). 웹 글 보내기에는 대기열이 없어 'queued' 는 오지 않는다.
@@ -1225,6 +1225,10 @@ function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, l
   const retrySend = sendState === 'failed' && onRetrySend
     ? el('button', { type: 'button', class: 'ghost small retry-send', 'data-testid': 'retry-send', onclick: () => onRetrySend(entry) }, strings.chat.retrySend)
     : null;
+  // 「삭제」(오너 요청 2026-12-07, iOS AppModel.discard 와 같은 결): 실패한 말풍선을 다시 보내지 않고 버린다. 웹의 실패 글은 메모리에만 있다.
+  const discardSend = sendState === 'failed' && onDiscardSend
+    ? el('button', { type: 'button', class: 'ghost small discard-send', 'data-testid': 'discard-send', onclick: () => onDiscardSend(entry) }, strings.chat.discardSend)
+    : null;
   const alertId = entry.kind === 'text' && isFleetDevice(entry.sender) ? parseAlertRefs(entry.body).self : null;   // alert-refs-v1 이동 대상 표시
   // 직접 답변 카드가 열려 있으면 본문의 「직접 답변」 줄은 카드로 옮긴다(styles.css .turn-ask-open — 복사 글은 그대로). 본문이 그 줄뿐이면 본문을 안 그린다.
   const askOpen = choice?.state === 'ask';
@@ -1238,7 +1242,7 @@ function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, l
     preview,
     choiceCard(choice, entry),
     foot ? el('span', { class: 'foot' }, foot) : null,
-    retrySend), signature);
+    retrySend, discardSend), signature);
 }
 
 /**
@@ -1285,7 +1289,7 @@ function activityRows(statuses, typing) {
  * choices: entry 키 → 선택지 상태(#620, app.js 가 open·answered 인 에이전트 글만 넣는다).
  * links: preview-sites.js 링크 집합(#690) — 없으면 폴백(v1).
  */
-function timelineRows(timeline, onOpenAttachment, onRetryPreview = null, choices = null, links = FALLBACK_LINKS, onRetrySend = null) {
+function timelineRows(timeline, onOpenAttachment, onRetryPreview = null, choices = null, links = FALLBACK_LINKS, onRetrySend = null, onDiscardSend = null) {
   const rows = [];
   let day = '';
   for (const entry of timeline) {
@@ -1294,7 +1298,7 @@ function timelineRows(timeline, onOpenAttachment, onRetryPreview = null, choices
       day = key;
       rows.push(signed(el('li', { class: 'day-divider', 'data-key': `day:${key}`, role: 'separator' }, el('span', {}, dayLabel(entry.ts))), key));
     }
-    rows.push(bubble(entry, onOpenAttachment, onRetryPreview, choices?.get(entry.key) ?? null, links, onRetrySend));
+    rows.push(bubble(entry, onOpenAttachment, onRetryPreview, choices?.get(entry.key) ?? null, links, onRetrySend, onDiscardSend));
   }
   return rows;
 }
@@ -1576,7 +1580,7 @@ function buildRoom(room) {
   JSON.stringify([room.name, room.roomId, participantCount(members), Boolean(room.halted), room.halted?.reason ?? null, Boolean(room.joined), Boolean(room.onOpenBox), typeof room.muted === 'boolean' ? room.muted : null, room.fire ?? null]));
   const notice = room.notice?.text ? signed(el('p', { class: `status ${room.notice.tone || 'info'}`, role: 'status', 'data-part': 'notice' }, room.notice.text), JSON.stringify(room.notice)) : null;
   const list = el('ul', { class: 'timeline', tabindex: '-1', 'aria-live': 'polite', 'aria-label': strings.chat.timelineLabel, 'data-testid': 'timeline' },
-    room.timeline.length === 0 ? signed(el('li', { class: 'empty', 'data-key': 'empty' }, strings.chat.empty), 'empty') : timelineRows(room.timeline, room.onOpenAttachment, room.onRetryPreview ?? null, room.choices ?? null, room.links ?? FALLBACK_LINKS, (entry) => liveProps.get(screen)?.onRetrySend?.(entry)),
+    room.timeline.length === 0 ? signed(el('li', { class: 'empty', 'data-key': 'empty' }, strings.chat.empty), 'empty') : timelineRows(room.timeline, room.onOpenAttachment, room.onRetryPreview ?? null, room.choices ?? null, room.links ?? FALLBACK_LINKS, (entry) => liveProps.get(screen)?.onRetrySend?.(entry), (entry) => liveProps.get(screen)?.onDiscardSend?.(entry)),
     activityRows(room.statuses, room.typingPeople));
   const badge = el('button', { type: 'button', class: 'new-messages', hidden: true, onclick: () => { list.scrollTop = list.scrollHeight; badge.hidden = true; } }, strings.chat.newMessages);
   list.addEventListener('scroll', () => { if (isNearBottom(list)) badge.hidden = true; syncTurnDock(list.closest('.room-screen')); }, { passive: true });

@@ -2108,6 +2108,30 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// 「삭제」(오너 요청 2026-12-07): 아직 나가지 않은 내 글(「연결되면 보냅니다」·「전송 안 됨」)을 버린다 — 다시 보내지 않는다.
+    /// 화면에서만 지우면 연결이 돌아왔을 때 `flushOutbox`(같은 바이트)·`resendUnsent`(평문)가 그대로 보내고, 재시작하면
+    /// `restoreOwnPending` 이 되살린다. 그래서 `serial` 안에서(동기화 바퀴의 재전송과 겹치지 않게) 세 곳을 모두 치운다:
+    /// outbox 항목은 닫고(reconciled — 재전송 대상인 pending 에서 빠진다), 기록 재료(own_pending)와 평문(`unconfirmed`)을 지운 뒤 말풍선을 뺀다.
+    /// 「보내는 중」은 지우지 않는다(이미 릴레이로 가는 중일 수 있다). 차례를 기다리는 사이에 나가 버렸으면(`.sent` 가 말풍선을 거뒀다) 할 일이 없다.
+    func discard(outgoingId: Int64, room: RoomID) async {
+        guard let message = outgoing[room]?.first(where: { $0.id == outgoingId }), message.state != .sending else { return }
+        do {
+            try await serial.run { () async throws -> Void in
+                guard let current = self.outgoing[room]?.first(where: { $0.id == outgoingId }), current.state != .sending else { return }
+                if let clientId = current.clientId {
+                    if try self.deps.outbox.entry(room: room, clientId: clientId)?.status == .pending {
+                        try self.deps.outbox.mark(room: room, clientId: clientId, status: .reconciled)
+                    }
+                    try self.deps.ownPending?.removeOwnPending(room: room, clientId: clientId)
+                    self.unconfirmed.removeValue(forKey: clientId)
+                }
+                self.removeOutgoing(id: outgoingId, room: room)
+            }
+        } catch {
+            lastError = "\(error)"
+        }
+    }
+
     /// #665: 설명자만 남은 file-v2 글을 다시 보낸다(`RoomSyncEngine.resend(fileV2Descriptor:)`). 기록은 설명자 행(.fileV2).
     private func resendFileV2(room: RoomID, descriptor: Data, mime: String) async -> SendOutcome? {
         var pending = PendingOwn(room: room, kind: .fileV2, body: mime, attachment: nil)

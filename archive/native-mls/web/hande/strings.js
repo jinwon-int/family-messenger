@@ -473,6 +473,7 @@ export const strings = {
     // 내 말풍선 아래 전송 상태(#837 — iOS Strings.outgoing* 와 같은 말). 'queued' 는 웹 글 보내기에 대기열이 없어 지금은 쓰지 않는다.
     sendState: { sending: '보내는 중…', queued: '연결되면 보냅니다', failed: '전송 안 됨' },
     retrySend: '다시 보내기',
+    discardSend: '삭제',
     // #913: 에이전트 「직접 답변」 줄(선택지 없는 필수 질문) 앞 라벨 — iOS Strings.directAnswerLabel · Android Strings.directAnswerLabel 과 같은 말.
     directAnswerLabel: '직접 답변',
     back: '대화 목록으로',
