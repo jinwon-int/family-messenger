@@ -14,7 +14,10 @@
 //!   or skips.
 //! - [`RelayDiverged`] (#813 phase 1): the relay is behind this device — its
 //!   room epoch below the group's ([`epoch_regressed`], S1), or a 403
-//!   `not_a_member` while the group lists this device (S3). Reported only.
+//!   `not_a_member` while the group lists this device (S3), or (#942 S4) a run
+//!   of [`UNDECRYPTABLE_RUN_THRESHOLD`] distinct applications this device
+//!   cannot decrypt at its own epoch — a device that was off while the relay
+//!   lost commits and is now on another branch of the same epoch. Reported only.
 //!
 //! The crate still does not link the MLS facade: a host adapts its group
 //! object to [`MlsGroup`]. Transport, logging, halt markers, state files and
@@ -171,6 +174,10 @@ pub struct RoomSync {
     /// #813 S3: a 403 `not_a_member` (POST or ack) waiting for the next page
     /// to confirm this device still lists itself after catching up.
     pub refused_member: bool,
+    /// #942 S4: the distinct applications (`sha256`, or `seq:<n>` when the
+    /// relay sent none) this device failed to decrypt at its own MLS epoch
+    /// since the last success or applied commit in this room. Memory only.
+    pub undecryptable_run: Vec<String>,
 }
 
 /// #813 phase 1: which signal found the relay behind this device.
@@ -181,6 +188,9 @@ pub enum DivergedReason {
     /// S3: the relay refused this device as `not_a_member` while its own
     /// group — caught up with the relay's log — still lists it.
     NotAMember,
+    /// #942 S4: [`UNDECRYPTABLE_RUN_THRESHOLD`] distinct applications in a row
+    /// that this device cannot decrypt although they carry its own epoch.
+    UndecryptableRun,
 }
 
 impl DivergedReason {
@@ -189,6 +199,7 @@ impl DivergedReason {
         match self {
             DivergedReason::EpochRegressed => "epoch_regressed",
             DivergedReason::NotAMember => "not_a_member",
+            DivergedReason::UndecryptableRun => "undecryptable_run",
         }
     }
 }
@@ -216,6 +227,33 @@ pub struct RelayDiverged {
 pub fn epoch_regressed(relay_epoch: i64, local_epoch: Option<u64>) -> Option<RelayDiverged> {
     let local_epoch = i64::try_from(local_epoch?).unwrap_or(i64::MAX);
     (relay_epoch < local_epoch).then_some(RelayDiverged { reason: DivergedReason::EpochRegressed, relay_epoch, local_epoch })
+}
+
+/// #942 S4 (owner choice A1, 2026-12-07): how many distinct same-epoch
+/// applications in a row, with no successful decrypt in between, mark a room.
+pub const UNDECRYPTABLE_RUN_THRESHOLD: usize = 3;
+
+/// #942 S4: count one undecryptable application; `true` once the run reaches
+/// [`UNDECRYPTABLE_RUN_THRESHOLD`].
+///
+/// Only rows that carry this device's own MLS epoch count. A device that was
+/// off while the relay lost commits, and came back after new commits brought
+/// the relay's epoch level with or past its own, sits on another branch of the
+/// same epoch number: S1 no longer fires, but nothing posted at that epoch
+/// decrypts. What does not count, because normal operation produces it:
+/// - a row from an older epoch (a late message from before a removal, or from
+///   before this device's last merge);
+/// - the same ciphertext again (a retried post — same `sha256`);
+/// - this device's own rows ([`poll`] hands those to the host before decrypting).
+fn count_undecryptable(sync: &mut RoomSync, ev: &StoredRow, local_epoch: Option<u64>) -> bool {
+    if local_epoch.and_then(|e| i64::try_from(e).ok()) != Some(ev.epoch) {
+        return false;
+    }
+    let key = if ev.sha256.is_empty() { format!("seq:{}", ev.seq) } else { ev.sha256.clone() };
+    if !sync.undecryptable_run.contains(&key) {
+        sync.undecryptable_run.push(key);
+    }
+    sync.undecryptable_run.len() >= UNDECRYPTABLE_RUN_THRESHOLD
 }
 
 /// The relay refuses this device as a room member (403 `not_a_member`).
@@ -366,6 +404,8 @@ pub fn poll<H: RoomHost>(host: &mut H, own: &str) -> Result<(), RelayError> {
                 match outcome {
                     CommitOutcome::Rejected => host.report(SyncEvent::Rejected { seq: ev.seq, kind: "commit", bytes: ev.bytes.len() }),
                     CommitOutcome::Applied { report, members, outer_checked } => {
+                        // #942 S4: a new epoch starts a new run.
+                        sync.undecryptable_run.clear();
                         host.report(SyncEvent::CommitApplied { ev, report: &report, members: &members, outer_checked });
                     }
                     CommitOutcome::Refused(refusal) => {
@@ -381,10 +421,24 @@ pub fn poll<H: RoomHost>(host: &mut H, own: &str) -> Result<(), RelayError> {
                 host.sync().dirty = true;
                 match outcome {
                     Ok((sender, plaintext)) => {
+                        // #942 S4: one success ends the run and clears its verdict.
+                        let sync = host.sync();
+                        sync.undecryptable_run.clear();
+                        if sync.diverged.as_ref().is_some_and(|d| d.reason == DivergedReason::UndecryptableRun) {
+                            sync.diverged = None;
+                        }
                         host.report(SyncEvent::Application { ev, sender: &sender, bytes: plaintext.len() });
                         host.application(ev, sender, plaintext)?;
                     }
-                    Err(()) => host.report(SyncEvent::Undecryptable { seq: ev.seq, bytes: ev.bytes.len() }),
+                    Err(()) => {
+                        let local_epoch = host.group().epoch();
+                        let sync = host.sync();
+                        // An S1/S3 verdict already set is kept: it is the cause.
+                        if count_undecryptable(sync, ev, local_epoch) && sync.diverged.is_none() {
+                            sync.diverged = Some(RelayDiverged { reason: DivergedReason::UndecryptableRun, relay_epoch: sync.epoch, local_epoch: ev.epoch });
+                        }
+                        host.report(SyncEvent::Undecryptable { seq: ev.seq, bytes: ev.bytes.len() });
+                    }
                 }
             }
             // Everything before our Welcome (commits that formed the group,
@@ -1023,6 +1077,101 @@ mod tests {
         assert_eq!(host.sync.epoch, 2, "sends keep the relay's epoch (CAS)");
         poll(&mut host, "bot").expect("relay caught up");
         assert_eq!(host.sync.diverged, None);
+    }
+
+    /// #942 S4: an application row with its `sha256` set (the relay always sends one).
+    fn app_row(seq: i64, epoch: i64, bytes: &[u8], sha: &str) -> StoredRow {
+        StoredRow { sha256: sha.into(), ..row(seq, "owner", "application", epoch, bytes) }
+    }
+
+    /// #942 S4 (owner A1): three distinct applications at this device's own
+    /// epoch that it cannot decrypt, with no success in between, mark the room
+    /// — the device that was off while the relay lost commits and is now on
+    /// another branch of the same epoch (S1 is silent: relay epoch == group's).
+    /// Two are not enough. Notify only: nothing halts, the page is still read.
+    #[test]
+    fn poll_flags_a_run_of_undecryptable_applications_at_the_own_epoch() {
+        let mut host = ScriptHost::new(true, 10, vec![
+            events(3, 1, vec![app_row(11, 3, b"x1", "a1"), app_row(12, 3, b"x2", "a2")]),
+            events(3, 1, vec![app_row(13, 3, b"x3", "a3")]),
+        ]);
+        host.group.epoch = Some(3);
+        poll(&mut host, "bot").expect("two");
+        assert_eq!(host.sync.diverged, None, "two are not a run");
+        poll(&mut host, "bot").expect("three");
+        assert_eq!(host.sync.diverged, Some(RelayDiverged { reason: DivergedReason::UndecryptableRun, relay_epoch: 3, local_epoch: 3 }));
+        assert_eq!(DivergedReason::UndecryptableRun.as_str(), "undecryptable_run");
+        assert!(!host.sync.halted && host.halts.is_empty(), "notify only");
+        assert_eq!(host.log, ["undecryptable 11", "undecryptable 12", "undecryptable 13"]);
+    }
+
+    /// #942 S4: what normal operation produces does not count — rows from an
+    /// older epoch (a late message from before a removal or before the last
+    /// merge) and the same ciphertext again (a retried post). A row without a
+    /// `sha256` is told apart by its seq.
+    #[test]
+    fn poll_does_not_count_old_epochs_or_repeated_ciphertexts() {
+        let mut host = ScriptHost::new(true, 10, vec![events(3, 1, vec![
+            app_row(11, 2, b"x1", "a1"), app_row(12, 2, b"x2", "a2"), app_row(13, 1, b"x3", "a3"),
+            app_row(14, 3, b"x4", "dup"), app_row(15, 3, b"x4", "dup"), app_row(16, 3, b"x4", "dup"),
+        ])]);
+        host.group.epoch = Some(3);
+        poll(&mut host, "bot").expect("page");
+        assert_eq!(host.sync.diverged, None);
+        assert_eq!(host.sync.undecryptable_run, ["dup"]);
+        let mut host = ScriptHost::new(true, 10, vec![events(3, 1, vec![
+            app_row(11, 3, b"x1", ""), app_row(12, 3, b"x2", ""), app_row(13, 3, b"x3", ""),
+        ])]);
+        host.group.epoch = Some(3);
+        poll(&mut host, "bot").expect("page");
+        assert_eq!(host.sync.undecryptable_run, ["seq:11", "seq:12", "seq:13"]);
+        assert_eq!(host.sync.diverged.map(|d| d.reason), Some(DivergedReason::UndecryptableRun));
+    }
+
+    /// #942 S4: a successful decrypt or an applied commit ends the run; a
+    /// success also clears an S4 verdict (the branch healed). Fail, fail,
+    /// success, fail, fail is not a run.
+    #[test]
+    fn a_success_or_an_applied_commit_resets_the_run() {
+        let mut host = ScriptHost::new(true, 10, vec![
+            events(3, 1, vec![app_row(11, 3, b"x1", "a1"), app_row(12, 3, b"x2", "a2"), app_row(13, 3, b"ok:hi", "a3"),
+                              app_row(14, 3, b"x4", "a4"), app_row(15, 3, b"x5", "a5")]),
+        ]);
+        host.group.epoch = Some(3);
+        poll(&mut host, "bot").expect("page");
+        assert_eq!(host.sync.diverged, None);
+        assert_eq!(host.sync.undecryptable_run, ["a4", "a5"]);
+        // A run that reached the threshold is cleared by the next success.
+        let mut host = ScriptHost::new(true, 10, vec![
+            events(3, 1, vec![app_row(11, 3, b"x1", "a1"), app_row(12, 3, b"x2", "a2"), app_row(13, 3, b"x3", "a3")]),
+            events(3, 1, vec![app_row(14, 3, b"ok:back", "a4")]),
+        ]);
+        host.group.epoch = Some(3);
+        poll(&mut host, "bot").expect("run");
+        assert!(host.sync.diverged.is_some());
+        poll(&mut host, "bot").expect("success");
+        assert_eq!(host.sync.diverged, None);
+        assert!(host.sync.undecryptable_run.is_empty());
+        // An applied commit starts a new epoch and a new run.
+        let mut host = ScriptHost::new(true, 4, vec![events(2, 1, vec![
+            app_row(5, 1, b"x1", "a1"), app_row(6, 1, b"x2", "a2"), row(7, "owner", "commit", 1, b"c"), app_row(8, 2, b"x3", "a3"),
+        ])]);
+        host.group.epoch = Some(1);
+        poll(&mut host, "bot").expect("page");
+        assert_eq!(host.group.epoch, Some(2));
+        assert_eq!(host.sync.undecryptable_run, ["a3"]);
+        assert_eq!(host.sync.diverged, None);
+    }
+
+    /// #942 S4: an S1 verdict already set is the cause and is kept.
+    #[test]
+    fn a_run_does_not_replace_an_earlier_verdict() {
+        let mut host = ScriptHost::new(true, 10, vec![events(2, 1, vec![
+            app_row(11, 3, b"x1", "a1"), app_row(12, 3, b"x2", "a2"), app_row(13, 3, b"x3", "a3"),
+        ])]);
+        host.group.epoch = Some(3);
+        poll(&mut host, "bot").expect("page");
+        assert_eq!(host.sync.diverged.map(|d| d.reason), Some(DivergedReason::EpochRegressed));
     }
 
     /// #813 S3: a 403 `not_a_member` counts once the next page shows this

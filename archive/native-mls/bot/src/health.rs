@@ -371,6 +371,10 @@ mod tests {
         rooms[0].relay_diverged = Some(RelayDiverged { reason: DivergedReason::EpochRegressed, relay_epoch: 2, local_epoch: 3 });
         assert!(h.observe(&rooms, 143, t0 + Duration::from_secs(7) + HEARTBEAT).unwrap(), "relay_diverged writes");
         assert_eq!(read(h.path())["rooms"][0]["relay_diverged"], serde_json::json!({"reason": "epoch_regressed", "relay_epoch": 2, "local_epoch": 3}));
+        // #942 S4: the new reason rides the same field (the operator alert reads it).
+        rooms[0].relay_diverged = Some(RelayDiverged { reason: DivergedReason::UndecryptableRun, relay_epoch: 3, local_epoch: 3 });
+        assert!(h.observe(&rooms, 144, t0 + Duration::from_secs(8) + HEARTBEAT).unwrap(), "a new reason writes");
+        assert_eq!(read(h.path())["rooms"][0]["relay_diverged"], serde_json::json!({"reason": "undecryptable_run", "relay_epoch": 3, "local_epoch": 3}));
     }
 
     /// Atomic: no tmp left behind, mode 0640, the old file replaced whole.
