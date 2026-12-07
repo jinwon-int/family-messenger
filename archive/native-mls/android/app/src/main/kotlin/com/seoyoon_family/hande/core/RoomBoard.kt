@@ -3,7 +3,7 @@
 package com.seoyoon_family.hande.core
 
 object RoomBoard {
-    /** 상태 열 한 칸 — 하나만: 상태 알약(정지·참여 대기) > 답변 필요 > 새 글 > 작업 중·대기 중 > 시각. */
+    /** 상태 열 한 칸 — 하나만: 상태 알약(정지·참여 대기) > 답변 필요 > 작업 중 > 새 글 > 대기 중 > 시각(작업 중의 중간 말풍선이 「작업 중」을 가리지 않게). */
     enum class Status { STATE, ANSWER, UNREAD, WORKING, WAITING, TIME }
 
     /** 웹 `roomStatusKind(room, slot)` — 꺼진 자리·참여 전은 미리보기 자리(`RoomListSlot`)가 이미 앞선다. */
@@ -11,8 +11,8 @@ object RoomBoard {
         RoomListSlot.Kind.HALTED, RoomListSlot.Kind.NOT_JOINED -> Status.STATE
         RoomListSlot.Kind.ANSWER -> Status.ANSWER
         else -> when {
-            unread -> Status.UNREAD
             slot == RoomListSlot.Kind.WORKING -> Status.WORKING
+            unread -> Status.UNREAD
             slot == RoomListSlot.Kind.WAITING -> Status.WAITING
             else -> Status.TIME
         }

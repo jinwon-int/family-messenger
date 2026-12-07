@@ -19,13 +19,15 @@ test('activityOf: Working 은 작업 중 + 도구 줄, 결과 대기는 대기 �
 
 const slot = (room) => roomPreviewSlot({ preview: 'p', ...room });
 
-test('roomStatusKind: 하나만 — 상태 알약 > 답변 필요 > 새 글 > 작업 중·대기 중 > 시각', () => {
+test('roomStatusKind: 하나만 — 상태 알약 > 답변 필요 > 작업 중 > 새 글 > 대기 중 > 시각', () => {
   const answer = { mode: 'one', count: 2, number: 1, label: 'A' };
   const kind = (room) => roomStatusKind(room, slot(room));
   assert.equal(kind({ state: 'halted', unread: true, answer }), 'state');
   assert.equal(kind({ state: 'pending' }), 'state');
   assert.equal(kind({ state: 'joined', unread: true, answer, working: '⏳ Working' }), 'answer');
-  assert.equal(kind({ state: 'joined', unread: true, working: '⏳ Working' }), 'unread');
+  assert.equal(kind({ state: 'joined', unread: true, working: '⏳ Working' }), 'working');
+  assert.equal(kind({ state: 'joined', unread: true, working: '⏳ 대기 중 · PR #1 CI' }), 'unread');
+  assert.equal(kind({ state: 'joined', unread: true }), 'unread');
   assert.equal(kind({ state: 'joined', working: '⏳ Working | Bash: ls' }), 'working');
   assert.equal(kind({ state: 'joined', working: '⏳ 대기 중 · PR #1 CI' }), 'waiting');
   assert.equal(kind({ state: 'joined', time: '방금' }), 'time');

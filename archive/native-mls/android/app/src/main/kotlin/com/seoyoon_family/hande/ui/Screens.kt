@@ -1265,7 +1265,7 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
     // §7.1(#954): 열린 카드가 없을 때만 마지막 글의 「직접 답변」을 본다(웹 `roomAnswerNeeded ?? roomAskNeeded` 와 같은 순서).
     val ask = remember(r.messages, answer) { if (answer == null) AgentChoices.roomAsk(r.messages) else null }
     val slot = RoomListSlot.kind(halted = halted, joined = r.joined, working = r.working, answer = answer, ask = ask)
-    // 4차 1a(#954 ⑤): 오른쪽 상태 열 한 칸 — 상태 알약 > 답변 필요 > 새 글 > 작업 중·대기 중(> 시각: Android 화면 모델에는 시각이 없다).
+    // 4차 1a(#954 ⑤): 오른쪽 상태 열 한 칸 — 상태 알약 > 답변 필요 > 작업 중 > 새 글 > 대기 중(> 시각: Android 화면 모델에는 시각이 없다).
     val status = RoomBoard.statusKind(slot, r.unread)
     // 왼쪽 표지 종류(웹 app.js `kind`): 명단이 화면 모델에 없어 좌석 점처럼 보관된 글의 보낸 이로 가늠한다.
     val kind = remember(r.messages) { RoomBoard.roomKind(r.messages.map { it.sender }) }

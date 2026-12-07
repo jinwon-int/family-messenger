@@ -8,7 +8,7 @@ public enum RoomBoard {
         case agent, person, service
     }
 
-    /// 행 오른쪽 상태 열 — 하나만: 상태 알약(정지·닫힘) > 답변 필요 > 새 글 > 작업 중 · 대기 중 > 시각.
+    /// 행 오른쪽 상태 열 — 하나만: 상태 알약(정지·닫힘) > 답변 필요 > 작업 중 > 새 글 > 대기 중 > 시각.
     public enum Status: String, Equatable, CaseIterable {
         case state, answer, unread, working, waiting, time
     }
@@ -27,11 +27,10 @@ public enum RoomBoard {
     public static func status(out: Bool, answer: Bool, unread: Bool, activity: StatusActivity?) -> Status {
         if out { return .state }
         if answer { return .answer }
+        // 작업 중의 중간 말풍선이 새 글로 들어와 「작업 중」을 가리지 않게 작업 중이 새 글보다 앞선다(대기 중은 새 글 뒤).
+        if let activity, activity.kind != .waiting { return .working }
         if unread { return .unread }
-        if let activity {
-            if activity.kind == .waiting { return .waiting }
-            return .working
-        }
+        if activity?.kind == .waiting { return .waiting }
         return .time
     }
 
