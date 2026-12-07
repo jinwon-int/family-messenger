@@ -547,7 +547,10 @@ export function createRoomSession({room, device, database, worker, relay, storag
     S.fingerprint = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', Uint8Array.from(opened.result.public_key))));
     S.wcursor = opened.result.cursor;
     if (opened.result.fresh) resetState();
-    if (startSeq !== null && S.relaySeq >= startSeq) { S.relaySeq = startSeq - 1; S.joined = false; save(); }
+    // A device that is not (or no longer) joined reads from just before its Welcome: everything earlier is not its to
+    // read, and starting at 0 made the relay page from this device's old ack cursor — 500 events per sync, so an
+    // adoption after a long stall (2026-12-07 gongyung: 47797 → Welcome 53158) failed before reaching the Welcome.
+    if (startSeq !== null && (S.relaySeq >= startSeq || !S.joined)) { S.relaySeq = startSeq - 1; S.joined = false; save(); }
     return {fresh: opened.result.fresh === true};
   }
   /** `connect: false`(#766 B) 는 저장분(명단·보관된 대화)까지만 올리고 돌아온다 — 릴레이 왕복은 호출자가 뒤에 connect() 로. */

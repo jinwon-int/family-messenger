@@ -182,7 +182,7 @@ test('open with replace drops a group-less store and startSeq rewinds the cursor
   assert.equal(opened.fresh, true);
   assert.deepEqual(w.reset, ['family-mls-synthetic-hande-family'], 'reset_room before the lobby clone');
   assert.equal(w.opened.at(-1).from, 'lobby');
-  assert.equal(s.state.relaySeq, 0, 'fresh store: state reset');
+  assert.equal(s.state.relaySeq, 40, 'fresh store: state reset, cursor just before the Welcome');
   // A store that already holds a group is never replaced.
   const {bridge: b2, w: w2} = fakeWorker({fresh: false, group: ['owner-web-aaaaaa']});
   const st2 = memStorage();
@@ -205,7 +205,7 @@ test('open with replace + discard resets a joined store (superseded membership, 
   assert.deepEqual(w.reset, ['family-mls-synthetic-hande-family'], 'joined store reset before the lobby clone');
   assert.equal(w.opened.at(-1).from, 'lobby');
   assert.equal(s.state.joined, false);
-  assert.equal(s.state.relaySeq, 0);
+  assert.equal(s.state.relaySeq, 53157, 'reads from just before the Welcome, not from the old ack cursor');
   // Without discard the same joined store is kept (unchanged behaviour).
   const {bridge: b2, w: w2} = fakeWorker({fresh: false, group: ['owner-web-aaaaaa']});
   const st2 = memStorage();
