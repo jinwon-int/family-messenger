@@ -50,6 +50,7 @@ use native_mls_host::room::history_gap;
 use native_mls_host::room::RELAY_BACKOFF_MAX;
 use crate::attachment;
 use crate::attachment_out;
+use crate::debate;
 use crate::health;
 use crate::mention;
 use crate::reply_quote::{self, Recent};
@@ -258,6 +259,8 @@ struct RoomState {
     /// #728: this room's recent plaintexts (agent mode only; memory only,
     /// wiped on drop) so a ReplyQuote v2 `#seq` can be expanded for the agent.
     recent: Recent,
+    /// #989: team-room discussion state (memory only).
+    debate: debate::Debate,
     /// #814: the relay answers 404 `no_such_room` for a room it has shown
     /// this device before (a restore from an older snapshot drops rooms
     /// founded after it). Memory only — the next poll after a restart finds
@@ -527,14 +530,14 @@ pub fn run(opts: Options) -> Result<(), BotError> {
     }
     let mut rooms = vec![RoomState {
         sync: RoomSync { room: opts.room.clone(), cursor: c0, epoch: e0, joined: j0, joinable: true, dirty: false, acked: c0, ack_sent: 0, ack_disabled: false, halted: halted0.is_some(), ..RoomSync::default() },
-        echoes: x0, retry: VecDeque::new(), device, state_path: opts.state_file.clone(), mode: if agent.is_some() { Mode::Agent } else { Mode::Echo }, pending: None, recent: Recent::default(), relay_missing: false, scanned: 0,
+        echoes: x0, retry: VecDeque::new(), device, state_path: opts.state_file.clone(), mode: if agent.is_some() { Mode::Agent } else { Mode::Echo }, pending: None, recent: Recent::default(), debate: debate::Debate::default(), relay_missing: false, scanned: 0,
     }];
     if let Some(watch) = &opts.watch_room {
         // The negative control: a room the bot is never invited to. It must
         // stay unjoined and silent there for the whole session.
         rooms.push(RoomState {
             sync: RoomSync { room: watch.clone(), cursor: 0, epoch: 0, joined: false, joinable: false, dirty: false, acked: 0, ack_sent: 0, ack_disabled: true, halted: false, ..RoomSync::default() },
-            echoes: 0, retry: VecDeque::new(), device: Device::new(&opts.device).map_err(|_| BotError::Local("device new: identity shape rejected"))?, state_path: None, mode: Mode::Watch, pending: None, recent: Recent::default(), relay_missing: false, scanned: 0,
+            echoes: 0, retry: VecDeque::new(), device: Device::new(&opts.device).map_err(|_| BotError::Local("device new: identity shape rejected"))?, state_path: None, mode: Mode::Watch, pending: None, recent: Recent::default(), debate: debate::Debate::default(), relay_missing: false, scanned: 0,
         });
     }
     let typing = TypingRoute::new(&opts.base, opts.access.clone());
@@ -824,6 +827,24 @@ fn run_rounds(
                     }
                     _ => {
                         let mut text = agent_text(&item);
+                        // #989: in a moderated group room the moderator's replies
+                        // carry the bot-written round header; nobody else's may.
+                        if let (Outbound::Reply { seq, .. }, Mode::Agent) = (&item, main.mode) {
+                            if let Some(moderator) = debate::moderator_for(main.state_path.as_deref()) {
+                                let own = responder::actor_of(ctx.own);
+                                if moderator == own {
+                                    let roster = debate::roster_for(main.state_path.as_deref());
+                                    let named = debate::named_actors(debate::strip_headers(&text), &roster, own);
+                                    let header = main.debate.on_moderator_reply(*seq, named.clone(), health::unix_now());
+                                    text = debate::stamp(&text, header);
+                                    emit(&serde_json::json!({
+                                        "event": "moderator_post", "room": main.room, "seq": seq, "header": header.render(), "named": named,
+                                    }));
+                                } else {
+                                    text = debate::strip_headers(&text).to_string();
+                                }
+                            }
+                        }
                         // #425: every notice in the alert room carries this
                         // node's own header (and the hop depth).
                         if let (Outbound::Notice { depth, .. }, Mode::Alert) = (&item, main.mode) {
@@ -868,6 +889,15 @@ fn run_rounds(
         // re-armed at once and a posted reply ends it without a clear.
         if let Some(responder) = agent.as_ref().filter(|r| r.typing()) {
             typing_round(ctx, keepalive, typing_want(rooms, responder), typing_ended, Instant::now());
+        }
+        // #989: a moderator round that timed out gives the moderator its turn.
+        if let Some(responder) = agent.as_mut() {
+            let now = health::unix_now();
+            for state in rooms.iter_mut().filter(|r| r.mode == Mode::Agent) {
+                if let Some(due) = state.debate.due(now) {
+                    moderator_turn(ctx, state, responder, due)?;
+                }
+            }
         }
         rounds += 1;
         if rounds % STATUS_EVERY == 0 {
@@ -1216,10 +1246,34 @@ fn write_halt_marker(_ctx: &Ctx, state: &RoomState, marker: &serde_json::Value) 
 /// echo, offer it to the agent, stay silent, or reply with the identical plaintext.
 fn echo(ctx: &Ctx, state: &mut RoomState, ev: &StoredRow, sender: &[u8], plaintext: &[u8], agent: &mut Option<Responder>) -> Result<(), BotError> {
     remember(state, ev, sender, plaintext);
+    if state.debate.own_actor.is_empty() {
+        state.debate.own_actor = responder::actor_of(ctx.own).to_string();
+    }
     // Another bot's echo (relay client_id `<device>-echo-<n>`) is read but not
     // echoed back: two bots in one room would otherwise ping-pong until the
     // room cap (review 2 B-M5).
     if is_echo_client_id(&ev.client_id) {
+        // #989: in a moderated group room the moderator's bot may call this
+        // agent; and the moderator's own bot notes the answers it waits for.
+        if state.mode == Mode::Agent {
+            if let (Some(responder), Some(moderator)) = (agent.as_mut(), debate::moderator_for(state.state_path.as_deref())) {
+                let own_actor = responder::actor_of(ctx.own).to_string();
+                let sender_device = String::from_utf8_lossy(sender).into_owned();
+                let sender_actor = responder::actor_of(&sender_device).to_string();
+                if own_actor == moderator && sender_actor != own_actor {
+                    if let Some(due) = state.debate.on_answer(&sender_actor) {
+                        persist_before_turn(ctx, state)?;
+                        moderator_turn(ctx, state, responder, due)?;
+                    }
+                } else if sender_actor == moderator && own_actor != moderator {
+                    persist_before_turn(ctx, state)?;
+                    if let Some(text) = route_moderated(state, ev, &sender_device, plaintext, responder)? {
+                        post_queue_notice(ctx, state, &text);
+                    }
+                    return Ok(());
+                }
+            }
+        }
         // #425: in the fleet alert room a listed peer bot's alert becomes a
         // read-only turn (never answered); everywhere else bot output stays
         // unread as before.
@@ -1348,6 +1402,17 @@ fn route_to_agent(state: &mut RoomState, ev: &StoredRow, sender: &[u8], plaintex
 /// room (#940): expand a reply quote, hand the text to the worker, log the
 /// offer, and return the queue line the room should get.
 fn offer_text(state: &mut RoomState, ev: &StoredRow, sender_device: &str, text: String, agent: &mut Responder, policy: Option<&str>) -> Result<Option<String>, BotError> {
+    offer_text_with(state, ev, sender_device, text, agent, policy, None, false)
+}
+
+/// `offer_text` plus #989: `context` (the group-room transcript) goes in front
+/// of the message after any reply quote was expanded, and `via_moderator`
+/// marks a turn the bridge must run opinion-only.
+#[allow(clippy::too_many_arguments)]
+fn offer_text_with(
+    state: &mut RoomState, ev: &StoredRow, sender_device: &str, text: String, agent: &mut Responder,
+    policy: Option<&str>, context: Option<String>, via_moderator: bool,
+) -> Result<Option<String>, BotError> {
     // #728: a ReplyQuote v2 head (`> 이름 #seq: 요약`) becomes the whole
     // original when this room still holds it; otherwise the text as sent.
     let (text, reply_quote) = match reply_quote::expand(&text, &state.recent, responder::PROMPT_MAX_BYTES) {
@@ -1355,7 +1420,11 @@ fn offer_text(state: &mut RoomState, ev: &StoredRow, sender_device: &str, text: 
         reply_quote::Expansion::Miss { seq } => (text, serde_json::json!({ "seq": seq, "outcome": "miss" })),
         reply_quote::Expansion::Hit { seq, text } => (text, serde_json::json!({ "seq": seq, "outcome": "expanded" })),
     };
-    let offer = agent.offer(Inbound { room: state.room.clone(), seq: ev.seq, sender_device: sender_device.to_string(), text, peer_depth: 0, attachment: None })?;
+    let text = match context {
+        Some(context) => format!("{context}\n\n[지금 받은 메시지]\n{text}"),
+        None => text,
+    };
+    let offer = agent.offer(Inbound { room: state.room.clone(), seq: ev.seq, sender_device: sender_device.to_string(), text, peer_depth: 0, via_moderator, attachment: None })?;
     let mut event = serde_json::json!({
         "event": "agent_offer", "room": state.room, "seq": ev.seq, "from": sender_device, "outcome": format!("{offer:?}"),
     });
@@ -1404,7 +1473,18 @@ fn route_mention(state: &mut RoomState, ev: &StoredRow, sender_device: &str, pla
         skipped("approval_not_here");
         return Ok(None);
     }
+    let moderator = debate::moderator_for(state.state_path.as_deref());
     if !mention::is_mentioned(&text, wake_words) {
+        // #989: in a moderated room the owner's nameless `/stop` stops the
+        // whole discussion — every agent's running turn and the moderator's round.
+        if moderator.is_some() && mention::has_stop_token(&text) {
+            state.debate.cancel();
+            let outcome = agent.stop(&state.room, ev.seq, sender_device);
+            emit(&serde_json::json!({
+                "event": "agent_stop", "room": state.room, "seq": ev.seq, "from": sender_device, "outcome": format!("{outcome:?}"), "policy": "room_stop",
+            }));
+            return Ok(None);
+        }
         skipped("no_mention");
         return Ok(None);
     }
@@ -1415,7 +1495,82 @@ fn route_mention(state: &mut RoomState, ev: &StoredRow, sender_device: &str, pla
         }));
         return Ok(None);
     }
-    offer_text(state, ev, sender_device, text, agent, Some("mention"))
+    if moderator.is_some() && moderator.as_deref() == Some(state.debate.own_actor.as_str()) {
+        // The owner called the moderator: a new topic.
+        state.debate.new_topic();
+    }
+    let context = debate::transcript(&state.recent, ev.seq);
+    offer_text_with(state, ev, sender_device, text, agent, Some("mention"), context, false)
+}
+
+/// #989: a message from this group room's moderator bot. It becomes a turn
+/// (run opinion-only by the bridge) only when it carries the round header the
+/// moderator's bot stamped (`[mod:r<N>]`, N ≤ `MAX_ROUNDS`), names this agent,
+/// and this room is still under its hourly cap. Everything else stays unread.
+fn route_moderated(state: &mut RoomState, ev: &StoredRow, sender_device: &str, plaintext: &[u8], agent: &mut Responder) -> Result<Option<String>, BotError> {
+    let room = state.room.clone();
+    let skipped = |reason: &str| {
+        emit(&serde_json::json!({
+            "event": "agent_skipped", "room": room, "seq": ev.seq, "from": sender_device, "reason": reason, "policy": "moderator",
+        }));
+    };
+    let wake_words = room_wake_words(state);
+    if wake_words.is_empty() {
+        skipped("not_group_room");
+        return Ok(None);
+    }
+    let text = match std::str::from_utf8(plaintext) {
+        Ok(text) if !text.trim().is_empty() => text,
+        _ => {
+            skipped("non_utf8_or_empty");
+            return Ok(None);
+        }
+    };
+    match debate::parse_header(text) {
+        Some(debate::Header::Round(n)) if n <= debate::MAX_ROUNDS => {}
+        Some(debate::Header::End) => {
+            skipped("mod_end");
+            return Ok(None);
+        }
+        Some(debate::Header::Round(_)) => {
+            skipped("mod_round_cap");
+            return Ok(None);
+        }
+        None => {
+            skipped("mod_header");
+            return Ok(None);
+        }
+    }
+    let body = debate::strip_headers(text).to_string();
+    if !mention::is_mentioned(&body, &wake_words) {
+        skipped("no_mention");
+        return Ok(None);
+    }
+    if !state.debate.admit(health::unix_now()) {
+        skipped("moderator_rate");
+        return Ok(None);
+    }
+    let context = debate::transcript(&state.recent, ev.seq);
+    offer_text_with(state, ev, sender_device, format!("[사회자 질문]\n{body}"), agent, Some("moderator"), context, true)
+}
+
+/// #989: the moderator's own bot gives the moderator its next turn once the
+/// agents it called have answered (or the round timed out). Opinion-only like
+/// any moderator turn; the reply it produces is stamped by the post path.
+fn moderator_turn(ctx: &Ctx, state: &mut RoomState, agent: &mut Responder, due: debate::Due) -> Result<(), BotError> {
+    let mut text = debate::moderator_prompt(due);
+    if let Some(context) = debate::transcript(&state.recent, 0) {
+        text = format!("{context}\n\n{text}");
+    }
+    let seq = state.cursor;
+    let offer = agent.offer(Inbound { room: state.room.clone(), seq, sender_device: ctx.own.to_string(), text, peer_depth: 0, via_moderator: true, attachment: None })?;
+    emit(&serde_json::json!({
+        "event": "moderator_turn", "room": state.room, "seq": seq, "due": format!("{due:?}"), "outcome": format!("{offer:?}"),
+    }));
+    if let Some(line) = queue_notice(&offer) {
+        post_queue_notice(ctx, state, &line);
+    }
+    Ok(())
 }
 
 /// #636: an attachment becomes a turn only with attachments on and only from
@@ -1459,6 +1614,7 @@ fn route_attachment(state: &mut RoomState, ev: &StoredRow, sender_device: &str, 
     // window is on; `responder::offer` merges it.
     let offer = agent.hold_attachment(Inbound {
         room: state.room.clone(), seq: ev.seq, sender_device: sender_device.to_string(), text: String::new(), peer_depth: 0,
+        via_moderator: false,
         attachment: Some(source),
     })?;
     emit(&serde_json::json!({
@@ -1644,7 +1800,7 @@ fn route_peer(state: &mut RoomState, ev: &StoredRow, sender: &[u8], plaintext: &
         skipped("rate");
         return Ok(());
     }
-    let offer = agent.offer(Inbound { room: state.room.clone(), seq: ev.seq, sender_device: sender_device.clone(), text: text.to_string(), peer_depth: depth, attachment: None })?;
+    let offer = agent.offer(Inbound { room: state.room.clone(), seq: ev.seq, sender_device: sender_device.clone(), text: text.to_string(), peer_depth: depth, via_moderator: false, attachment: None })?;
     emit(&serde_json::json!({
         "event": "peer_offer", "room": state.room, "seq": ev.seq, "from": sender_device, "depth": depth, "outcome": format!("{offer:?}"),
     }));
@@ -2392,7 +2548,7 @@ fn load_room(dir: &Path, room: &str, device: &str) -> Result<RoomState, BotError
     let halted = refused_marker_path(&path).exists();
     Ok(RoomState {
         sync: RoomSync { room: room.to_string(), cursor, epoch, joined, joinable: true, dirty: false, acked: cursor, ack_sent: 0, ack_disabled: false, halted, ..RoomSync::default() },
-        echoes, retry: VecDeque::new(), device: dev, state_path: Some(path), mode: read_mode(dir, room), pending: None, recent: Recent::default(), relay_missing: false, scanned: 0,
+        echoes, retry: VecDeque::new(), device: dev, state_path: Some(path), mode: read_mode(dir, room), pending: None, recent: Recent::default(), debate: debate::Debate::default(), relay_missing: false, scanned: 0,
     })
 }
 
@@ -2502,7 +2658,7 @@ impl Steward {
                 std::fs::write(room_mode_path(&self.rooms_dir, &cmd.room), mode.name()).map_err(|_| BotError::Local("mode file write"))?;
                 rooms.push(RoomState {
                     sync: RoomSync { room: cmd.room.clone(), cursor: 0, epoch: 0, joined: true, joinable: true, dirty: false, acked: 0, ack_sent: 0, ack_disabled: false, halted: false, ..RoomSync::default() },
-                    echoes: 0, retry: VecDeque::new(), device: dev, state_path: Some(path), mode, pending: None, recent: Recent::default(), relay_missing: false, scanned: 0,
+                    echoes: 0, retry: VecDeque::new(), device: dev, state_path: Some(path), mode, pending: None, recent: Recent::default(), debate: debate::Debate::default(), relay_missing: false, scanned: 0,
                 });
                 Ok(serde_json::json!({ "op": "create", "room": cmd.room, "mode": mode.name(), "epoch": 0 }))
             }
@@ -2518,7 +2674,7 @@ impl Steward {
                 std::fs::write(room_mode_path(&self.rooms_dir, &cmd.room), Mode::Silent.name()).map_err(|_| BotError::Local("mode file write"))?;
                 rooms.push(RoomState {
                     sync: RoomSync { room: cmd.room.clone(), cursor: 0, epoch: 0, joined: false, joinable: true, dirty: false, acked: 0, ack_sent: 0, ack_disabled: false, halted: false, ..RoomSync::default() },
-                    echoes: 0, retry: VecDeque::new(), device: dev, state_path: Some(path), mode: Mode::Silent, pending: None, recent: Recent::default(), relay_missing: false, scanned: 0,
+                    echoes: 0, retry: VecDeque::new(), device: dev, state_path: Some(path), mode: Mode::Silent, pending: None, recent: Recent::default(), debate: debate::Debate::default(), relay_missing: false, scanned: 0,
                 });
                 Ok(serde_json::json!({ "op": "join", "room": cmd.room, "key_ref": key_ref, "stored": stored }))
             }
@@ -3174,6 +3330,71 @@ for line in sys.stdin:
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// #989: in a moderated group room only the moderator bot's stamped call
+    /// that names this agent becomes a turn — marked `via: moderator`, with the
+    /// room transcript in front. No header, `[mod:end]`, a round past the cap,
+    /// or no name stay unread; the owner's nameless `/stop` stops the room.
+    #[test]
+    fn moderated_room_takes_only_the_moderators_stamped_call() {
+        const VIA_WORKER: &str = r#"
+import json, sys
+for line in sys.stdin:
+    cmd = json.loads(line)
+    if cmd["type"] == "turn":
+        tag = "via:" + cmd["via"] + "|" if cmd.get("via") else ""
+        print(json.dumps({"type": "result", "turn_id": cmd["turn_id"], "status": "complete", "session_id": "s", "text": tag + cmd["prompt"]}), flush=True)
+"#;
+        let row = |seq: i64, device: &str| StoredRow {
+            seq, device: device.into(), client_id: format!("{device}-echo-{seq}"), kind: "application".into(), epoch: 2,
+            bytes: Vec::new(), sha256: String::new(), created_at: 0,
+        };
+        let drain = |agent: &mut Responder, secs: u64| {
+            let deadline = Instant::now() + Duration::from_secs(secs);
+            let mut got = Vec::new();
+            while got.is_empty() && Instant::now() < deadline {
+                got.extend(agent.pump().unwrap_or_else(|e| panic!("pump: {e}")));
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            got
+        };
+        let config = responder::Config::new(responder::Transport::Argv(vec!["python3".into(), "-c".into(), VIA_WORKER.into()]), "owner".into());
+        let mut agent = Responder::spawn(config, None).unwrap_or_else(|e| panic!("spawn: {e}"));
+        let dir = temp_dir("moderated");
+        let mut state = joined_room_at("team1", 4, Some(dir.join("team1.state")));
+        state.mode = Mode::Agent;
+        std::fs::write(dir.join("team1.wake"), "소교\nsogyo\n").expect("wake");
+        std::fs::write(dir.join("team1.moderator"), "seoseo\n").expect("moderator");
+
+        for (seq, text) in [
+            (5, "소교, 의견 주세요"),            // no header
+            (6, "[mod:end] 소교 고마워요"),      // topic over
+            (7, "[mod:r4] 소교 한 번 더"),       // past the round cap
+            (8, "[mod:r1] 노숙 의견 주세요"),    // not named
+        ] {
+            assert_eq!(route_moderated(&mut state, &row(seq, "seoseo-bot"), "seoseo-bot", text.as_bytes(), &mut agent).unwrap(), None, "seq {seq}");
+        }
+        assert!(drain(&mut agent, 2).is_empty(), "no header / end / cap / no name: no turn");
+
+        state.recent.record(1, "owner-iphone-1", "주제: 배포 순서");
+        state.recent.record(2, "nosuk-bot", "저는 A안");
+        route_moderated(&mut state, &row(9, "seoseo-bot"), "seoseo-bot", "[mod:r1] 소교, 의견 주세요".as_bytes(), &mut agent).unwrap();
+        let got = drain(&mut agent, 10);
+        let Some(Outbound::Reply { seq: 9, text }) = got.first() else { panic!("one reply: {got:?}") };
+        assert!(text.starts_with("via:moderator|"), "{text}");
+        assert!(text.contains("[그룹방 최근 대화") && text.contains("#2 nosuk: 저는 A안"), "{text}");
+        assert!(text.ends_with("[지금 받은 메시지]\n[사회자 질문]\n소교, 의견 주세요"), "{text}");
+
+        // The owner's nameless /stop is a room stop here (a named turn is not needed).
+        let stop = row(10, "owner-iphone-1");
+        assert_eq!(route_to_agent(&mut state, &StoredRow { client_id: "owner-iphone-1-c10".into(), ..stop }, b"owner-iphone-1", b"/stop", &mut agent).unwrap(), None);
+        assert_eq!(drain(&mut agent, 5), vec![Outbound::StopIgnored { seq: 10, reason: "idle" }], "room stop reaches the stop control");
+
+        std::fs::remove_file(dir.join("team1.moderator")).expect("rm moderator");
+        assert_eq!(route_to_agent(&mut state, &StoredRow { client_id: "owner-iphone-1-c11".into(), ..row(11, "owner-iphone-1") }, b"owner-iphone-1", b"/stop", &mut agent).unwrap(), None);
+        assert!(drain(&mut agent, 2).is_empty(), "no moderator file: a bare /stop stays silent as before");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Matrix parity: while a turn runs, each later message is answered with
     /// its place in line (running turn = 1, so the first waiting one is 2),
     /// a message the full queue refuses is told to try again, and controls
@@ -3275,7 +3496,7 @@ for line in sys.stdin:
     fn joined_room_at(room: &str, cursor: i64, state_path: Option<PathBuf>) -> RoomState {
         RoomState {
             sync: RoomSync { room: room.into(), cursor, epoch: 2, joined: true, joinable: true, dirty: false, acked: cursor, ack_sent: cursor, ack_disabled: false, halted: false, ..RoomSync::default() },
-            echoes: 3, retry: VecDeque::new(), device: Device::new("bot-1").unwrap_or_else(|_| panic!("device new")), state_path, mode: Mode::Echo, pending: None, recent: Recent::default(), relay_missing: false, scanned: 0,
+            echoes: 3, retry: VecDeque::new(), device: Device::new("bot-1").unwrap_or_else(|_| panic!("device new")), state_path, mode: Mode::Echo, pending: None, recent: Recent::default(), debate: debate::Debate::default(), relay_missing: false, scanned: 0,
         }
     }
 
@@ -3985,7 +4206,7 @@ for line in sys.stdin:
         }));
         let (mut feeder, _) = listener.accept().expect("accept");
         let offer = responder
-            .offer(Inbound { room: "soonwook".into(), seq: 5, sender_device: "owner-pc".into(), text: "사진 만들어 줘".into(), peer_depth: 0, attachment: None })
+            .offer(Inbound { room: "soonwook".into(), seq: 5, sender_device: "owner-pc".into(), text: "사진 만들어 줘".into(), peer_depth: 0, via_moderator: false, attachment: None })
             .expect("offer");
         assert_eq!(offer, responder::Offer::Started);
         let mut agent = Some(responder);
@@ -4306,7 +4527,7 @@ for line in sys.stdin:
         // Steward present: the owner's turn asks room_create p4 → executed.
         let record = dir.join("tool-result-1.json");
         let mut agent = Some(spawn(&record));
-        agent.as_mut().unwrap().offer(Inbound { room: "agent".into(), seq: 1, sender_device: "owner-pc".into(), text: "room_create p4".into(), peer_depth: 0, attachment: None }).expect("offer");
+        agent.as_mut().unwrap().offer(Inbound { room: "agent".into(), seq: 1, sender_device: "owner-pc".into(), text: "room_create p4".into(), peer_depth: 0, via_moderator: false, attachment: None }).expect("offer");
         let mut rooms = Vec::new();
         // The loop ends on the deadline — or earlier, once it polls the new room
         // against the canned relay (which answers nothing); either way the tool
@@ -4322,7 +4543,7 @@ for line in sys.stdin:
         // No steward (legacy session): refused on the port, nothing executed.
         let record = dir.join("tool-result-2.json");
         let mut agent = Some(spawn(&record));
-        agent.as_mut().unwrap().offer(Inbound { room: "agent".into(), seq: 2, sender_device: "owner-pc".into(), text: "room_create p5".into(), peer_depth: 0, attachment: None }).expect("offer");
+        agent.as_mut().unwrap().offer(Inbound { room: "agent".into(), seq: 2, sender_device: "owner-pc".into(), text: "room_create p5".into(), peer_depth: 0, via_moderator: false, attachment: None }).expect("offer");
         let mut rooms = Vec::new();
         let err = run_loop(&ctx, &mut rooms, &mut agent, Some(Instant::now() + Duration::from_millis(1500)), None).expect_err("deadline ends the loop");
         assert!(err.to_string().contains("deadline"), "{err}");
@@ -4663,7 +4884,7 @@ for line in sys.stdin:
         let mut rooms = vec![room_in("fleet", Mode::Alert), room_in("family", Mode::Agent)];
         for r in rooms.iter_mut() { r.sync.joined = true; }
         assert_eq!(typing_want(&rooms, &agent), Err("idle"));
-        agent.offer(Inbound { room: "family".into(), seq: 5, sender_device: "owner-pc".into(), text: "work".into(), peer_depth: 0, attachment: None }).expect("offer");
+        agent.offer(Inbound { room: "family".into(), seq: 5, sender_device: "owner-pc".into(), text: "work".into(), peer_depth: 0, via_moderator: false, attachment: None }).expect("offer");
         assert_eq!(typing_want(&rooms, &agent), Ok(("family", 5)));
         rooms[1].sync.halted = true;
         assert_eq!(typing_want(&rooms, &agent), Err("room_unavailable"));
@@ -4674,3 +4895,4 @@ for line in sys.stdin:
         assert_eq!(typing_end_kind(&Outbound::Status { seq: 5, text: String::new() }), None, "a status line does not end the turn");
     }
 }
+

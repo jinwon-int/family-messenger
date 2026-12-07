@@ -19,6 +19,7 @@ use native_mls_host::policy;
 use native_mls_host::b64;
 mod attachment;
 mod attachment_out;
+mod debate;
 mod health;
 mod mention;
 mod reply_quote;

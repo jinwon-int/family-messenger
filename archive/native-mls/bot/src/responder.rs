@@ -324,6 +324,10 @@ pub struct Inbound {
     /// #636: an owner's file-v1/v2 attachment (memory only — the descriptor
     /// carries the file key). The turn fetches and spools it when it starts.
     pub attachment: Option<Source>,
+    /// #989: a group-room moderator called this agent (or the moderator's own
+    /// auto re-turn). The frame carries `"via": "moderator"` and the bridge runs
+    /// it opinion-only (no tools; ccc-node #3056).
+    pub via_moderator: bool,
 }
 
 /// #423: one `Outbound` and the room it belongs to — the room of the turn
@@ -979,6 +983,9 @@ impl Responder {
         // answer is never posted; the bridge may use the flag, others ignore it).
         if inbound.peer_depth > 0 {
             frame["peer"] = serde_json::Value::Bool(true);
+        }
+        if inbound.via_moderator {
+            frame["via"] = serde_json::Value::String("moderator".to_string());
         }
         if let Some(source) = inbound.attachment {
             // #636: fetch/verify/decrypt/spool off the poll loop; the frame
@@ -2235,7 +2242,7 @@ for line in sys.stdin:
     }
 
     fn inbound(seq: i64, device: &str, text: &str) -> Inbound {
-        Inbound { room: "agent".into(), seq, sender_device: device.into(), text: text.into(), peer_depth: 0, attachment: None }
+        Inbound { room: "agent".into(), seq, sender_device: device.into(), text: text.into(), peer_depth: 0, via_moderator: false, attachment: None }
     }
 
     #[test]
@@ -2869,7 +2876,7 @@ for line in sys.stdin:
     #[test]
     fn stop_in_another_room_is_idle_there() {
         let mut r = fake(|c| c.room_frames = true, None);
-        r.offer(Inbound { room: "family".into(), seq: 1, sender_device: "owner-pc".into(), text: "hold".into(), peer_depth: 0, attachment: None }).unwrap();
+        r.offer(Inbound { room: "family".into(), seq: 1, sender_device: "owner-pc".into(), text: "hold".into(), peer_depth: 0, via_moderator: false, attachment: None }).unwrap();
         assert_eq!(r.stop("fleet", 2, "owner-pc"), Stop::Ignored { reason: "idle" });
         assert_eq!(r.stop("family", 3, "owner-pc"), Stop::Cancelling { seq: 1 });
         let deadline = Instant::now() + Duration::from_secs(10);
@@ -3297,7 +3304,7 @@ for line in f:
     }
 
     fn inbound_in(room: &str, seq: i64, text: &str) -> Inbound {
-        Inbound { room: room.into(), seq, sender_device: "owner-pc".into(), text: text.into(), peer_depth: 0, attachment: None }
+        Inbound { room: room.into(), seq, sender_device: "owner-pc".into(), text: text.into(), peer_depth: 0, via_moderator: false, attachment: None }
     }
 
     /// #423 off (default): the deployed single-room wire is unchanged — no
@@ -3396,7 +3403,7 @@ for line in f:
     }
 
     fn peer_in(room: &str, seq: i64, text: &str, depth: u8) -> Inbound {
-        Inbound { room: room.into(), seq, sender_device: "dungae-bot".into(), text: text.into(), peer_depth: depth, attachment: None }
+        Inbound { room: room.into(), seq, sender_device: "dungae-bot".into(), text: text.into(), peer_depth: depth, via_moderator: false, attachment: None }
     }
 
     /// #425 (a): a peer turn is read-only — its reply is suppressed, an
@@ -3488,7 +3495,7 @@ for line in f:
     fn attachment_inbound(seq: i64) -> Inbound {
         use crate::attachment::tests::vector_descriptor_json;
         let descriptor = crate::attachment::parse_descriptor(vector_descriptor_json("").as_bytes()).unwrap();
-        Inbound { room: "agent".into(), seq, sender_device: "owner-pc".into(), text: String::new(), peer_depth: 0, attachment: Some(Source::V2(descriptor)) }
+        Inbound { room: "agent".into(), seq, sender_device: "owner-pc".into(), text: String::new(), peer_depth: 0, via_moderator: false, attachment: Some(Source::V2(descriptor)) }
     }
 
     fn vector_fetcher(delay: Duration) -> Fetcher {

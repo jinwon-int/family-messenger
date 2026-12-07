@@ -141,6 +141,11 @@ impl Recent {
         self.entries.iter().rev().find(|e| e.seq == seq).map(|e| (e.sender.as_str(), e.text.as_str()))
     }
 
+    /// #989: `(seq, sender device, text)` newest first (group-room transcript).
+    pub fn newest_first(&self) -> impl Iterator<Item = (i64, &str, &str)> {
+        self.entries.iter().rev().map(|e| (e.seq, e.sender.as_str(), e.text.as_str()))
+    }
+
     #[cfg(test)]
     pub fn len(&self) -> usize {
         self.entries.len()
