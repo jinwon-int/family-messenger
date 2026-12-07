@@ -1,7 +1,7 @@
 // status-v1 (#560, STATUS-V1.md §3): the web 한데 transient agent-status bubble — pure board logic.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {isStatusClient, createStatusBoard, applyStatus, clearStatusOnMessage, visibleStatuses, STATUS_TTL_MS} from '../status-v1.js';
+import {isStatusClient, createStatusBoard, applyStatus, clearStatusOnMessage, visibleStatuses, STATUS_TTL_MS, staleStatusSeqs} from '../status-v1.js';
 
 const U = '0f3c2a9b-1d2e-4f5a-8b6c-7d8e9fa0b1c2';
 
@@ -70,4 +70,37 @@ test('blank / non-string text is ignored; long lines are bounded', () => {
   assert.equal(applyStatus(b, {sender: '', text: '⏳', seq: 1}), false);
   applyStatus(b, {sender: 'dungae-bot', text: '⏳ ' + 'x'.repeat(5000), seq: 2});
   assert.equal(visibleStatuses(b)[0].text.length, 500);
+});
+
+// ---- #978 A: staleStatusSeqs — which status lines a catch-up page need not decrypt ----
+const sid = n => `status-${String(n).padStart(8, '0')}-1d2e-4f5a-8b6c-7d8e9fa0b1c2`;
+const st = (seq, created, device = 'bot') => ({seq, device, kind: 'application', client_id: sid(seq), created_at: created});
+const msg = (seq, created, device = 'bot') => ({seq, device, kind: 'application', client_id: `${device}-m-${seq}`, created_at: created});
+const NOW = 1_700_000_600_000;   // created_at 1_700_000_600 = now
+
+test('staleStatusSeqs: superseded by a later event of the same device, or older than the TTL', () => {
+  const {skip, runs} = staleStatusSeqs([st(1, 1_700_000_590), msg(2, 1_700_000_591), st(3, 1_700_000_592), st(4, 1_700_000_593)], {self: 'me', nowMs: NOW});
+  assert.deepEqual([...skip], [1, 3], '4 is the newest and fresh — decrypted and shown');
+  assert.deepEqual(runs, {bot: 0});
+  const old = staleStatusSeqs([st(5, 1_700_000_000)], {self: 'me', nowMs: NOW});
+  assert.deepEqual([...old.skip], [5], 'alone in the page but 10 min old');
+});
+
+test('staleStatusSeqs: another device does not supersede; self, commits, Welcomes and plain messages are never skipped', () => {
+  const page = [st(1, 1_700_000_595, 'bot-a'), st(2, 1_700_000_596, 'bot-b'), msg(3, 1_700_000_597, 'mom'),
+    {seq: 4, device: 'bot-a', kind: 'commit', created_at: 1_700_000_598}, {seq: 5, device: 'me', kind: 'application', client_id: sid(5), created_at: 1}];
+  const {skip} = staleStatusSeqs(page, {self: 'me', nowMs: NOW});
+  assert.deepEqual([...skip], [], 'a commit is not an application event; own events are never skipped');
+  const plain = staleStatusSeqs([{seq: 1, device: 'bot', kind: 'application', client_id: 'status-report', created_at: 1}], {self: 'me', nowMs: NOW});
+  assert.deepEqual([...plain.skip], [], '`status-` without the uuid tail is a normal message');
+});
+
+test('staleStatusSeqs: the run cap forces one decrypt (MLS maximum_forward_distance), and runs carry over without mutating input', () => {
+  const runs0 = {bot: 1};
+  const page = [st(1, 1), st(2, 2), st(3, 3), st(4, 4), st(5, 5)];
+  const {skip, runs} = staleStatusSeqs(page, {self: 'me', nowMs: NOW, runs: runs0, maxRun: 2});
+  assert.deepEqual([...skip], [1, 3, 4], 'run 1→2 (skip 1), cap → decrypt 2, then 3·4 skipped, cap → decrypt 5');
+  assert.deepEqual(runs, {bot: 0});
+  assert.deepEqual(runs0, {bot: 1}, 'input runs untouched');
+  assert.deepEqual([...staleStatusSeqs(null, {self: 'me', nowMs: NOW}).skip], []);
 });

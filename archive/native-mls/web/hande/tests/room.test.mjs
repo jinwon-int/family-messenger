@@ -667,10 +667,11 @@ test('typing(): no POST before join / after halt; a sent message resets the thro
 test('status-<uuid> event: on.status only — never a timeline message, never history; still acked', async () => {
   const {bridge, w} = fakeWorker({fresh: false, group: ['dungae-bot', 'owner-web-aaaaaa'], decrypt: () => ({sender: 'dungae-bot', client: 'dungae-bot'})});
   const events = [
-    {seq: 6, device: 'dungae-bot', kind: 'application', epoch: 3, bytes: b64(Array.from(utf8.encode('⏳ Working — 10s | Bash: ls'))), client_id: 'status-0f3c2a9b-1d2e-4f5a-8b6c-7d8e9fa0b1c2', created_at: 1700000006},
-    {seq: 7, device: 'dungae-bot', kind: 'application', epoch: 3, bytes: b64(Array.from(utf8.encode('답'))), client_id: 'dungae-bot-echo-1', created_at: 1700000007},
+    {seq: 6, device: 'dungae-bot', kind: 'application', epoch: 3, bytes: b64(Array.from(utf8.encode('답'))), client_id: 'dungae-bot-echo-1', created_at: 1700000006},
     // `status-` without the uuid tail is a normal message (the relay/bot/iOS rule).
-    {seq: 8, device: 'dungae-bot', kind: 'application', epoch: 3, bytes: b64(Array.from(utf8.encode('status-report'))), client_id: 'status-report', created_at: 1700000008},
+    {seq: 7, device: 'dungae-bot', kind: 'application', epoch: 3, bytes: b64(Array.from(utf8.encode('status-report'))), client_id: 'status-report', created_at: 1700000007},
+    // #978 A: the newest status of its sender, still fresh — decrypted and shown (older/expired ones are skipped, below).
+    {seq: 8, device: 'dungae-bot', kind: 'application', epoch: 3, bytes: b64(Array.from(utf8.encode('⏳ Working — 10s | Bash: ls'))), client_id: 'status-0f3c2a9b-1d2e-4f5a-8b6c-7d8e9fa0b1c2', created_at: 1700000008},
   ];
   const relay = fakeRelay((m, path) => {
     if (path.includes('ack=')) return {status: 200, body: {epoch: 3, events: [], cursor: 8, members: []}};
@@ -682,14 +683,85 @@ test('status-<uuid> event: on.status only — never a timeline message, never hi
   const evs = {messages: []};
   const s = createRoomSession({room: 'family', device: 'owner-web-aaaaaa', database: 'family-mls-synthetic-hande-family', worker: bridge, relay, storage, policy: policy(),
     on: {message: m => evs.messages.push(m), status: st => statuses.push(st), log: () => {}, change: () => {}, notice: () => {}},
-    setInterval: () => 1, clearInterval: () => {}});
+    setInterval: () => 1, clearInterval: () => {}, now: () => 1700000010000});
   await s.open(); await s.activate();
-  assert.deepEqual(statuses, [{sender: 'dungae-bot', text: '⏳ Working — 10s | Bash: ls', seq: 6, ts: 1700000006000}]);
-  assert.ok(!evs.messages.some(x => x.seq === 6), 'a status is never a timeline message');
-  assert.deepEqual(evs.messages.filter(x => x.kind === 'text').map(x => x.seq), [7, 8]);
-  assert.deepEqual(w.history.map(r => r.seq), [7, 8], 'a status is never stored');
+  assert.deepEqual(statuses, [{sender: 'dungae-bot', text: '⏳ Working — 10s | Bash: ls', seq: 8, ts: 1700000008000}]);
+  assert.ok(!evs.messages.some(x => x.seq === 8), 'a status is never a timeline message');
+  assert.deepEqual(evs.messages.filter(x => x.kind === 'text').map(x => x.seq), [6, 7]);
+  assert.deepEqual(w.history.map(r => r.seq), [6, 7], 'a status is never stored');
   assert.equal(s.state.relaySeq, 8);
   assert.ok(relay.calls.some(c => c.path.includes('ack=8')), 'the status event is acked like any other');
+});
+
+// #978 A: a backlog of agent status lines (5 s cadence) is not decrypted one by one on catch-up.
+const STATUS_ID = n => `status-${String(n).padStart(8, '0')}-1d2e-4f5a-8b6c-7d8e9fa0b1c2`;
+const statusEv = (seq, created, device = 'dungae-bot') => ({seq, device, kind: 'application', epoch: 3, bytes: b64(Array.from(utf8.encode(`⏳ Working — ${seq}s`))), client_id: STATUS_ID(seq), created_at: created});
+function statusSession({events, saved = {}, nowMs = 1700000600000, logs = []}) {
+  const {bridge, w} = fakeWorker({fresh: false, group: ['dungae-bot', 'owner-web-aaaaaa'], decrypt: () => ({sender: 'dungae-bot', client: 'dungae-bot'})});
+  const last = events.at(-1)?.seq ?? 0;
+  const relay = fakeRelay((m, path) => {
+    if (path.includes('ack=')) return {status: 200, body: {epoch: 3, events: [], cursor: last, members: []}};
+    return {status: 200, body: {epoch: 3, revision: 1, events, cursor: 0, first_seq: 1, members: []}};
+  });
+  const storage = memStorage();
+  const key = 'hande:room:family:owner-web-aaaaaa:family-mls-synthetic-hande-family';
+  storage.setItem(key, JSON.stringify({joined: true, relaySeq: 0, epoch: 3, roster: ['dungae-bot', 'owner-web-aaaaaa'], ...saved}));
+  const statuses = [], messages = [];
+  const s = createRoomSession({room: 'family', device: 'owner-web-aaaaaa', database: 'family-mls-synthetic-hande-family', worker: bridge, relay, storage, policy: policy(),
+    on: {message: m => messages.push(m), status: st => statuses.push(st), log: l => logs.push(l), change: () => {}, notice: () => {}},
+    setInterval: () => 1, clearInterval: () => {}, now: () => nowMs});
+  const decrypts = () => w.calls.filter(([method, op]) => method === 'operation' && op === 'decrypt').length;
+  return {s, w, relay, storage, key, statuses, messages, logs, decrypts};
+}
+
+test('#978 A: superseded and expired status lines are skipped without decrypting — still acked, newest fresh one shown', async () => {
+  const now = 1700000600000;   // created_at 1700000600 = now
+  const events = [
+    statusEv(1, 1700000000), statusEv(2, 1700000005),                         // expired (10 min old) and superseded
+    {seq: 3, device: 'dungae-bot', kind: 'application', epoch: 3, bytes: b64(Array.from(utf8.encode('답'))), client_id: 'dungae-bot-echo-1', created_at: 1700000590},
+    statusEv(4, 1700000595), statusEv(5, 1700000598), statusEv(6, 1700000599),   // fresh: 4·5 superseded by 6, 6 is the newest
+  ];
+  const t = statusSession({events, nowMs: now});
+  await t.s.open(); await t.s.activate();
+  assert.equal(t.decrypts(), 2, 'only the reply (3) and the newest fresh status (6) are decrypted');
+  assert.deepEqual(t.statuses.map(x => x.seq), [6]);
+  assert.deepEqual(t.messages.filter(x => x.kind === 'text').map(x => x.seq), [3]);
+  assert.deepEqual(t.w.history.map(r => r.seq), [3]);
+  assert.equal(t.s.state.relaySeq, 6, 'skipped events still move the read offset');
+  assert.ok(t.relay.calls.some(c => c.path.includes('ack=6')), 'and are acked with the page');
+  assert.ok(t.logs.some(l => l.includes('지난 상태줄 4건')), 'one log line counts the skipped status lines');
+  assert.deepEqual(JSON.parse(t.storage.getItem(t.key)).statusRuns, {}, 'the decrypted status reset the run');
+});
+
+test('#978 A: a long run of skipped status lines decrypts one every 500 (MLS forward distance 1000), across reloads', async () => {
+  const now = 1700100000000;
+  const events = [statusEv(1, 1700000001), statusEv(2, 1700000002), statusEv(3, 1700000003)];   // all expired
+  const t = statusSession({events, nowMs: now, saved: {statusRuns: {'dungae-bot': 499}}});
+  await t.s.open(); await t.s.activate();
+  assert.equal(t.decrypts(), 1, 'seq 1 is the 500th skip, seq 2 is decrypted, seq 3 starts a new run');
+  assert.deepEqual(JSON.parse(t.storage.getItem(t.key)).statusRuns, {'dungae-bot': 1});
+  assert.equal(t.s.state.relaySeq, 3);
+});
+
+test('#978 A: a worker refusal mid-page keeps the run count at the last applied event', async () => {
+  const now = 1700100000000;
+  const {bridge, w} = fakeWorker({fresh: false, group: ['dungae-bot', 'owner-web-aaaaaa']});
+  const calls0 = bridge.call.bind(bridge);
+  bridge.call = async (name, method, argument) => (method === 'operation' && argument?.method === 'decrypt') ? {ok: false, stage: 'decrypt', detail: 'ledger full'} : calls0(name, method, argument);
+  const events = [statusEv(1, 1700000001), statusEv(2, 1700000002),
+    {seq: 3, device: 'dungae-bot', kind: 'application', epoch: 3, bytes: b64([1]), client_id: 'dungae-bot-echo-1', created_at: 1700000003},
+    statusEv(4, 1700000004)];
+  const relay = fakeRelay((m, path) => ({status: 200, body: {epoch: 3, revision: 1, events, cursor: 0, first_seq: 1, members: []}}));
+  const storage = memStorage();
+  const key = 'hande:room:family:owner-web-aaaaaa:family-mls-synthetic-hande-family';
+  storage.setItem(key, JSON.stringify({joined: true, relaySeq: 0, epoch: 3, roster: ['dungae-bot', 'owner-web-aaaaaa']}));
+  const s = createRoomSession({room: 'family', device: 'owner-web-aaaaaa', database: 'family-mls-synthetic-hande-family', worker: bridge, relay, storage, policy: policy(),
+    on: {message: () => {}, status: () => {}, log: () => {}, change: () => {}, notice: () => {}}, setInterval: () => 1, clearInterval: () => {}, now: () => now});
+  await s.open(); await s.activate();
+  const saved = JSON.parse(storage.getItem(key));
+  assert.equal(saved.relaySeq, 2, 'the refused reply (3) is fetched again next time');
+  assert.deepEqual(saved.statusRuns, {'dungae-bot': 2}, 'only the two skips before the refusal are counted');
+  assert.ok(w);
 });
 
 // #755 2a: 앱이 기기 단위 watch 모드면 방별 폴링을 안전망 간격으로 늦춘다(activate 전이면 다음 activate 가 그 간격을 쓴다).

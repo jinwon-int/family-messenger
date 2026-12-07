@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { openRoomsLimited, ROOM_OPEN_CONCURRENCY } from '../room-open-pool.js';
+import { openRoomsLimited, ROOM_OPEN_CONCURRENCY, currentFirst } from '../room-open-pool.js';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -93,4 +93,25 @@ test('room-open-pool.js 가 build.sh 배포 목록과 SHELL_ASSETS 에 있다', 
   assert.ok(SHELL_ASSETS.includes('./room-open-pool.js'));
   const build = readFileSync(new URL('../build.sh', import.meta.url), 'utf8');
   assert.match(build, /\sroom-open-pool\.js\s/);
+});
+
+// #978 C: the room on screen catches up alone first; the rest follow (the worker is one queue for every room).
+test('currentFirst: the current room finishes before any other starts; then the rest run as openRoomsLimited', async () => {
+  const log = [];
+  const run = async id => { log.push(`start ${id}`); await new Promise(r => setTimeout(r, id === 'b' ? 5 : 1)); log.push(`end ${id}`); };
+  const out = await currentFirst(['a', 'b', 'c'], id => id === 'b', run, {limit: 3});
+  assert.deepEqual(log.slice(0, 2), ['start b', 'end b'], 'b alone, first');
+  assert.deepEqual(log.slice(2, 4).sort(), ['start a', 'start c'], 'then a and c together');
+  assert.deepEqual(out, {opened: 3, failed: 0});
+});
+
+test('currentFirst: no current room = openRoomsLimited; a failing current room or predicate does not stop the rest', async () => {
+  const seen = [], errors = [];
+  const out = await currentFirst(['a', 'b'], () => { throw new Error('x'); }, async id => { seen.push(id); }, {});
+  assert.deepEqual(seen, ['a', 'b']);
+  assert.deepEqual(out, {opened: 2, failed: 0});
+  const out2 = await currentFirst(['a', 'b'], id => id === 'a', async id => { if (id === 'a') throw new Error('boom'); seen.push(id); },
+    {onError: (id, e) => errors.push([id, e.message])});
+  assert.deepEqual(errors, [['a', 'boom']]);
+  assert.deepEqual(out2, {opened: 1, failed: 1});
 });

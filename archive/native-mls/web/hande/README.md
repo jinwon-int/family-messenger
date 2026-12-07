@@ -60,6 +60,11 @@ matrix-js-sdk 없음, 빌드 도구·npm 의존 없음, 플레인 ES 모듈).
 3. **대화**(`.ready`): 목록 pane + 대화 pane(900px 부터 분할). 방 처리 순서는 `room.js` = relay-app.js `sync()`
    = 봇·iOS 와 같다(내 commit echo → merge_pending(+Welcome) · Welcome → join · 타인 commit → stage →
    정책 ①~④ → merge / discard + ⛔ 정지 · application → decrypt → 봉인 보관(#370) → ack).
+   **밀린 status 는 열지 않는다(#978 A)**: 같은 기기의 더 뒤 글이 같은 페이지에 있거나 5분(`STATUS_TTL_MS`)보다 오래된 status-v1 은
+   복호화·저장 없이 seq 만 넘기고 ack 한다(`status-v1.js` `staleStatusSeqs`). 기기별 연속 건너뛰기가 500건이면 한 건은 복호화한다 —
+   OpenMLS 기본 `maximum_forward_distance` 1000 아래를 지키려고. 카운터 `statusRuns` 는 `relaySeq` 와 함께 저장된다.
+   **지금 보는 방 먼저(#978 C)**: 시작·탭 복귀·즉시 전달에서 열린 방을 혼자 먼저 sync 하고 나머지를 그 뒤에 돌린다(`room-open-pool.js`
+   `currentFirst`) — 워커가 모든 방을 한 줄로 처리하므로. 탭 복귀에서는 그 방을 기기 refresh 보다도 먼저 따라잡는다.
    헤더: 🔔 알림·🗂 파일보관함·⚙ 설정(+순서 편집). 메뉴(⚙): 참여 요청(키 패키지 게시)·방 만들기·설정·초대·멤버 제거(#289)·내 기기(#574)·신뢰 기기 승인·지금 동기화·이 기기 지우기 — 참여 요청·방 만들기는 2026-10-27 헤더에서 메뉴로 옮김.
    **다시 열 때(#766 B)**: 참여한 방이 이 기기에 저장돼 있으면 릴레이 응답을 기다리지 않고 저장된 방 목록·대화(봉인
    보관 #370)로 먼저 그린다. 방별 첫 sync 와 그 뒤의 기기 refresh(`/v2/me`·`/v2/rooms` …)는 예전과 같은 순서로 뒤에서 돌며

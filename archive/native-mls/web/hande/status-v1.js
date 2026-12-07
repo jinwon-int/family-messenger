@@ -93,3 +93,44 @@ export function activityLineOf(text) {
   if (!a) return null;
   return a.kind === 'working' && !a.detail ? {kind: 'thinking', detail: ''} : a;
 }
+
+/**
+ * 밀린 status 건너뛰기(#978 A): 한 번에 받은 이벤트 페이지에서 **복호화하지 않아도 되는** status 의 seq 를 고른다.
+ * 주말처럼 오래 닫혀 있던 기기는 에이전트가 5초마다 보낸 status(턴당 최대 720건)를 한꺼번에 받는데, 화면에는
+ * 보낸이별 가장 새 status 하나만, 그것도 5분 안의 것만 보인다(위 applyStatus·STATUS_TTL_MS). 나머지를 하나씩
+ * 복호화·봉인 저장하는 비용이 월요일 따라잡기의 큰 몫이었다.
+ *
+ * 건너뛰는 status(바깥 client_id 만 본다 — 본문은 열지 않는다):
+ *   - 같은 페이지에 **같은 기기의 더 뒤 application 이벤트**가 있다(새 status 나 답이 어차피 이긴다), 또는
+ *   - 릴레이 `created_at` 이 `now - ttlMs` 보다 오래됐다(받아 봐야 applyStatus 가 곧바로 만료시킨다).
+ * 그래도 MLS 를 지킨다: OpenMLS 0.9 기본 sender ratchet 은 보낸이·epoch 별로 마지막으로 복호화한 세대에서
+ * 1000 세대(`maximum_forward_distance`)보다 멀리 건너뛰면 다음 글을 풀지 못한다(`TooDistantInTheFuture`).
+ * 그래서 기기별 「연속으로 건너뛴 수」(`runs`, 호출자가 페이지를 넘어 보관)가 `maxRun` 에 닿으면 그 status 는
+ * 건너뛰지 않는다(복호화해 ratchet head 를 당긴다). 기본 500 = 한도의 절반.
+ *
+ * 순수 함수: 입력을 바꾸지 않고 새 runs 를 돌려준다. 이 기기 자신의 이벤트·Welcome·commit·일반 글은 건드리지 않는다.
+ * 일반 application(답·첨부 등)을 복호화하면 그 기기의 run 은 0 으로 돌아간다.
+ * @param {Array<{seq: number, device: string, kind: string, client_id?: string, created_at?: number}>} events 페이지(seq 오름차순)
+ * @param {{self: string, nowMs: number, runs?: Record<string, number>, ttlMs?: number, maxRun?: number}} opts
+ * @returns {{skip: Set<number>, runs: Record<string, number>}}
+ */
+export function staleStatusSeqs(events, {self, nowMs, runs = {}, ttlMs = STATUS_TTL_MS, maxRun = 500}) {
+  const next = {...runs};
+  const skip = new Set();
+  if (!Array.isArray(events)) return {skip, runs: next};
+  // 기기별 마지막 application 이벤트의 seq — 그보다 앞선 status 는 같은 페이지 안에서 이미 밀려났다.
+  const lastApp = new Map();
+  for (const ev of events) {
+    if (ev?.kind === 'application' && Number.isSafeInteger(ev.seq)) lastApp.set(ev.device, Math.max(ev.seq, lastApp.get(ev.device) ?? 0));
+  }
+  for (const ev of events) {
+    if (ev?.kind !== 'application' || ev.device === self || !Number.isSafeInteger(ev.seq)) continue;
+    const run = next[ev.device] ?? 0;
+    if (!isStatusClient(ev.client_id)) { next[ev.device] = 0; continue; }   // 일반 글은 복호화된다 → head 전진
+    const superseded = lastApp.get(ev.device) > ev.seq;
+    const expired = Number.isSafeInteger(ev.created_at) && ev.created_at > 0 && ev.created_at * 1000 < nowMs - ttlMs;
+    if ((superseded || expired) && run < maxRun) { skip.add(ev.seq); next[ev.device] = run + 1; }
+    else next[ev.device] = 0;   // 이 status 는 복호화된다
+  }
+  return {skip, runs: next};
+}

@@ -28,7 +28,7 @@ import {installSyncRecovery} from './sync-recovery.js';
 import {fileboxConfig} from './filebox.js';
 import {collectAttachments} from './attachments.js';
 import {installShortcuts} from './shortcuts.js';
-import {openRoomsLimited} from './room-open-pool.js';
+import {openRoomsLimited, currentFirst} from './room-open-pool.js';
 import {createStartupTiming, startupLine, readStartupNetwork, startupNetworkLine} from './startup-timing.js';
 import {createWatchLoop, DEFAULT_POLL_MS, SAFETY_POLL_MS} from './watch-loop.js';
 import {
@@ -523,7 +523,8 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
       // refresh(/v2/me·/v2/rooms …)는 예전과 같은 순서로 뒤에서 돈다. 저장분이 없으면(첫 실행 등) 예전처럼 다 끝난 뒤에 그린다.
       const boot = await openRoomsLimited(known, roomId => ensureRoom(roomId, {connect: false}),
         {onError: (roomId, error) => logLine(`방 ${roomId} 열기 실패: ${error.message}`)});
-      const connectRooms = () => openRoomsLimited([...app.rooms.values()], R => R.session.connect());
+      // #978 C: 넓은 화면에서 먼저 열린 방(app.current)은 혼자 먼저 연결한다 — 밀린 글이 많은 다른 방들과 워커를 나누지 않게.
+      const connectRooms = () => currentFirst(app.rooms.values(), isCurrentRoom, R => R.session.connect());
       app.stored = [...app.rooms.values()].some(R => R.session.state.joined);
       if (!app.stored) await connectRooms();
       logLine(`방 ${boot.opened}개 열림(실패 ${boot.failed}) — ${Date.now() - bootStarted} ms`);
@@ -547,7 +548,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
           relay, device: () => app.device,
           targets: () => [...app.rooms.values()].filter(R => R.session.state.started && !R.session.state.halted)
             .map(R => ({room: R.session.room, after: R.session.state.relaySeq})),
-          onChanged: rooms => Promise.all(rooms.map(id => app.rooms.get(id)?.session.sync({quiet: true}).catch(() => {}))),
+          onChanged: rooms => syncRooms(rooms.map(id => app.rooms.get(id)).filter(Boolean)),
           onMode: on => {
             app.watching = on;
             for (const R of app.rooms.values()) R.session.setPollInterval(on ? SAFETY_POLL_MS : DEFAULT_POLL_MS);
@@ -890,9 +891,18 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     // #616: a backgrounded tab's timers stop, so its lobby keys (consumed by a sibling's invites meanwhile) were
     // replenished only after the next adopted Welcome — 15 h later on 2026-10-30. Top up on every return.
     app.lobbyDue = true;
+    // #978 C: 보고 있던 방은 기기 refresh(왕복 여러 번)를 기다리지 않고 먼저 혼자 따라잡는다(시작 때도 방별 sync 가 refresh 앞이다).
+    const current = app.syncSuspended ? null : [...app.rooms.values()].find(isCurrentRoom);
+    if (current) await current.session.sync({quiet: true}).catch(() => {});
     try { await refresh(); } catch (_) { /* refresh 가 자체 로그를 남긴다 */ }
-    if (!app.syncSuspended) await Promise.all([...app.rooms.values()].map(R => R.session.sync({quiet: true}).catch(() => {})));
+    if (!app.syncSuspended) await syncRooms([...app.rooms.values()].filter(R => R !== current));
     render();
+  }
+  /** #978 C: 지금 보는 방인가(넓은 화면 첫 방·사용자가 연 방). 목록만 보고 있으면 없다. */
+  function isCurrentRoom(R) { return Boolean(app.roomOpen && app.current && R?.session?.room === app.current); }
+  /** #978 C: 방 여럿을 조용히 sync — 지금 보는 방이 끼어 있으면 그 방을 먼저 끝내고, 나머지는 예전처럼 한꺼번에. */
+  function syncRooms(rooms) {
+    return currentFirst(rooms, isCurrentRoom, R => R.session.sync({quiet: true}), {limit: Math.max(1, rooms.length)});
   }
   async function discoverLobbyWelcomes() {
     let welcomes;
