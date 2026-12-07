@@ -45,3 +45,24 @@ export function parseAlertRefs(text) {
   }
   return {self, refs};
 }
+
+/**
+ * 노드가 보낸 알림인가 — `[노드 이름] #번호` 머리로 시작하는 글(ccc-node 수신기가 붙인다).
+ * 릴레이가 만든 글(회신 확인 · 재통지 · 다이제스트)은 라벨 없이 번호로 시작하므로 여기에 들지 않는다.
+ */
+export function isNodeAlert(text) {
+  return typeof text === 'string' && LABEL.test(text) && parseAlertRefs(text).self !== null;
+}
+
+/** 릴레이가 action/critical 알림 끝에 붙이는 ok/hold 선택지 블록(ccc-node `fleet_alerts_outbox.reply_choices`) — 번호 둘이 같아야 한다. */
+const REPLY_BLOCK = /\n+\[답변 필요\][^\n]*\n1\. ok ([0-9a-z]{6})\n2\. hold \1[ \t\n]*$/;
+
+/**
+ * 플릿 알림을 「복사」·「공유」할 때 쓰는 글: 끝의 ok/hold 선택지 블록을 뗀다 — 그 답은 플릿 알림 방에서만 뜻이 있다.
+ * 블록이 없으면 글 그대로, 블록을 떼고 남는 글이 없으면(블록뿐) 글 그대로.
+ */
+export function alertShareText(text) {
+  if (typeof text !== 'string') return '';
+  const cut = text.replace(REPLY_BLOCK, '');
+  return cut.trim() === '' ? text : cut;
+}

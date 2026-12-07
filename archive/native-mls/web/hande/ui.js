@@ -13,7 +13,7 @@ import {fileboxRefreshUrl} from './filebox.js';
 import {attachmentTitle} from './attachments.js';
 import {parseBlocks, inlineSpans, hasMarkdown, splitSkills, isReport, MAX_SOURCE} from './agent-markdown.js';
 import {linkParts, agentLinkParts, personMarkdownLink} from './service-links.js';
-import {parseAlertRefs, isFleetDevice} from './alert-refs.js';
+import {parseAlertRefs, isFleetDevice, isNodeAlert, alertShareText} from './alert-refs.js';
 import {previewTarget, createLinkPreviews} from './link-preview.js';
 import {FALLBACK_LINKS} from './preview-sites.js';
 import {isCaretMode} from './timeline-caret.js';
@@ -1166,11 +1166,17 @@ function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, l
   const skillSplit = entry.isAgent && entry.kind === 'text' ? splitSkills(entry.body) : null;
   const agentText = skillSplit ? skillSplit.body : entry.body;
   // 4차-3 결정 1(#954, 방향안 1c): 에이전트의 긴 답(제목·표·코드 또는 12줄 초과)은 말풍선 대신 보고서 카드. 사람·서비스 봇 글은 말풍선 그대로.
-  const report = entry.isAgent && entry.kind === 'text' && !isServiceDevice(entry.sender) && isReport(agentText);
+  const agentReport = entry.isAgent && entry.kind === 'text' && !isServiceDevice(entry.sender) && isReport(agentText);
+  // 플릿 알림도 보고서 카드(오너 2026-12-07 — 「공유」로 노드 방에 바로 보낸다): 노드 알림(`[노드] #번호` 머리)은 길이와 상관없이,
+  // 릴레이 글은 긴 것(다이제스트)만. 본문은 서비스 봇 평문 그대로(허용 링크 · `#번호` 이동), 회신 확인 · 재통지는 말풍선 그대로.
+  const fleetReport = entry.kind === 'text' && isFleetDevice(entry.sender) && (isNodeAlert(entry.body) || isReport(entry.body));
+  const report = agentReport || fleetReport;
+  // 머리의 「복사」·「공유」 글: 플릿 알림은 끝의 ok/hold 선택지 블록을 뗀다(alert-refs.js alertShareText).
+  const reportText = fleetReport ? alertShareText(entry.body) : agentText;
   // 내가 공유·붙여넣은 긴 보고서(#987 「공유」 등): 먹·불 덩어리 대신 종이 면으로 그린다(styles.css .me-report, 오너 2026-12-07).
   const meReport = !report && entry.isMe && !entry.isAgent && entry.kind === 'text' && hasMarkdown(entry.body) && isReport(entry.body);
   let body;
-  if (report) body = reportBody(agentText);
+  if (agentReport) body = reportBody(agentText);
   else if (entry.kind === 'undecryptable') body = el('div', { class: 'body' }, strings.chat.undecryptable);
   else if (entry.kind === 'attachment') {
     const download = onOpenAttachment
@@ -1224,10 +1230,10 @@ function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, l
   // 직접 답변 카드가 열려 있으면 본문의 「직접 답변」 줄은 카드로 옮긴다(styles.css .turn-ask-open — 복사 글은 그대로). 본문이 그 줄뿐이면 본문을 안 그린다.
   const askOpen = choice?.state === 'ask';
   if (askOpen && entry.isAgent && !preview && askOnly(agentText)) body = null;
-  return signed(el('li', { class: `bubble kind-${entry.kind}${entry.isAgent ? ' agent' : ''}${askOpen ? ' turn-ask-open' : ''}${report ? ' report' : ''}${meReport ? ' me-report' : ''}${report && collapsedReports.has(entry.key) ? ' collapsed' : ''}${sendState ? ` ${sendState}` : ''}`, 'data-key': entry.key, 'data-alert-id': alertId, 'data-me': entry.isMe ? 'true' : 'false', 'data-testid': entry.kind === 'undecryptable' ? 'system-row' : 'bubble' },
+  return signed(el('li', { class: `bubble kind-${entry.kind}${entry.isAgent ? ' agent' : ''}${askOpen ? ' turn-ask-open' : ''}${report ? ' report' : ''}${fleetReport ? ' fleet-report' : ''}${meReport ? ' me-report' : ''}${report && collapsedReports.has(entry.key) ? ' collapsed' : ''}${sendState ? ` ${sendState}` : ''}`, 'data-key': entry.key, 'data-alert-id': alertId, 'data-me': entry.isMe ? 'true' : 'false', 'data-testid': entry.kind === 'undecryptable' ? 'system-row' : 'bubble' },
     entry.isMe ? null : el('span', { class: 'who' }, senderLabel(entry.senderName || displayName(entry.sender), entry.isAgent)),
-    report ? reportHead(entry, agentText, time) : null,
-    report ? el('p', { class: 'report-summary', 'data-testid': 'report-summary' }, reportSummary(agentText)) : null,
+    report ? reportHead(entry, reportText, time) : null,
+    report ? el('p', { class: 'report-summary', 'data-testid': 'report-summary' }, reportSummary(fleetReport ? reportText.split('\n', 1)[0] : reportText)) : null,
     body,
     skillChips(skillSplit?.skills),
     preview,

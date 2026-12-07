@@ -60,14 +60,35 @@ test('문구: 공유할 방 · 안내 · 빈 상태 · 결과', () => {
   assert.equal(strings.chat.reportSharedTo('가족'), '「가족」에 보고서를 보냈어요');
 });
 
-test('bubble: 에이전트 글에만(서비스 봇 제외) 보고서 카드, 시각은 머리로', () => {
+test('bubble: 에이전트 글(서비스 봇 제외)과 플릿 알림만 보고서 카드, 시각은 머리로', () => {
   const source = readFileSync(new URL('../ui.js', import.meta.url), 'utf8');
   const start = source.indexOf('function bubble(');
   const body = source.slice(start, source.indexOf('\n}\n', start));
-  assert.match(body, /const report = entry\.isAgent && entry\.kind === 'text' && !isServiceDevice\(entry\.sender\) && isReport\(agentText\);/);
-  assert.match(body, /if \(report\) body = reportBody\(agentText\);/);
-  assert.match(body, /report \? reportHead\(entry, agentText, time\) : null/);
+  assert.match(body, /const agentReport = entry\.isAgent && entry\.kind === 'text' && !isServiceDevice\(entry\.sender\) && isReport\(agentText\);/);
+  assert.match(body, /const report = agentReport \|\| fleetReport;/);
+  assert.match(body, /if \(agentReport\) body = reportBody\(agentText\);/);
+  assert.match(body, /report \? reportHead\(entry, reportText, time\) : null/);
   assert.match(body, /report \? null : time/);
+});
+
+test('bubble: 플릿 알림 보고서 — 노드 알림은 길이와 상관없이, 릴레이 글은 긴 것만. 본문은 평문 그대로(오너 2026-12-07)', () => {
+  const source = readFileSync(new URL('../ui.js', import.meta.url), 'utf8');
+  const start = source.indexOf('function bubble(');
+  const body = source.slice(start, source.indexOf('\n}\n', start));
+  // 플릿 알림 봇 글에만 — 카드·번개장터 같은 다른 서비스 봇은 말풍선 그대로.
+  assert.match(body, /const fleetReport = entry\.kind === 'text' && isFleetDevice\(entry\.sender\) && \(isNodeAlert\(entry\.body\) \|\| isReport\(entry\.body\)\);/);
+  // 「복사」·「공유」 글은 ok/hold 블록을 뗀 글, 접힌 한 줄은 첫 줄.
+  assert.match(body, /const reportText = fleetReport \? alertShareText\(entry\.body\) : agentText;/);
+  assert.match(body, /reportSummary\(fleetReport \? reportText\.split\('\\n', 1\)\[0\] : reportText\)/);
+  // 본문은 서비스 봇 평문 가지(허용 링크 · #번호 이동) 그대로 — 마크다운으로 풀지 않는다.
+  assert.match(body, /else if \(entry\.kind === 'text' && isServiceDevice\(entry\.sender\)\) body = el\('div', \{ class: 'body' \}, serviceLinkNodes\(entry\.body, links\.serviceHosts, isFleetDevice\(entry\.sender\)\)\);/);
+  assert.match(body, /\$\{fleetReport \? ' fleet-report' : ''\}/);
+});
+
+test('CSS: 플릿 알림 보고서 본문은 보고서 글 크기·여백, 접히면 미리보기 카드도 숨김', () => {
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.bubble\.fleet-report \.body \{ font-size: 1rem; line-height: 1\.7; padding: var\(--space-4\) var\(--space-5\); \}/);
+  assert.match(css, /\.bubble\.fleet-report\.collapsed \.link-preview \{ display: none; \}/);
 });
 
 test('CSS: 보고서는 전체 폭 · 글줄 680 · 짧은 에이전트 답 520 · 접히면 본문 숨김', () => {
