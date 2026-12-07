@@ -47,6 +47,14 @@ export function isClosedRoom(state) {
   return Boolean(state && state.halted && state.halted.reason === 'room_closed');
 }
 
+/**
+ * 대화 목록에 둘 방 ID(2026-12-07 오너: 닫힌 방은 「닫힘」으로 남기지 말고 목록에서 안 보이게). `rooms` = Map<roomId, {session: {state}}>.
+ * 목록에서만 뺀다 — 열려 있는 방 화면·「이 기기에서 지우기」·저장된 순서(room-order `moveRoom` 이 숨은 ID 를 뒤에 보존)는 그대로. iOS `listedRooms`·Android `RoomListSlot.listed` 와 같은 규칙.
+ */
+export function listedRoomIds(rooms) {
+  return [...rooms].filter(([, R]) => !isClosedRoom(R?.session?.state)).map(([id]) => id);
+}
+
 /** 이 방에 속한 hande:* 키인가(기기·방·DB 로 한정 — 다른 방의 키는 건드리지 않는다). */
 export function isRoomKey(key, { device, room, database }) {
   if (typeof key !== 'string' || !key.startsWith('hande:')) return false;

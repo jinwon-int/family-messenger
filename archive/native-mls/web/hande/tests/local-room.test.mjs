@@ -1,7 +1,7 @@
 // 로컬 전용 방 「이 기기에서 지우기」 순수 로직. node --test archive/native-mls/web/hande/tests/local-room.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isLocalOnlyRoom, isRoomKey, forgetRoomKeys, welcomeReplacesRoom, canCloseRoom, isClosedRoom } from '../local-room.js';
+import { isLocalOnlyRoom, isRoomKey, forgetRoomKeys, welcomeReplacesRoom, canCloseRoom, isClosedRoom, listedRoomIds } from '../local-room.js';
 
 function fakeStorage(init = {}) {
   const store = new Map(Object.entries(init));
@@ -92,4 +92,17 @@ test('isClosedRoom: 정지 사유가 room_closed 일 때만', () => {
   assert.equal(isClosedRoom({ halted: { reason: 'removed_from_room', removed: true } }), false);
   assert.equal(isClosedRoom({ halted: null }), false);
   assert.equal(isClosedRoom(undefined), false);
+});
+
+test('listedRoomIds: 닫힌 방만 목록에서 빼고 순서는 그대로(2026-12-07 오너)', () => {
+  const room = (halted) => ({ session: { state: { joined: true, halted } } });
+  const rooms = new Map([
+    ['a', room(null)],
+    ['closed-room', room({ reason: 'room_closed' })],
+    ['b', room({ reason: 'removed_from_room', removed: true })],
+    ['c', room(null)],
+  ]);
+  assert.deepEqual(listedRoomIds(rooms), ['a', 'b', 'c']);
+  assert.deepEqual(listedRoomIds(new Map()), []);
+  assert.deepEqual(listedRoomIds(new Map([['x', {}]])), ['x']);
 });
