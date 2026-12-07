@@ -194,6 +194,27 @@ test('open with replace drops a group-less store and startSeq rewinds the cursor
   assert.equal(s2.state.joined, false);
 });
 
+test('open with replace + discard resets a joined store (superseded membership, 2026-12-07)', async () => {
+  const {bridge, w} = fakeWorker({fresh: true});
+  const relay = fakeRelay(() => ({status: 200, body: {epoch: 11, events: [], cursor: 0, members: []}}));
+  const storage = memStorage();
+  storage.setItem('hande:room:family:owner-web-aaaaaa:family-mls-synthetic-hande-family', JSON.stringify({joined: true, relaySeq: 47797, epoch: 9, roster: ['owner-web-aaaaaa']}));
+  const {s} = session({worker: bridge, relay, storage});
+  const opened = await s.open({from: 'lobby', replace: true, startSeq: 53158, discard: true});
+  assert.equal(opened.fresh, true);
+  assert.deepEqual(w.reset, ['family-mls-synthetic-hande-family'], 'joined store reset before the lobby clone');
+  assert.equal(w.opened.at(-1).from, 'lobby');
+  assert.equal(s.state.joined, false);
+  assert.equal(s.state.relaySeq, 0);
+  // Without discard the same joined store is kept (unchanged behaviour).
+  const {bridge: b2, w: w2} = fakeWorker({fresh: false, group: ['owner-web-aaaaaa']});
+  const st2 = memStorage();
+  st2.setItem('hande:room:family:owner-web-aaaaaa:family-mls-synthetic-hande-family', JSON.stringify({joined: true, relaySeq: 47797, epoch: 9, roster: ['owner-web-aaaaaa']}));
+  const {s: s2} = session({worker: b2, relay, storage: st2});
+  await s2.open({from: 'lobby', replace: true, startSeq: 53158});
+  assert.deepEqual(w2.reset, [], 'no discard: joined store kept');
+});
+
 test('send on a resumed store: own echo row, CAS retry, draft kept on failure', async () => {
   const {bridge, w} = fakeWorker({fresh: false, group: ['owner-pc', 'owner-web-aaaaaa']});
   let posts = 0;
