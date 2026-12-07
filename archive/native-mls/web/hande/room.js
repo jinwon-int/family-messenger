@@ -15,7 +15,7 @@ import {parseStageReport, checkCommit, outerForCommit, resolveUncertainPending} 
 import {attachmentOutbox, isAttachment} from './relay-attachments.js';
 import {isFileV2, parseDescriptor, decryptFile, safeFileName} from './file-v2.js';
 import {fileV2Outbox, sendsFileV2} from './file-v2-outbox.js';
-import {isStatusClient} from './status-v1.js';
+import {isStatusClient, staleStatusSeqs} from './status-v1.js';
 import {strings} from './strings.js';
 import {actorOf, DEVICE} from './identity.js';
 
@@ -134,6 +134,9 @@ export function createRoomSession({room, device, database, worker, relay, storag
     // #813 1단계: 이 기기 그룹의 MLS epoch(워커 결과 `epoch`, 그룹 없음 = null)와 「릴레이와 어긋남」 판정
     // {reason: 'epoch_regressed'|'not_a_member', relay_epoch, local_epoch} 또는 null. 알리기만 한다. 저장하지 않는다(다음 sync 가 다시 판정).
     mlsEpoch: null, diverged: null,
+    // #978 A: 기기별 「복호화하지 않고 연속으로 건너뛴 status 수」(status-v1.js staleStatusSeqs). relaySeq 와 함께 저장한다 —
+    // 새로고침을 넘어 이어 세야 MLS 앞으로 건너뛰기 한도(1000 세대) 아래를 지킨다.
+    statusRuns: {},
     waiting403: false, syncedAt: null, fingerprint: '', publicKey: '', revision: 0, historyOn: false};
   let attachments = null;
   let fileV2s = null;   // file-v2 송신 보관함(#499 3단계) — SEND_FILE_V2 또는 시험용 덮어쓰기일 때만 새 파일을 보낸다
@@ -145,13 +148,13 @@ export function createRoomSession({room, device, database, worker, relay, storag
   function save() {
     storage.setItem(stateKey(), JSON.stringify({joined: S.joined, pending: S.pending, expectedRoster: S.expectedRoster,
       pendingWelcome: S.pendingWelcome, pendingUncertain: S.pendingUncertain ?? null,
-      relaySeq: S.relaySeq, epoch: S.epoch, roster: S.roster, halted: S.halted}));
+      relaySeq: S.relaySeq, epoch: S.epoch, roster: S.roster, halted: S.halted, statusRuns: S.statusRuns}));
   }
   function load() {
     try { const v = JSON.parse(storage.getItem(stateKey()) || 'null'); if (v) Object.assign(S, v); } catch (_) { /* ignore */ }
   }
   function resetState() {
-    Object.assign(S, {joined: false, pending: false, pendingUncertain: null, relaySeq: 0, roster: [], expectedRoster: null, pendingWelcome: null, halted: null, epoch: 0, typing: [], readSeq: 0, muted: null, mlsEpoch: null, diverged: null});
+    Object.assign(S, {joined: false, pending: false, pendingUncertain: null, relaySeq: 0, roster: [], expectedRoster: null, pendingWelcome: null, halted: null, epoch: 0, typing: [], readSeq: 0, muted: null, mlsEpoch: null, diverged: null, statusRuns: {}});
   }
 
   // ---- worker (multi-store: every message carries this room) ----
@@ -276,6 +279,11 @@ export function createRoomSession({room, device, database, worker, relay, storag
       if (typeof body.muted === 'boolean' && !muteBusy) S.muted = body.muted;
       if (body.first_seq > S.relaySeq + 1 && S.relaySeq > 0) notify(strings.room.historyGap(S.relaySeq + 1, body.first_seq - 1), 'warn');
       noteEpoch(body.epoch, localEpoch);
+      // #978 A: 이미 밀려났거나 만료된 status 는 복호화·저장 없이 seq 만 넘긴다(월요일 따라잡기의 큰 몫). 판정은 바깥
+      // client_id·created_at 만 보고, 기기별 연속 건너뛰기 수가 한도에 닿으면 한 건은 복호화한다(MLS forward distance).
+      if (!S.statusRuns || typeof S.statusRuns !== 'object') S.statusRuns = {};
+      const stale = staleStatusSeqs(body.events, {self: device, nowMs: now(), runs: S.statusRuns});
+      let skippedStatus = 0;
       for (const ev of body.events) {
         const seqBefore = S.relaySeq;
         S.relaySeq = Math.max(S.relaySeq, ev.seq);
@@ -351,6 +359,11 @@ export function createRoomSession({room, device, database, worker, relay, storag
             `${outer ? ' · 릴레이 로스터 일치' : ' · (이전 epoch: 내부 검사만)'} — 멤버 ${S.roster.join(', ')}`);
           continue;
         }
+        if (stale.skip.has(ev.seq)) {   // #978 A: 지난 status — 복호화하지 않는다(키는 ratchet 이 버린다, 다시 풀 일 없음)
+          S.statusRuns[ev.device] = (S.statusRuns[ev.device] ?? 0) + 1;
+          skippedStatus++;
+          continue;
+        }
         // The durable worker binds the room itself (bindDecrypt from its own init).
         let out;
         try { out = await roomOp('decrypt', data, S.wcursor + 1, {deferAck: true}); }
@@ -364,6 +377,7 @@ export function createRoomSession({room, device, database, worker, relay, storag
           break;
         }
         if (out.rejected === true) { await out.ack(); log(`해독 거부 → 건너뜀(seq ${ev.seq}, ${ev.device})`); emitUndecryptable(ev); continue; }
+        delete S.statusRuns[ev.device];   // #978 A: 복호화됐다 — 이 기기의 ratchet head 가 여기로 왔다
         const sender = out.sender ?? ev.device, client = out.client ?? '';
         const ts = Number.isSafeInteger(ev.created_at) ? ev.created_at * 1000 : Date.now();
         // #943: keep the relay's posting time with the stored row (only when the relay gave one).
@@ -396,6 +410,7 @@ export function createRoomSession({room, device, database, worker, relay, storag
         }
         await out.ack();
       }
+      if (skippedStatus > 0) log(`지난 상태줄 ${skippedStatus}건은 열지 않고 넘김`);
       S.epoch = body.epoch;
       if (S.pending && policy.resolveUncertainPending({pendingEpoch: S.pendingUncertain, roomEpoch: body.epoch}) === 'drop') {
         // #295 F4: the POST whose answer we lost never reached the relay.

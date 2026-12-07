@@ -33,3 +33,29 @@ export async function openRoomsLimited(items, open, {limit = ROOM_OPEN_CONCURREN
   await Promise.all(Array.from({length: width}, lane));
   return {opened, failed};
 }
+
+/**
+ * #978 C: 지금 보는 방을 **먼저 혼자** 끝내고 나머지를 그 뒤에(동시성 상한 안에서) 돌린다.
+ * 워커는 모든 방의 복호화를 한 줄로 처리하므로, 다 같이 시작하면 밀린 글이 많은 다른 방들 사이에 끼어 보고 있는 방의
+ * 따라잡기가 방 수만큼 늦어진다(월요일 아침 증상). 지금 보는 방이 없으면(좁은 화면의 목록) openRoomsLimited 와 같다.
+ * @template T
+ * @param {Iterable<T>} items
+ * @param {(item: T) => boolean} isCurrent
+ * @param {(item: T) => Promise<unknown>} run
+ * @param {{limit?: number, onError?: (item: T, error: unknown) => void}} [opts]
+ * @returns {Promise<{opened: number, failed: number}>} 거부하지 않는다
+ */
+export async function currentFirst(items, isCurrent, run, opts = {}) {
+  const list = [...items];
+  const at = list.findIndex(item => { try { return isCurrent(item) === true; } catch (_) { return false; } });
+  let opened = 0, failed = 0;
+  if (at >= 0) {
+    const [current] = list.splice(at, 1);
+    try { await run(current); opened++; } catch (error) {
+      failed++;
+      try { opts.onError?.(current, error); } catch (_) { /* 로그 실패가 나머지를 막지 않는다 */ }
+    }
+  }
+  const rest = await openRoomsLimited(list, run, opts);
+  return {opened: opened + rest.opened, failed: failed + rest.failed};
+}
