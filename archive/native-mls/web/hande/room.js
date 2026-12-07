@@ -277,6 +277,7 @@ export function createRoomSession({room, device, database, worker, relay, storag
     try {
       const {status, body} = await relay.api('GET', path(`events?device=${encodeURIComponent(device)}&after=${S.relaySeq}`));
       if (status === 404 && body && body.error === 'no_such_room') { S.waiting403 = false; markSynced(); if (!quiet) log(strings.room.noRoomYet); return undefined; }
+      if (status === 410) { markClosed('relay'); return undefined; }   // room closed (§3.4 B1) — by any member, maybe another device
       if (status === 403) {   // not on the policy chain yet (#251 A-3): the enrollment screen waits
         if (!S.waiting403) log(`릴레이가 이 기기를 받지 않는다(${describe(status, body)}) — 운영자 등록 대기`);
         S.waiting403 = true; S.syncedAt = clock(true); changed();
@@ -657,6 +658,26 @@ export function createRoomSession({room, device, database, worker, relay, storag
     log(`${target} 제거 commit 게시(seq ${r.body.seq}) — 반영되면 epoch 전진`);
     await sync();
   }
+  /**
+   * 「방 닫기」(2026-12-07): 릴레이 §3.4 B1 — 방을 닫으면(tombstone) 모든 멤버가 410 을 받는다. 되돌릴 수 없다.
+   * 앱은 나만 있는 방에만 버튼을 준다(local-room.js canCloseRoom). 이미 닫혔으면(410) 같은 결과로 본다.
+   */
+  async function close() {
+    requireOpen();
+    if (!S.joined) throw new Error(strings.room.notJoined);
+    if (S.pending) throw new Error(strings.room.pendingCommit);
+    const r = await relay.api('POST', `${path('close')}?device=${encodeURIComponent(device)}`);
+    if (r.status !== 200 && r.status !== 410) throw new Error(strings.closeRoom.refused(describe(r.status, r.body)));
+    markClosed('self');
+  }
+  function markClosed(by) {
+    if (S.halted?.reason === 'room_closed') return;
+    S.halted = {seq: S.relaySeq, committer: by === 'self' ? device : '', reason: 'room_closed', detail: '', at: clock(), removed: false};
+    save();
+    stopPolling();
+    log(by === 'self' ? `방을 닫음(${room}) — 릴레이가 이후 410 을 준다` : `릴레이가 이 방을 닫았다고 알림(410, ${room}) — 더 읽지 않는다`);
+    changed();
+  }
   /** 지금 보낼 수 있나(#837) — send 가 릴레이·워커에 닿기 전에 하는 검사만 동기로. 안 되면 send 와 같은 오류를 던진다. */
   function checkSend() {
     requireOpen();
@@ -799,7 +820,7 @@ export function createRoomSession({room, device, database, worker, relay, storag
     get state() { return S; },
     get attachmentPending() { return !!attachments?.pending || !!fileV2s?.pending; },
     get joined() { return S.joined; },
-    open, activate, connect, sync, create, publishKeyPackage, invite, remove, checkSend, send, sendAttachment, typing, markRead, setMuted,
+    open, activate, connect, sync, create, publishKeyPackage, invite, remove, close, checkSend, send, sendAttachment, typing, markRead, setMuted,
     wipe, stop, registration, setPollInterval,
     // #869: 기기가 체인에서 빠지면(403) 앱이 방별 폴링만 멈춘다 — 스토어·상태는 그대로, 재개는 connect().
     pause: stopPolling,
