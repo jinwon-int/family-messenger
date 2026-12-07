@@ -70,6 +70,7 @@ struct AgentMessageCard: View {
 /// 리디자인 4차-3 결정 1(#954, 방향안 1c): 에이전트의 긴 답(Core `AgentMarkdown.isReport` — 제목·표·코드 또는 12줄 초과) = 보고서 카드.
 /// 웹 `ui.js` `reportHead` · `reportSummary` · `reportBody` 와 같은 모양: 머리 「보고서 · 시각」 + 접기/펼치기 + 복사 + 공유(스킬 줄을 뗀 본문),
 /// 접으면 한 줄 요약만, 코드는 「코드 N줄」로 접어 둔다. 시각은 카드 아래 대신 머리에. 면·선은 `AgentMessageCard` 와 같은 에이전트 토큰(낮불 점선).
+/// 플릿 알림(#998, ALERT-REFS-V1 §3)도 같은 카드를 쓴다 — `plain` 을 주면 본문은 평문 그대로, 면·선은 서비스 봇 말풍선(에이전트 색을 쓰지 않는다).
 struct AgentReportCard: View {
     let name: String
     /// 스킬 줄(#834)을 뗀 본문(`AgentSkills.split(_:).body`).
@@ -84,7 +85,20 @@ struct AgentReportCard: View {
     var copied: () -> Void = {}
     /// #954 ④: 직접 답변 카드가 열려 있으면 본문의 「직접 답변」 줄은 카드로 옮긴다(`AgentMessageCard.hideAsk` 와 같다).
     var hideAsk = false
+    /// 플릿 알림 보고서(#998 — 웹 `ui.js` `fleetReport`): 마크다운 블록 대신 그릴 평문 본문 — 서비스 봇 말풍선과 같은 글
+    /// (`ServiceLinks.attributed`: 허용 링크 · `#번호` 이동). nil = 에이전트 보고서. 이때 `text` 는 복사 · 공유 글(`AlertRefs.shareText`)이고
+    /// 접힌 한 줄은 그 첫 줄, 에이전트 머리줄은 없다(보낸이 이름은 행이 카드 위에 그린다).
+    var plain: AttributedString? = nil
     @Environment(\.hande) private var p
+
+    /// 접힌 카드의 한 줄: 첫 제목(없으면 첫 글줄). 플릿 알림은 글의 첫 줄(`[<라벨>] #번호 …` — 웹 `reportText.split('\n', 1)[0]`)에서.
+    private var summary: String {
+        guard plain != nil else { return AgentMarkdown.reportSummary(text) }
+        return AgentMarkdown.reportSummary(String(text.unicodeScalars.prefix(while: { $0 != "\n" })))
+    }
+
+    /// 머리 버튼(접기 · 복사 · 공유) 글자색: 에이전트 파랑은 에이전트 글에만(제품 원칙 1번) — 플릿 알림은 먹.
+    private var actionColor: Color { plain == nil ? p.agentText : p.ink }
 
     /// 펼친 본문 블록 — 판정 상한(`maxSource`)을 넘는 긴 글은 블록으로 나누지 않고 한 문단(웹 `reportBody` 와 같다).
     private var blocks: [AgentMarkdown.Block] {
@@ -95,7 +109,7 @@ struct AgentReportCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            AgentHeader(name: name)
+            if plain == nil { AgentHeader(name: name) }
             HStack(spacing: 12) {
                 Text(Strings.reportHead(time)).font(.caption).foregroundStyle(p.inkDim)
                     .lineLimit(1)
@@ -103,7 +117,7 @@ struct AgentReportCard: View {
                 Button(collapsed ? Strings.reportExpand : Strings.reportCollapse) { collapsed.toggle() }
                     .buttonStyle(.borderless)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(p.agentText)
+                    .foregroundStyle(actionColor)
                     .frame(minHeight: 32)
                     .accessibilityIdentifier("report-toggle")
                 if let copyText {
@@ -113,7 +127,7 @@ struct AgentReportCard: View {
                     }
                     .buttonStyle(.borderless)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(p.agentText)
+                    .foregroundStyle(actionColor)
                     .frame(minHeight: 32)
                     .accessibilityIdentifier("report-copy")
                     // 「공유」: 꾹 누르기 메뉴와 같은 iOS 공유 시트 — 복사와 같은 글(스킬 줄을 뗀 본문). ShareLink 가 아니라
@@ -121,16 +135,21 @@ struct AgentReportCard: View {
                     Button(Strings.messageShare) { MessageCopy.share(copyText) }
                         .buttonStyle(.borderless)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(p.agentText)
+                        .foregroundStyle(actionColor)
                         .frame(minHeight: 32)
                         .accessibilityIdentifier("report-share")
                 }
             }
             if collapsed {
                 // 접힌 카드: 첫 제목(없으면 첫 글줄)을 굵게 한 줄.
-                Text(AgentMarkdown.reportSummary(text)).font(.body.weight(.semibold))
+                Text(summary).font(.body.weight(.semibold))
                     .lineLimit(1).truncationMode(.tail)
                     .accessibilityIdentifier("report-summary")
+            } else if let plain {
+                // 플릿 알림: 평문 그대로(허용 링크 · `#번호` 이동) — 마크다운으로 풀지 않는다(노드 출력은 서식 글이 아니다). 글 크기 · 줄 높이만 보고서에 맞춘다.
+                Text(plain).font(.body)
+                    .lineSpacing(6)
+                    .tint(p.ink)
             } else {
                 MarkdownBlocksView(blocks: blocks, report: true)
                     // 웹 보고서 줄 높이 1.7 에 가깝게.
@@ -142,8 +161,10 @@ struct AgentReportCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .foregroundStyle(p.ink)
-        .background(RoundedRectangle(cornerRadius: 18).fill(p.agentFill))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(p.agentStroke, style: StrokeStyle(lineWidth: p.lineWidth, dash: p.agentDash)))
+        // 플릿 알림 = 서비스 봇 말풍선의 면 · 실선(웹 `.fleet-report` — 종이 면).
+        .background(RoundedRectangle(cornerRadius: 18).fill(plain == nil ? p.agentFill : p.surface))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(plain == nil ? p.agentStroke : p.stroke,
+                                                           style: StrokeStyle(lineWidth: p.lineWidth, dash: plain == nil ? p.agentDash : [])))
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18))
     }
 }

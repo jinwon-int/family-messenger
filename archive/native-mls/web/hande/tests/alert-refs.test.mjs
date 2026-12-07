@@ -65,3 +65,10 @@ test('공유 벡터의 노드 알림: 판정과 공유 글이 서로 맞는다',
   assert.equal(alertShareText(original.text), '[서서] #7pdo6k 🧪 테스트 알림(오너 요청) — 한데 ok/hold 카드 확인용입니다.');
   assert.equal(parseAlertRefs(alertShareText(original.text)).self, original.self);
 });
+
+test('공유 벡터가 실렸다: nodeAlert · shareText', () => {
+  assert.ok(vectors.nodeAlert.length >= 8);
+  assert.ok(vectors.shareText.length >= 6);
+});
+for (const v of vectors.nodeAlert) test(`nodeAlert: ${v.name}`, () => assert.equal(isNodeAlert(v.text), v.expected));
+for (const v of vectors.shareText) test(`shareText: ${v.name}`, () => assert.equal(alertShareText(v.text), v.expected));

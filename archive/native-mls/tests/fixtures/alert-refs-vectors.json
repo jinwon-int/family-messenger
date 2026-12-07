@@ -113,5 +113,99 @@
    "self": null,
    "refs": []
   }
+ ],
+ "nodeAlert": [
+  {
+   "name": "node alert with label and id",
+   "text": "[육손] #p3tw6n 🔔 ccc-node [SelfUpdate] · yukson\nself-update 완료",
+   "expected": true
+  },
+  {
+   "name": "label and id only",
+   "text": "[서서] #7pdo6k",
+   "expected": true
+  },
+  {
+   "name": "node alert with ok/hold block",
+   "text": "[서서] #7pdo6k 🧪 테스트 알림(오너 요청) — 한데 ok/hold 카드 확인용입니다.\n\n[답변 필요] 하나만 선택\n1. ok 7pdo6k\n2. hold 7pdo6k",
+   "expected": true
+  },
+  {
+   "name": "re-notify has no label",
+   "text": "#69pgri ⏰ 재통지 1/3 #6c9kzj (action, 15분 전 알림, 회신 없음)",
+   "expected": false
+  },
+  {
+   "name": "ack has no label",
+   "text": "#a1b2c3 ✅ #7pdo6k ok 접수 11:15",
+   "expected": false
+  },
+  {
+   "name": "digest has no label",
+   "text": "#d1g3st 📋 플릿 알림 다이제스트 2026-11-07 — info 2건 · 1종",
+   "expected": false
+  },
+  {
+   "name": "label without id",
+   "text": "[육손] 번호 없는 글",
+   "expected": false
+  },
+  {
+   "name": "upper-case id is not an id",
+   "text": "[육손] #P3TW6N 대문자",
+   "expected": false
+  },
+  {
+   "name": "label not at the start",
+   "text": "앞 글 [육손] #p3tw6n",
+   "expected": false
+  },
+  {
+   "name": "empty text",
+   "text": "",
+   "expected": false
+  }
+ ],
+ "shareText": [
+  {
+   "name": "trailing ok/hold block is removed",
+   "text": "[서서] #7pdo6k 🧪 테스트 알림(오너 요청) — 한데 ok/hold 카드 확인용입니다.\n\n[답변 필요] 하나만 선택\n1. ok 7pdo6k\n2. hold 7pdo6k",
+   "expected": "[서서] #7pdo6k 🧪 테스트 알림(오너 요청) — 한데 ok/hold 카드 확인용입니다."
+  },
+  {
+   "name": "trailing newline after the block",
+   "text": "[서서] #7pdo6k 🧪 테스트 알림(오너 요청) — 한데 ok/hold 카드 확인용입니다.\n\n[답변 필요] 하나만 선택\n1. ok 7pdo6k\n2. hold 7pdo6k\n",
+   "expected": "[서서] #7pdo6k 🧪 테스트 알림(오너 요청) — 한데 ok/hold 카드 확인용입니다."
+  },
+  {
+   "name": "no block: unchanged",
+   "text": "[서서] #7pdo6k 🧪 테스트 알림(오너 요청) — 한데 ok/hold 카드 확인용입니다.",
+   "expected": "[서서] #7pdo6k 🧪 테스트 알림(오너 요청) — 한데 ok/hold 카드 확인용입니다."
+  },
+  {
+   "name": "multi-line alert without block: unchanged",
+   "text": "[서서] #7pdo6k 🧪 테스트 알림(오너 요청) — 한데 ok/hold 카드 확인용입니다.\n둘째 줄\n2026-12-07 09:00:00+0900",
+   "expected": "[서서] #7pdo6k 🧪 테스트 알림(오너 요청) — 한데 ok/hold 카드 확인용입니다.\n둘째 줄\n2026-12-07 09:00:00+0900"
+  },
+  {
+   "name": "different ids: unchanged",
+   "text": "[서서] #7pdo6k 🧪 테스트 알림(오너 요청) — 한데 ok/hold 카드 확인용입니다.\n\n[답변 필요] 하나만 선택\n1. ok 7pdo6k\n2. hold aaaaaa",
+   "expected": "[서서] #7pdo6k 🧪 테스트 알림(오너 요청) — 한데 ok/hold 카드 확인용입니다.\n\n[답변 필요] 하나만 선택\n1. ok 7pdo6k\n2. hold aaaaaa"
+  },
+  {
+   "name": "block not at the end: unchanged",
+   "text": "[서서] #7pdo6k 🧪 테스트 알림(오너 요청) — 한데 ok/hold 카드 확인용입니다.\n\n[답변 필요] 하나만 선택\n1. ok 7pdo6k\n2. hold 7pdo6k\n뒤에 글",
+   "expected": "[서서] #7pdo6k 🧪 테스트 알림(오너 요청) — 한데 ok/hold 카드 확인용입니다.\n\n[답변 필요] 하나만 선택\n1. ok 7pdo6k\n2. hold 7pdo6k\n뒤에 글"
+  },
+  {
+   "name": "block only: unchanged",
+   "text": "\n[답변 필요] 하나만 선택\n1. ok 7pdo6k\n2. hold 7pdo6k",
+   "expected": "\n[답변 필요] 하나만 선택\n1. ok 7pdo6k\n2. hold 7pdo6k"
+  },
+  {
+   "name": "re-notify keeps its line, drops the block",
+   "text": "#69pgri ⏰ 재통지 1/3 #6c9kzj (action, 15분 전 알림, 회신 없음)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+   "expected": "#69pgri ⏰ 재통지 1/3 #6c9kzj (action, 15분 전 알림, 회신 없음)"
+  }
  ]
 }

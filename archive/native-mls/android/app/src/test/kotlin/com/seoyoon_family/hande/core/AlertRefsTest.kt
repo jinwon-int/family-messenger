@@ -32,6 +32,35 @@ class AlertRefsTest {
         }
     }
 
+    // §3 보고서 카드(오너 2026-12-07): 노드 알림 판정 — 라벨 + 자기 번호가 있을 때만.
+    @Test fun nodeAlertVectors() {
+        val cases = fixture["nodeAlert"] as List<*>
+        assertTrue(cases.size >= 8)
+        for (c in cases) {
+            c as Map<*, *>
+            assertEquals(c["expected"] as Boolean, AlertRefs.isNodeAlert(c["text"] as String), c["name"] as String)
+        }
+    }
+
+    // §3: 「복사」·「공유」 글 — 끝의 ok/hold 선택지 블록만 뗀다(번호 둘이 같고 글의 맨 끝일 때).
+    @Test fun shareTextVectors() {
+        val cases = fixture["shareText"] as List<*>
+        assertTrue(cases.size >= 6)
+        for (c in cases) {
+            c as Map<*, *>
+            assertEquals(c["expected"] as String, AlertRefs.shareText(c["text"] as String), c["name"] as String)
+        }
+    }
+
+    @Test fun shareTextKeepsTheAlertIdAndEndsOnlyAtTheVeryEnd() {
+        val alert = "[서서] #7pdo6k 테스트\n\n[답변 필요] 하나만 선택\n1. ok 7pdo6k\n2. hold 7pdo6k"
+        assertEquals("7pdo6k", AlertRefs.parse(AlertRefs.shareText(alert)).self)
+        assertTrue(AlertRefs.isNodeAlert(AlertRefs.shareText(alert)))
+        // 웹 `$`(글의 맨 끝)와 같게: 블록 뒤가 스페이스·탭·`\n` 이 아니면(`\r`) 떼지 않는다.
+        assertEquals(alert + "\r", AlertRefs.shareText(alert + "\r"))
+        assertEquals("[서서] #7pdo6k 테스트", AlertRefs.shareText("$alert \t\n\n"))
+    }
+
     @Test fun targetIsTheLatestFleetAlertWithThatSelfId() {
         fun fleet(seq: Long, text: String) = MessageUi(seq, "fleet-bot", text, mine = false)
         val messages = listOf(

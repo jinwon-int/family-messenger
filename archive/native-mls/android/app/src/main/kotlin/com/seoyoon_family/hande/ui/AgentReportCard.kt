@@ -2,6 +2,8 @@
 // 말풍선 대신 대화 칸 전체 폭 카드로. 웹 `ui.js reportHead`·`reportSummary`·`reportBody` · `styles.css` 「보고서 카드」와 같은 구성.
 // 머리 = 「보고서」 + 접기/펼치기 + 복사 + 공유(스킬 줄을 뗀 본문 그대로 — 공유는 꾹 누르기 메뉴의 「공유」와 같은 시스템 공유 시트). 접으면 한 줄 요약만(본문·스킬 칩 숨김). 코드는 「코드 N줄」 뒤로 접힘.
 // 시각: Android 화면 모델(`MessageUi`)에는 글 시각이 없어 말풍선에도 시각이 없다 — 머리는 「보고서」만(웹은 「보고서 · 시각」).
+// 플릿 알림(오너 2026-12-07, ALERT-REFS-V1 §3 · 웹 `ui.js fleetReport`)도 이 카드로 그린다 — 본문은 서비스 봇 평문 그대로(`blocks = null` 의 평문 길:
+// 허용 링크 · `#번호` 이동), 복사·공유 글은 끝의 ok/hold 블록을 뗀 글(`AlertRefs.shareText`), 접힌 한 줄은 글의 첫 줄.
 // 높이를 고정하지 않는다(#886) — 글자 크기는 sp, 간격만 dp. 낮불은 투명도 없이 면·선(카드 모양은 호출 쪽이 말풍선과 같은 것을 넘긴다).
 package com.seoyoon_family.hande.ui
 
@@ -31,6 +33,7 @@ import com.seoyoon_family.hande.ui.theme.LocalHandeColors
 /**
  * 보고서 카드 한 장. [text] = 스킬 줄을 뗀 본문(요약·복사의 기준). [blocks] = 그 본문의 블록 — null 이면(판정 상한 [AgentMarkdown.MAX_SOURCE] 초과)
  * [plain](링크만 입힌 평문)을 그린다(웹 `reportBody` 의 평문 길과 같다). [collapsed]·[onToggle] 은 호출 쪽이 글마다 기억한다(스킬 칩도 함께 숨기려고).
+ * [summarySource] = 접힌 한 줄을 뽑을 글 — 기본은 [text](에이전트 보고서: 첫 제목, 없으면 첫 글줄). 플릿 알림은 글의 첫 줄만 넘긴다.
  * [modifier] 는 카드 모양(면·선·안쪽 여백·꾹 누르기) — 에이전트 말풍선과 같은 짝(밤 = 파랑 10% 면 + 35% 선 · 낮불 = 흰 면 + 파랑 점선).
  */
 @Composable
@@ -42,6 +45,7 @@ internal fun AgentReportCard(
     onToggle: () -> Unit,
     modifier: Modifier,
     textColor: Color,
+    summarySource: String = text,
 ) {
     val colors = LocalHandeColors.current
     val clipboard = LocalClipboardManager.current
@@ -78,7 +82,7 @@ internal fun AgentReportCard(
         }
         if (collapsed) {
             // 접힌 카드: 첫 제목(없으면 첫 글줄)을 한 줄로(웹 `.report-summary` — 굵게 · 말줄임).
-            val summary = remember(text) { AgentMarkdown.reportSummary(text) }
+            val summary = remember(summarySource) { AgentMarkdown.reportSummary(summarySource) }
             Text(
                 summary, color = textColor, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
