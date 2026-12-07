@@ -906,6 +906,12 @@ export const strings = {
     sendFailed: (reason) => `보내지 못했습니다(${reason}). 동기화 뒤 다시 시도해 주세요.`,
     // #813 1단계: 릴레이가 이 기기보다 뒤에 있다(복원) — 방 위 안내, 403 not_a_member 로 못 보낸 글의 안내.
     relayDiverged: '이 방은 릴레이와 어긋났습니다. 운영자에게 알려 주세요',
+    // #980: 한 방의 동기화가 멈췄다 — 방 위 안내와 앱 기록 줄(멈춘 동안 10분마다).
+    syncStalled: '이 방의 동기화가 멈춰 새 글을 받지 못하고 있습니다. 🔔 「진단 기록 복사」로 보내 주세요',
+    stallLog: (reason, seq, count, minutes) => reason === 'sync_hung'
+      ? `동기화 멈춤: 응답 없음(${seq === null ? '릴레이 응답 대기' : `seq ${seq} 처리 중`}) — ${minutes}분째`
+      : `동기화 멈춤: seq ${seq} 해독이 ${count}회 연속 실패 — ${minutes}분째, 이 방은 여기서 더 나아가지 못합니다`,
+    stallCleared: (seq, count) => `동기화 다시 진행(seq ${seq}, ${count}회 멈춘 뒤)`,
     epochChanged: '암호화 키가 바뀌어 다시 암호화합니다.',
     haltRefused: (seq, committer, reason) => `⛔ seq ${seq} ${committer}의 변경을 거부했습니다 — ${reason}`,
     haltRemoved: (seq, committer) => `seq ${seq} ${committer}이(가) 이 기기를 대화방에서 제거했습니다`,

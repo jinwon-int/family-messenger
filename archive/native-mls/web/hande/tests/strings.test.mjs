@@ -349,3 +349,11 @@ test('subjectParticle: 받침 있으면 이, 없으면 가, 끝의 이모지·�
   assert.equal(subjectParticle('mom'), '이');
   assert.equal(subjectParticle(''), '이');
 });
+
+test('#980 stall lines: decrypt repeat · hung on an event · hung waiting for the relay · cleared', () => {
+  assert.equal(strings.room.stallLog('decrypt_failed', 6, 3, 1), '동기화 멈춤: seq 6 해독이 3회 연속 실패 — 1분째, 이 방은 여기서 더 나아가지 못합니다');
+  assert.equal(strings.room.stallLog('sync_hung', 6, 1, 2), '동기화 멈춤: 응답 없음(seq 6 처리 중) — 2분째');
+  assert.equal(strings.room.stallLog('sync_hung', null, 1, 3), '동기화 멈춤: 응답 없음(릴레이 응답 대기) — 3분째');
+  assert.equal(strings.room.stallCleared(6, 5), '동기화 다시 진행(seq 6, 5회 멈춘 뒤)');
+  assert.ok(strings.room.syncStalled.includes('진단 기록 복사'));
+});
