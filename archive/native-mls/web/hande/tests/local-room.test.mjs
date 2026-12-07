@@ -1,7 +1,7 @@
 // 로컬 전용 방 「이 기기에서 지우기」 순수 로직. node --test archive/native-mls/web/hande/tests/local-room.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isLocalOnlyRoom, isRoomKey, forgetRoomKeys } from '../local-room.js';
+import { isLocalOnlyRoom, isRoomKey, forgetRoomKeys, welcomeReplacesRoom } from '../local-room.js';
 
 function fakeStorage(init = {}) {
   const store = new Map(Object.entries(init));
@@ -52,4 +52,21 @@ test('forgetRoomKeys: 이 방의 키만 지우고 알려진 방 목록에서 뺀
 test('forgetRoomKeys: 목록이 없거나 깨져 있어도 던지지 않는다', () => {
   assert.deepEqual(forgetRoomKeys(fakeStorage({}), ids), []);
   assert.deepEqual(forgetRoomKeys(fakeStorage({ 'hande:rooms:owner-web-1': '{broken' }), ids), []);
+});
+
+test('welcomeReplacesRoom: 참여 중인데 로컬 seq 가 Welcome 보다 앞이면(제거·재초대된 옛 멤버십) 교체', () => {
+  // 2026-12-07 공융 방: 웹이 seq 47797 에서 해독 실패로 멈춤 → 봇 remove(53156) + invite(Welcome 53158)
+  assert.equal(welcomeReplacesRoom({ joined: true, relaySeq: 47797 }, 53158), true);
+  assert.equal(welcomeReplacesRoom({ joined: true, relaySeq: 53155, halted: { removed: true } }, 53158), true, '정지한 방도 재초대면 교체');
+});
+
+test('welcomeReplacesRoom: 정상 참여 방·미참여 방·잘못된 값은 교체하지 않는다', () => {
+  assert.equal(welcomeReplacesRoom({ joined: true, relaySeq: 53158 }, 53158), false, '자기 Welcome 을 적용한 방');
+  assert.equal(welcomeReplacesRoom({ joined: true, relaySeq: 60000 }, 53158), false, 'ack 지연 — room.js 가 커서만 되감는다');
+  assert.equal(welcomeReplacesRoom({ joined: false, relaySeq: 10 }, 53158), false, '미참여 방은 원래 경로(채택)');
+  assert.equal(welcomeReplacesRoom({ joined: 'yes', relaySeq: 10 }, 53158), false);
+  assert.equal(welcomeReplacesRoom({ joined: true }, 53158), false, 'relaySeq 모름');
+  assert.equal(welcomeReplacesRoom({ joined: true, relaySeq: 10 }, null), false);
+  assert.equal(welcomeReplacesRoom(null, 53158), false);
+  assert.equal(welcomeReplacesRoom(undefined, 53158), false);
 });

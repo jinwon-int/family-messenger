@@ -472,12 +472,13 @@ export function createRoomSession({room, device, database, worker, relay, storag
    * (iOS LobbyKeyring.adoptRoom overwrites a state that never joined). `startSeq` rewinds
    * the relay cursor so that Welcome (seq) is read on the next sync. Resolves {fresh}.
    */
-  async function open({from = 'identity', replace = false, startSeq = null} = {}) {
+  async function open({from = 'identity', replace = false, startSeq = null, discard = false} = {}) {
     if (S.transferring) throw new Error('첨부 전송 중');
     stopPolling();
     S.syncedAt = null; S.live = false;
     load();
-    if (replace && !S.joined) {
+    // `discard`(app.js welcomeReplacesRoom): a joined room superseded by a newer Welcome is reset like a never-joined one.
+    if (replace && (!S.joined || discard)) {
       const r = await worker.call(WORKER, 'reset_room', {room, database});
       if (!r.ok) throw refused('reset_room', r);
       resetState(); storage.removeItem(stateKey());

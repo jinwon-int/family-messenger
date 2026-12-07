@@ -13,7 +13,7 @@ import {fireLevel, recentMessageCount} from './icons.js';
 import {readDraft, writeDraft} from './drafts.js';
 import {readReadSeq, writeReadSeq, latestSeq, isUnread} from './read-seq.js';
 import {readConsent, writeConsent, agentsIn, needsConsent} from './agent-consent.js';
-import {isLocalOnlyRoom, forgetRoomKeys} from './local-room.js';
+import {isLocalOnlyRoom, forgetRoomKeys, welcomeReplacesRoom} from './local-room.js';
 import {createStatusBoard, applyStatus, clearStatusOnMessage, visibleStatuses} from './status-v1.js';
 import {choiceState, composeChoice, openTurn, roomAnswerNeeded, roomAskNeeded} from './agent-choices.js';
 import {createWorkerBridge} from './worker-bridge.js';
@@ -906,7 +906,9 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     for (const w of welcomes) if (ROOM.test(w.room) && Number.isSafeInteger(w.seq) && (!newest.has(w.room) || newest.get(w.room).seq < w.seq)) newest.set(w.room, w);
     for (const w of newest.values()) {
       const R = app.rooms.get(w.room);
-      if (R && R.session.joined) continue;   // joined already — the next ack drops it from the list
+      // joined already — the next ack drops it from the list. Not when that local room is an older membership
+      // (stuck or halted before this Welcome — removed and re-invited meanwhile): adopt it in place (welcomeReplacesRoom).
+      if (R && R.session.joined && !welcomeReplacesRoom(R.session.state, w.seq)) continue;
       if (typeof w.key_package_ref === 'string' && w.key_package_ref) refs.set.add(w.key_package_ref); else refs.complete = false;
       if (app.dismissed.has(w.room) || invites.some(i => i.room === w.room)) continue;
       // Owner devices auto-join, and so does any device whose Welcome came from its own sibling (same actor, active on
@@ -937,7 +939,11 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
   async function adoptWelcome(w) {
     try {
       await app.dev.openLobby();
-      const R = await ensureRoom(w.room, {from: 'lobby', replace: true, startSeq: w.seq});
+      // A joined-but-superseded local room is discarded (MLS store + its sealed history) — its group can never read
+      // past the remove that preceded this Welcome. Computed before ensureRoom replaces the session.
+      const discard = welcomeReplacesRoom(app.rooms.get(w.room)?.session.state, w.seq);
+      if (discard) logLine(`옛 멤버십 교체(${w.room}, 로컬 seq ${app.rooms.get(w.room).session.state.relaySeq} → Welcome seq ${w.seq})`);
+      const R = await ensureRoom(w.room, {from: 'lobby', replace: true, startSeq: w.seq, discard});
       await R.session.sync({quiet: true});
       if (R.session.joined) { app.adoptFailed.delete(w.room); app.invites = app.invites.filter(i => i.room !== w.room); status(strings.lobby.joined(w.room), 'ok'); app.lobbyDue = true; return true; }
       adoptFailed(w, strings.room.notJoined);
