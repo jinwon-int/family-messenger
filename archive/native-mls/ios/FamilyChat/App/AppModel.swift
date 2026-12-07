@@ -609,7 +609,8 @@ final class AppModel: ObservableObject {
 
     func halt(reason: String, room: RoomID? = nil) {
         if let room { try? deps.messageStore.setHalted(room: room, reason: reason) }
-        phase = .halted(reason)
+        // 닫힌 방은 그 방만 「닫힘」 — 앱 전체를 멈춤으로 바꾸지 않는다(#993).
+        if Self.blocksDevice(reason: reason) { phase = .halted(reason) }
     }
 
     /// "이 기기 지우기"(§9-5): 로그아웃과 달리 **MLS 상태(서명키 포함)·대화 기록·기기 ID 를 모두 지우고 새 기기가 된다.**
@@ -710,6 +711,14 @@ final class AppModel: ObservableObject {
     /// 목록에서 지울 수 있는 정지 사유: 이 기기가 그 방에 스스로 돌아갈 길이 없다(내보내짐·닫힘).
     nonisolated static func canForget(reason: String?) -> Bool {
         reason == SyncHaltReason.removedFromRoom || reason == SyncHaltReason.roomClosed
+    }
+
+    /// 앱 전체 정지(`phase = .halted` → 모든 화면 위 「이 기기의 대화가 멈췄어요」 배너)로 올릴 사유인가.
+    /// 운영자·오너가 닫은 방(`roomClosed`)은 이 기기의 고장이 아니라 결정이다 — 방 목록의 「닫힘」·방 안 카드·「목록에서 지우기」로만
+    /// 보이고, 배너는 띄우지 않는다(#993: 오너가 웹에서 시험 방을 닫자 아이폰 전체에 배너가 떴다). 다른 정지 사유는 그대로 배너.
+    nonisolated static func blocksDevice(reason: String?) -> Bool {
+        guard let reason else { return false }
+        return reason != SyncHaltReason.roomClosed
     }
 
     /// 대화 목록에 보일 방. 가족 기기(D1 B)가 아직 수락하지 않은 로비 초대 방은 🔔 알림 시트의 「새 대화방 초대」 칸에만 둔다 —
@@ -2615,7 +2624,7 @@ final class AppModel: ObservableObject {
     }
 
     private func haltedReasonFromRooms() -> String? {
-        rooms.compactMap(\.haltedReason).first
+        rooms.compactMap(\.haltedReason).first(where: { Self.blocksDevice(reason: $0) })
     }
 }
 
