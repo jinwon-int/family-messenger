@@ -142,6 +142,29 @@ pub fn transcript(recent: &Recent, exclude_seq: i64) -> Option<String> {
     ))
 }
 
+/// The roster name to show the moderator: the first non-ASCII call word (the
+/// Korean name), else the first call word.
+fn display_name(words: &[String]) -> Option<&str> {
+    words.iter().find(|w| !w.is_ascii()).or_else(|| words.first()).map(String::as_str)
+}
+
+/// #989 follow-up: the brief the moderator's first turn of a new topic
+/// carries, so it calls agents instead of answering the topic alone. The
+/// auto re-turns already carry [`moderator_prompt`]. None without a roster
+/// (nothing to call, so nothing to ask for).
+pub fn moderator_brief(roster: &[(String, Vec<String>)], own: &str) -> Option<String> {
+    let names: Vec<&str> = roster.iter().filter(|(actor, _)| actor != own).filter_map(|(_, words)| display_name(words)).collect();
+    if names.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "[사회자 안내 — 새 주제 1/{MAX_ROUNDS}] 이 방의 토론 사회자는 당신입니다. 이번 답에서는 혼자 결론을 내리지 말고, \
+         주제를 한두 줄로 정리한 뒤 아래 에이전트 중 1명 이상을 이름으로 불러 각자에게 무엇을 묻는지 적으세요. \
+         이름이 불린 에이전트만 의견으로 답하고, 답이 모이면 사회자 차례가 자동으로 다시 옵니다.\n부를 수 있는 에이전트: {}",
+        names.join(", ")
+    ))
+}
+
 /// Per-room discussion state (memory only; a restart ends the topic).
 #[derive(Debug, Default)]
 pub struct Debate {
@@ -355,5 +378,18 @@ mod tests {
         assert!(moderator_prompt(Due::AllAnswered(1)).contains("1/3"));
         let last = moderator_prompt(Due::TimedOut(3));
         assert!(last.contains("3/3") && last.contains("부르지 마세요"));
+    }
+
+    #[test]
+    fn moderator_brief_lists_callable_names_but_not_self() {
+        let roster = parse_roster("# r\nmod 사회 mod\nalpha alpha 가나\nbeta 다라 beta\ngamma gamma\n");
+        let brief = moderator_brief(&roster, "mod").expect("roster has agents");
+        assert!(brief.contains("사회자") && brief.contains("1/3"));
+        assert!(brief.ends_with("부를 수 있는 에이전트: 가나, 다라, gamma"), "{brief}");
+        assert!(!brief.contains("사회,"), "the moderator is not listed");
+        // The brief names every agent, but it reaches only the moderator's own
+        // turn (it is not a moderator post), so it calls nobody by itself.
+        assert_eq!(moderator_brief(&parse_roster("mod 사회\n"), "mod"), None, "nobody to call");
+        assert_eq!(moderator_brief(&[], "mod"), None);
     }
 }
