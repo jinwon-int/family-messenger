@@ -79,36 +79,24 @@ function copyButton(copy, label = strings.copy) {
 }
 
 /**
- * 시스템 공유 시트를 쓸 수 있는 브라우저인가(Web Share API — 모바일 Safari·Chrome 등). 없으면 「공유」 단추를 그리지 않는다.
- * canShare 가 있으면 글 공유가 되는지까지 묻는다.
+ * 보고서 머리의 「공유」(오너 2026-12-07): 시스템 공유 시트 대신 「공유할 방」 시트에서 내 한데 방을 하나 고른다.
+ * 고른 방에 보고서 본문을 내 글로 보낸다 — 받는 쪽 사람 말풍선은 전달된 보고서 서식을 그대로 그린다.
+ * 방 목록·보내기는 방 화면 props(shareTargets·onShareReport)에서 읽는다(「답 쓰기」의 onQuote 와 같은 길).
  */
-export function canShareText(nav = globalThis.navigator) {
-  if (typeof nav?.share !== 'function') return false;
-  try { return typeof nav.canShare !== 'function' || nav.canShare({ text: '한데' }) === true; } catch { return false; }
-}
-
-/**
- * 「공유」: 시스템 공유 시트로 글만 보낸다(Android `shareMessage` · iOS `ShareLink` 와 같은 뜻).
- * 돌려주는 값: 'shared' 보냄 · 'cancelled' 사용자가 닫음(아무것도 안 함) · 'copied' 공유가 안 돼 복사로 대신함 · 'failed' 복사도 실패.
- */
-export async function shareText(text, { nav = globalThis.navigator, copy = copyText } = {}) {
-  try {
-    await nav.share({ text });
-    return 'shared';
-  } catch (err) {
-    if (err?.name === 'AbortError') return 'cancelled';
-  }
-  return (await copy(text)) ? 'copied' : 'failed';
-}
-
-/** 보고서 머리의 「공유」 단추. 공유가 안 돼 복사로 대신하면 복사 단추와 같은 알림을 잠깐 보인다. */
 function shareButton(text) {
   const label = strings.chat.reportShare;
-  const button = el('button', { type: 'button', class: 'ghost small report-share', 'data-testid': 'report-share', onclick: async () => {
-    const result = await shareText(text);
-    if (result !== 'copied' && result !== 'failed') return;
-    button.textContent = result === 'copied' ? strings.app.copied : strings.app.copyFailed;
-    setTimeout(() => { button.textContent = label; }, 1800);
+  const button = el('button', { type: 'button', class: 'ghost small report-share', 'data-testid': 'report-share', onclick: () => {
+    const screen = button.closest('.room-screen');
+    const props = screen ? liveProps.get(screen) : null;
+    if (typeof props?.onShareReport !== 'function') return;
+    openShareSheet(shellRoot ?? document.body, {
+      targets: props.shareTargets ?? [],
+      onPick: (roomId) => {
+        const ok = props.onShareReport(roomId, text);
+        button.textContent = ok === false ? strings.chat.reportShareFailed : strings.chat.reportShared;
+        setTimeout(() => { button.textContent = label; }, 1800);
+      },
+    });
   } }, label);
   return button;
 }
@@ -976,7 +964,7 @@ function reportHead(entry, text, time) {
   }, collapsed ? strings.chat.reportExpand : strings.chat.reportCollapse);
   return el('div', { class: 'report-head', 'data-testid': 'report-head' },
     el('span', { class: 'report-kind' }, time ? `${strings.chat.reportLabel} · ${time}` : strings.chat.reportLabel),
-    el('span', { class: 'report-actions' }, toggle, copyButton(() => copyText(text)), canShareText() ? shareButton(text) : null));
+    el('span', { class: 'report-actions' }, toggle, copyButton(() => copyText(text)), shareButton(text)));
 }
 
 function agentMarkdownBody(text) {
@@ -1815,6 +1803,24 @@ export function openMenuSheet(root, { items, onClose }) {
   setChildren(dialog,
     el('h2', { id: 'menu-title' }, strings.menu.title),
     el('div', { class: 'menu-items' }, items.map((item) => el('button', { type: 'button', class: item.tone === 'danger' ? 'danger block' : 'block', 'data-testid': item.testid ?? null, onclick: () => { close(); item.run?.(); } }, item.label))),
+    closeRow(close));
+  return { close };
+}
+
+/**
+ * 「공유할 방」 시트(보고서 「공유」, 오너 2026-12-07): targets [{roomId, name}] 중 하나를 누르면 닫고 onPick(roomId).
+ * 보낼 수 있는 방이 없으면 안내 한 줄과 닫기만 둔다.
+ */
+export function openShareSheet(root, { targets = [], onPick, onClose }) {
+  const { dialog, close } = openSheet(root, { className: 'menu share', labelledBy: 'share-title', onClose });
+  const c = strings.chat;
+  setChildren(dialog,
+    el('h2', { id: 'share-title' }, c.reportShareTitle),
+    el('p', { class: 'hint' }, targets.length ? c.reportShareHint : c.reportShareEmpty),
+    targets.length ? el('div', { class: 'menu-items' }, targets.map((target) => el('button', {
+      type: 'button', class: 'block', 'data-testid': 'report-share-room', 'data-room-id': target.roomId,
+      onclick: () => { close(); onPick?.(target.roomId); },
+    }, target.name ?? target.roomId))) : null,
     closeRow(close));
   return { close };
 }

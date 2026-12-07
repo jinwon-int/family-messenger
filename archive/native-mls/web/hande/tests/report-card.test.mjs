@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { reportSummary, canShareText, shareText } from '../ui.js';
+import { reportSummary } from '../ui.js';
 import { strings } from '../strings.js';
 
 test('reportSummary: 첫 제목, 없으면 첫 글줄 — 서식 기호를 걷어낸 한 줄', () => {
@@ -20,35 +20,44 @@ test('문구: 보고서 · 접기 · 펼치기 · 코드 N줄', () => {
   assert.equal(strings.chat.reportShare, '공유');
 });
 
-test('canShareText: Web Share API 가 있을 때만(canShare 가 있으면 글 공유 가능 여부까지)', () => {
-  assert.equal(canShareText(undefined), false);
-  assert.equal(canShareText({}), false);
-  assert.equal(canShareText({ share: async () => {} }), true);
-  assert.equal(canShareText({ share: async () => {}, canShare: () => true }), true);
-  assert.equal(canShareText({ share: async () => {}, canShare: () => false }), false);
-  assert.equal(canShareText({ share: async () => {}, canShare: () => { throw new Error('x'); } }), false);
-});
-
-test('shareText: 보냄 · 닫음(아무것도 안 함) · 공유 실패면 복사로 대신', async () => {
-  const sent = [];
-  const copied = [];
-  const copy = async (t) => { copied.push(t); return true; };
-  assert.equal(await shareText('본문', { nav: { share: async (d) => { sent.push(d); } }, copy }), 'shared');
-  assert.deepEqual(sent, [{ text: '본문' }]);
-  const abort = Object.assign(new Error('closed'), { name: 'AbortError' });
-  assert.equal(await shareText('본문', { nav: { share: async () => { throw abort; } }, copy }), 'cancelled');
-  assert.deepEqual(copied, []);
-  const denied = Object.assign(new Error('denied'), { name: 'NotAllowedError' });
-  assert.equal(await shareText('본문', { nav: { share: async () => { throw denied; } }, copy }), 'copied');
-  assert.deepEqual(copied, ['본문']);
-  assert.equal(await shareText('본문', { nav: { share: async () => { throw denied; } }, copy: async () => false }), 'failed');
-});
-
-test('reportHead: 접기 · 복사 옆에 「공유」 — 지원 브라우저에서만', () => {
+test('reportHead: 접기 · 복사 옆에 「공유」 — 시스템 공유 시트 없이 늘 보인다(오너 2026-12-07)', () => {
   const source = readFileSync(new URL('../ui.js', import.meta.url), 'utf8');
   const start = source.indexOf('function reportHead(');
   const body = source.slice(start, source.indexOf('\n}\n', start));
-  assert.match(body, /toggle, copyButton\(\(\) => copyText\(text\)\), canShareText\(\) \? shareButton\(text\) : null/);
+  assert.match(body, /toggle, copyButton\(\(\) => copyText\(text\)\), shareButton\(text\)\)/);
+});
+
+test('공유: 시스템 공유 시트(navigator.share)를 쓰지 않고 「공유할 방」 시트로 방 화면 props 의 onShareReport 를 부른다', () => {
+  const source = readFileSync(new URL('../ui.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /navigator\.share|nav\.share|canShareText|shareText\(/);
+  const start = source.indexOf('function shareButton(');
+  const body = source.slice(start, source.indexOf('\n}\n', start));
+  assert.match(body, /liveProps\.get\(screen\)/);
+  assert.match(body, /openShareSheet\(/);
+  assert.match(body, /props\.onShareReport\(roomId, text\)/);
+  const sheet = source.slice(source.indexOf('export function openShareSheet('));
+  assert.match(sheet.slice(0, sheet.indexOf('\n}\n')), /onclick: \(\) => \{ close\(\); onPick\?\.\(target\.roomId\); \}/);
+});
+
+test('app: 공유 후보는 지금 방·미참여·정지·첫 sync 전인 방을 빼고, 보내기는 작성창과 같은 queueSend', () => {
+  const source = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  assert.match(source, /shareTargets: shareTargets\(rows, roomId\), onShareReport: shareReport,/);
+  const t = source.slice(source.indexOf('function shareTargets('));
+  assert.match(t.slice(0, t.indexOf('\n  }\n')), /row\.roomId !== currentId/);
+  assert.match(t.slice(0, t.indexOf('\n  }\n')), /S\?\.joined && !S\.halted && S\.live/);
+  const r = source.slice(source.indexOf('function shareReport('));
+  const body = r.slice(0, r.indexOf('\n  }\n'));
+  assert.match(body, /consentRequired\(R\)/);
+  assert.match(body, /R\.session\.checkSend\(\)/);
+  assert.match(body, /queueSend\(roomId, R, text\)/);
+});
+
+test('문구: 공유할 방 · 안내 · 빈 상태 · 결과', () => {
+  assert.equal(strings.chat.reportShareTitle, '공유할 방');
+  assert.equal(strings.chat.reportShareEmpty, '보고서를 보낼 수 있는 다른 방이 없어요.');
+  assert.equal(strings.chat.reportShared, '보냈어요');
+  assert.equal(strings.chat.reportShareFailed, '보내지 못했어요');
+  assert.equal(strings.chat.reportSharedTo('가족'), '「가족」에 보고서를 보냈어요');
 });
 
 test('bubble: 에이전트 글에만(서비스 봇 제외) 보고서 카드, 시각은 머리로', () => {
