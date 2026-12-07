@@ -955,3 +955,77 @@ test('#837 send(text, {local}): local 은 내보내는 글에만 실리고 릴�
   assert.equal(await s.send('again'), 6);
   assert.ok(!('local' in ev.messages.at(-1)));
 });
+
+// ---- #980: a room whose sync silently stops is shown on screen and kept in the log ----
+function stallSession({events, call, startSeq = 5}) {
+  const clockRef = {t: 1_700_000_000_000};
+  const {bridge} = fakeWorker({fresh: false, group: ['dungae-bot', 'owner-web-aaaaaa']});
+  const call0 = bridge.call.bind(bridge);
+  bridge.call = (n, m, a) => call(call0, n, m, a);
+  const last = events.at(-1).seq;
+  const relay = fakeRelay((m, path) => path.includes('ack=')
+    ? {status: 200, body: {epoch: 3, events: [], cursor: last, members: []}}
+    : {status: 200, body: {epoch: 3, revision: 1, events, cursor: startSeq, first_seq: 1, members: []}});
+  const storage = memStorage();
+  storage.setItem('hande:room:family:owner-web-aaaaaa:family-mls-synthetic-hande-family', JSON.stringify({joined: true, relaySeq: startSeq, epoch: 3, roster: ['dungae-bot', 'owner-web-aaaaaa']}));
+  const logs = [];
+  let changes = 0;
+  const s = createRoomSession({room: 'family', device: 'owner-web-aaaaaa', database: 'family-mls-synthetic-hande-family', worker: bridge, relay, storage, policy: policy(),
+    on: {message: () => {}, status: () => {}, log: l => logs.push(l), change: () => { changes++; }, notice: () => {}},
+    setInterval: () => 1, clearInterval: () => {}, now: () => clockRef.t});
+  return {s, logs, clockRef, changes: () => changes};
+}
+const appEv = seq => ({seq, device: 'dungae-bot', kind: 'application', epoch: 3, bytes: b64([1]), client_id: `dungae-bot-m-${seq}`, created_at: 1700000000 + seq});
+
+test('#980: the same seq refused 3 times in a row is a visible stall, re-logged every 10 min, cleared once past', async () => {
+  let refuse = true;
+  const {s, logs, clockRef} = stallSession({events: [appEv(6)],
+    call: (call0, n, m, a) => (refuse && m === 'operation' && a?.method === 'decrypt') ? {ok: false, stage: 'decrypt', detail: 'ledger full'} : call0(n, m, a)});
+  const stallLogs = () => logs.filter(l => l.includes('동기화 멈춤'));
+  await s.open(); await s.activate();
+  assert.deepEqual([s.state.stall.reason, s.state.stall.seq, s.state.stall.count, s.state.stall.shown], ['decrypt_failed', 6, 1, false]);
+  await s.sync({quiet: true});
+  assert.equal(s.state.stall.shown, false, 'two failures: not yet');
+  clockRef.t += 60_000;
+  await s.sync({quiet: true});
+  assert.deepEqual([s.state.stall.count, s.state.stall.shown], [3, true], 'the third failure in a row shows it');
+  assert.equal(stallLogs().length, 1);
+  assert.match(stallLogs()[0], /seq 6 해독이 3회 연속 실패 — 1분째/);
+  assert.equal(s.state.relaySeq, 5, 'still not past the refused event');
+  clockRef.t += 60_000;
+  await s.sync({quiet: true});
+  assert.equal(stallLogs().length, 1, 'no new line within 10 min');
+  clockRef.t += 10 * 60_000;
+  await s.sync({quiet: true});
+  assert.equal(stallLogs().length, 2, 'one more line after 10 min (a long-open tab keeps the evidence)');
+  refuse = false;
+  await s.sync({quiet: true});
+  assert.equal(s.state.stall, null);
+  assert.equal(s.state.relaySeq, 6);
+  assert.ok(logs.some(l => l.includes('동기화 다시 진행(seq 6, 5회 멈춘 뒤)')));
+});
+
+test('#980: a sync that makes no progress for 2 min is a visible stall; it clears when that sync ends', async () => {
+  let release = null;
+  const {s, logs, clockRef} = stallSession({events: [appEv(6)],
+    call: (call0, n, m, a) => (m === 'operation' && a?.method === 'decrypt' && release === null)
+      ? new Promise(resolve => { release = () => resolve(call0(n, m, a)); })
+      : call0(n, m, a)});
+  await s.open(); await s.activate({connect: false});
+  const first = s.sync({quiet: true});
+  for (let i = 0; i < 50 && release === null; i++) await new Promise(r => setTimeout(r, 1));
+  assert.ok(release, 'the first sync is waiting on the worker');
+  clockRef.t += 60_000;
+  await s.sync({quiet: true});
+  assert.equal(s.state.stall, null, '1 min without progress is not a stall yet');
+  clockRef.t += 61_000;
+  await s.sync({quiet: true});
+  assert.deepEqual([s.state.stall.reason, s.state.stall.shown], ['sync_hung', true]);
+  assert.equal(s.state.stall.seq, 6, 'stuck while processing seq 6');
+  assert.ok(logs.some(l => /동기화 멈춤: 응답 없음\(seq 6 처리 중\) — 2분째/.test(l)));
+  release();
+  await first;
+  assert.equal(s.state.stall, null);
+  assert.ok(logs.some(l => l.includes('동기화 다시 진행')));
+  assert.equal(s.state.relaySeq, 6);
+});

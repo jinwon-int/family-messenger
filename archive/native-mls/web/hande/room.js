@@ -112,6 +112,13 @@ export function nextDeviceId(dev) {
 /** 입력중이 보일 때 그 방을 다시 보는 간격 — 릴레이 typing TTL(6 s, server policy TypingTTLSeconds) + 1 s. */
 export const TYPING_RECHECK_MS = 7000;
 
+// #980: 한 방의 동기화가 조용히 멈추지 않게. 같은 seq 에서 복호화가 연속 STALL_SHOW_AFTER 번 실패하거나, sync 하나가
+// SYNC_HUNG_MS 동안 이벤트를 하나도 처리하지 못하면 「멈춤」(S.stall)으로 보고 방 화면에 알린다(app.js notice). 멈춘 동안에는
+// 앱 기록에 STALL_LOG_MS 마다 한 줄씩 다시 남긴다 — 오래 열어 둔 탭에서도 기록에서 밀려나지 않게. 저장하지 않는다.
+export const STALL_SHOW_AFTER = 3;
+export const STALL_LOG_MS = 10 * 60 * 1000;
+export const SYNC_HUNG_MS = 2 * 60 * 1000;
+
 export function createRoomSession({room, device, database, worker, relay, storage, on, policy = {parseStageReport, checkCommit, outerForCommit, resolveUncertainPending}, pollMs = 4000, setInterval: setI = globalThis.setInterval, clearInterval: clearI = globalThis.clearInterval, setTimeout: setT = globalThis.setTimeout, clearTimeout: clearT = globalThis.clearTimeout, now = Date.now}) {
   let typingTimer = null;   // #760 후속: 입력중 재확인 타이머(scheduleTypingRecheck)
     const S = {started: false, joined: false, pending: false,
@@ -137,6 +144,10 @@ export function createRoomSession({room, device, database, worker, relay, storag
     // #978 A: 기기별 「복호화하지 않고 연속으로 건너뛴 status 수」(status-v1.js staleStatusSeqs). relaySeq 와 함께 저장한다 —
     // 새로고침을 넘어 이어 세야 MLS 앞으로 건너뛰기 한도(1000 세대) 아래를 지킨다.
     statusRuns: {},
+    // #980: {reason: 'decrypt_failed'|'sync_hung', seq, since(ms), count, loggedAt(ms), shown} 또는 null. 저장하지 않는다.
+    // busySince·progressAt: 지금 도는 sync 의 시작 시각과 마지막으로 이벤트 하나를 처리한 시각(ms) — 멈춤 판정용.
+    // workingSeq: 지금 처리 중인 이벤트 seq(아직 GET 응답 전이면 null) — 응답 없음이 릴레이 대기인지 이벤트 처리인지 가른다.
+    stall: null, busySince: 0, progressAt: 0, workingSeq: null,
     waiting403: false, syncedAt: null, fingerprint: '', publicKey: '', revision: 0, historyOn: false};
   let attachments = null;
   let fileV2s = null;   // file-v2 송신 보관함(#499 3단계) — SEND_FILE_V2 또는 시험용 덮어쓰기일 때만 새 파일을 보낸다
@@ -154,7 +165,7 @@ export function createRoomSession({room, device, database, worker, relay, storag
     try { const v = JSON.parse(storage.getItem(stateKey()) || 'null'); if (v) Object.assign(S, v); } catch (_) { /* ignore */ }
   }
   function resetState() {
-    Object.assign(S, {joined: false, pending: false, pendingUncertain: null, relaySeq: 0, roster: [], expectedRoster: null, pendingWelcome: null, halted: null, epoch: 0, typing: [], readSeq: 0, muted: null, mlsEpoch: null, diverged: null, statusRuns: {}});
+    Object.assign(S, {joined: false, pending: false, pendingUncertain: null, relaySeq: 0, roster: [], expectedRoster: null, pendingWelcome: null, halted: null, epoch: 0, typing: [], readSeq: 0, muted: null, mlsEpoch: null, diverged: null, statusRuns: {}, stall: null});
   }
 
   // ---- worker (multi-store: every message carries this room) ----
@@ -254,8 +265,13 @@ export function createRoomSession({room, device, database, worker, relay, storag
     if (!S.started || S.transferring || S.halted) return undefined;
     // #760 후속: 진행 중에 들어온 요청(기기 단위 watch 의 「바뀜」 등)은 버리지 않고 끝난 뒤 한 번 더 돈다 — typing 해제·읽음처럼
     // 행이 생기지 않는 변화는 다음 watch 가 다시 알려 주지 않으므로, 버리면 60 s 안전망까지 화면이 멈춘다. 몰려도 추가 실행은 한 번.
-    if (S.busy) { S.syncAgain = true; return undefined; }
-    S.busy = true;
+    if (S.busy) {
+      S.syncAgain = true;
+      // #980: 앞선 sync 가 SYNC_HUNG_MS 동안 이벤트 하나도 처리하지 못했다(워커·릴레이 응답 없음) — 조용히 기다리지 않는다.
+      if (now() - S.progressAt >= SYNC_HUNG_MS) noteStall('sync_hung', S.workingSeq);
+      return undefined;
+    }
+    S.busy = true; S.busySince = now(); S.progressAt = S.busySince; S.workingSeq = null;
     // #813 S1 은 GET 을 보내기 전의 MLS epoch 와 견준다 — 그 뒤 merge 는 이 페이지가 아니라 릴레이가 이미 받은 commit 의 것이다.
     const localEpoch = S.joined ? S.mlsEpoch : null;
     try {
@@ -285,6 +301,7 @@ export function createRoomSession({room, device, database, worker, relay, storag
       const stale = staleStatusSeqs(body.events, {self: device, nowMs: now(), runs: S.statusRuns});
       let skippedStatus = 0;
       for (const ev of body.events) {
+        S.progressAt = now(); S.workingSeq = ev.seq;
         const seqBefore = S.relaySeq;
         S.relaySeq = Math.max(S.relaySeq, ev.seq);
         if (ev.device === device) {
@@ -374,6 +391,7 @@ export function createRoomSession({room, device, database, worker, relay, storag
           // (2026-10-15 seq 127: a 1.27 MB photo was acked away unseen).
           S.relaySeq = seqBefore;
           if (S.failedSeq !== ev.seq) { S.failedSeq = ev.seq; log(strings.room.decryptFailed(ev.seq, ev.device) + `: ${error.message}`); }
+          noteStall('decrypt_failed', ev.seq, error.message);   // #980: 같은 seq 에서 되풀이되면 화면·기록에 알린다
           break;
         }
         if (out.rejected === true) { await out.ack(); log(`해독 거부 → 건너뜀(seq ${ev.seq}, ${ev.device})`); emitUndecryptable(ev); continue; }
@@ -423,16 +441,40 @@ export function createRoomSession({room, device, database, worker, relay, storag
         if (ack.status === 403 && ack.body?.error === 'not_a_member') noteRefusal();   // #813 S3 — 이 페이지까지 읽은 뒤의 판정
         else if (ack.status !== 200 && !quiet) log('ack 실패:', describe(ack.status, ack.body));
       }
+      // #980: 멈췄던 seq 를 지났다(또는 응답 없던 sync 가 끝났다) — 알림을 내린다.
+      if (S.stall && (S.stall.reason !== 'decrypt_failed' || S.relaySeq >= S.stall.seq)) clearStall();
       save(); markSynced(); changed();
       return undefined;
     } catch (error) { if (!quiet) log('동기화 오류:', error.message); return error; }   // quiet polling: status line only
     finally {
-      S.busy = false; S.live = true;
+      S.busy = false; S.live = true; S.workingSeq = null;
+      if (S.stall?.reason === 'sync_hung') clearStall();   // #980: 응답 없던 sync 가 (성공·실패 무관) 끝났다
       if (S.syncAgain) { S.syncAgain = false; Promise.resolve().then(() => sync({quiet: true})).catch(() => {}); }
     }
   }
   function emitUndecryptable(ev) {
     on.message?.({kind: 'undecryptable', seq: ev.seq, sender: ev.device, client: '', text: '', ts: Number.isSafeInteger(ev.created_at) ? ev.created_at * 1000 : Date.now()});
+  }
+  // ---- #980: 조용한 멈춤을 드러낸다 ----
+  function noteStall(reason, seq, detail = '') {
+    const t = now();
+    const same = S.stall && S.stall.reason === reason && S.stall.seq === seq;
+    const st = same ? {...S.stall, count: S.stall.count + 1} : {reason, seq, since: reason === 'sync_hung' ? S.busySince || t : t, count: 1, loggedAt: 0, shown: false};
+    const show = reason === 'sync_hung' || st.count >= STALL_SHOW_AFTER;
+    if (show && t - st.loggedAt >= STALL_LOG_MS) {
+      log(strings.room.stallLog(reason, seq, st.count, Math.floor((t - st.since) / 60000)) + (detail ? `: ${detail}` : ''));
+      st.loggedAt = t;
+    }
+    const becameShown = show && !st.shown;
+    st.shown = show;
+    S.stall = st;
+    if (becameShown) changed();
+  }
+  function clearStall() {
+    const was = S.stall;
+    if (!was) return;
+    S.stall = null;
+    if (was.shown) { log(strings.room.stallCleared(was.seq, was.count)); changed(); }
   }
   function markSynced() { S.syncedAt = clock(true); on.synced?.(S.syncedAt); }
   // ---- #813 1단계: 릴레이가 이 기기보다 뒤에 있다(오래된 스냅샷으로 복원) — host-core room.rs 와 같은 규칙, 알리기만 한다 ----
