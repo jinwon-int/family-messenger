@@ -19,6 +19,21 @@ final class StatusActivityTests: XCTestCase {
         XCTAssertNil(StatusActivity.of(nil))
     }
 
+    /// #996: 턴이 끝난 뒤의 대기 글 — 분리 실행·백그라운드도 「대기 중」, 결과 줄이 앞에 와도 대기 줄을 찾는다(웹 room-board.test.mjs 와 같은 벡터).
+    func testActivityOfReadsPostTurnWaitLinesAsWaiting() {
+        XCTAssertEqual(StatusActivity.of("⏳ Running detached · fm-verify — 확인 (registered 20:42, up to 6h)"),
+                       act(.waiting, "fm-verify — 확인 (registered 20:42, up to 6h)"))
+        XCTAssertEqual(StatusActivity.of("⏳ Running in background · task-1 (since 20:42; resumes automatically when done)"),
+                       act(.waiting, "task-1 (since 20:42; resumes automatically when done)"))
+        XCTAssertEqual(StatusActivity.of("✅ CI green → continuing · PR #1351 CI (21:31)\n⏳ Waiting for results · PR #1351 merge queue"),
+                       act(.waiting, "PR #1351 merge queue"))
+        XCTAssertEqual(StatusActivity.of("✅ detached job finished → continuing · a (20:37)\r\n⏳ Running detached · b"), act(.waiting, "b"))
+        XCTAssertEqual(StatusActivity.of("⏳ Working — 3s | Bash: echo Waiting for results · x"),
+                       act(.working, "Bash: echo Waiting for results · x"), "a turn line wins")
+        XCTAssertEqual(StatusActivity.of("⏳ Waiting for results · PR #1 CI\n⏳ Working — 3s | Read"), act(.working, "Read"))
+        XCTAssertEqual(StatusActivity.of("✅ CI green → continuing · X"), act(.working, ""), "unknown shape stays working")
+    }
+
     func testActivityOfFoldsWhitespaceAndUsesTheLastBar() {
         XCTAssertEqual(StatusActivity.of("  ⏳⏳ Working —\n 10s |  Read |\tBash:   ls  "), act(.working, "Bash: ls"))
         XCTAssertEqual(StatusActivity.of("⏳ waiting FOR RESULTS · CI"), act(.waiting, "CI"), "case-insensitive like the web /i")

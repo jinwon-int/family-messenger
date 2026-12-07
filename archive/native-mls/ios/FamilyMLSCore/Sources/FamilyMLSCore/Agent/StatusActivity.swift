@@ -20,14 +20,17 @@ public struct StatusActivity: Equatable {
         self.detail = detail
     }
 
-    /// 방 목록 상태 열(#954 ⑤, 웹 `activityOf`): status 한 줄 → 「작업 중」·「대기 중」 + 내용. 빈 글·nil → nil.
-    /// 모르는 모양은 working(내용 없음). `Waiting for progress` 도 턴은 도는 중이라 working.
+    /// 방 목록 상태 열(#954 ⑤, 웹 `activityOf`): status 글 → 「작업 중」·「대기 중」 + 내용. 빈 글·nil → nil.
+    /// 턴이 끝난 뒤의 대기 글은 대기 한 건당 한 줄이고 방금 끝난 대기의 결과 줄(`✅ …`)이 앞에 올 수 있어 줄 단위로 본다(#996):
+    /// 턴 줄(`Working`·`Waiting for progress`)이 하나라도 있으면 working, 없고 대기 줄(`Waiting for results`·`대기 중`·
+    /// `Running detached`·`Running in background`)이 있으면 waiting(내용은 그 첫 대기 줄), 그 밖의 모르는 모양은 working(내용 없음).
     public static func of(_ text: String?) -> StatusActivity? {
         guard let text else { return nil }
         let line = normalized(text)
         guard !line.isEmpty else { return nil }
-        if line.range(of: "Waiting for results", options: [.anchored, .caseInsensitive]) != nil || line.hasPrefix("대기 중") {
-            return StatusActivity(kind: .waiting, detail: after(line, " · "))
+        let lines = text.split(whereSeparator: \.isNewline).map { normalized(String($0)) }.filter { !$0.isEmpty }
+        if !lines.contains(where: { starts($0, with: turnPrefixes) }), let wait = lines.first(where: { starts($0, with: waitPrefixes) }) {
+            return StatusActivity(kind: .waiting, detail: after(wait, " · "))
         }
         guard let bar = line.range(of: " | ", options: .backwards) else {
             return StatusActivity(kind: .working, detail: "")
@@ -59,6 +62,15 @@ public struct StatusActivity: Equatable {
             }
         }
         return String(out).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// 턴이 도는 중인 줄(브리지 heartbeat) · 턴이 끝나고 결과를 기다리는 줄(브리지 external-wait status, #996). 웹 `TURN_LINE`·`WAIT_LINE`.
+    private static let turnPrefixes = ["Working", "Waiting for progress"]
+    private static let waitPrefixes = ["Waiting for results", "대기 중", "Running detached", "Running in background"]
+
+    /// 줄이 `prefixes` 중 하나로 시작하는가(대소문자 무시 — 웹 `/i`).
+    private static func starts(_ line: String, with prefixes: [String]) -> Bool {
+        prefixes.contains { line.range(of: $0, options: [.anchored, .caseInsensitive]) != nil }
     }
 
     /// 첫 `separator` 뒤 글(양끝 공백 뗌). 없으면 빈 문자열.

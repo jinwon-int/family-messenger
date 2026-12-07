@@ -64,30 +64,34 @@ export function visibleStatuses(board, now = Date.now()) {
 }
 
 /**
- * 방 목록 상태 열(리디자인 4차 1a · #954 조각 ⑤): status 한 줄 → 「작업 중」·「대기 중」 + 미리보기에 둘 내용.
+ * 방 목록 상태 열(리디자인 4차 1a · #954 조각 ⑤): status 글 → 「작업 중」·「대기 중」 + 미리보기에 둘 내용.
  *   `⏳ Working — 10s | Bash: ls`            → {kind: 'working', detail: 'Bash: ls'}
  *   `⏳ Working — 10s` · `⏳ Waiting for progress — 30s` → {kind: 'working', detail: ''}(진행 대기도 턴은 도는 중)
  *   `⏳ Waiting for results · PR #963 CI` · `⏳ 대기 중 · PR #870 CI` → {kind: 'waiting', detail: 'PR #963 CI'}
- * 빈 글·문자열 아님 → null. 모르는 모양은 working(내용 없음) — 원문은 타임라인 말풍선에 그대로 있다.
+ *   `⏳ Running detached · job-a …` · `⏳ Running in background · task …` → {kind: 'waiting', detail: 'job-a …'}
+ * 턴이 끝난 뒤의 대기 글은 대기 한 건당 한 줄이고, 방금 끝난 대기의 결과 줄(`✅ CI green → continuing · …`)이 앞에 올 수 있다
+ * (ccc-node external_wait_status). 그래서 줄 단위로 본다(#996): 턴 줄(`Working`·`Waiting for progress`)이 하나라도 있으면
+ * working, 없고 대기 줄이 있으면 waiting(내용은 그 첫 대기 줄), 그 밖의 모르는 모양은 working(내용 없음) — 원문은 타임라인에 있다.
+ * 빈 글·문자열 아님 → null.
  * @param {unknown} text
  * @returns {null | {kind: 'working' | 'waiting', detail: string}}
  */
 export function activityOf(text) {
   if (typeof text !== 'string') return null;
-  const line = text.replace(/^[\s⏳]+/u, '').replace(/[ \t\r\n]+/g, ' ').trim();
+  const fold = (s) => s.replace(/^[\s⏳]+/u, '').replace(/[ \t\r\n]+/g, ' ').trim();
+  const line = fold(text);
   if (!line) return null;
-  const after = (sep) => { const i = line.indexOf(sep); return i < 0 ? '' : line.slice(i + sep.length).trim(); };
-  if (/^(Waiting for results|대기 중)/i.test(line)) return {kind: 'waiting', detail: after(' · ')};
+  const lines = text.split(/\r?\n/).map(fold).filter(Boolean);
+  if (!lines.some((l) => TURN_LINE.test(l))) {
+    const wait = lines.find((l) => WAIT_LINE.test(l));
+    if (wait) { const i = wait.indexOf(' · '); return {kind: 'waiting', detail: i < 0 ? '' : wait.slice(i + 3).trim()}; }
+  }
   const bar = line.lastIndexOf(' | ');
   return {kind: 'working', detail: bar < 0 ? '' : line.slice(bar + 3).trim()};
 }
-
-/**
- * 활동 줄(리디자인 4차 1a · #954 조각 ⑥): status 한 줄 → 「생각하는 중」·「작업 중」·「대기 중」 + 내용.
- * 도구 줄이 없는 Working(경과 시간뿐)·Waiting for progress 는 「생각하는 중」 — 에이전트는 생각하는 중 → 작업 중 → 대기 중.
- * @param {unknown} text
- * @returns {null | {kind: 'thinking' | 'working' | 'waiting', detail: string}}
- */
+/** 턴이 도는 중인 줄(브리지 heartbeat) · 턴이 끝나고 결과를 기다리는 줄(브리지 external-wait status, #996). */
+const TURN_LINE = /^(Working|Waiting for progress)/i;
+const WAIT_LINE = /^(Waiting for results|대기 중|Running detached|Running in background)/i;
 export function activityLineOf(text) {
   const a = activityOf(text);
   if (!a) return null;

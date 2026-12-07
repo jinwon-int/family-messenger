@@ -12,6 +12,14 @@ test('activityOf: Working 은 작업 중 + 도구 줄, 결과 대기는 대기 �
   assert.deepEqual(activityOf('⏳ Waiting for progress — 30s'), { kind: 'working', detail: '' });
   assert.deepEqual(activityOf('⏳ Waiting for results · PR #963 CI checks'), { kind: 'waiting', detail: 'PR #963 CI checks' });
   assert.deepEqual(activityOf('⏳ 대기 중 · PR #870 CI'), { kind: 'waiting', detail: 'PR #870 CI' });
+  // #996: 턴이 끝난 뒤의 대기 글 — 분리 실행·백그라운드도 「대기 중」, 결과 줄이 앞에 와도 대기 줄을 찾는다.
+  assert.deepEqual(activityOf('⏳ Running detached · fm-verify — 확인 (registered 20:42, up to 6h)'), { kind: 'waiting', detail: 'fm-verify — 확인 (registered 20:42, up to 6h)' });
+  assert.deepEqual(activityOf('⏳ Running in background · task-1 (since 20:42; resumes automatically when done)'), { kind: 'waiting', detail: 'task-1 (since 20:42; resumes automatically when done)' });
+  assert.deepEqual(activityOf('✅ CI green → continuing · PR #1351 CI (21:31)\n⏳ Waiting for results · PR #1351 merge queue'), { kind: 'waiting', detail: 'PR #1351 merge queue' });
+  assert.deepEqual(activityOf('✅ detached job finished → continuing · a (20:37)\r\n⏳ Running detached · b'), { kind: 'waiting', detail: 'b' });
+  assert.deepEqual(activityOf('⏳ Working — 3s | Bash: echo Waiting for results · x'), { kind: 'working', detail: 'Bash: echo Waiting for results · x' }, '턴 줄이 이긴다');
+  assert.deepEqual(activityOf('⏳ Waiting for results · PR #1 CI\n⏳ Working — 3s | Read'), { kind: 'working', detail: 'Read' }, '턴 줄이 하나라도 있으면 작업 중');
+  assert.deepEqual(activityOf('✅ CI green → continuing · X'), { kind: 'working', detail: '' }, '모르는 모양은 지금처럼 working');
   assert.equal(activityOf(''), null);
   assert.equal(activityOf('⏳ '), null);
   assert.equal(activityOf(null), null);
