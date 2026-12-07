@@ -1025,6 +1025,10 @@ main.shell[data-view="room"] .pane-list { display: none; }
 .bubble.report .report-summary { display: none; margin: 0; padding: var(--space-2) var(--space-4); border: var(--line-w) var(--agent-border-style) var(--agent-stroke); border-radius: var(--radius); background: var(--agent-fill); font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bubble.report.collapsed .report-summary { display: block; }
 .bubble.report.collapsed .body, .bubble.report.collapsed .skill-chips { display: none; }
+/* 플릿 알림 보고서(ui.js fleetReport, 오너 2026-12-07): 본문은 평문 그대로 — 보고서 글 크기·여백만 맞추고, 접힌 한 줄은 서비스 봇 면(종이)으로. */
+.bubble.fleet-report .body { font-size: 1rem; line-height: 1.7; padding: var(--space-4) var(--space-5); }
+.bubble.fleet-report .report-summary { border: var(--line-w) solid var(--line); background: var(--surface); }
+.bubble.fleet-report.collapsed .link-preview { display: none; }
 .bubble .foot { font-size: var(--text-xs); color: var(--text-3); padding: 0 var(--space-1); }
 .bubble[data-me="true"] { align-self: flex-end; align-items: flex-end; }
 .bubble[data-me="true"] .body { background: var(--bubble-me); color: var(--bubble-me-text); border-color: transparent; border-radius: var(--bubble-radius); border-bottom-right-radius: var(--bubble-tail); border-bottom-left-radius: var(--bubble-radius); box-shadow: var(--ember-shadow); }
