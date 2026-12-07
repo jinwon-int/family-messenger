@@ -1979,7 +1979,7 @@ export function openCreateSheet(root, { defaultRoom = '', onSubmit, onClose, bus
  * 멤버는 **사람 단위**로 묶어 보인다(2026-10-28 오너): 같은 사람의 PC·폰이 「두 명」으로 서지 않고, 한 사람 행 아래에
  * 기기 줄(종류 · ID · 「이 기기」 · 제거)이 붙는다. MLS 좌석과 릴레이 명단은 그대로 기기 단위다.
  */
-export function openInviteSheet(root, { roomId, roomName = roomId, members = [], onInvite, onRemove = null, onForget = null, onClose, busy = false, message = null, selfDevice = null }) {
+export function openInviteSheet(root, { roomId, roomName = roomId, members = [], onInvite, onRemove = null, onForget = null, onCloseRoom = null, onClose, busy = false, message = null, selfDevice = null }) {
   const selfKey = selfDevice ? participantOf(selfDevice) : null;
   const deviceRow = (device) => el('li', { class: 'device', 'data-device': device },
     el('span', { class: 'texts' },
@@ -2014,7 +2014,14 @@ export function openInviteSheet(root, { roomId, roomName = roomId, members = [],
         title: strings.forget.title, body: strings.forget.body(roomName), confirmLabel: strings.forget.confirm, tone: 'danger',
         onConfirm: async () => { await onForget(); sheet.close(); },
       }) }, strings.forget.button),
-      el('p', { class: 'hint' }, strings.forget.hint)) : null],
+      el('p', { class: 'hint' }, strings.forget.hint)) : null,
+    // 「방 닫기」(2026-12-07): app.js 가 나만 있는 방에만 onCloseRoom 을 준다. 되돌릴 수 없으므로 확인 시트를 거친다.
+    onCloseRoom ? el('section', { class: 'members-section close-room-section' },
+      el('button', { type: 'button', class: 'danger block', 'data-testid': 'close-room', onclick: () => openConfirmSheet(root, {
+        title: strings.closeRoom.title, body: strings.closeRoom.body(roomName), confirmLabel: strings.closeRoom.confirm, tone: 'danger',
+        onConfirm: async () => { await onCloseRoom(); sheet.close(); },
+      }) }, strings.closeRoom.button),
+      el('p', { class: 'hint' }, strings.closeRoom.hint)) : null],
   });
   return sheet;
 }

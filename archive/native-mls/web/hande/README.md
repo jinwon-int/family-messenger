@@ -27,7 +27,7 @@ matrix-js-sdk 없음, 빌드 도구·npm 의존 없음, 플레인 ES 모듈).
   watch-loop.js                                                  ← 기기 단위 `/v2/watch` 대기(#755 2a) — 바뀐 방만 즉시 sync, 방별 폴링은 60 s 안전망, 미지원·오류면 4 s
   attachments.js                                                 ← 보관함 「첨부」 탭 순수 로직(모든 방 첨부 최신순, 패밀리챗 collectAttachments 이식, #544 D)
   agent-consent.js                                               ← AI 참여 동의 판정·기록(참여 뒤 명단 기준, 이 기기 localStorage — #544 E 선택지 3)
-  local-room.js                                                  ← 로컬 전용 방(릴레이에 없는 방) 판정 · 「이 기기에서 지우기」 키 정리
+  local-room.js                                                  ← 로컬 전용 방(릴레이에 없는 방) 판정 · 「이 기기에서 지우기」 키 정리 · 「방 닫기」 판정
   self-service.js                                                ← 기기 셀프서비스 순수 판정(승인 자격·형제 판정·증거 조립·역할 버튼·초대 대기열, #574 PR 2b)
   status-v1.js                                                   ← 에이전트 「⏳ Working …」 임시 말풍선 판정(보낸이별 최신 1개·답 도착/5분 소멸, 저장 안 함 — #560 STATUS-V1.md)
   sw.js sw-policy.js                                             ← 서비스 워커(PWA 설치·오프라인 셸, 네트워크 우선 — #480 D)
@@ -217,6 +217,14 @@ PC·폰이 두 명으로 서지 않고 사람 행 아래에 기기 줄(종류 ·
 → 확인 → 워커 방 스토어 `reset_room`·`close_room` → 이 방의 localStorage 키(상태·초안·readSeq·동의·내 마지막 말·첨부 보관함, `forgetRoomKeys`)·알려진 방 목록·순서
 → IndexedDB `family-mls-synthetic-hande-<room>`(+`-history`, 최선 노력) → 목록에서 사라진다. 릴레이가 멤버로 아는 방에는 버튼이 없다(지워도 다음 refresh 에 다시 열린다 —
 명단에서 빠지는 건 「제거」·재초대의 일). 기본 방(`family`)도 릴레이에 없으면 지울 수 있지만 알려진 목록이 비면 다음 시작에 다시 열린다.
+
+## 「방 닫기」 — 나만 있는 방 (2026-12-07 오너 요청, 시험 방 `siheom`)
+
+「멤버」 시트 맨 아래 **「방 닫기」**는 릴레이 §3.4 B1 닫기(`POST /v2/rooms/<방>/close?device=`)를 부른다. 닫힌 방은 모든 멤버가
+410 을 받고 다시 열 수 없다. 멤버 누구나 부를 수 있는 API 이므로 앱은 **명단의 모든 기기가 이 기기와 같은 actor**(나의 PC·폰)인
+참여 방에만 버튼을 둔다(`local-room.js canCloseRoom`) — 봇·가족이 있는 방은 운영자 몫이다. 확인 시트를 거친 뒤 닫고, 그 자리에서
+이 기기 목록에서도 지운다(「이 기기에서 지우기」와 같은 정리). 다른 기기는 다음 동기화의 410 으로 「불이 꺼진 자리」가 되고
+(`room.js markClosed`), 웹은 닫힌 방도 「이 기기에서 지우기」로 뺄 수 있다(`isClosedRoom`).
 
 ## 화면 테마 · 용어 (한데 디자인 1차, `docs/design/hande-tokens.json`)
 

@@ -215,6 +215,46 @@ test('open with replace + discard resets a joined store (superseded membership, 
   assert.deepEqual(w2.reset, [], 'no discard: joined store kept');
 });
 
+test('close: POST /close?device=… then the room is closed (room_closed halt); a 410 on sync does the same', async () => {
+  const {bridge} = fakeWorker({fresh: false, group: ['owner-pc', 'owner-web-aaaaaa']});
+  const relay = fakeRelay((m, path) => {
+    if (m === 'GET') return {status: 200, body: {epoch: 3, events: [], cursor: 5, members: []}};
+    if (m === 'POST' && path.startsWith('/v2/rooms/family/close')) return {status: 200, body: {closed: true}};
+    return {status: 500, body: {error: 'unexpected'}};
+  });
+  const storage = memStorage();
+  storage.setItem('hande:room:family:owner-web-aaaaaa:family-mls-synthetic-hande-family', JSON.stringify({joined: true, relaySeq: 5, epoch: 2, roster: ['owner-pc', 'owner-web-aaaaaa']}));
+  const {s} = session({worker: bridge, relay, storage});
+  await s.open(); await s.activate();
+  await s.close();
+  assert.ok(relay.calls.some(c => c.method === 'POST' && c.path === '/v2/rooms/family/close?device=owner-web-aaaaaa'), 'close names this device');
+  assert.equal(s.state.halted?.reason, 'room_closed');
+  assert.equal(JSON.parse(storage.getItem('hande:room:family:owner-web-aaaaaa:family-mls-synthetic-hande-family')).halted.reason, 'room_closed', 'durable');
+  await assert.rejects(() => s.close(), 'a closed room refuses further writes');
+
+  // Closed elsewhere: the next sync gets 410 and the room stops the same way.
+  const {bridge: b2} = fakeWorker({fresh: false, group: ['owner-pc', 'owner-web-aaaaaa']});
+  let gets = 0;
+  const relay2 = fakeRelay(m => (m === 'GET' && ++gets > 1) ? {status: 410, body: {error: 'room_closed'}} : {status: 200, body: {epoch: 3, events: [], cursor: 5, members: []}});
+  const st2 = memStorage();
+  st2.setItem('hande:room:family:owner-web-aaaaaa:family-mls-synthetic-hande-family', JSON.stringify({joined: true, relaySeq: 5, epoch: 2, roster: ['owner-pc', 'owner-web-aaaaaa']}));
+  const {s: s2} = session({worker: b2, relay: relay2, storage: st2});
+  await s2.open(); await s2.activate();
+  await s2.sync();
+  assert.equal(s2.state.halted?.reason, 'room_closed', '410 → room_closed');
+});
+
+test('close: a refused close leaves the room open and says why', async () => {
+  const {bridge} = fakeWorker({fresh: false, group: ['owner-pc', 'owner-web-aaaaaa']});
+  const relay = fakeRelay(m => m === 'GET' ? {status: 200, body: {epoch: 3, events: [], cursor: 5, members: []}} : {status: 403, body: {error: 'not_a_member'}});
+  const storage = memStorage();
+  storage.setItem('hande:room:family:owner-web-aaaaaa:family-mls-synthetic-hande-family', JSON.stringify({joined: true, relaySeq: 5, epoch: 2, roster: ['owner-pc', 'owner-web-aaaaaa']}));
+  const {s} = session({worker: bridge, relay, storage});
+  await s.open(); await s.activate();
+  await assert.rejects(() => s.close(), /방을 닫지 못했습니다 — 403 not_a_member/);
+  assert.equal(s.state.halted, null);
+});
+
 test('send on a resumed store: own echo row, CAS retry, draft kept on failure', async () => {
   const {bridge, w} = fakeWorker({fresh: false, group: ['owner-pc', 'owner-web-aaaaaa']});
   let posts = 0;

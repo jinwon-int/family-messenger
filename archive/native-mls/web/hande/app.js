@@ -6,14 +6,14 @@
 // (owner actors join automatically, family devices accept with one tap — iOS
 // AppModel.discoverLobbyWelcomes / acceptInvite).
 import * as screens from './ui.js';
-import {strings, displayName, isAgentDevice, isServiceDevice, isMine, isOneToOne, participantCount, roomLabel, previewLine, relativeTime, typingPeople} from './strings.js';
+import {strings, actorOf, displayName, isAgentDevice, isServiceDevice, isMine, isOneToOne, participantCount, roomLabel, previewLine, relativeTime, typingPeople} from './strings.js';
 import {splitSkills} from './agent-markdown.js';
 import {orderRooms, moveRoom, readRoomOrder, writeRoomOrder, createRoomOrderSync} from './room-order.js';
 import {fireLevel, recentMessageCount} from './icons.js';
 import {readDraft, writeDraft} from './drafts.js';
 import {readReadSeq, writeReadSeq, latestSeq, isUnread} from './read-seq.js';
 import {readConsent, writeConsent, agentsIn, needsConsent} from './agent-consent.js';
-import {isLocalOnlyRoom, forgetRoomKeys, welcomeReplacesRoom} from './local-room.js';
+import {isLocalOnlyRoom, forgetRoomKeys, welcomeReplacesRoom, canCloseRoom, isClosedRoom} from './local-room.js';
 import {createStatusBoard, applyStatus, clearStatusOnMessage, visibleStatuses} from './status-v1.js';
 import {choiceState, composeChoice, openTurn, roomAnswerNeeded, roomAskNeeded} from './agent-choices.js';
 import {createWorkerBridge} from './worker-bridge.js';
@@ -1105,13 +1105,27 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     ui.openInviteSheet(root, {roomId, roomName: roomLabel(roomId), members: s.state.roster.slice(), selfDevice: app.device, busy: false, message: null, onClose: () => {},
       onInvite: async target => { await guard(() => s.invite(target)); status(strings.room.inviteDone(target), 'ok'); },
       onRemove: async target => { await guard(() => s.remove(target)); status(strings.room.removeDone(target), 'ok'); },
-      // 릴레이에 없는 로컬 전용 방(참여 요청만·방금 만든 방)만 지울 수 있다 — 릴레이 멤버 방은 다음 refresh 에 다시 열리므로 버튼을 두지 않는다.
-      onForget: isLocalOnlyRoom(roomId, app.relayRooms) ? () => guard(() => forgetRoom(roomId)) : null});
+      // 릴레이에 없는 로컬 전용 방(참여 요청만·방금 만든 방)과 닫힌 방만 지울 수 있다 — 릴레이 멤버 방은 다음 refresh 에 다시 열리므로 버튼을 두지 않는다.
+      onForget: canForget(roomId) ? () => guard(() => forgetRoom(roomId)) : null,
+      // 「방 닫기」(2026-12-07): 나(같은 사람)의 기기만 있는 방만 — 닫고 이 기기 목록에서도 바로 지운다.
+      onCloseRoom: canCloseRoom(s.state, app.actor, actorOf) ? () => guard(() => closeRoom(roomId)) : null});
+  }
+  /** 닫힌 방은 릴레이 목록(app.relayRooms)에 남지만 다시 열리지 않는다(refresh 가 closed 를 거른다) — 지워도 된다. */
+  function canForget(roomId) {
+    return isLocalOnlyRoom(roomId, app.relayRooms) || isClosedRoom(app.rooms.get(roomId)?.session.state);
+  }
+  async function closeRoom(roomId) {
+    const R = app.rooms.get(roomId);
+    if (!R || !canCloseRoom(R.session.state, app.actor, actorOf)) throw new Error(strings.closeRoom.hint);
+    await R.session.close();
+    logLine(`방 ${roomId} 을 닫음(릴레이 close)`);
+    await forgetRoom(roomId);
+    status(strings.closeRoom.done(roomLabel(roomId)), 'ok');
   }
   /** 로컬 전용 방을 이 기기에서 지운다: 워커 스토어 reset·close → localStorage 키·알려진 목록·순서 → IndexedDB(최선 노력) → 화면. */
   async function forgetRoom(roomId) {
     const R = app.rooms.get(roomId);
-    if (!R || !isLocalOnlyRoom(roomId, app.relayRooms)) throw new Error(strings.forget.hint);
+    if (!R || !canForget(roomId)) throw new Error(strings.forget.hint);
     const database = databaseFor(roomId);
     try { await R.session.wipe(); } catch (error) { logLine(`방 ${roomId} 스토어 초기화 실패(계속 진행): ${error.message}`); }
     R.session.stop();
@@ -1123,7 +1137,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     if (app.current === roomId) { app.current = null; app.roomOpen = false; }
     render();
     for (const name of [database, `${database}-history`]) await deleteDb(name);   // close_room 뒤라 보통 바로 지워진다; 막히면 다음 시작에 비어 있는 채로 남는다
-    logLine(`방 ${roomId} 을 이 기기에서 지움(로컬 전용)`);
+    logLine(`방 ${roomId} 을 이 기기에서 지움(${isLocalOnlyRoom(roomId, app.relayRooms) ? '로컬 전용' : '닫힌 방'})`);
     status(strings.forget.done(roomLabel(roomId)), 'ok');
   }
   function openApprove() {

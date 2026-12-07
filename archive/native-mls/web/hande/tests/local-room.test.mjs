@@ -1,7 +1,7 @@
 // 로컬 전용 방 「이 기기에서 지우기」 순수 로직. node --test archive/native-mls/web/hande/tests/local-room.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isLocalOnlyRoom, isRoomKey, forgetRoomKeys, welcomeReplacesRoom } from '../local-room.js';
+import { isLocalOnlyRoom, isRoomKey, forgetRoomKeys, welcomeReplacesRoom, canCloseRoom, isClosedRoom } from '../local-room.js';
 
 function fakeStorage(init = {}) {
   const store = new Map(Object.entries(init));
@@ -69,4 +69,27 @@ test('welcomeReplacesRoom: 정상 참여 방·미참여 방·잘못된 값은 �
   assert.equal(welcomeReplacesRoom({ joined: true, relaySeq: 10 }, null), false);
   assert.equal(welcomeReplacesRoom(null, 53158), false);
   assert.equal(welcomeReplacesRoom(undefined, 53158), false);
+});
+
+const actorOfTest = (d) => String(d).split('-')[0];
+
+test('canCloseRoom: 나(같은 사람)의 기기만 있는 참여 방만', () => {
+  const mine = { joined: true, roster: ['owner-iphone-27a879', 'owner-web-87576b', 'owner-android-baa853'] };
+  assert.equal(canCloseRoom(mine, 'owner', actorOfTest), true, '오너 시험 방 siheom');
+  assert.equal(canCloseRoom({ ...mine, roster: [...mine.roster, 'gongyung-bot'] }, 'owner', actorOfTest), false, '봇이 있는 방');
+  assert.equal(canCloseRoom({ ...mine, roster: [...mine.roster, 'jungin-iphone-1b89e3'] }, 'owner', actorOfTest), false, '가족이 있는 방');
+  assert.equal(canCloseRoom({ ...mine, joined: false }, 'owner', actorOfTest), false, '미참여');
+  assert.equal(canCloseRoom({ ...mine, halted: { reason: 'room_closed' } }, 'owner', actorOfTest), false, '정지·닫힌 방');
+  assert.equal(canCloseRoom({ ...mine, pending: true }, 'owner', actorOfTest), false, '대기 commit');
+  assert.equal(canCloseRoom({ ...mine, roster: [] }, 'owner', actorOfTest), false, '명단 모름');
+  assert.equal(canCloseRoom(mine, '', actorOfTest), false);
+  assert.equal(canCloseRoom(mine, 'owner', null), false);
+  assert.equal(canCloseRoom(null, 'owner', actorOfTest), false);
+});
+
+test('isClosedRoom: 정지 사유가 room_closed 일 때만', () => {
+  assert.equal(isClosedRoom({ halted: { reason: 'room_closed' } }), true);
+  assert.equal(isClosedRoom({ halted: { reason: 'removed_from_room', removed: true } }), false);
+  assert.equal(isClosedRoom({ halted: null }), false);
+  assert.equal(isClosedRoom(undefined), false);
 });

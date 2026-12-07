@@ -28,6 +28,25 @@ export function welcomeReplacesRoom(state, welcomeSeq) {
   return Number.isSafeInteger(state.relaySeq) && state.relaySeq < welcomeSeq;
 }
 
+/**
+ * 「방 닫기」(2026-12-07 오너 요청 — 시험 방 `siheom`)를 이 기기에서 보여 줄까. 릴레이 §3.4 B1 닫기는 되돌릴 수 없고
+ * 멤버 누구나 부를 수 있으므로, 앱은 **나(같은 사람)의 기기만 있는** 참여 방으로 좁힌다 — 봇·가족이 있는 방을 잘못 닫으면
+ * 그 봇·가족은 그 방을 다시 쓸 수 없다. 정지·대기 commit 중인 방도 아니다.
+ * @param {{joined?: boolean, halted?: any, pending?: boolean, roster?: string[]}|null|undefined} state  room.js 세션 상태
+ * @param {string} actor  이 기기의 actor
+ * @param {(device: string) => string} actorOf
+ */
+export function canCloseRoom(state, actor, actorOf) {
+  if (!state || state.joined !== true || state.halted || state.pending || !actor || typeof actorOf !== 'function') return false;
+  const roster = Array.isArray(state.roster) ? state.roster.filter(Boolean) : [];
+  return roster.length > 0 && roster.every((device) => actorOf(device) === actor);
+}
+
+/** 릴레이가 닫은 방인가(410 room_closed 또는 이 기기가 닫음) — 「이 기기에서 지우기」 대상. */
+export function isClosedRoom(state) {
+  return Boolean(state && state.halted && state.halted.reason === 'room_closed');
+}
+
 /** 이 방에 속한 hande:* 키인가(기기·방·DB 로 한정 — 다른 방의 키는 건드리지 않는다). */
 export function isRoomKey(key, { device, room, database }) {
   if (typeof key !== 'string' || !key.startsWith('hande:')) return false;
