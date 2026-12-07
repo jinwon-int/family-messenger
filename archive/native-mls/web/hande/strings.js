@@ -517,8 +517,14 @@ export const strings = {
     reportLabel: '보고서',
     reportCollapse: '접기',
     reportExpand: '펼치기',
-    /** 보고서 머리의 「공유」(시스템 공유 시트, 지원 브라우저에서만 보인다). */
+    /** 보고서 머리의 「공유」(오너 2026-12-07): 시스템 공유 시트가 아니라 내 한데 방 중 하나에 보고서를 내 글로 보낸다. */
     reportShare: '공유',
+    reportShareTitle: '공유할 방',
+    reportShareHint: '고른 방에 이 보고서를 내 글로 보냅니다.',
+    reportShareEmpty: '보고서를 보낼 수 있는 다른 방이 없어요.',
+    reportShared: '보냈어요',
+    reportShareFailed: '보내지 못했어요',
+    reportSharedTo: (room) => `「${room}」에 보고서를 보냈어요`,
     reportCode: (lines) => `코드 ${lines}줄`,
     invite: '초대',
     image: '사진',

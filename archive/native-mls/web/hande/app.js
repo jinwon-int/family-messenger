@@ -254,6 +254,8 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
         // 「내 차례」 도크(4차 1b · #954 ④): 열린 카드·직접 답변이 화면 밖일 때 입력창 위 한 줄. 정지된 방은 없다(목록 「답변 필요」와 같다).
         turn: S.halted ? null : openTurn(R.entries),
         onQuote: quoteIntoDraft,
+        // 보고서 「공유」(오너 2026-12-07): 시스템 공유 시트 대신 내 한데 방 중 하나에 보고서를 내 글로 보낸다. 지금 방과 보낼 수 없는 방은 뺀다.
+        shareTargets: shareTargets(rows, roomId), onShareReport: shareReport,
         // 링크·미리보기 카드 대상(#690): 사이트 목록이 오면 링크 집합이 바뀌고(key), 링크가 있는 말풍선만 다시 그려진다.
         links: previewSites.current,
         onChoose: (numbers, labels) => sendText(composeChoice(numbers, labels)),
@@ -1016,6 +1018,26 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     if (consentRequired(R)) { status(strings.consent.blocked, 'warn'); openConsentSheet(roomId); return false; }
     try { s.checkSend(); } catch (error) { status(error.message, 'danger'); return false; }
     queueSend(roomId, R, text);
+    return true;
+  }
+  /** 「공유할 방」 후보(보고서 공유): 목록 순서 그대로, 지금 방·미참여·정지·첫 sync 전인 방은 뺀다. */
+  function shareTargets(rows, currentId) {
+    return rows.filter(row => {
+      const S = row.roomId !== currentId ? app.rooms.get(row.roomId)?.session.state : null;
+      return Boolean(S?.joined && !S.halted && S.live);
+    }).map(row => ({roomId: row.roomId, name: row.name}));
+  }
+  /**
+   * 보고서 「공유」(오너 2026-12-07): 고른 방에 보고서 본문을 내 글로 보낸다 — 작성창 보내기와 같은 queueSend(「보내는 중」 → 확정·「전송 안 됨」).
+   * 보낼 수 없는 방(AI 동의 전 · 정지 · 미참여)은 보내지 않고 false. 지금 방에 머문다.
+   */
+  function shareReport(roomId, text) {
+    const R = app.rooms.get(roomId);
+    if (!R || !text) return false;
+    if (consentRequired(R)) { status(strings.consent.blocked, 'warn'); return false; }
+    try { R.session.checkSend(); } catch (error) { status(error.message, 'danger'); return false; }
+    queueSend(roomId, R, text);
+    status(strings.chat.reportSharedTo(roomLabel(roomId)), 'ok');
     return true;
   }
   let outgoingSeq = 0;
