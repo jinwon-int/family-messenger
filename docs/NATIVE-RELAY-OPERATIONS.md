@@ -278,7 +278,9 @@ python3 scripts/native_relay_cutover.py @/etc/native-relay/cutover.args --confir
    `relay_missing: true`로 드러난다(#814, 이벤트 `relay_missing`). **구성원 변경**이 사라진 방은 봇이 그
    방에 있으면 `room status`·`health.json`의 `relay_diverged`(`epoch_regressed`, 이벤트 `relay_diverged`)로, 한데 웹은 방 위
    「이 방은 릴레이와 어긋났습니다. 운영자에게 알려 주세요」로 드러난다(#813 1단계 — 손실 구간 내내 켜져 있던 기기·봇과 사라진 commit으로
-   들어온 기기). 손실 구간에 **꺼져 있던** 기기와 iOS·Android 앱 화면은 아직 드러나지 않는다(2단계). 근거가 없으면 구성원이 여럿인 방은
+   들어온 기기). 손실 구간에 **꺼져 있던** 기기는 Rust 호스트(봇·iOS·Android 코어)에서 `relay_diverged`의 `undecryptable_run`으로
+   드러난다(#942 S4 — 내 epoch로 온 서로 다른 글 3건을 잇달아 풀지 못함). 한데 웹 판정·앱 화면 표시·운영자 알림은 아직이다(#942 다음 단계).
+   근거가 없으면 구성원이 여럿인 방은
    옮기는 쪽이 안전하다.
 3. 그 방들은 스튜어드 봇이 새 방을 열고 전원을 다시 초대한다(`native-mls-bot room create <방> <모드>` → 기기마다 `room invite <방> <기기>`,
    `bot/STEWARD.md`). 실측: 봇 3.4 s(3명), 웹 화면으로는 15~35 s. 예전 서술의 운영자 relay-app 기기는 폐기됐다.

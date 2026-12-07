@@ -175,7 +175,8 @@ impl std::fmt::Debug for MlsFileV2Outgoing {
 
 /// 이 방이 릴레이와 어긋났다(#813 1단계 — host-core `RoomSync::diverged`, 봇 `room status` 의 `relay_diverged` 와 같은 값).
 /// `reason` = `epoch_regressed`(릴레이 방 epoch < 이 기기 MLS epoch — 릴레이가 오래된 스냅샷으로 돌아갔다) 또는 `not_a_member`
-/// (내 그룹은 나를 멤버로 아는데 릴레이가 403 `not_a_member`). 알리기만 한다 — 정지·복구 없음. 영속하지 않는다(다음 `poll` 이 다시 판정).
+/// (내 그룹은 나를 멤버로 아는데 릴레이가 403 `not_a_member`) 또는 `undecryptable_run`(#942 S4 — 내 epoch 로 온 서로 다른 글 3건을
+/// 잇달아 풀지 못함: 꺼져 있던 사이 릴레이가 commit 을 잃어 같은 epoch 의 다른 갈래에 있는 기기). 알리기만 한다 — 정지·복구 없음. 영속하지 않는다(다음 `poll` 이 다시 판정).
 #[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
 pub struct RelayDivergedState {
     pub reason: String,
