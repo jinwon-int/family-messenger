@@ -883,7 +883,7 @@ dialog.sheet .column { margin-top: var(--space-2); }
   main.shell { flex-direction: row; }
   main.shell[data-view="list"] .pane-room, main.shell[data-view="room"] .pane-list { display: flex; }
   .pane-list {
-    flex: 0 0 340px;
+    flex: 0 0 425px; /* 340px에서 25% 넓힘 — 방 이름·미리보기가 덜 잘리게(오너 2026-12-07) */
     max-width: none;
     margin: 0;
     padding: 0 var(--space-4) var(--space-4);
