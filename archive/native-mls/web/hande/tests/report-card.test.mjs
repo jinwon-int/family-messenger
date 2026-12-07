@@ -76,3 +76,23 @@ test('CSS: 보고서는 전체 폭 · 글줄 680 · 짧은 에이전트 답 520 
   assert.match(css, /\.bubble\.report \.body\.md > :not\(\.md-table\) \{ max-width: 680px; \}/);
   assert.match(css, /\.bubble\.report\.collapsed \.body, \.bubble\.report\.collapsed \.skill-chips \{ display: none; \}/);
 });
+
+test('bubble: 내가 공유·붙여넣은 긴 보고서(isReport)는 me-report — 에이전트 보고서와 겹치지 않는다(오너 2026-12-07)', () => {
+  const source = readFileSync(new URL('../ui.js', import.meta.url), 'utf8');
+  const start = source.indexOf('function bubble(');
+  const body = source.slice(start, source.indexOf('\n}\n', start));
+  assert.match(body, /const meReport = !report && entry\.isMe && !entry\.isAgent && entry\.kind === 'text' && hasMarkdown\(entry\.body\) && isReport\(entry\.body\);/);
+  assert.match(body, /\$\{meReport \? ' me-report' : ''\}/);
+});
+
+test('CSS: 내 서식 글은 본문이 말풍선 폭을 따르고(넘침 방지), 긴 보고서는 종이 면 + 불 줄, 전송 상태 규칙이 뒤에서 덮는다', () => {
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.bubble\[data-me="true"\]:has\(\.body\.md\) \{ align-items: stretch; \}/);
+  assert.match(css, /\.bubble\[data-me="true"\]:has\(\.body\.md\) > :not\(\.body\) \{ align-self: flex-end; \}/);
+  assert.match(css, /\.bubble\[data-me="true"\] \.body\.md \{ min-width: 0; max-width: 100%; \}/);
+  const meReport = css.indexOf('.bubble[data-me="true"].me-report .body {');
+  assert.ok(meReport > 0);
+  assert.match(css.slice(meReport, css.indexOf('\n', meReport)), /background: var\(--surface\); color: var\(--text\);.*border-right: 4px solid var\(--ember\)/);
+  // queued·failed 표시가 보고서 면에 가려지지 않게: 전송 상태 규칙이 같은 특이도로 뒤에 온다.
+  assert.ok(css.indexOf('.bubble[data-me="true"].queued .body {') > meReport);
+});

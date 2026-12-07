@@ -1036,6 +1036,15 @@ main.shell[data-view="room"] .pane-list { display: none; }
 .bubble[data-me="true"] .body.md :not(pre) > code, .bubble[data-me="true"] .body.md .md-code, .bubble[data-me="true"] .body.md th,
 .bubble[data-me="true"] .body.md td, .bubble[data-me="true"] .body.md .md-quote, .bubble[data-me="true"] .body.md .md-rule {
   border-color: color-mix(in srgb, currentColor 35%, transparent); }
+/* 내 말풍선의 서식 글은 본문이 말풍선 폭을 따른다 — flex-end 정렬이면 본문이 내용 폭(코드 줄·표의 최소 폭)으로 늘어나
+ * 말풍선·화면 밖으로 넘쳤다(#987 「공유」 보고서, 오너 2026-12-07). 넓은 코드·표는 그 블록 안에서만 가로로 스크롤한다. */
+.bubble[data-me="true"]:has(.body.md) { align-items: stretch; }
+.bubble[data-me="true"]:has(.body.md) > :not(.body) { align-self: flex-end; }
+.bubble[data-me="true"] .body.md { min-width: 0; max-width: 100%; }
+/* 내가 공유·붙여넣은 긴 보고서(ui.js meReport = isReport): 화면을 채우는 먹(낮불)·불(밤) 덩어리 대신 종이 면에 글자색 그대로,
+ * 오른쪽 불 줄 하나로 「내 글」을 표시한다. 짧은 내 서식 글은 위 말풍선 색 그대로. 전송 상태(queued·failed)는 아래 규칙이 덮는다. */
+.bubble[data-me="true"].me-report { max-width: min(100%, 760px); }   /* 보고서처럼 대화 칸 폭을 쓴다 — 휴대폰에서 표가 덜 접힌다 */
+.bubble[data-me="true"].me-report .body { background: var(--surface); color: var(--text); border: var(--line-w) solid var(--line); border-right: 4px solid var(--ember); box-shadow: var(--shadow-1); }
 /* 내 말풍선 전송 상태(2차-B B3): 연결되면 보냄(queued) = 밤 75% / 낮불 흰 면 + 1.5 먹 점선 · 전송 안 됨(failed) = 밤 면 22% + 1.5 #D9583B / 낮불 흰 면 + 2px #A8321C. */
 .bubble[data-me="true"].queued .body { background: var(--bubble-queued-bg); color: var(--bubble-queued-fg); border: var(--line-w) dashed var(--bubble-queued-line); opacity: var(--bubble-queued-opacity); box-shadow: none; }
 .bubble[data-me="true"].failed .body { background: var(--bubble-failed-bg); color: var(--bubble-failed-fg); border: var(--bubble-failed-w) solid var(--bubble-failed-line); box-shadow: none; }
