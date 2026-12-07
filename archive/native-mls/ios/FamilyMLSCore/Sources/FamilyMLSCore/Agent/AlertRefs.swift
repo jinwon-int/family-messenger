@@ -66,6 +66,37 @@ public enum AlertRefs {
         return Parsed(selfID: selfID, refs: refs)
     }
 
+    // MARK: 보고서 카드 (ALERT-REFS-V1 §3, 오너 요청 2026-12-07 — 웹 alert-refs.js `isNodeAlert` · `alertShareText`, 공유 벡터 `nodeAlert` · `shareText`)
+
+    /// 노드가 보낸 알림인가 — `[노드 이름] #번호` 머리로 시작하는 글(ccc-node 수신기가 붙인다).
+    /// 릴레이가 만든 글(회신 확인 · 재통지 · 다이제스트)은 라벨 없이 번호로 시작하므로 여기에 들지 않는다.
+    public static func isNodeAlert(_ text: String) -> Bool {
+        labelLength(Array(text.unicodeScalars)) > 0 && parse(text).selfID != nil
+    }
+
+    /// 릴레이가 action/critical 알림 끝에 붙이는 ok/hold 선택지 블록(ccc-node `fleet_alerts_outbox.reply_choices`) — 번호 둘이 같아야 한다.
+    /// 웹 `REPLY_BLOCK` 과 같은 식. 끝은 `\z`(글의 맨 끝)로 쓴다 — ICU 의 `$` 는 마지막 줄바꿈 글자(`\r` 등) 앞에서도 맞아 JS 의 `$` 와 다르다.
+    private static let replyBlock = try! NSRegularExpression(
+        pattern: "\\n+\\[답변 필요\\][^\\n]*\\n1\\. ok ([0-9a-z]{6})\\n2\\. hold \\1[ \\t\\n]*\\z")
+
+    /// JS `String.prototype.trim` 이 떼는 글자(WhiteSpace + LineTerminator) — 「남는 글이 없다」 판정을 웹과 같게.
+    static func isBlank(_ c: Unicode.Scalar) -> Bool {
+        switch c.value {
+        case 0x09...0x0D, 0x20, 0xA0, 0x1680, 0x2000...0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF: return true
+        default: return false
+        }
+    }
+
+    /// 플릿 알림을 「복사」·「공유」할 때 쓰는 글: 끝의 ok/hold 선택지 블록을 뗀다 — 그 답은 플릿 알림 방에서만 뜻이 있다.
+    /// 블록이 없으면 글 그대로, 블록을 떼고 남는 글이 없으면(블록뿐) 글 그대로.
+    public static func shareText(_ text: String) -> String {
+        let whole = NSRange(text.startIndex..<text.endIndex, in: text)
+        guard let match = replyBlock.firstMatch(in: text, range: whole) else { return text }
+        // 블록은 글 끝까지다 — 그 앞만 남긴다. UTF-16 자리로 자른다: `\r` 바로 뒤 `\n` 에서 시작하는 블록은 글자(`\r\n` 한 덩어리) 경계가 아니다.
+        let cut = String(decoding: text.utf16.prefix(match.range.location), as: UTF16.self)
+        return cut.unicodeScalars.allSatisfy(isBlank) ? text : cut
+    }
+
     public static func url(for id: String) -> URL? { URL(string: "\(scheme)://\(id)") }
 
     /// `hande-alert://<번호>` → 번호(형식이 맞을 때만).

@@ -3,7 +3,8 @@ import XCTest
 
 /// alert-refs-v1: 공유 벡터(웹·안드로이드와 같은 답) + 이동 대상.
 final class AlertRefsTests: XCTestCase {
-    private func fixture() throws -> [[String: Any]] {
+    /// 공유 벡터의 한 묶음(`parse` · `nodeAlert` · `shareText`).
+    private func fixture(_ key: String = "parse") throws -> [[String: Any]] {
         let relative = "archive/native-mls/tests/fixtures/alert-refs-vectors.json"
         var dir = URL(fileURLWithPath: #filePath)
         for _ in 0..<10 {
@@ -11,7 +12,7 @@ final class AlertRefsTests: XCTestCase {
             let candidate = dir.appendingPathComponent(relative)
             if FileManager.default.fileExists(atPath: candidate.path) {
                 let root = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: candidate)) as? [String: Any])
-                return try XCTUnwrap(root["parse"] as? [[String: Any]])
+                return try XCTUnwrap(root[key] as? [[String: Any]], key)
             }
         }
         XCTFail("alert-refs-vectors.json not found")
@@ -34,6 +35,52 @@ final class AlertRefsTests: XCTestCase {
                 XCTAssertEqual(String(view), "#\(ref.id)", name)
             }
         }
+    }
+
+    // ---- 플릿 알림 보고서 카드(ALERT-REFS-V1 §3, 오너 2026-12-07): 노드 알림 판정 · 공유 글 ----
+
+    func testNodeAlertVectors() throws {
+        let vectors = try fixture("nodeAlert")
+        XCTAssertGreaterThanOrEqual(vectors.count, 10)
+        for raw in vectors {
+            let name = raw["name"] as? String ?? "?"
+            let text = try XCTUnwrap(raw["text"] as? String, name)
+            XCTAssertEqual(AlertRefs.isNodeAlert(text), try XCTUnwrap(raw["expected"] as? Bool, name), name)
+        }
+    }
+
+    func testShareTextVectors() throws {
+        let vectors = try fixture("shareText")
+        XCTAssertGreaterThanOrEqual(vectors.count, 8)
+        for raw in vectors {
+            let name = raw["name"] as? String ?? "?"
+            let text = try XCTUnwrap(raw["text"] as? String, name)
+            XCTAssertEqual(AlertRefs.shareText(text), try XCTUnwrap(raw["expected"] as? String, name), name)
+        }
+    }
+
+    /// 공유 벡터의 노드 알림: 판정과 공유 글이 서로 맞는다(웹 alert-refs.test.mjs 와 같은 확인).
+    func testShareTextKeepsTheNodeAlertHead() throws {
+        let original = try XCTUnwrap(try fixture().first { $0["name"] as? String == "original alert with sender label" })
+        let text = try XCTUnwrap(original["text"] as? String)
+        XCTAssertTrue(AlertRefs.isNodeAlert(text))
+        XCTAssertEqual(AlertRefs.shareText(text), "[서서] #7pdo6k 🧪 테스트 알림(오너 요청) — 한데 ok/hold 카드 확인용입니다.")
+        XCTAssertEqual(AlertRefs.parse(AlertRefs.shareText(text)).selfID, original["self"] as? String)
+    }
+
+    /// 웹 `REPLY_BLOCK` 의 끝(`[ \t\n]*$`)과 `trim()` 을 그대로: 블록 뒤는 스페이스·탭·줄바꿈만, 「남는 글」은 JS 공백을 뺀 것.
+    func testShareTextEndAndBlankRulesMatchTheWeb() {
+        let block = "\n\n[답변 필요] 하나만 선택\n1. ok 7pdo6k\n2. hold 7pdo6k"
+        XCTAssertEqual(AlertRefs.shareText("[서서] #7pdo6k 글\(block) \t\n\n"), "[서서] #7pdo6k 글")
+        // 블록 뒤 `\r` 은 떼는 글자가 아니다(ICU `$` 라면 여기서 맞아 버린다).
+        XCTAssertEqual(AlertRefs.shareText("[서서] #7pdo6k 글\(block)\r"), "[서서] #7pdo6k 글\(block)\r")
+        XCTAssertEqual(AlertRefs.shareText("[서서] #7pdo6k 글\(block)\r\n"), "[서서] #7pdo6k 글\(block)\r\n")
+        // 블록 앞 `\r` 은 남는다(웹과 같다) — `\r\n` 한 글자 가운데서 잘라도 된다.
+        XCTAssertEqual(AlertRefs.shareText("[서서] #7pdo6k 글\r\(block)"), "[서서] #7pdo6k 글\r")
+        // 블록을 떼면 공백만 남는 글은 그대로 — JS trim 은 U+FEFF 를 떼고 U+0085 는 떼지 않는다.
+        XCTAssertEqual(AlertRefs.shareText(" \t\u{FEFF}\(block)"), " \t\u{FEFF}\(block)")
+        XCTAssertEqual(AlertRefs.shareText("\u{85}\(block)"), "\u{85}")
+        XCTAssertEqual(AlertRefs.shareText(""), "")
     }
 
     func testURLRoundTrip() throws {

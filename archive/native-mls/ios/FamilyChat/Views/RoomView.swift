@@ -1248,12 +1248,22 @@ struct MessageRow: View {
     @ViewBuilder private var rowBody: some View {
         if isAgentRow {
             agentRow
+        } else if isFleetReport {
+            // #998: 플릿 알림 보고서는 에이전트 보고서처럼 행 전체 폭 — 시각은 카드 머리로(옆 시각 · 반대쪽 여백 없음).
+            bubbleColumn(fleetReport: true)
         } else {
             bubbleRow
         }
     }
 
     private var isAgentRow: Bool { !mine && message.kind == .text && roster.isAgent(message) }
+
+    /// 플릿 알림 보고서(#998, ALERT-REFS-V1 §3 — 웹 `ui.js` `fleetReport`): 플릿 알림 봇 글 중 노드 알림(`[노드] #번호` 머리)은 길이와 상관없이,
+    /// 릴레이가 만든 글은 긴 것(다이제스트)만 보고서 카드. 회신 확인 · 재통지와 다른 서비스 봇(카드 · 번개장터 · 인스타)은 말풍선 그대로.
+    private var isFleetReport: Bool {
+        message.kind == .text && message.senderActor == AlertRefs.fleetActor
+            && (AlertRefs.isNodeAlert(message.body) || AgentMarkdown.isReport(message.body))
+    }
 
     /// 밀어서 답장(오너 2026-11-09): 꾹 누르기 「답장」이 있는 말풍선·에이전트 카드만. 승인 카드·처리 결과 한 줄은 메뉴가 없어 제외.
     /// 옆으로 미는 블록(코드·표)이 든 카드도 붙인다 — 그 블록 위에서 시작한 끌기만 블록 스크롤 몫으로 둔다(#737, `SwipeToReply`).
@@ -1391,15 +1401,16 @@ struct MessageRow: View {
             // 사진 행은 공유 아이콘 자리(44pt)가 반대쪽 여백 몫을 한다 — 좁은 화면에서 사진이 종전보다 더 줄지 않게.
             if mine { Spacer(minLength: isPhotoRow ? 0 : 40); timeLabel }
             if isPhotoRow {
-                PhotoShareRow(mine: mine, shareURL: photoShareURL) { bubbleColumn }
+                PhotoShareRow(mine: mine, shareURL: photoShareURL) { bubbleColumn() }
             } else {
-                bubbleColumn
+                bubbleColumn()
             }
             if !mine { timeLabel; Spacer(minLength: isPhotoRow ? 0 : 40) }
         }
     }
 
-    private var bubbleColumn: some View {
+    /// 말풍선 한 칸(보낸이 · 말풍선 · 미리보기 카드 · 선택 카드 · 전송 상태). `fleetReport` = 말풍선 자리에 플릿 알림 보고서 카드(#998).
+    private func bubbleColumn(fleetReport: Bool = false) -> some View {
         VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
             if !mine {
                 // #405 P2: 기기 ID 대신 이름 · 기기 종류(오너 · PC). 앞에 사람 점 ●(크림).
@@ -1409,20 +1420,26 @@ struct MessageRow: View {
                 }
                 .padding(.leading, 4)
             }
-            content
-                // 첨부(사진·파일)는 베젤을 최소화(오너 요청 2026-10-27) — 사진이 말풍선을 거의 채우고, 글 줄은 AttachmentBubble 이 자체 여백을 준다.
-                .padding(.horizontal, contentInset)
-                .padding(.vertical, contentInsetV)
-                .background(bubbleFill)
-                .foregroundStyle(bubbleText)
-                .clipShape(BubbleShape(mine: mine))
-                .overlay(BubbleShape(mine: mine).stroke(bubbleStroke, style: StrokeStyle(lineWidth: bubbleStrokeWidth, dash: bubbleDash)))
-                .contentShape(.contextMenuPreview, BubbleShape(mine: mine))
-                .messageCopyMenu(MessageCopy.text(of: message), select: selectText, reply: reply)
-                .opacity(bubbleOpacity)
-                // #683 2단계: 말풍선이 보일 때 미리보기를 묻는다(lazy). 대상이 없으면 바로 끝난다.
-                .task(id: previewTarget) { await loadPreview() }
-            if let target = previewTarget, let card = shownPreview {
+            if fleetReport {
+                fleetReportCard
+                    .task(id: previewTarget) { await loadPreview() }
+            } else {
+                content
+                    // 첨부(사진·파일)는 베젤을 최소화(오너 요청 2026-10-27) — 사진이 말풍선을 거의 채우고, 글 줄은 AttachmentBubble 이 자체 여백을 준다.
+                    .padding(.horizontal, contentInset)
+                    .padding(.vertical, contentInsetV)
+                    .background(bubbleFill)
+                    .foregroundStyle(bubbleText)
+                    .clipShape(BubbleShape(mine: mine))
+                    .overlay(BubbleShape(mine: mine).stroke(bubbleStroke, style: StrokeStyle(lineWidth: bubbleStrokeWidth, dash: bubbleDash)))
+                    .contentShape(.contextMenuPreview, BubbleShape(mine: mine))
+                    .messageCopyMenu(MessageCopy.text(of: message), select: selectText, reply: reply)
+                    .opacity(bubbleOpacity)
+                    // #683 2단계: 말풍선이 보일 때 미리보기를 묻는다(lazy). 대상이 없으면 바로 끝난다.
+                    .task(id: previewTarget) { await loadPreview() }
+            }
+            // 접힌 플릿 알림 보고서는 미리보기 카드도 숨긴다(웹 `.fleet-report.collapsed .link-preview`).
+            if let target = previewTarget, let card = shownPreview, !(fleetReport && reportCollapsed.wrappedValue) {
                 LinkPreviewCard(url: target, card: card)
             }
             // §6.1(#713): 서비스 봇 글(플릿 알림 ok/hold)의 명시 블록 카드. `choiceCard` 는 에이전트·서비스 봇 글에만 계산되고
@@ -1441,6 +1458,18 @@ struct MessageRow: View {
             }
             outgoingStatus
         }
+    }
+
+    /// 플릿 알림 보고서 카드(#998): 에이전트 보고서와 같은 머리(「보고서 · 시각」 + 접기 · 복사 · 공유). 본문은 서비스 봇 말풍선과 같은 평문
+    /// (허용 링크 · `#번호` 이동, `content` 의 서비스 봇 가지와 같은 글) — 마크다운으로 풀지 않는다.
+    /// 「복사」·「공유」(머리 버튼과 꾹 누르기 메뉴)는 끝의 ok/hold 선택지 블록을 뗀 글(`AlertRefs.shareText`) — 그 답은 플릿 알림 방에서만
+    /// 뜻이 있다. 선택 카드 자체는 지금처럼 카드 아래(`bubbleColumn`)에 그린다.
+    private var fleetReportCard: some View {
+        let shareText = AlertRefs.shareText(message.body)
+        return AgentReportCard(name: AgentRosterNames.person(message.senderDevice), text: shareText, time: time,
+                               collapsed: reportCollapsed, copyText: shareText, copied: copied,
+                               plain: ServiceLinks.attributed(message.body, hosts: ServiceLinks.serviceHosts(previewSites), alertRefs: true))
+            .messageCopyMenu(shareText, select: selectText, reply: reply)
     }
 
     /// 미리보기 대상(#690 계약 v2): 저장된 사람·서비스 봇 글 말풍선 링크 중 preview 사이트의 첫 링크(`ServiceLinks.previewTarget`,

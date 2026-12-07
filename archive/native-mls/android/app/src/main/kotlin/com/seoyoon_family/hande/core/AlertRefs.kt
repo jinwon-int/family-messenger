@@ -51,6 +51,27 @@ object AlertRefs {
         return Parsed(self, refs)
     }
 
+    /**
+     * 노드가 보낸 알림인가(§3 보고서 카드, 웹 `isNodeAlert`) — `[노드 이름] #번호` 머리로 시작하는 글(ccc-node 수신기가 붙인다).
+     * 릴레이가 만든 글(회신 확인 · 재통지 · 다이제스트)은 라벨 없이 번호로 시작하므로 여기에 들지 않는다.
+     */
+    fun isNodeAlert(text: String): Boolean = labelLength(text) > 0 && parse(text).self != null
+
+    /**
+     * 릴레이가 action/critical 알림 끝에 붙이는 ok/hold 선택지 블록(ccc-node `fleet_alerts_outbox.reply_choices`) — 번호 둘이 같아야 한다.
+     * 웹 `REPLY_BLOCK` 과 같은 식. 끝은 `\z`(글의 맨 끝)로 쓴다 — JVM 의 `$` 는 마지막 줄바꿈(`\r` 등) 앞에서도 맞아 웹과 달라진다.
+     */
+    private val REPLY_BLOCK = Regex("\\n+\\[답변 필요\\][^\\n]*\\n1\\. ok ([0-9a-z]{6})\\n2\\. hold \\1[ \\t\\n]*\\z")
+
+    /**
+     * 플릿 알림을 「복사」·「공유」할 때 쓰는 글(§3, 웹 `alertShareText`): 끝의 ok/hold 선택지 블록만 뗀다 — 그 답은 플릿 알림 방에서만 뜻이 있다.
+     * 블록이 없으면 글 그대로, 블록을 떼고 남는 글이 없으면(블록뿐) 글 그대로.
+     */
+    fun shareText(text: String): String {
+        val cut = REPLY_BLOCK.replaceFirst(text, "")
+        return if (cut.isBlank()) text else cut
+    }
+
     /** 이동 대상: messages(타임라인 순) 중 플릿 알림 봇 글로 자기 번호가 id 인 가장 최근 것의 index. 누른 글(fromIndex)은 뺀다. 없으면 -1. */
     fun targetIndex(messages: List<MessageUi>, id: String, fromIndex: Int = -1): Int {
         for (i in messages.indices.reversed()) {

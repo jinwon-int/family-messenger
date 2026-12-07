@@ -2314,8 +2314,14 @@ private fun MessageRow(
     val copyText = remember(m) { MessageCopy.text(m) }
     var menuOpen by remember(m.seq) { mutableStateOf(false) }
     val agent = !m.mine && AgentActors.isAgentDevice(m.sender)
+    // 플릿 알림도 보고서 카드(오너 2026-12-07, ALERT-REFS-V1 §3 · 웹 `ui.js fleetReport` — 머리의 「복사」·「공유」로 노드 방에 넘긴다):
+    // 노드 알림(`[노드] #번호` 머리)은 길이와 상관없이, 릴레이 글은 긴 것(다이제스트)만. 회신 확인 · 재통지와 다른 서비스 봇(카드 · 번개장터 · 인스타)은 말풍선 그대로.
+    // 판정은 원문(m.text)으로 — 본문은 서비스 봇 평문 그대로(허용 링크 · `#번호` 이동)라 마크다운으로 풀지 않고, 인용 상자(#880)로도 나누지 않는다.
+    val fleetReport = remember(m) {
+        !m.attachment && !m.undecryptable && AlertRefs.isFleetDevice(m.sender) && (AlertRefs.isNodeAlert(m.text) || AgentMarkdown.isReport(m.text))
+    }
     // #880 답장 글(iOS 와 같이 사람 말풍선만 — 내 글 포함): 인용 상자 + 내 글. 링크·참조·미리보기는 내 글에서만 찾는다.
-    val reply = remember(m.text, agent, m.attachment) { if (!agent && !m.attachment) ReplyQuote.parse(m.text) else null }
+    val reply = remember(m.text, agent, m.attachment, fleetReport) { if (!agent && !m.attachment && !fleetReport) ReplyQuote.parse(m.text) else null }
     // #887 3단계: 에이전트 답 끝의 스킬 줄(`📘 a · b`)은 본문에서 떼어 말풍선 아래 칩으로 그린다(웹·iOS 와 같은 규칙 — `AgentSkills.split`).
     // 규칙에 안 맞으면 글 그대로(칩 없음). 선택지 카드·답장 인용·복사는 원문(m.text) 기준 그대로다.
     val skillSplit = remember(m.text, agent, m.attachment) { if (agent && !m.attachment) AgentSkills.split(m.text) else null }
@@ -2334,6 +2340,9 @@ private fun MessageRow(
     val askHidden = hideAsk && agent && markdown != null
     val bodyBlocks = remember(markdown, askHidden) { if (askHidden) markdown?.filterNot { it is AgentMarkdown.Block.Ask } else markdown }
     val shownReportBlocks = remember(reportBlocks, askHidden) { if (askHidden) reportBlocks?.filterNot { it is AgentMarkdown.Block.Ask } else reportBlocks }
+    // 카드 머리의 「복사」·「공유」 글: 플릿 알림은 끝의 ok/hold 선택지 블록을 뗀다(`AlertRefs.shareText` — 그 답은 플릿 알림 방에서만 뜻이 있다).
+    // 선택 카드는 지금처럼 카드 아래에 그대로 보인다. 에이전트 보고서는 종전대로 스킬 줄을 뗀 본문.
+    val reportText = remember(shown, m.text, fleetReport) { if (fleetReport) AlertRefs.shareText(m.text) else shown }
     val askOnly = askHidden && bodyBlocks.isNullOrEmpty()
     // 접은 보고서는 글마다 기억한다(웹 `collapsedReports` 와 같은 뜻 — 대화 목록 행(글 키)의 저장 상태라 스크롤로 나갔다 와도 접힌 채로.
     // 설정·messages.db 에는 저장하지 않는다).
@@ -2387,7 +2396,7 @@ private fun MessageRow(
         // 너비 상한·정렬은 바깥 상자(`bubbleSlot`)가 쥔다 — 메뉴가 말풍선 자리(빈 여백 말고)에 붙고, 꾹 누르기도 말풍선 위에서만 받게.
         // 보고서 카드는 대화 칸 전체 폭(웹 `.bubble.report { width: 100% }`).
         val bubbleSlot = Modifier
-            .fillMaxWidth(if (report) 1f else if (markdown != null) 0.88f else 0.82f)
+            .fillMaxWidth(if (report || fleetReport) 1f else if (markdown != null) 0.88f else 0.82f)
             .wrapContentWidth(if (m.mine) Alignment.End else Alignment.Start)
         val longPress = if (copyText != null) {
             Modifier.messageLongPress(Strings.messageMenuHint) {
@@ -2404,11 +2413,14 @@ private fun MessageRow(
         val textColor = if (m.mine) colors.onEmber else colors.ink
         val bubble: @Composable () -> Unit = {
             Box(bubbleSlot) {
-                if (report) {
+                if (report || fleetReport) {
+                    // 플릿 알림 카드: 블록이 없어(`shownReportBlocks` = null) 본문은 평문 `body`(허용 링크 · `#번호` 이동) 그대로, 면·선도 서비스 봇 말풍선의 것.
+                    // 접힌 한 줄은 글의 첫 줄(웹 `reportText.split('\n', 1)[0]`).
                     AgentReportCard(
-                        text = shown, blocks = shownReportBlocks, plain = body,
+                        text = reportText, blocks = shownReportBlocks, plain = body,
                         collapsed = reportCollapsed, onToggle = { reportCollapsed = !reportCollapsed },
                         modifier = Modifier.fillMaxWidth().then(bubbleModifier), textColor = textColor,
+                        summarySource = if (fleetReport) reportText.substringBefore('\n') else reportText,
                     )
                 } else if (markdown != null) {
                     AgentMarkdownBody(bodyBlocks ?: markdown, bubbleModifier, textColor)
@@ -2438,8 +2450,8 @@ private fun MessageRow(
         val skills = skillSplit?.skills.orEmpty()
         if (skills.isNotEmpty() && !(report && reportCollapsed)) AgentSkillChips(skills, Modifier.padding(start = 4.dp, top = 6.dp).fillMaxWidth(0.88f))
         // #683 2단계 · #690 v2: 사람 말풍선(내 글 포함, 첨부 자리 글 제외)의 카드 대상(v2 = preview 사이트의 첫 링크, 폴백 = 첫 x.com 글 링크)
-        // → 릴레이 미리보기 카드. 없거나 실패면 아무것도 그리지 않는다.
-        if (!agent && !m.attachment && previews != null) {
+        // → 릴레이 미리보기 카드. 없거나 실패면 아무것도 그리지 않는다. 접은 플릿 알림 카드는 미리보기도 숨긴다(웹 `.bubble.fleet-report.collapsed .link-preview`).
+        if (!agent && !m.attachment && previews != null && !(fleetReport && reportCollapsed)) {
             val target = remember(shown, sites) { sites.target(shown) }
             if (target != null) LinkPreviewCard(target, previews, siteName = remember(target, sites) { sites.siteOf(target)?.name.orEmpty() })
         }
