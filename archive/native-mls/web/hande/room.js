@@ -108,6 +108,7 @@ export function nextDeviceId(dev) {
  *   status({sender, text, seq, ts}) — status-v1 (#560) live agent line, transient (never history)
  * @param {object} [deps.policy]  commit policy functions (injectable for tests)
  * @param {() => number} [deps.now]  clock for the typing throttle (injectable for tests)
+ * @param {() => number} [deps.tick]  ms clock for the sync timing line (#978 PR0; performance.now in the browser, injectable for tests)
  */
 /** 입력중이 보일 때 그 방을 다시 보는 간격 — 릴레이 typing TTL(6 s, server policy TypingTTLSeconds) + 1 s. */
 export const TYPING_RECHECK_MS = 7000;
@@ -119,7 +120,14 @@ export const STALL_SHOW_AFTER = 3;
 export const STALL_LOG_MS = 10 * 60 * 1000;
 export const SYNC_HUNG_MS = 2 * 60 * 1000;
 
-export function createRoomSession({room, device, database, worker, relay, storage, on, policy = {parseStageReport, checkCommit, outerForCommit, resolveUncertainPending}, pollMs = 4000, setInterval: setI = globalThis.setInterval, clearInterval: clearI = globalThis.clearInterval, setTimeout: setT = globalThis.setTimeout, clearTimeout: clearT = globalThis.clearTimeout, now = Date.now}) {
+// #978 계측(PR0): sync 한 번이 이벤트를 SYNC_METRICS_MIN_EVENTS 건 이상 받았거나 처리에 SYNC_METRICS_MIN_MS 이상 걸렸으면 앱 기록에
+// 건수와 소요 시간 한 줄을 남긴다(strings.room.syncMetrics) — 묶음 처리(B)가 필요한지, 어디가 큰지 보려는 것이다. 숫자만 싣는다:
+// 본문·ID·seq·기기 이름은 싣지 않는다. 처리 순서·저장·ack 는 바꾸지 않는다. 평소의 한두 건짜리 sync 는 줄을 남기지 않는다.
+export const SYNC_METRICS_MIN_EVENTS = 20;
+export const SYNC_METRICS_MIN_MS = 1000;
+
+export function createRoomSession({room, device, database, worker, relay, storage, on, policy = {parseStageReport, checkCommit, outerForCommit, resolveUncertainPending}, pollMs = 4000, setInterval: setI = globalThis.setInterval, clearInterval: clearI = globalThis.clearInterval, setTimeout: setT = globalThis.setTimeout, clearTimeout: clearT = globalThis.clearTimeout, now = Date.now,
+  tick = () => globalThis.performance?.now?.() ?? Date.now()}) {
   let typingTimer = null;   // #760 후속: 입력중 재확인 타이머(scheduleTypingRecheck)
     const S = {started: false, joined: false, pending: false,
     // #562: other devices the relay reports as typing (last GET /events `typing`, never this device). Not persisted.
@@ -301,6 +309,10 @@ export function createRoomSession({room, device, database, worker, relay, storag
       if (!S.statusRuns || typeof S.statusRuns !== 'object') S.statusRuns = {};
       const stale = staleStatusSeqs(body.events, {self: device, nowMs: now(), runs: S.statusRuns});
       let skippedStatus = 0;
+      // #978 계측(PR0): 이 페이지의 복호화·보관·ack 소요(ms)와 복호화 건수. 기다리는 호출을 감싸 시간만 잰다.
+      const spent = {decrypt: 0, history: 0, ack: 0}, startedAt = tick();
+      let decrypted = 0;
+      const timed = async (part, run) => { const t = tick(); try { return await run(); } finally { spent[part] += tick() - t; } };
       for (const ev of body.events) {
         S.progressAt = now(); S.workingSeq = ev.seq;
         const seqBefore = S.relaySeq;
@@ -384,7 +396,7 @@ export function createRoomSession({room, device, database, worker, relay, storag
         }
         // The durable worker binds the room itself (bindDecrypt from its own init).
         let out;
-        try { out = await roomOp('decrypt', data, S.wcursor + 1, {deferAck: true}); }
+        try { out = await timed('decrypt', () => roomOp('decrypt', data, S.wcursor + 1, {deferAck: true})); }
         catch (error) {
           // A worker refusal (ledger capacity, store/session inconsistency, timeout) is
           // not a facade verdict: the store rolled back, the ciphertext is still readable.
@@ -395,7 +407,8 @@ export function createRoomSession({room, device, database, worker, relay, storag
           noteStall('decrypt_failed', ev.seq, error.message);   // #980: 같은 seq 에서 되풀이되면 화면·기록에 알린다
           break;
         }
-        if (out.rejected === true) { await out.ack(); log(`해독 거부 → 건너뜀(seq ${ev.seq}, ${ev.device})`); emitUndecryptable(ev); continue; }
+        decrypted++;
+        if (out.rejected === true) { await timed('ack', () => out.ack()); log(`해독 거부 → 건너뜀(seq ${ev.seq}, ${ev.device})`); emitUndecryptable(ev); continue; }
         delete S.statusRuns[ev.device];   // #978 A: 복호화됐다 — 이 기기의 ratchet head 가 여기로 왔다
         const sender = out.sender ?? ev.device, client = out.client ?? '';
         const ts = Number.isSafeInteger(ev.created_at) ? ev.created_at * 1000 : Date.now();
@@ -410,14 +423,14 @@ export function createRoomSession({room, device, database, worker, relay, storag
         } else if (isAttachment(ev.client_id)) {
           const bytes = new Uint8Array(out.output);
           emitAttachment(sender, bytes.length, ev.seq, ts, async () => bytes);
-          await remember({seq: ev.seq, sender, client, kind: 'attachment', text: '', bytes: Array.from(bytes), ...posted});
+          await timed('history', () => remember({seq: ev.seq, sender, client, kind: 'attachment', text: '', bytes: Array.from(bytes), ...posted}));
         } else if (isFileV2(ev.client_id)) {
           // Never shown as text: a descriptor that does not validate is an unopenable message.
           let text = null, d = null;
           try { text = decoder.decode(new Uint8Array(out.output)); d = descriptorOf(text); } catch (_) { d = null; }
           if (d) {
             emitFileV2(sender, d, ev.seq, ts);
-            await remember({seq: ev.seq, sender, client, kind: 'file-v2', text, bytes: [], ...posted});
+            await timed('history', () => remember({seq: ev.seq, sender, client, kind: 'file-v2', text, bytes: [], ...posted}));
           } else {
             log(strings.room.fileV2Invalid(ev.seq, ev.device));
             emitUndecryptable(ev);
@@ -425,11 +438,15 @@ export function createRoomSession({room, device, database, worker, relay, storag
         } else {
           const text = decoder.decode(new Uint8Array(out.output));
           emitText(sender, out.client, text, ev.seq, ts, out.replay);
-          await remember({seq: ev.seq, sender, client, kind: 'text', text, bytes: [], ...posted});
+          await timed('history', () => remember({seq: ev.seq, sender, client, kind: 'text', text, bytes: [], ...posted}));
         }
-        await out.ack();
+        await timed('ack', () => out.ack());
       }
       if (skippedStatus > 0) log(`지난 상태줄 ${skippedStatus}건은 열지 않고 넘김`);
+      const tookMs = tick() - startedAt;
+      if (body.events.length >= SYNC_METRICS_MIN_EVENTS || tookMs >= SYNC_METRICS_MIN_MS) {
+        log(strings.room.syncMetrics({events: body.events.length, decrypted, skipped: skippedStatus, ms: tookMs, decryptMs: spent.decrypt, historyMs: spent.history, ackMs: spent.ack}));
+      }
       S.epoch = body.epoch;
       if (S.pending && policy.resolveUncertainPending({pendingEpoch: S.pendingUncertain, roomEpoch: body.epoch}) === 'drop') {
         // #295 F4: the POST whose answer we lost never reached the relay.

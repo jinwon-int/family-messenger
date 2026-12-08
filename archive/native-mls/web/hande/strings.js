@@ -928,6 +928,9 @@ export const strings = {
       ? `동기화 멈춤: 응답 없음(${seq === null ? '릴레이 응답 대기' : `seq ${seq} 처리 중`}) — ${minutes}분째`
       : `동기화 멈춤: seq ${seq} 해독이 ${count}회 연속 실패 — ${minutes}분째, 이 방은 여기서 더 나아가지 못합니다`,
     stallCleared: (seq, count) => `동기화 다시 진행(seq ${seq}, ${count}회 멈춘 뒤)`,
+    // #978 계측(PR0): 밀린 글을 따라잡는 sync 의 건수·소요 시간 — 앱 기록 한 줄, 숫자만(본문·ID·seq·기기 이름 없음).
+    syncMetrics: ({events, decrypted, skipped, ms, decryptMs, historyMs, ackMs}) =>
+      `동기화 계측: 받은 ${events}건 · 복호화 ${decrypted} · 건너뜀 ${skipped} · 처리 ${Math.round(ms)}ms(복호화 ${Math.round(decryptMs)} · 보관 ${Math.round(historyMs)} · ack ${Math.round(ackMs)})`,
     epochChanged: '암호화 키가 바뀌어 다시 암호화합니다.',
     haltRefused: (seq, committer, reason) => `⛔ seq ${seq} ${committer}의 변경을 거부했습니다 — ${reason}`,
     haltRemoved: (seq, committer) => `seq ${seq} ${committer}이(가) 이 기기를 대화방에서 제거했습니다`,
