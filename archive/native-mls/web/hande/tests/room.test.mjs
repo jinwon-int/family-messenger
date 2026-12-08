@@ -825,6 +825,79 @@ test('#978 A: a worker refusal mid-page keeps the run count at the last applied 
   assert.ok(w);
 });
 
+// #978 계측(PR0): 밀린 글을 따라잡는 sync 는 앱 기록에 건수·소요 시간 한 줄을 남긴다 — 숫자만, 처리 순서·보관·ack 는 그대로.
+const textEv = (seq, created = 1700000590) => ({seq, device: 'dungae-bot', kind: 'application', epoch: 3, bytes: b64(Array.from(utf8.encode(`답 ${seq}`))), client_id: `dungae-bot-echo-${seq}`, created_at: created});
+function metricsSession({events, cost = {decrypt: 0, history_put: 0, ack: 0}, refuseDecryptAt = 0}) {
+  const {bridge, w} = fakeWorker({fresh: false, group: ['dungae-bot', 'owner-web-aaaaaa'], decrypt: () => ({sender: 'dungae-bot', client: 'dungae-bot'})});
+  let clock = 0, decrypts = 0;   // 가짜 시계(ms): 워커 호출이 걸린 만큼만 흐른다
+  const call0 = bridge.call.bind(bridge);
+  bridge.call = async (name, method, argument) => {
+    if (method === 'operation' && argument?.method === 'decrypt') {
+      clock += cost.decrypt;
+      if (++decrypts === refuseDecryptAt) return {ok: false, stage: 'decrypt', detail: 'ledger full'};   // 워커 거부(#980 경로)
+    } else if (method === 'history_put' || method === 'ack') clock += cost[method];
+    return call0(name, method, argument);
+  };
+  const last = events.at(-1)?.seq ?? 0;
+  const relay = fakeRelay((m, path) => path.includes('ack=')
+    ? {status: 200, body: {epoch: 3, events: [], cursor: last, members: []}}
+    : {status: 200, body: {epoch: 3, revision: 1, events, cursor: 0, first_seq: 1, members: []}});
+  const storage = memStorage();
+  const key = 'hande:room:family:owner-web-aaaaaa:family-mls-synthetic-hande-family';
+  storage.setItem(key, JSON.stringify({joined: true, relaySeq: 0, epoch: 3, roster: ['dungae-bot', 'owner-web-aaaaaa']}));
+  const logs = [], messages = [];
+  const s = createRoomSession({room: 'family', device: 'owner-web-aaaaaa', database: 'family-mls-synthetic-hande-family', worker: bridge, relay, storage, policy: policy(),
+    on: {message: m => messages.push(m), status: () => {}, log: l => logs.push(l), change: () => {}, notice: () => {}},
+    setInterval: () => 1, clearInterval: () => {}, now: () => 1700000600000, tick: () => clock});
+  // 첫 decrypt 뒤의 ack 만 센다 — 그 앞의 ack 는 방을 열 때의 준비 작업(members 등) 것이다.
+  const decryptAcks = () => { const i = w.calls.findIndex(([m, o]) => m === 'operation' && o === 'decrypt'); return i < 0 ? 0 : w.calls.slice(i).filter(([m]) => m === 'ack').length; };
+  return {s, w, logs, messages, decryptAcks, saved: () => JSON.parse(storage.getItem(key)), metrics: () => logs.filter(l => l.includes('동기화 계측'))};
+}
+
+test('#978 계측: a backlog page logs one line — counts and where the time went, numbers only', async () => {
+  // 1–5: expired status lines (skipped without decrypting), 6–25: twenty replies (decrypt 5 ms + store 3 ms + ack 2 ms each)
+  const events = [1, 2, 3, 4, 5].map(seq => statusEv(seq, 1700000000 + seq)).concat(Array.from({length: 20}, (_, i) => textEv(6 + i)));
+  const t = metricsSession({events, cost: {decrypt: 5, history_put: 3, ack: 2}});
+  await t.s.open(); await t.s.activate();
+  assert.equal(t.metrics().length, 1, 'one line per sync');
+  const line = t.metrics()[0];
+  assert.ok(line.endsWith(strings.room.syncMetrics({events: 25, decrypted: 20, skipped: 5, ms: 200, decryptMs: 100, historyMs: 60, ackMs: 40})), line);
+  assert.ok(line.endsWith('동기화 계측: 받은 25건 · 복호화 20 · 건너뜀 5 · 처리 200ms(복호화 100 · 보관 60 · ack 40)'), line);
+  assert.ok(!/dungae|owner|답|echo|seq/.test(line), 'no device name, id, seq or message text in the line');
+  // 처리 자체는 그대로다: 스무 건 모두 보이고, 보관되고, ack 됐다.
+  const replies = events.slice(5).map(e => e.seq);
+  assert.deepEqual(t.messages.filter(m => m.kind === 'text').map(m => m.seq), replies);
+  assert.deepEqual(t.w.history.map(r => r.seq), replies);
+  assert.equal(t.decryptAcks(), 20, 'one ledger ack per decrypted event, as before');
+  assert.equal(t.s.state.relaySeq, 25);
+});
+
+test('#978 계측: an ordinary small, fast sync logs no line', async () => {
+  const t = metricsSession({events: [textEv(1), textEv(2), textEv(3)], cost: {decrypt: 5, history_put: 3, ack: 2}});
+  await t.s.open(); await t.s.activate();
+  assert.equal(t.metrics().length, 0, '3 events in 30 ms is below both thresholds');
+  assert.deepEqual(t.w.history.map(r => r.seq), [1, 2, 3]);
+});
+
+test('#978 계측: a small but slow sync is logged once it takes a second', async () => {
+  const t = metricsSession({events: [textEv(1), textEv(2)], cost: {decrypt: 600, history_put: 0, ack: 10}});
+  await t.s.open(); await t.s.activate();
+  assert.equal(t.metrics().length, 1);
+  assert.ok(t.metrics()[0].endsWith('받은 2건 · 복호화 2 · 건너뜀 0 · 처리 1220ms(복호화 1200 · 보관 0 · ack 20)'), t.metrics()[0]);
+  assert.equal(t.decryptAcks(), 2, 'one ledger ack per decrypted event, as before');
+});
+
+test('#978 계측: the line is still written when the page stops at a worker refusal — and the stop is unchanged', async () => {
+  // 11번째 decrypt 를 워커가 거부한다: 앞 10건만 처리되고 페이지는 거기서 멈춘다(거부된 호출의 5 ms 도 복호화 시간에 든다).
+  const t = metricsSession({events: Array.from({length: 20}, (_, i) => textEv(1 + i)), cost: {decrypt: 5, history_put: 3, ack: 2}, refuseDecryptAt: 11});
+  await t.s.open(); await t.s.activate();
+  assert.equal(t.metrics().length, 1);
+  assert.ok(t.metrics()[0].endsWith('받은 20건 · 복호화 10 · 건너뜀 0 · 처리 105ms(복호화 55 · 보관 30 · ack 20)'), t.metrics()[0]);
+  assert.equal(t.saved().relaySeq, 10, 'the read offset still stops before the refused event');
+  assert.equal(t.decryptAcks(), 10, 'one ledger ack per decrypted event, as before');
+  assert.ok(t.logs.some(l => l.includes('해독 실패(seq 11')), 'the existing failure line is still there');
+});
+
 // #755 2a: 앱이 기기 단위 watch 모드면 방별 폴링을 안전망 간격으로 늦춘다(activate 전이면 다음 activate 가 그 간격을 쓴다).
 test('setPollInterval: 양의 정수만 받고, 같은 값·잘못된 값은 무시한다', () => {
   const {s} = session({worker: {call: async () => ({ok: true, result: {}})}, relay: fakeRelay(() => ({status: 200, body: {}}))});
