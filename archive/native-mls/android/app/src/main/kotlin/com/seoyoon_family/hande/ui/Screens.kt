@@ -207,6 +207,7 @@ import com.seoyoon_family.hande.core.AlertRefs
 import com.seoyoon_family.hande.core.RoomListReturn
 import com.seoyoon_family.hande.core.RoomBoard
 import com.seoyoon_family.hande.core.RoomListSlot
+import com.seoyoon_family.hande.core.RoomNotice
 import com.seoyoon_family.hande.core.AppLogin
 import com.seoyoon_family.hande.core.BottomFollow
 import com.seoyoon_family.hande.core.CandidateUi
@@ -244,6 +245,7 @@ import com.seoyoon_family.hande.ui.theme.DotsRow
 import com.seoyoon_family.hande.ui.theme.EmptyCampfireArt
 import com.seoyoon_family.hande.ui.theme.FieldLabel
 import com.seoyoon_family.hande.ui.theme.FingerprintList
+import com.seoyoon_family.hande.ui.theme.HandeBanner
 import com.seoyoon_family.hande.ui.theme.HandeCard
 import com.seoyoon_family.hande.ui.theme.HandeColors
 import com.seoyoon_family.hande.ui.theme.HandeIcons
@@ -1999,6 +2001,8 @@ fun RoomScreen(
         snackbarHost = { NoticeHost(ui.notice, onNoticeShown) },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().imePadding().onPreInterceptKeyBeforeSoftKeyboard(onRoomKeyBeforeIme).onPreviewKeyEvent(onRoomKeyAfterIme)) {
+            // #942 2번 · #813 2단계: 릴레이와 어긋난 방 — 대화 위 주의 띠(웹 방 위 warn 안내와 같은 글). 토스트(`NoticeHost`)가 아니라 어긋난 동안 계속 보인다.
+            RoomNotice.of(room.diverged)?.let { text -> HandeBanner(text, warn = true, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) }
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth().alpha(if (halted != null) 0.6f else 1f).focusRequester(timelineFocus).focusable(),
                 state = listState, contentPadding = PaddingValues(12.dp),
