@@ -25,6 +25,9 @@
 // 등록 대기: 403 `device_subject_mismatch`(정책 체인에 아직 없는 기기) → ⛔ 정지가 아니라 `registrationPending`
 //   (등록 JSON = `EnrollmentRequest`). 영속하지 않고 다음 폴링마다 다시 묻는다 — 운영자가 등록하면 그 GET 이 성공해 풀린다.
 //   송신 중이면 outbox 항목은 pending 으로 남아 등록 뒤 같은 바이트로 나간다.
+//
+// 릴레이와 어긋남(#813 1단계·#942 S4, host-core room.rs `RelayDiverged` 와 같은 규칙): S1 `epoch_regressed` · S3 `not_a_member` ·
+//   S4 `undecryptable_run` 을 `relayDiverged` 로 알리기만 한다 — 정지·복구 없음, 영속하지 않음(다음 폴링이 다시 판정).
 import Foundation
 
 /// ⛔ 정지 사유 문자열. commit 정책 거부는 `CommitRefusalReason.rawValue` 를 그대로 쓴다(웹·봇과 같은 토큰).
@@ -37,6 +40,28 @@ public enum SyncHaltReason {
     /// 현재 roster 를 엔진에서 읽지 못했다(봇 `roster_unavailable`).
     public static let rosterUnavailable = "roster_unavailable"
     public static let roomClosed = "room_closed"
+}
+
+/// #813·#942: 이 방이 릴레이와 어긋났다 — host-core `RelayDiverged`(room.rs)·ios-ffi `RelayDivergedState` 와 같은 값.
+/// 알리기만 한다(정지·복구 없음). 영속하지 않는다 — 다음 폴링이 다시 판정한다(`RoomSyncEngine.relayDiverged`).
+public struct RelayDiverged: Equatable {
+    public enum Reason: String {
+        /// S1: 릴레이 방 epoch < 이 기기 MLS epoch — 릴레이가 저장된 commit 을 잃었다(오래된 스냅샷 복원).
+        case epochRegressed = "epoch_regressed"
+        /// S3: 릴레이가 403 `not_a_member` 인데, 릴레이 로그를 따라잡은 내 그룹은 아직 나를 멤버로 안다.
+        case notAMember = "not_a_member"
+        /// S4(#942): 내 epoch 로 온 서로 다른 application `undecryptableRunThreshold` 건을 잇달아 풀지 못했다.
+        case undecryptableRun = "undecryptable_run"
+    }
+    public var reason: Reason
+    /// 릴레이 방 epoch(마지막 페이지).
+    public var relayEpoch: Int64
+    /// 이 기기 MLS 그룹 epoch(추정 — `RoomSyncEngine` 의 `Divergence.localEpoch`).
+    public var localEpoch: Int64
+
+    public init(reason: Reason, relayEpoch: Int64, localEpoch: Int64) {
+        self.reason = reason; self.relayEpoch = relayEpoch; self.localEpoch = localEpoch
+    }
 }
 
 public enum SyncError: Error, Equatable {
@@ -141,6 +166,42 @@ public final class RoomSyncEngine {
     /// nil 이 아니면 "운영자 등록 대기" 화면에 이 JSON 을 보여 준다(`EnrollmentRequest.json()`).
     public private(set) var registrationPending: EnrollmentRequest?
 
+    /// #942 S4(오너 A1): 해독하지 못한 서로 다른 application 이 이만큼 잇달아 오면 어긋남 — host-core `UNDECRYPTABLE_RUN_THRESHOLD`.
+    public static let undecryptableRunThreshold = 3
+
+    /// #813·#942 판정 재료 — host-core `RoomSync` 의 `diverged`·`refused_member`·`undecryptable_run`. 메모리 전용.
+    private struct Divergence {
+        var diverged: RelayDiverged?
+        /// 이 기기 MLS 그룹 epoch. iOS 엔진(ios-ffi `MlsDevice`)은 epoch 를 내주지 않아(host-core `MlsGroup::epoch` 없음) 여기서 따라간다:
+        /// 시작 = 지난 실행의 방 기록 epoch(따라잡은 기기면 그룹 epoch 와 같다), Welcome join = 그 행 epoch, commit merge = 그 행 epoch + 1.
+        var localEpoch: Int64?
+        /// S3: 403 `not_a_member`(POST·ack)를 받았다 — 다음 페이지가 가린다.
+        var refusedMember = false
+        /// S4: 내 epoch 에서 해독하지 못한 서로 다른 application(`sha256`, 없으면 `seq:<n>`) — 성공·commit 적용이 비운다.
+        var undecryptableRun: [String] = []
+
+        /// S4: 해독 성공 1건이 연속을 끊고 S4 판정을 지운다.
+        mutating func decrypted() {
+            undecryptableRun.removeAll()
+            if diverged?.reason == .undecryptableRun { diverged = nil }
+        }
+
+        /// S4: 해독 불가 1건. 내 epoch 의 행만 센다(옛 epoch 의 늦은 글·같은 암호문 재전송은 정상 운영에서도 생긴다).
+        /// 먼저 선 S1·S3 판정은 그대로 둔다 — 그것이 원인이다.
+        mutating func undecryptable(_ ev: StoredEvent, relayEpoch: Int64) {
+            guard localEpoch == ev.epoch else { return }
+            let key = ev.sha256.isEmpty ? "seq:\(ev.seq)" : ev.sha256
+            if !undecryptableRun.contains(key) { undecryptableRun.append(key) }
+            if undecryptableRun.count >= RoomSyncEngine.undecryptableRunThreshold && diverged == nil {
+                diverged = RelayDiverged(reason: .undecryptableRun, relayEpoch: relayEpoch, localEpoch: ev.epoch)
+            }
+        }
+    }
+    private var divergence = Divergence()
+
+    /// #813·#942: 이 방이 릴레이와 어긋났다(알림 전용 — 화면은 방 위 경고 안내). nil = 어긋남 없음.
+    public var relayDiverged: RelayDiverged? { divergence.diverged }
+
     /// #659: 릴레이 `GET /v2/rooms` 가 알려 준 이 방의 `last_seq` 와 그때(호출자 시계). 송신 직전 GET 생략 판단에만 쓴다.
     public private(set) var relayLastSeqHint: (seq: Int64, at: Date)?
 
@@ -188,6 +249,8 @@ public final class RoomSyncEngine {
         // 재시작 뒤에도 ⛔ 정지는 유지(relay-app localStorage 상당 = rooms.halted_reason).
         if let record = try messages.rooms().first(where: { $0.room == room }) {
             epoch = record.epoch; revision = record.revision; haltedReason = record.haltedReason
+            // #813: 그룹 epoch 의 출발점 — 지난 실행이 본 릴레이 epoch(정상 운영에서 따라잡은 기기의 그룹 epoch 와 같다).
+            divergence.localEpoch = record.epoch
         }
     }
 
@@ -266,10 +329,14 @@ public final class RoomSyncEngine {
         if let ack { ackSent = ack }
         registrationPending = nil   // 릴레이가 받았다 = 등록됨
 
+        // #813·#942: 어긋남 판정은 사본으로 — 트랜잭션이 실패(throw)하면 이 페이지의 판정도 버린다.
+        var tracked = divergence
         var outcome = try transaction { engine, dirty in
             // D4(a): 락을 잡은 지금의 영속 커서 — GET 사이에 다른 프로세스가 처리·영속한 seq 는 다시 보지 않는다.
-            try apply(page: page, cursor: max(cursor, try cursors.cursor(room: room)), engine: engine, dirty: &dirty)
+            try apply(page: page, cursor: max(cursor, try cursors.cursor(room: room)), engine: engine, dirty: &dirty,
+                      divergence: &tracked)
         }
+        divergence = tracked
         // ③ 상태가 저장된 뒤에만: 방 기록 → 정지 사유 → 커서(D4(c): 단조 — 다른 프로세스가 더 멀리 갔으면 되돌리지 않는다).
         epoch = max(epoch, page.epoch); revision = max(revision, page.revision)
         try persistRoom(halted: outcome.halted)
@@ -291,6 +358,8 @@ public final class RoomSyncEngine {
         // 릴레이가 ack 를 거부(방 리셋 뒤 bad_ack, 제거 뒤 not_a_member) → ack 만 끈다, 세션은 계속(봇과 같음).
         if ack != nil && ((status == 400 && code == "bad_ack") || (status == 403 && code == RelayErrorCode.notAMember.rawValue)) {
             ackDisabled = true
+            // #813 S3: 제거된 기기도 ack 를 보낸다 — 다음 페이지가 가린다(host-core `poll`).
+            if status == 403 { divergence.refusedMember = true }
             return SyncPass(cursor: cursor, joined: joined)
         }
         if status == 403 && code == RelayErrorCode.deviceSubjectMismatch.rawValue {
@@ -324,10 +393,19 @@ public final class RoomSyncEngine {
         return false
     }
 
+    /// #813 S3: 릴레이가 이 기기를 방 멤버로 받지 않는다(403 `not_a_member`, host-core `refuses_member`).
+    private static func isMemberRefusal(_ error: Error) -> Bool {
+        if case RelayError.refused(let code, let status) = error {
+            return status == 403 && code == RelayErrorCode.notAMember.rawValue
+        }
+        return false
+    }
+
     private enum CommitVerdict { case applied, rejected, refused(String), removed }
 
     /// 트랜잭션 안: 한 페이지의 이벤트를 순서대로 적용한다. 네트워크 없음.
-    private func apply(page: EventsPage, cursor: Int64, engine: MlsEngine, dirty: inout Bool) throws -> SyncPass {
+    private func apply(page: EventsPage, cursor: Int64, engine: MlsEngine, dirty: inout Bool,
+                       divergence div: inout Divergence) throws -> SyncPass {
         var pass = SyncPass(cursor: cursor)
         var joinedNow = try isJoined(engine)
         pass.joined = joinedNow
@@ -336,11 +414,18 @@ public final class RoomSyncEngine {
             pass.halted = SyncHaltReason.historyGap
             return pass
         }
+        // #813 S1(host-core `poll`·`epoch_regressed`), 이 페이지가 그룹을 움직이기 전: 릴레이는 내가 merge 한 epoch 에 모두 닿아
+        // 있다 — commit 을 잃지 않았다면. 다시 같거나 앞서면 S1 판정만 지운다. 알리기만 한다(페이지는 그대로 읽는다).
+        if joinedNow, let local = div.localEpoch, page.epoch < local {
+            div.diverged = RelayDiverged(reason: .epochRegressed, relayEpoch: page.epoch, localEpoch: local)
+        } else if div.diverged?.reason == .epochRegressed {
+            div.diverged = nil
+        }
         for ev in page.events where ev.seq > pass.cursor {
             if ev.device == identity {
                 // 내 echo. MLS 는 자기 메시지를 처리하지 않는다 — 내 commit 의 echo 가 merge_pending 의 자리.
                 if ev.kind == .commit, joinedNow, try engine.hasPending() {
-                    do { _ = try engine.dispatch(.mergePending, Data()); dirty = true }
+                    do { _ = try engine.dispatch(.mergePending, Data()); dirty = true; div.localEpoch = ev.epoch + 1 }
                     catch EngineError.rejected { pass.rejected.append(ev.seq) }
                 }
                 pass.cursor = ev.seq
@@ -352,6 +437,7 @@ public final class RoomSyncEngine {
                     _ = try engine.dispatch(.join, ev.bytes)
                     dirty = true
                     joinedNow = try isJoined(engine)
+                    div.localEpoch = ev.epoch   // #813: Welcome 은 그 commit 뒤의 epoch 로 올라온다(웹 room.js invite)
                 } catch EngineError.rejected {
                     pass.rejected.append(ev.seq)   // poison Welcome: 엔진 복원됨, 건너뜀
                 }
@@ -361,6 +447,8 @@ public final class RoomSyncEngine {
                 switch try applyForeignCommit(ev, page: page, engine: engine) {
                 case .applied:
                     dirty = true
+                    div.localEpoch = ev.epoch + 1
+                    div.undecryptableRun.removeAll()   // #942 S4: 새 epoch 는 새 연속
                 case .rejected:
                     pass.rejected.append(ev.seq)
                 case .refused(let reason):
@@ -371,6 +459,8 @@ public final class RoomSyncEngine {
                     return pass
                 case .removed:
                     dirty = true
+                    div.localEpoch = ev.epoch + 1
+                    div.undecryptableRun.removeAll()
                     pass.cursor = ev.seq
                     pass.halted = SyncHaltReason.removedFromRoom
                     pass.joined = false
@@ -387,15 +477,33 @@ public final class RoomSyncEngine {
                 }
                 if StatusFormat.isClientId(ev.clientId) {
                     // status-v1(#560): 저장하지 않는다(이력·안 읽음·미리보기·알림 밖). 해독 불가도 행을 남기지 않는다.
-                    if let line = try decryptStatus(ev, engine: engine, dirty: &dirty) { pass.statuses.append(line) }
-                } else if try storeApplication(ev, engine: engine, dirty: &dirty) { pass.inserted.append(ev.seq) }
-                else { pass.rejected.append(ev.seq) }
+                    // #942 S4: 해독 불가는 세지 않는다 — NSE 가 이미 풀었을 수 있다(D4, `decryptStatus` 머리말).
+                    if let line = try decryptStatus(ev, engine: engine, dirty: &dirty) { pass.statuses.append(line); div.decrypted() }
+                } else {
+                    switch try storeApplication(ev, engine: engine, dirty: &dirty) {
+                    case .stored:
+                        pass.inserted.append(ev.seq); div.decrypted()
+                    case .refused:
+                        pass.rejected.append(ev.seq); div.decrypted()   // MLS 해독은 됐다(host-core `decrypt` Ok)
+                    case .undecryptable:
+                        pass.rejected.append(ev.seq); div.undecryptable(ev, relayEpoch: page.epoch)
+                    }
+                }
             default:
                 break   // Welcome 이전의 commit·application 은 이 기기가 읽을 것이 아니다
             }
             pass.cursor = ev.seq
         }
         pass.joined = joinedNow
+        // #813 S3(host-core `confirm_refusal`): 403 not_a_member 뒤, 이 페이지까지 따라잡은 내 그룹이 아직 나를 멤버로 안다 →
+        // 사라진 commit 으로 들어온 기기. 나를 뺀 commit 을 읽었으면 위에서 removed_from_room 으로 멈췄다(어긋남 아님).
+        // 먼저 선 S1 판정은 그대로 둔다 — 그것이 원인이다.
+        if div.refusedMember {
+            div.refusedMember = false
+            if div.diverged == nil, try isJoined(engine) {
+                div.diverged = RelayDiverged(reason: .notAMember, relayEpoch: page.epoch, localEpoch: div.localEpoch ?? 0)
+            }
+        }
         return pass
     }
 
@@ -431,11 +539,15 @@ public final class RoomSyncEngine {
         try messages.messages(room: room, after: seq - 1, limit: 1).first?.seq == seq
     }
 
+    /// `storeApplication` 의 결과. #942 S4 는 MLS 해독 자체의 성패(`undecryptable`)만 센다 — `refused` 는 해독은 됐지만
+    /// 내용을 보이지 않는 경우(발신자 불일치)다(host-core `MlsGroup::decrypt` 가 Ok 를 돌려주는 자리).
+    private enum StoreOutcome { case stored, refused, undecryptable }
+
     /// application 1건: decrypt → MessageStore. 이미 저장된 seq 면(저장 실패 뒤 재처리) 다시 넣지 않는다.
-    /// 반환 = 해독 성공 여부. 해독 불가도 화면에 보이도록 `undecryptable` 행을 남긴다.
-    private func storeApplication(_ ev: StoredEvent, engine: MlsEngine, dirty: inout Bool) throws -> Bool {
+    /// 반환 = 해독 결과(`stored` 만 성공). 해독 불가도 화면에 보이도록 `undecryptable` 행을 남긴다.
+    private func storeApplication(_ ev: StoredEvent, engine: MlsEngine, dirty: inout Bool) throws -> StoreOutcome {
         var record: MessageRecord
-        var ok = true
+        var outcome = StoreOutcome.stored
         // #405 시간 표시: 메시지 시각 = 릴레이가 기록한 시각(`created_at`, Unix 초). 복호화한 순간(Date())을 쓰면
         // 앱을 오래 닫아 뒀다가 열었을 때 밀린 메시지가 모두 연 시각으로 찍힌다. 값이 없으면(0) 지금.
         let sentAt = Self.sentAt(ev)
@@ -452,7 +564,7 @@ public final class RoomSyncEngine {
                                            attachment: decrypted.plaintext, receivedAt: sentAt, decryptedBy: configuration.decryptedBy)
                 } else if FileV2Format.isFileV2Message(clientId: ev.clientId) {
                     // file-v2(#499): 평문 = 파일 키가 든 설명자 — 어떤 경우에도 .text 로 두지 않는다(화면·NSE 알림·DB 유출).
-                    // 해독 자체는 성공했으므로 ok 는 그대로(ack 정상 진행, FILE-V2.md §4-1).
+                    // 해독 자체는 성공했으므로 outcome 은 stored 그대로(ack 정상 진행, FILE-V2.md §4-1).
                     if FileV2Format.isClientId(ev.clientId), let descriptor = try? FileV2Format.parseDescriptor(decrypted.plaintext) {
                         record = MessageRecord(room: room, seq: ev.seq, senderDevice: decrypted.senderDevice, clientId: ev.clientId,
                                                kind: .fileV2, body: descriptor.mime ?? "",
@@ -467,20 +579,20 @@ public final class RoomSyncEngine {
                 }
             } else {
                 // 릴레이 row 의 기기와 MLS 발신자가 다르다 — 내용을 보이지 않는다.
-                ok = false
+                outcome = .refused
                 record = undecryptable(ev, reason: "sender_mismatch")
             }
         } catch EngineError.rejected(let reason) {
-            ok = false
+            outcome = .undecryptable
             record = undecryptable(ev, reason: reason)
         } catch is Framing.FramingError {
-            ok = false
+            outcome = .undecryptable   // host-core decrypt_frame: 출력 프레임을 읽지 못하면 Err
             record = undecryptable(ev, reason: "decrypt_format")
         }
         if try !isStored(ev.seq) {
             try messages.insert(record)
         }
-        return ok
+        return outcome
     }
 
     /// status-v1(#560): `status-<uuid>` application 1건을 해독만 한다(수신 ratchet 전진 → dirty) — MessageStore 에 쓰지 않는다.
@@ -683,7 +795,16 @@ public final class RoomSyncEngine {
     private func post(_ entry: OutboxEntry) async throws -> SendOutcome {
         let post = EventPost(device: identity, clientId: entry.clientId, kind: EventKind(rawValue: entry.kind) ?? .application,
                              epoch: entry.epoch, bytes: entry.bytes)
-        let response = try await transport.postEvent(room: room, post)
+        let response: EventPostResponse
+        do {
+            response = try await transport.postEvent(room: room, post)
+        } catch {
+            // #813 S3(host-core `send_application`): 릴레이의 멤버십 판정 — 다음 페이지가 가린다. 오류는 그대로 호출자에게.
+            if Self.isMemberRefusal(error) { divergence.refusedMember = true }
+            throw error
+        }
+        // #813: 릴레이가 이 기기를 다시 멤버로 받았다 — S3 판정만 지운다(S1 은 페이지가 지운다).
+        if divergence.diverged?.reason == .notAMember { divergence.diverged = nil }
         try outbox.mark(room: room, clientId: entry.clientId, status: .sent)
         try recordOwn(clientId: entry.clientId, seq: response.seq)
         try outbox.prune(room: room, keepingLast: configuration.outboxKeep)
