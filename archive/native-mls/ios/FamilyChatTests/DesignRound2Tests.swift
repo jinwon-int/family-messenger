@@ -25,6 +25,7 @@ final class DesignRound2Tests: XCTestCase {
         XCTAssertEqual(Strings.outgoingAttachment, "사진·파일 보내는 중")
         XCTAssertEqual(Strings.newMessagesBelow, "새 메시지", "화살표는 아이콘으로 — 글자에 개수·기호 없음")
         XCTAssertEqual(Strings.relayUnreachableBanner, "릴레이에 닿지 않아요 — 연결되면 보낼게요")
+        XCTAssertEqual(Strings.relayDiverged, "이 방은 릴레이와 어긋났습니다. 운영자에게 알려 주세요", "#813·#942: 웹 strings.js 와 같은 글자")
         XCTAssertEqual(OutgoingAttachmentPlaceholder.size, CGSize(width: 200, height: 150))
     }
 

@@ -104,6 +104,15 @@ struct RoomView: View {
                     .transition(.opacity)
                     .accessibilityIdentifier("room-reconnecting")
             }
+            // #813·#942: 이 방이 릴레이와 어긋났다 — 어긋난 동안 방 위 경고 안내(웹 app.js 방 notice, warn). 알리기만 하고 보내기는 막지 않는다.
+            // ⛔ 정지가 더 세다: 정지 안내 상자가 보이는 방에는 띄우지 않는다.
+            if haltedReason == nil, model.relayDiverged[room] != nil {
+                HandeBanner(kind: .warn, text: Strings.relayDiverged)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .transition(.opacity)
+                    .accessibilityIdentifier("room-relay-diverged-notice")
+            }
             // #385: 타임라인은 seq 오름차순(오래된 것이 위)이라 기본 ScrollView 는 최상단에서 열린다.
             // 진입 시 최신 메시지(최하단)로 바로 가고, 새 메시지가 붙으면 따라 내려간다.
             ScrollViewReader { proxy in

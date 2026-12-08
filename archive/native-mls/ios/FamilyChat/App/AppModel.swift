@@ -206,6 +206,9 @@ final class AppModel: ObservableObject {
     /// 방별 알림 설정(server/mute.go): 릴레이가 아는 **같은 사람(actor)** 의 값(`GET /events` 의 `muted`, `POST /mute` 응답).
     /// 키가 없으면 아직 모름(또는 필드 없는 옛 릴레이) — 방 화면이 알림 버튼을 숨긴다. 웹 room.js `S.muted` 와 같은 규칙.
     @Published private(set) var relayMuted: [RoomID: Bool] = [:]
+    /// #813·#942: 방별 「릴레이와 어긋남」(`RoomSyncEngine.relayDiverged` — 알림 전용, 영속하지 않음). 방 화면 위 경고 안내.
+    /// 동기화 한 바퀴마다 엔진 값으로 바꾼다(웹 room.js `S.diverged` 와 같은 규칙).
+    @Published private(set) var relayDiverged: [RoomID: RelayDiverged] = [:]
     /// `POST /mute` 가 진행 중인 방 — 그 사이 끝난 동기화 패스(요청 전 값)가 화면의 새 값을 덮지 않게.
     private var muteInFlight: Set<RoomID> = []
     /// 방별로 이 세션에서 `POST /read` 로 올린 마지막 seq — 같은 값을 두 번 보내지 않는다(웹 room.js `readSentSeq`).
@@ -676,6 +679,7 @@ final class AppModel: ObservableObject {
         guard (try deps.messageStore.rooms().first { $0.room == room })?.haltedReason != nil else { throw RejoinError.notHalted }
         return try await serial.run {
             self.syncEngines[room] = nil
+            self.relayDiverged[room] = nil
             self.seenCursors[room] = nil
             try remover.removeState(room: room, timeout: self.deps.syncConfiguration.lockTimeout)
             for entry in try self.deps.outbox.pending(room: room) {
@@ -748,6 +752,7 @@ final class AppModel: ObservableObject {
         }
         try await serial.run {
             self.syncEngines[room] = nil
+            self.relayDiverged[room] = nil
             self.seenCursors[room] = nil
             self.lastFlush[room] = nil
             self.unconfirmed = self.unconfirmed.filter { $0.value.room != room }
@@ -871,6 +876,9 @@ final class AppModel: ObservableObject {
                 // #562: 이 방에서 지금 글을 쓰는 다른 기기 — 마지막 페이지 값. 같으면 화면을 다시 그리지 않는다.
                 let typingNow = passes.last?.typing ?? []
                 if typing[record.room] != typingNow { typing[record.room] = typingNow }
+                // #813·#942: 엔진의 어긋남 판정(메모리) — 같으면 화면을 다시 그리지 않는다.
+                let divergedNow = sync.relayDiverged
+                if relayDiverged[record.room] != divergedNow { relayDiverged[record.room] = divergedNow }
                 // status-v1(#560): 이 바퀴의 작업 상태 줄 반영 · 답이 온 보낸이는 지움 · 5분 만료.
                 try? updateAgentStatuses(record.room, passes.flatMap(\.statuses))   // 말풍선 판정 실패가 동기화를 멈추지 않게
                 // #571 B: 같은 사람의 어느 기기든 본 위치 — 패스 값의 최댓값으로만 오른다(옛 릴레이는 0 → 그대로). 같으면 화면을 다시 그리지 않는다.
@@ -1867,7 +1875,7 @@ final class AppModel: ObservableObject {
     }
 
     private func expireSession() {
-        credential = nil; transport = nil; syncEngines = [:]; typing = [:]; relayReadSeq = [:]; relayMuted = [:]
+        credential = nil; transport = nil; syncEngines = [:]; typing = [:]; relayReadSeq = [:]; relayMuted = [:]; relayDiverged = [:]
         agentStatuses = [:]; statusBoards = [:]
         phase = .needsLogin
         lastError = Strings.sessionExpired
