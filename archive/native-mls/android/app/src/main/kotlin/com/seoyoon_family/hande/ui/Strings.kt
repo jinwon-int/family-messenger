@@ -124,6 +124,8 @@ object Strings {
     const val halted = "불이 꺼진 자리"
     /** 운영자가 닫은 방(`room_closed`)의 목록 미리보기. 다른 정지 사유는 `halted · <사유>`(정직하게 적는다). */
     const val roomClosedPreview = "불이 꺼진 자리 · 운영자가 닫음"
+    /** #942 2번 · #813 2단계: 코어가 이 방이 릴레이와 어긋났다고 판정한 동안 대화 위 안내(`RoomNotice`) — 웹 `strings.room.relayDiverged` 와 같은 글. */
+    const val relayDiverged = "이 방은 릴레이와 어긋났습니다. 운영자에게 알려 주세요"
     /** 에이전트 배지·보낸 이 라벨(「공명 · 불지기」). 설정 설명문에는 「불지기(AI 에이전트)」 병기. */
     const val agentBadge = "불지기"
     /** #887 3단계 · #834: 답 아래 스킬 칩 줄의 접근성 문구 — 웹 `strings.chat.skillsLabel`(「사용한 스킬」)에 이름을 이어 읽는다. */

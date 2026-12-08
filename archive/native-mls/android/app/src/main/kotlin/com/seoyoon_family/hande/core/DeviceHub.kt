@@ -79,6 +79,8 @@ data class RoomUi(
     val working: String? = null,
     /** #837: 아직 확정되지 않은 내 글(누른 순서) — 「보내는 중…」 · 「전송 안 됨」 말풍선, 대화 글 뒤에. 메모리에만(`OutgoingBubbles`). */
     val outgoing: List<OutgoingUi> = emptyList(),
+    /** #942 2번 · #813 2단계: 코어가 판정한 릴레이 어긋남 사유(`MlsRoom.relayDiverged()`), 맞으면 null. 대화 위 안내는 `RoomNotice`. */
+    val diverged: String? = null,
 )
 
 /** 우편함의 새 기기 승인 요청 카드(#574). `expiresAt`·`createdAt` ms(릴레이가 안 주면 null — 디자인 2차-A 카드의 「요청 HH:mm · HH:mm에 만료」). `message` 는 마지막 실패 사유. */
@@ -192,6 +194,8 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
         /** 그룹 명단 캐시(#616): 엔진 `members` 는 `MlsRoom.dispatch` 라 부를 때마다 상태를 다시 쓴다 — 명단은 epoch 가 바뀔 때만 움직이므로 epoch 로 맞춘다. */
         var rosterEpoch = Long.MIN_VALUE
         var roster: List<String>? = null
+        /** #942 2번: 마지막으로 본 릴레이 어긋남 사유 — 바뀔 때만 기록을 남긴다(판정은 코어가 poll·send 마다 다시 한다, 영속하지 않음). */
+        var diverged: String? = null
         /** status-v1(#560): 이 방의 보낸이별 최신 작업 상태(메모리만). onMessage·ui() 모두 DeviceHub mutex 안에서 불린다. */
         val statuses = AgentStatusBoard()
         val store = FileRoomStore(
@@ -241,7 +245,19 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
             val h = halted ?: store.haltReason()
             val now = System.currentTimeMillis()
             val live = if (h == null) statuses.visible(now) else emptyList()
-            return RoomUi(name, joined(), h, messages, unread, statuses = live, working = live.lastOrNull()?.text, outgoing = outgoing.list(name))
+            // #942 2번: 릴레이 어긋남(알리기만) — 읽기 실패는 「모름」이라 지난 값을 둔다(틱을 멈추지 않는다).
+            runCatching { room.relayDiverged() }.onSuccess { d ->
+                val reason = d?.reason
+                if (reason != diverged) {
+                    if (d != null) Log.w(TAG, "$name: relay diverged ($reason, relay epoch ${d.relayEpoch} · local ${d.localEpoch})")
+                    else Log.i(TAG, "$name: relay diverged cleared")
+                    diverged = reason
+                }
+            }
+            return RoomUi(
+                name, joined(), h, messages, unread, statuses = live, working = live.lastOrNull()?.text, outgoing = outgoing.list(name),
+                diverged = diverged,
+            )
         }
     }
 
