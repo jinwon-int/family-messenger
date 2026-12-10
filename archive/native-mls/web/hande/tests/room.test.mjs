@@ -354,6 +354,28 @@ test('#813 S1: relay room epoch below this store\'s MLS epoch → diverged (noti
   assert.equal(s.state.diverged, null);
 });
 
+test('#1006: a second 409 cas_mismatch says relayDiverged in a diverged room, and the usual 「동기화 뒤 다시 시도」 otherwise', async () => {
+  const run = async (relayEpoch) => {
+    const {bridge, w} = fakeWorker({fresh: false, group: ['owner-pc', 'owner-web-aaaaaa'], epoch: 3});
+    const relay = fakeRelay((m) => m === 'GET'
+      ? {status: 200, body: {epoch: relayEpoch, events: [], cursor: 5, members: []}}
+      : {status: 409, body: {error: 'cas_mismatch', epoch: relayEpoch + 1}});
+    const storage = memStorage(); joinedAt(storage, 3);
+    const {s} = session({worker: bridge, relay, storage});
+    await s.open(); await s.activate();
+    return {s, w};
+  };
+  const diverged = await run(2);   // relay behind the group: S1
+  assert.equal(diverged.s.state.diverged.reason, 'epoch_regressed');
+  await assert.rejects(() => diverged.s.send('hi'), err => err.message === strings.room.relayDiverged);
+  assert.equal(diverged.w.calls.filter(c => c[1] === 'encrypt').length, 2, 'still one retry first');
+  assert.equal(diverged.s.state.halted, null, 'notify only');
+
+  const inStep = await run(3);
+  assert.equal(inStep.s.state.diverged, null);
+  await assert.rejects(() => inStep.s.send('hi'), err => err.message === strings.room.sendFailed('409 cas_mismatch'));
+});
+
 test('#813 S1 never fires in normal flows: own invite (pending until its echo), lost race (409 → clear_pending → winner), reconnect, an old worker', async () => {
   // Own commit: 201 at relay epoch 0 → 1; the store stays at 0 until the echo merges it.
   {

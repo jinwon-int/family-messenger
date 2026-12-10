@@ -120,6 +120,32 @@ final class OutgoingTests: XCTestCase {
         XCTAssertEqual(model.phase, .ready)
     }
 
+    /// #1006: 재동기화 뒤에도 409 `cas_mismatch` — 말풍선에 오류 이름이 아니라 웹과 같은 글 · 화면 위 오류 없음.
+    func testCasRetryExhaustedShowsAReadableReason() async {
+        let (model, relay) = await readyModel()
+        relay.failNextPosts([.cas(epoch: 9, revision: 0), .cas(epoch: 9, revision: 0)])
+        let outcome = await model.send(room: "family", text: "raced")
+        XCTAssertNil(outcome)
+        XCTAssertEqual(model.messages(room: "family").last?.outgoing, .failed(Strings.sendCasExhausted(diverged: false)))
+        XCTAssertEqual(Strings.sendCasExhausted(diverged: false), Strings.sendRejected("409 cas_mismatch"), "웹 sendFailed 와 같은 글")
+        XCTAssertNil(model.lastError, "the bubble carries the reason")
+        XCTAssertEqual(relay.applicationEvents(room: "family"), 0)
+    }
+
+    /// #1006: 어긋난 방(여기서는 S3 — 403 `not_a_member` 뒤에도 내 그룹은 나를 멤버로 안다)에서 같은 실패는 방 위 안내와 같은 원인을 말한다.
+    func testCasRetryExhaustedInADivergedRoomSaysSo() async {
+        let (model, relay) = await readyModel()
+        await sendFirstSoTheRoomIsListed(model)
+        relay.failNextPosts([.refused(code: "not_a_member", status: 403)])
+        _ = await model.send(room: "family", text: "refused")
+        // 다음 송신이 먼저 하는 동기화가 그 거절을 가린다(아직 멤버 = 어긋남) — 그 뒤의 409 두 번.
+        relay.failNextPosts([.cas(epoch: 9, revision: 0), .cas(epoch: 9, revision: 0)])
+        let outcome = await model.send(room: "family", text: "raced")
+        XCTAssertNil(outcome)
+        XCTAssertEqual(model.messages(room: "family").last?.outgoing, .failed(Strings.relayDiverged))
+        XCTAssertEqual(Strings.sendCasExhausted(diverged: true), Strings.relayDiverged)
+    }
+
     /// 보관됐던 글의 outbox 항목이 닫혔다(reconciled): 평문으로 한 번 새로 암호화해 보낸다 — 「연결되면 보냅니다」에 영원히 남지 않는다.
     func testQueuedMessageWhoseEntryIsReconciledIsResentOnce() async {
         let (model, relay) = await readyModel()

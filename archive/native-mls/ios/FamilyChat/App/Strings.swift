@@ -83,6 +83,12 @@ enum Strings {
     static let sendButton = "보내기"
     static let undecryptable = "🔒 복호화하지 못한 메시지"
     static func sendRejected(_ reason: String) -> String { "보내지 못했습니다(\(reason)). 동기화 뒤 다시 시도해 주세요." }
+    /// #813·#942: 이 방이 릴레이와 어긋났다(`AppModel.relayDiverged`) — 방 위 경고 안내. 웹 strings.js `room.relayDiverged` 와 같은 글자.
+    /// (#1006: 송신 실패 사유에도 쓰여 `AppModel` 과 같은 파일 묶음에 둔다 — Linux 스모크는 `Strings+Agent.swift` 를 복사하지 않는다.)
+    static let relayDiverged = "이 방은 릴레이와 어긋났습니다. 운영자에게 알려 주세요"
+    /// #1006: 409 `cas_mismatch` 가 재동기화 · 재암호화 뒤에도 났다(`SyncError.casRetryExhausted`). 어긋난 방이면 방 위 안내와 같은
+    /// 글(`relayDiverged` — 「동기화 뒤 다시 시도」로는 풀리지 않는다), 아니면 웹 `sendFailed("409 cas_mismatch")` 와 같은 글.
+    static func sendCasExhausted(diverged: Bool) -> String { diverged ? relayDiverged : sendRejected("409 cas_mismatch") }
     /// 방 화면 제목 아래: 릴레이에 닿지 않는 동안(`AppModel.reconnecting`).
     static let connecting = "연결 중입니다…"
     /// #562 방 화면 제목 옆: 다른 사람이 글을 쓰는 중(1:1 방 — 이름 없이). AppModel 과 같은 Linux 스모크 복사 파일에 둔다.
