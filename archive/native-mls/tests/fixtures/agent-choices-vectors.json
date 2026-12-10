@@ -2242,5 +2242,2090 @@
    "entries": [],
    "expected": null
   }
+ ],
+ "dismiss": [
+  {
+   "text": "답변 안 함",
+   "expected": true
+  },
+  {
+   "text": "답변안함",
+   "expected": true
+  },
+  {
+   "text": "  답변 안 함  ",
+   "expected": true
+  },
+  {
+   "text": "답변 안 함.",
+   "expected": true
+  },
+  {
+   "text": "답변 안함",
+   "expected": true
+  },
+  {
+   "text": "답변\t안\t함",
+   "expected": true
+  },
+  {
+   "text": "\n답변 안 함\n",
+   "expected": true
+  },
+  {
+   "text": "no answer",
+   "expected": true
+  },
+  {
+   "text": "No Answer.",
+   "expected": true
+  },
+  {
+   "text": "NOANSWER",
+   "expected": true
+  },
+  {
+   "text": "답변 안 함..",
+   "expected": false
+  },
+  {
+   "text": "답변 안 함!",
+   "expected": false
+  },
+  {
+   "text": "답변 안 함 — 나중에 볼게요",
+   "expected": false
+  },
+  {
+   "text": "이건 답변 안 함",
+   "expected": false
+  },
+  {
+   "text": "답변\n안 함",
+   "expected": false
+  },
+  {
+   "text": "답변 안 합니다",
+   "expected": false
+  },
+  {
+   "text": "안 함",
+   "expected": false
+  },
+  {
+   "text": "no",
+   "expected": false
+  },
+  {
+   "text": "",
+   "expected": false
+  },
+  {
+   "text": "   ",
+   "expected": false
+  },
+  {
+   "text": "1",
+   "expected": false
+  }
+ ],
+ "stickySince": 1796828400000,
+ "stickyState": [
+  {
+   "name": "nothing after the card -> open",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "open"
+   }
+  },
+  {
+   "name": "agent plain message after the card -> still open",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "진행 상황을 한 줄 더 남깁니다.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "open"
+   }
+  },
+  {
+   "name": "my other text after the card -> still open",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "잠깐, 그 전에 로그부터 봐 줘",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "open"
+   }
+  },
+  {
+   "name": "another person's text after the card -> still open",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "저도 보고 있어요",
+     "isAgent": false,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "open"
+   }
+  },
+  {
+   "name": "agent attachment after the card -> still open",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "attachment",
+     "body": "",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "open"
+   }
+  },
+  {
+   "name": "my attachment after the card -> still open",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "attachment",
+     "body": "",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "open"
+   }
+  },
+  {
+   "name": "system line after the card is skipped -> open",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "system",
+     "body": "입장",
+     "isAgent": false,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "open"
+   }
+  },
+  {
+   "name": "hand-typed number right after -> answered",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "2",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "answered",
+    "numbers": [
+     2
+    ],
+    "by": 1
+   }
+  },
+  {
+   "name": "number after an agent plain message -> answered (not only the next message)",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "참고로 CI는 통과했습니다.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "2",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "answered",
+    "numbers": [
+     2
+    ],
+    "by": 2
+   }
+  },
+  {
+   "name": "card line form after my other text -> answered",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "잠깐만요",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    },
+    {
+     "kind": "text",
+     "body": "네, 기다리겠습니다.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "1. (권장) A안으로 진행",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "answered",
+    "numbers": [
+     1
+    ],
+    "by": 3
+   }
+  },
+  {
+   "name": "many-mode: several numbers -> answered ascending",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "어떻게 할까요?\n**[답변 필요]** 여러 개 선택 가능\n1. 유지\n2. (권장) 롤백\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "음",
+     "isAgent": false,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "3, 1",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "answered",
+    "numbers": [
+     1,
+     3
+    ],
+    "by": 2
+   }
+  },
+  {
+   "name": "one-mode: two numbers are not an answer -> still open",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "1, 2",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "open"
+   }
+  },
+  {
+   "name": "out-of-range number is not an answer -> still open",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "4",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "open"
+   }
+  },
+  {
+   "name": "prose that mentions a number is not an answer -> still open",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "2번으로 하되 내일 해 줘",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "open"
+   }
+  },
+  {
+   "name": "dismiss right after -> dismissed",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "답변 안 함",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "dismissed",
+    "by": 1
+   }
+  },
+  {
+   "name": "dismiss after other messages -> dismissed",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "추가 보고입니다.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "그건 됐고",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    },
+    {
+     "kind": "text",
+     "body": "답변안함.",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "dismissed",
+    "by": 3
+   }
+  },
+  {
+   "name": "english dismiss -> dismissed",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "No answer",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "dismissed",
+    "by": 1
+   }
+  },
+  {
+   "name": "dismiss first, a number later -> dismissed (first one wins)",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "답변 안 함",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    },
+    {
+     "kind": "text",
+     "body": "1",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "dismissed",
+    "by": 1
+   }
+  },
+  {
+   "name": "answer first, dismiss later -> answered (first one wins)",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "3",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    },
+    {
+     "kind": "text",
+     "body": "답변 안 함",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "answered",
+    "numbers": [
+     3
+    ],
+    "by": 1
+   }
+  },
+  {
+   "name": "dismiss with more words is not a dismiss -> still open",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "답변 안 함 — 나중에 볼게요",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "open"
+   }
+  },
+  {
+   "name": "another person's dismiss text does not close my card -> still open",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "답변 안 함",
+     "isAgent": false,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "open"
+   }
+  },
+  {
+   "name": "a newer card replaces the older one -> older closed",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "다시 묻습니다.\n\n**[답변 필요]** 하나만 선택\n1. 지금 배포\n2. 내일 배포",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "index": 0,
+   "expected": null
+  },
+  {
+   "name": "a newer card replaces the older one -> newer open",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "다시 묻습니다.\n\n**[답변 필요]** 하나만 선택\n1. 지금 배포\n2. 내일 배포",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "index": 1,
+   "expected": {
+    "state": "open"
+   }
+  },
+  {
+   "name": "a newer direct-answer question also replaces the card -> closed",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "index": 0,
+   "expected": null
+  },
+  {
+   "name": "a number sent after the newer card answers the newer one, not the older",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "다시 묻습니다.\n\n**[답변 필요]** 하나만 선택\n1. 지금 배포\n2. 내일 배포",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "1",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "index": 0,
+   "expected": null
+  },
+  {
+   "name": "a number sent after the newer card answers the newer one",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "다시 묻습니다.\n\n**[답변 필요]** 하나만 선택\n1. 지금 배포\n2. 내일 배포",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "1",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "index": 1,
+   "expected": {
+    "state": "answered",
+    "numbers": [
+     1
+    ],
+    "by": 2
+   }
+  },
+  {
+   "name": "my own message with a header block is not a new question -> still open",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "**[답변 필요]** 하나만 선택\n1. 가\n2. 나",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "open"
+   }
+  },
+  {
+   "name": "a person's direct-answer line is not a new question -> still open",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "**[직접 답변]** 저녁 뭐 먹어요?",
+     "isAgent": false,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "open"
+   }
+  },
+  {
+   "name": "service bot card stays open after its own plain message",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "#6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "#8e2def 참고: 백업 완료 (info)",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "open"
+   }
+  },
+  {
+   "name": "a newer service bot card replaces the older one",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "#6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "#7d1abc 인증서 만료 3일 전 (action)\n\n[답변 필요] 하나만 선택\n1. ok 7d1abc\n2. hold 7d1abc",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false
+    }
+   ],
+   "index": 0,
+   "expected": null
+  },
+  {
+   "name": "service bot card answered by the card line",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "#6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "#8e2def 참고 (info)",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "1. ok 6c9kzj",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "answered",
+    "numbers": [
+     1
+    ],
+    "by": 2
+   }
+  },
+  {
+   "name": "no header -> null",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "1. 하나\n2. 둘\n\n골라 주세요",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "index": 0,
+   "expected": null
+  },
+  {
+   "name": "a person's message with a header -> null",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": false,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "index": 0,
+   "expected": null
+  },
+  {
+   "name": "index is my own message -> null",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "2",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "index": 1,
+   "expected": null
+  },
+  {
+   "name": "before the start time: agent plain message after -> closed (old rule)",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "ts": 1796828399999
+    },
+    {
+     "kind": "text",
+     "body": "한 줄 더",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "ts": 1796828400005
+    }
+   ],
+   "index": 0,
+   "expected": null
+  },
+  {
+   "name": "before the start time: nothing after -> open (old rule)",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "ts": 1796828399999
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "open"
+   }
+  },
+  {
+   "name": "before the start time: number right after -> answered (old rule)",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "ts": 1796828399999
+    },
+    {
+     "kind": "text",
+     "body": "2",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "ts": 1796828400005
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "answered",
+    "numbers": [
+     2
+    ],
+    "by": 1
+   }
+  },
+  {
+   "name": "before the start time: number after my other text -> closed (old rule)",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "ts": 1796828399999
+    },
+    {
+     "kind": "text",
+     "body": "잠깐",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "ts": 1796828400005
+    },
+    {
+     "kind": "text",
+     "body": "2",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "ts": 1796828400009
+    }
+   ],
+   "index": 0,
+   "expected": null
+  },
+  {
+   "name": "before the start time: dismiss text is just another message -> closed (old rule)",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "ts": 1796828399999
+    },
+    {
+     "kind": "text",
+     "body": "답변 안 함",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "ts": 1796828400005
+    }
+   ],
+   "index": 0,
+   "expected": null
+  },
+  {
+   "name": "exactly at the start time -> new rule",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "ts": 1796828400000
+    },
+    {
+     "kind": "text",
+     "body": "한 줄 더",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "ts": 1796828400005
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "open"
+   }
+  },
+  {
+   "name": "after the start time, with timestamps -> new rule",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "ts": 1796828401000
+    },
+    {
+     "kind": "text",
+     "body": "음",
+     "isAgent": false,
+     "isService": false,
+     "isMe": false,
+     "ts": 1796828402000
+    },
+    {
+     "kind": "text",
+     "body": "답변 안 함",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "ts": 1796828403000
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "dismissed",
+    "by": 2
+   }
+  }
+ ],
+ "stickyRoomList": [
+  {
+   "name": "open one-mode card: representative = first recommended",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "확인해 줘",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    },
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "mode": "one",
+    "count": 3,
+    "number": 1,
+    "label": "(권장) A안으로 진행"
+   }
+  },
+  {
+   "name": "no recommended -> item 1",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "다시 묻습니다.\n\n**[답변 필요]** 하나만 선택\n1. 지금 배포\n2. 내일 배포",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "mode": "one",
+    "count": 2,
+    "number": 1,
+    "label": "지금 배포"
+   }
+  },
+  {
+   "name": "many-mode: first recommended",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "어떻게 할까요?\n**[답변 필요]** 여러 개 선택 가능\n1. 유지\n2. (권장) 롤백\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "mode": "many",
+    "count": 3,
+    "number": 2,
+    "label": "(권장) 롤백"
+   }
+  },
+  {
+   "name": "answered by card text -> null",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "1. (권장) A안으로 진행",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "answered by hand-typed number -> null",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "2",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "my free text after the card -> still needed",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "잠깐, 로그부터 봐 줘",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "expected": {
+    "mode": "one",
+    "count": 3,
+    "number": 1,
+    "label": "(권장) A안으로 진행"
+   }
+  },
+  {
+   "name": "agent plain message after the card -> still needed",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "작업을 마쳤습니다.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "mode": "one",
+    "count": 3,
+    "number": 1,
+    "label": "(권장) A안으로 진행"
+   }
+  },
+  {
+   "name": "agent attachment after the card -> still needed",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "attachment",
+     "body": "",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "mode": "one",
+    "count": 3,
+    "number": 1,
+    "label": "(권장) A안으로 진행"
+   }
+  },
+  {
+   "name": "another person after the card -> still needed",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "저도 봤어요",
+     "isAgent": false,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "mode": "one",
+    "count": 3,
+    "number": 1,
+    "label": "(권장) A안으로 진행"
+   }
+  },
+  {
+   "name": "many messages after the card -> still needed",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "1/3",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "응",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    },
+    {
+     "kind": "text",
+     "body": "2/3",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "ㅎㅎ",
+     "isAgent": false,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "3/3",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "mode": "one",
+    "count": 3,
+    "number": 1,
+    "label": "(권장) A안으로 진행"
+   }
+  },
+  {
+   "name": "system line after the card is skipped -> still needed",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "system",
+     "body": "입장",
+     "isAgent": false,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "mode": "one",
+    "count": 3,
+    "number": 1,
+    "label": "(권장) A안으로 진행"
+   }
+  },
+  {
+   "name": "answered later, not right after -> null",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "한 줄 더",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "3",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "dismissed -> null",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "한 줄 더",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "답변 안 함",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "a newer card wins: summary of the newer one",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "중간 보고",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "다시 묻습니다.\n\n**[답변 필요]** 하나만 선택\n1. 지금 배포\n2. 내일 배포",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "mode": "one",
+    "count": 2,
+    "number": 1,
+    "label": "지금 배포"
+   }
+  },
+  {
+   "name": "the newer card is answered -> null (the older one stays closed)",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "다시 묻습니다.\n\n**[답변 필요]** 하나만 선택\n1. 지금 배포\n2. 내일 배포",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "2",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "the newer card is dismissed -> null (the older one stays closed)",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "다시 묻습니다.\n\n**[답변 필요]** 하나만 선택\n1. 지금 배포\n2. 내일 배포",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "답변 안 함",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "a newer direct-answer question replaces the card -> null here (see stickyRoomListAsk)",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "service bot (fleet alert ok/hold) card counts",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "#6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "mode": "one",
+    "count": 2,
+    "number": 1,
+    "label": "ok 6c9kzj"
+   }
+  },
+  {
+   "name": "service bot card after an agent card: the newest question wins",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "#6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "참고입니다.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "mode": "one",
+    "count": 2,
+    "number": 1,
+    "label": "ok 6c9kzj"
+   }
+  },
+  {
+   "name": "no header -> null",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "1. 하나\n2. 둘\n\n골라 주세요",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "no question in the room -> null",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "작업을 마쳤습니다.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "고마워",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "before the start time: agent plain message after -> null (old rule)",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "ts": 1796828399999
+    },
+    {
+     "kind": "text",
+     "body": "한 줄 더",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "ts": 1796828400005
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "before the start time: last message -> still needed (old rule)",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "확인",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "ts": 1796828399991
+    },
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "ts": 1796828399999
+    }
+   ],
+   "expected": {
+    "mode": "one",
+    "count": 3,
+    "number": 1,
+    "label": "(권장) A안으로 진행"
+   }
+  },
+  {
+   "name": "empty room -> null",
+   "entries": [],
+   "expected": null
+  }
+ ],
+ "stickyRoomListAsk": [
+  {
+   "name": "agent direct-answer line -> ask",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "확인해 줘",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    },
+    {
+     "kind": "text",
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "ask": "정부24 신청내역의 처리 상태를 알려 주세요."
+   }
+  },
+  {
+   "name": "service bot direct answer counts",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "ask": "정부24 신청내역의 처리 상태를 알려 주세요."
+   }
+  },
+  {
+   "name": "system line after the question is skipped -> still ask",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "system",
+     "body": "입장",
+     "isAgent": false,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "ask": "정부24 신청내역의 처리 상태를 알려 주세요."
+   }
+  },
+  {
+   "name": "agent plain message after the question -> still ask",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "기다리는 동안 다른 일을 했습니다.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "ask": "정부24 신청내역의 처리 상태를 알려 주세요."
+   }
+  },
+  {
+   "name": "agent attachment after the question -> still ask",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "attachment",
+     "body": "",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "ask": "정부24 신청내역의 처리 상태를 알려 주세요."
+   }
+  },
+  {
+   "name": "another person after the question -> still ask",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "제가 알아볼게요",
+     "isAgent": false,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "ask": "정부24 신청내역의 처리 상태를 알려 주세요."
+   }
+  },
+  {
+   "name": "my text after the question -> null (any reply of mine answers it)",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "처리 중이에요",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "my reply later, not right after -> null",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "한 줄 더",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "처리 완료",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "my attachment after the question -> null",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "attachment",
+     "body": "",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "my dismiss -> null",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "한 줄 더",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "답변 안 함",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "a newer direct-answer question wins",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "중간 보고",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "하나 더 여쭙니다.\n\n**[직접 답변]** 서버 주소를 알려 주세요.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "ask": "서버 주소를 알려 주세요."
+   }
+  },
+  {
+   "name": "a newer card replaces the question -> null here (see stickyRoomList)",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "an older question that I answered, then a plain agent message -> null",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "처리 중",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    },
+    {
+     "kind": "text",
+     "body": "알겠습니다.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "marker in a person's message -> null",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "**[직접 답변]** 저녁 뭐 먹어요?",
+     "isAgent": false,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "marker in my own message -> null",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "**[직접 답변]** 메모",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "plain agent message -> null",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "작업을 마쳤습니다.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "before the start time: agent plain message after -> null (old rule)",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "ts": 1796828399999
+    },
+    {
+     "kind": "text",
+     "body": "한 줄 더",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "ts": 1796828400005
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "before the start time: last message -> ask (old rule)",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "ts": 1796828399999
+    }
+   ],
+   "expected": {
+    "ask": "정부24 신청내역의 처리 상태를 알려 주세요."
+   }
+  },
+  {
+   "name": "empty room -> null",
+   "entries": [],
+   "expected": null
+  }
  ]
 }
