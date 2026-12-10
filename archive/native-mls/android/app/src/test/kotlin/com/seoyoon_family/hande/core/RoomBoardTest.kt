@@ -69,17 +69,34 @@ class RoomBoardTest {
     private fun room(name: String, last: String, halted: String? = null, joined: Boolean = true) =
         RoomUi(name, joined, halted, listOf(MessageUi(seq = 1L, sender = "bot-gongmyoung", text = last, mine = false)), unread = false)
 
+    /** 질문 글 뒤에 글이 더 온 방(#1009 §9.4) — `after` = (기기 ID, 글, 내 글인가) 차례대로. */
+    private fun roomWith(name: String, question: String, vararg after: Triple<String, String, Boolean>) = RoomUi(
+        name, joined = true, halted = null,
+        messages = listOf(MessageUi(seq = 1L, sender = "bot-gongmyoung", text = question, mine = false)) +
+            after.mapIndexed { i, (sender, text, mine) -> MessageUi(seq = i + 2L, sender = sender, text = text, mine = mine) },
+        unread = false,
+    )
+
     /** 웹 turnRooms: 답변 필요 방만(열린 카드 또는 직접 답변), 목록 순서 그대로, 순서 편집 중에는 없음, 꺼진 자리·참여 전은 빼고. */
     @Test fun turnRoomsOnlyAnswerNeeded() {
         val card = "고르세요\n\n**[답변 필요]** 하나만 선택\n1. 앱 먼저\n2. (권장) 웹부터 구현"
+        val ask = "정리했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요."
+        val agentLine = Triple("bot-gongmyoung", "한 줄 더 보고합니다.", false)
         val rooms = listOf(
             room("a", "그냥 글"),
             room("b", card),
-            room("c", "정리했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요."),
+            room("c", ask),
             room("d", card, halted = "room_closed"),
             room("e", card, joined = false),
+            // #1009(§9.4): 질문 뒤에 에이전트의 일반 글·내 다른 말이 와도 답할 때까지 남는다.
+            roomWith("f", card, agentLine, Triple("owner-iphone-27a879", "잠깐, 로그부터 봐 줘", true)),
+            roomWith("g", ask, agentLine),
+            // 답했거나 「답변 안 함」을 보낸 방, 직접 답변에 내 글이 온 방은 빠진다.
+            roomWith("h", card, agentLine, Triple("owner-iphone-27a879", "2", true)),
+            roomWith("i", card, agentLine, Triple("owner-iphone-27a879", "답변 안 함", true)),
+            roomWith("j", ask, agentLine, Triple("owner-iphone-27a879", "처리 중이에요", true)),
         )
-        assertEquals(listOf("b", "c"), RoomBoard.turnRooms(rooms).map { it.room })
+        assertEquals(listOf("b", "c", "f", "g"), RoomBoard.turnRooms(rooms).map { it.room })
         assertEquals(emptyList<RoomUi>(), RoomBoard.turnRooms(rooms, editing = true))
     }
 }
