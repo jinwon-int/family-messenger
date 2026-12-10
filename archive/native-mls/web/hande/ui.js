@@ -232,9 +232,10 @@ export function renderFatal(root, { title = strings.fatal.title, detail = '', on
  * - 'id-taken': 체인에 같은 ID 가 이미 있다(409) — 지우고 새 ID 로 시작하라는 안내. takenReason='fingerprint' 일 때만 「(지문이 다름)」.
  * - 'revoked'(#869): /v2/me 가 이 기기를 폐기(revoked)로 알린다 — 다시 승인될 수 없으니 승인 대기·주기 확인 없이 지우기 안내만.
  * statusText 가 오면 상태 줄 문구를 그것으로(없으면 waiting 에 따라 기존 문구).
+ * onRechoose(#1021)가 오면 「이름 다시 입력」 버튼을 낸다 — 체인에 오른 적 없는 기기일 때만 app.js 가 넘긴다.
  */
-export function renderEnroll(root, { deviceId, actor, fingerprint, subject = null, registrationJson = '', waiting = false, lastCheckedAt = null, onCopy, onCheck, onOpenApprove = null, onWipe, error = null, mode = 'operator', statusText = null, expiresAt = null, takenReason = null }) {
-  const frame = JSON.stringify([deviceId, actor, fingerprint, subject, registrationJson, error, Boolean(onOpenApprove), mode, takenReason]);
+export function renderEnroll(root, { deviceId, actor, fingerprint, subject = null, registrationJson = '', waiting = false, lastCheckedAt = null, onCopy, onCheck, onOpenApprove = null, onWipe, onRechoose = null, error = null, mode = 'operator', statusText = null, expiresAt = null, takenReason = null }) {
+  const frame = JSON.stringify([deviceId, actor, fingerprint, subject, registrationJson, error, Boolean(onOpenApprove), mode, takenReason, Boolean(onRechoose)]);
   const t = strings.onboarding;
   const sibling = mode === 'sibling';
   const taken = mode === 'id-taken';
@@ -253,12 +254,12 @@ export function renderEnroll(root, { deviceId, actor, fingerprint, subject = nul
     const line = existing.querySelector('.enroll-status');
     line.className = `status enroll-status ${tone}`;
     setChildren(line, statusChildren());
-    liveProps.set(existing, { onCopy, onCheck, onOpenApprove, onWipe });
+    liveProps.set(existing, { onCopy, onCheck, onOpenApprove, onWipe, onRechoose });
     return;
   }
   clearScreen(root);
   const card = el('section', { class: `card hero onboarding-screen enroll mode-${mode}`, 'aria-labelledby': 'enroll-title', 'data-testid': 'enroll', 'data-mode': mode });
-  liveProps.set(card, { onCopy, onCheck, onOpenApprove, onWipe });
+  liveProps.set(card, { onCopy, onCheck, onOpenApprove, onWipe, onRechoose });
   const live = () => liveProps.get(card);
   // 운영자용 정보: 등록 JSON(복사) + 이름·로그인 주체 — 접힌 details(숨기지는 않는다).
   const operatorInfo = el('details', { class: 'operator-fallback section-card' },
@@ -288,6 +289,8 @@ export function renderEnroll(root, { deviceId, actor, fingerprint, subject = nul
       el('div', { class: 'row gap center-row' },
         el('button', { type: 'button', class: 'more', onclick: () => live().onCheck?.() }, strings.enroll.checkNow),
         onOpenApprove ? el('button', { type: 'button', class: 'more', onclick: () => live().onOpenApprove?.() }, strings.enroll.openApprove) : null,
+        // #1021: 체인에 오른 적 없는 기기만(app.js canRechooseActor) — 잘못 넣은 이름을 등록 전에 고친다.
+        onRechoose ? el('button', { type: 'button', class: 'more', 'data-testid': 'enroll-rechoose', onclick: () => live().onRechoose?.() }, strings.enroll.rechoose) : null,
         el('button', { type: 'button', class: 'more danger-text', onclick: () => live().onWipe?.() }, strings.enroll.wipe))),
     operatorInfo);
   root.append(el('main', { class: 'center onboarding' }, signed(card, frame)));

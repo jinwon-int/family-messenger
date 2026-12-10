@@ -32,7 +32,7 @@ import {openRoomsLimited, currentFirst} from './room-open-pool.js';
 import {createStartupTiming, startupLine, readStartupNetwork, startupNetworkLine} from './startup-timing.js';
 import {createWatchLoop, DEFAULT_POLL_MS, SAFETY_POLL_MS} from './watch-loop.js';
 import {
-  canApprove, isSibling, candidatesFor, approvalArgs, approvalEvidence, rolesActions, nextRoles, rolesArgs, rolesEvidence, recordOf,
+  canApprove, isSibling, candidatesFor, approvalArgs, approvalEvidence, rolesActions, nextRoles, rolesArgs, rolesEvidence, recordOf, canRechooseActor,
   siblingInviteRooms, enrollModeFrom, readSiblingQueue, writeSiblingQueue, enqueueSiblingInvites, splitSiblingQueue, isRetryableInviteError,
   siblingInviteTurn, SIBLING_INVITE_TTL_MS,
   siblingDevices, siblingRescanTurn, rescanDue, readRescanState, writeRescanState, rescanOff, setRescanOff,
@@ -213,7 +213,9 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
         registrationJson: JSON.stringify(reg, null, 1), waiting: true, lastCheckedAt: app.lastCheckedAt ?? null,
         mode: app.enroll.mode, expiresAt: app.enroll.expiresAt, takenReason: takenReason(D.fingerprint),
         onCopy: () => copy(JSON.stringify(reg, null, 1)), onCheck: () => refresh().then(render),
-        onOpenApprove: null, onWipe: confirmWipe, error: app.error});
+        onOpenApprove: null, onWipe: confirmWipe, error: app.error,
+        // #1021: 체인에 오른 적 없는 기기만 — 잘못 넣은 이름을 등록 전에 고친다.
+        onRechoose: canRechooseActor(app.me, app.device, app.enroll.mode) ? confirmRechoose : null});
       return;
     }
     // 닫힌 방(room_closed)은 목록에서 뺀다(2026-12-07 오너) — 열려 있으면 방 화면은 그대로.
@@ -1192,6 +1194,34 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
   function confirmWipe() {
     ui.openConfirmSheet(root, {title: strings.wipe?.title ?? '이 기기 지우기', body: strings.wipe?.warning ?? '', confirmLabel: strings.wipe?.confirm ?? '지우기', tone: 'danger',
       onConfirm: wipeDevice, onClose: () => {}});
+  }
+  /** #1021: 등록 화면의 「이름 다시 입력」 — 확인 창을 거친다. */
+  function confirmRechoose() {
+    ui.openConfirmSheet(root, {title: strings.rechoose.title, body: strings.rechoose.warning(app.actor), confirmLabel: strings.rechoose.confirm, tone: 'danger',
+      onConfirm: rechooseActor, onClose: () => {}});
+  }
+  /**
+   * #1021: 등록 전 기기의 이름(actor) 다시 고르기. 「이 기기 지우기」는 이름을 남기고 ID 뒷자리만 바꾸므로(#290 rotate), 이름을
+   * 잘못 넣으면 앱 안에서 고칠 길이 없었다. 이 기기 ID 가 체인에 오른 적이 없을 때만: 방·신원·로비 스토어와 `hande:*`(신원 포함,
+   * 테마 제외)를 지우고 다시 열어 이름 화면으로 간다. 릴레이에는 아무것도 보내지 않는다 — 우편함의 후보는 TTL(10분)로 사라진다.
+   * 누르는 순간 `/v2/me` 를 새로 받아 다시 판정하고(그 사이 승인됐을 수 있다), 받지 못하면 하지 않는다.
+   */
+  async function rechooseActor() {
+    let me;
+    try { me = await relay.meInfo(); } catch (error) { logLine(`이름 다시 입력 취소: /v2/me 실패 — ${error.message}`); status(strings.rechoose.unavailable, 'warn'); return; }
+    app.me = me;
+    if (!canRechooseActor(me, app.device, app.enroll.mode)) { logLine('이름 다시 입력 취소: 이 기기가 체인에 있거나 확인할 수 없음'); status(strings.rechoose.unavailable, 'warn'); render(); return; }
+    try {
+      if (app.tick) clearInterval(app.tick);
+      for (const R of app.rooms.values()) { try { await R.session.wipe(); } catch (_) {} }
+      app.dev.stop();
+      await wipeIdentityStores();
+      // 화면 테마(hande:theme)만 남긴다 — 신원(hande:identity)·저장소 암호까지 지워야 다음 시작이 이름 화면이다.
+      for (const k of Object.keys(storage)) if (k.startsWith('hande:') && k !== 'hande:theme') storage.removeItem(k);
+      identity.clear();
+      status(strings.rechoose.done, 'warn');
+      setTimeout(() => location.reload(), 1500);
+    } catch (error) { status(error.message, 'danger'); }
   }
   /** #868: 시작 실패 화면(app.dev 없음)의 「이 브라우저의 한데 저장소 지우고 새 기기로 시작」 — 확인 창을 거친다. */
   function confirmWipeStores() {

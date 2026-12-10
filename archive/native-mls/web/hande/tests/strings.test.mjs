@@ -90,6 +90,13 @@ test('디자인 2차-A 문구: iOS Strings+Onboarding·Strings+Agent 와 같은 
   assert.equal(o.declaration, '한데에는 회원가입이 없습니다 — 가족 운영자가 등록합니다.');
   assert.equal(o.actorTitle, '이 기기를 쓰는 분의 이름');
   assert.equal(o.actorHint, '한 번 정하면 바꿀 수 없어요.');
+  // #1021: 웹의 「이 기기 지우기」는 이름을 남긴다 — 「지우면 바꿀 수 있다」고 말하지 않고, 등록 전의 「이름 다시 입력」을 가리킨다.
+  for (const line of [o.actorDetail, strings.actor.hint]) {
+    assert.match(line, /「이름 다시 입력」/);
+    assert.match(line, /「이 기기 지우기」를 해도 이름은 그대로/);
+    assert.doesNotMatch(line, /지우고 새 기기로 다시 등록/);
+  }
+  assert.equal(strings.enroll.rechoose, strings.rechoose.title);
   assert.equal(o.actorInvalid, '영문 소문자·숫자 2~16자로 써 주세요');
   assert.equal(o.enrollTitle, '이 기기 등록');
   assert.equal(o.enrollWaitingOperator, '운영자 승인을 기다리는 중');

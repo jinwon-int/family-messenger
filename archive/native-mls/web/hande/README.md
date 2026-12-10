@@ -45,6 +45,12 @@ matrix-js-sdk 없음, 빌드 도구·npm 의존 없음, 플레인 ES 모듈).
 ## 흐름 (iOS AppModel.Phase 와 같음)
 
 1. **이름 선택**(첫 실행 1회, `.needsActor`): 영문 소문자 이름 → 기기 ID `<actor>-web-<6hex>`(`identity.js`).
+   **이름을 잘못 넣었을 때(#1021)**: 「이 기기 지우기」는 이름을 남기고 ID 뒷자리만 바꾼다(#290 `identity.rotate()` — 저장된
+   `hande:identity` 는 지우지 않는다). 그래서 등록 화면(2단계)에 **「이름 다시 입력」**을 둔다 — 이 기기 ID 가 체인에 오른 적이
+   없다고 확인될 때만(`self-service.js canRechooseActor`: `/v2/me` 가 `devices` 를 주고 거기에 이 기기 기록이 없고, 모드가
+   operator·sibling). 누르는 순간 `/v2/me` 를 다시 받아 판정하고, 방·신원·로비 스토어와 `hande:*`(신원 포함, 테마 제외)를 지운 뒤
+   다시 열어 이름 화면으로 간다. 릴레이에는 아무것도 보내지 않는다(우편함의 후보는 TTL 10분으로 사라진다). 체인에 오른 기기·폐기된
+   기기·409(id-taken)·`devices` 를 주지 않는 옛 릴레이에서는 버튼이 없고 「이 기기 지우기」(같은 이름, 새 ID)만 남는다.
    저장소 암호(custody scrypt)는 사람이 입력하지 않고 브라우저가 만들어 localStorage 에 둔다 — 같은 프로필의
    IndexedDB 와 같은 신뢰 경계(iOS Keychain 에 해당). 사용자 잠금 암호는 후속.
    그 암호가 무작위 384비트라 scrypt 가 지켜 줄 것이 없으므로, 두 번째 시작부터는 워커가 감싸 둔 레코드 키로
