@@ -621,7 +621,8 @@ struct ApprovalCard: View {
 /// agent-choices(#620 · 복수 선택 #624 · §6 #671 PR D): 에이전트가 `[답변 필요]` 로 명시한 번호 선택지 — 말풍선 아래 카드. 행을 누르면 그 행 체크 토글(여러 개 가능),
 /// 하나라도 체크돼 있으면 [보내기]가 고른 번호를 넘기고, 방 화면이 줄마다 `N. 라벨`(`AgentChoices.composeReply`)을 평소 전송 경로로 보낸다.
 /// 판정·상태는 Core `AgentChoices`, 여기는 그리기만. #671 PR B: 「하나만」(`mode == .one`) 블록은 라디오 — 행 탭은 바꿔 고르기(`AgentChoices.toggle`).
-/// open =선택 카드 · answered(S) = 한 줄 「✓ N번 선택 — 라벨」 / 「✓ 1, 3번 선택 — 라벨1 · 라벨3」 · closed = 그리지 않는다.
+/// open =선택 카드 · answered(S) = 한 줄 「✓ N번 선택 — 라벨」 / 「✓ 1, 3번 선택 — 라벨1 · 라벨3」 · dismissed = 한 줄 「— 답변 안 함」(#1009) ·
+/// closed = 그리지 않는다. 열린 카드에는 [보내기] 옆에 조용한 둘째 버튼 [답변 안 함](규격 §9.2) — 잠김은 [보내기]와 같다.
 struct AgentChoicesCard: View {
     let choices: AgentChoices
     let state: AgentChoices.State
@@ -637,8 +638,10 @@ struct AgentChoicesCard: View {
     var asker: String? = nil
     /// 묻는 쪽이 알림 전용 서비스 봇(플릿 알림) — 종류 앞 「알림 확인 · 」 + 파랑 대신 중립 선(사람도 에이전트도 아님).
     var service = false
-    /// answered 의 답을 이 기기가 아닌 곳(내 다른 기기)에서 보냈다 — 접힌 줄 아래 「다른 기기에서 보냄」.
+    /// answered·dismissed 로 판정된 내 글을 이 기기가 아닌 곳(내 다른 기기)에서 보냈다 — 접힌 줄 아래 「다른 기기에서 보냄」.
     var elsewhere = false
+    /// [답변 안 함](#1009, 규격 §9.2): 방 화면이 `답변 안 함` 한 줄을 [보내기]와 같은 전송 경로로 보낸다.
+    var dismiss: () -> Void = {}
     @Environment(\.hande) private var p
 
     var body: some View {
@@ -656,30 +659,40 @@ struct AgentChoicesCard: View {
             }
         case .answered(let numbers):
             // 보냄 — 한 줄로 접히고 차례 표지는 사라진다(4차 1b). 내 다른 기기에서 답했으면 꼬리말.
-            VStack(alignment: .leading, spacing: 2) {
-                Text(Strings.choiceAnswered(numbers, labels: numbers.map { choices.label(of: $0) ?? "" }))
-                    .font(.footnote)
-                    .foregroundStyle(p.inkDim)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                if elsewhere {
-                    Text(Strings.turnElsewhere)
-                        .font(.caption2)
-                        .foregroundStyle(p.inkDim)
-                        .accessibilityIdentifier("choice-elsewhere")
-                }
-            }
-            .padding(.horizontal, 4)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            foldedLine(Strings.choiceAnswered(numbers, labels: numbers.map { choices.label(of: $0) ?? "" }), id: "choice-answered")
+        case .dismissed:
+            // 「답변 안 함」으로 닫음(#1009, 규격 §9.2) — 답한 카드처럼 한 줄로 접힌다.
+            foldedLine(Strings.choiceDismissed, id: "choice-dismissed")
         case .closed:
             EmptyView()
         }
     }
 
+    /// 접힌 한 줄(답함 · 답변 안 함) + 그 글을 내 다른 기기에서 보냈으면 꼬리말 「다른 기기에서 보냄」.
+    private func foldedLine(_ line: String, id: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(line)
+                .font(.footnote)
+                .foregroundStyle(p.inkDim)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .accessibilityIdentifier(id)
+            if elsewhere {
+                Text(Strings.turnElsewhere)
+                    .font(.caption2)
+                    .foregroundStyle(p.inkDim)
+                    .accessibilityIdentifier("choice-elsewhere")
+            }
+        }
+        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     /// [보내기] 가능: many = 하나 이상 · one = 정확히 하나(규격 §5.1).
     private var canSend: Bool { isOne ? selected.count == 1 : !selected.isEmpty }
 
-    /// 4차 1b 「내 차례」 카드: 머리(차례 표지 · 종류 · 누가) → 한 묶음(반경 14) 안 줄 선으로 나눈 행 → 불 버튼 하나(48 · 반경 16).
+    /// 4차 1b 「내 차례」 카드: 머리(차례 표지 · 종류 · 누가) → 한 묶음(반경 14) 안 줄 선으로 나눈 행 → 불 버튼 하나(48 · 반경 16)
+    /// + 그 옆 조용한 [답변 안 함](#1009). 카드 전체가 `enabled` 로 잠기므로 두 버튼은 같이 잠긴다(보내는 중 · 참여 전 · 꺼진 자리).
     private var openCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             TurnHead(kind: Strings.turnKind(choices.mode, service: service),
@@ -695,16 +708,20 @@ struct AgentChoicesCard: View {
             .clipShape(RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.stroke, lineWidth: p.lineWidth))
             .opacity(sending ? 0.7 : 1)
-            Button {
-                if canSend { send(selected.sorted()) }
-            } label: {
-                // 고르기 전 「고른 뒤 보내기」(비활성) → 「1, 3번 보내기」 → 보내는 중 「보내는 중…」.
-                Text(Strings.turnSendLabel(selected.sorted(), sending: sending))
+            HStack(spacing: 10) {
+                Button {
+                    if canSend { send(selected.sorted()) }
+                } label: {
+                    // 고르기 전 「고른 뒤 보내기」(비활성) → 「1, 3번 보내기」 → 보내는 중 「보내는 중…」.
+                    Text(Strings.turnSendLabel(selected.sorted(), sending: sending))
+                }
+                .buttonStyle(TurnPrimaryButtonStyle())
+                .disabled(!canSend)
+                .accessibilityLabel(Strings.choiceSendA11y(selected.sorted()))
+                .accessibilityIdentifier("choice-send")
+                // #1009: 고르지 않고 닫는 길 — 체크와 상관없이 누를 수 있다(카드가 잠겼을 때만 비활성).
+                TurnDismissButton(action: dismiss)
             }
-            .buttonStyle(TurnPrimaryButtonStyle())
-            .disabled(!canSend)
-            .accessibilityLabel(Strings.choiceSendA11y(selected.sorted()))
-            .accessibilityIdentifier("choice-send")
         }
         .modifier(TurnCardFrame(service: service))
         .disabled(!enabled)
@@ -837,15 +854,54 @@ struct TurnPrimaryButtonStyle: ButtonStyle {
     }
 }
 
+/// [답변 안 함](#1009, 규격 §9.2) — 열린 선택 카드의 [보내기] 옆 · 직접 답변 카드의 「답 쓰기」 옆 조용한 둘째 버튼(웹 ui.js `dismissButton`).
+/// 누르면 방 화면이 평소 전송 경로로 `답변 안 함` 한 줄을 내 글로 보낸다 — 내 다른 기기에서도 같이 닫히고 에이전트도 글로 안다.
+/// 잠김(보내는 중 · 참여 전 · 꺼진 자리)은 둘러싼 카드의 `disabled` 를 그대로 따른다.
+struct TurnDismissButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(Strings.choiceDismiss)
+        }
+        .buttonStyle(TurnQuietButtonStyle())
+        .accessibilityHint(Strings.choiceDismissHint)
+        .accessibilityIdentifier("turn-dismiss")
+    }
+}
+
+/// 「내 차례」 둘째 버튼: 높이 48 · 반경 16 · 면 없음 + 선 · 흐린 글자 600 — 불(주황)은 주 버튼에만 쓴다(웹 styles.css `.turn-skip`).
+/// 글자만큼만 차지한다(주 버튼이 남은 폭을 쓴다). 비활성은 55% 흐림.
+struct TurnQuietButtonStyle: ButtonStyle {
+    @Environment(\.hande) private var p
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body.weight(.semibold))
+            .foregroundStyle(configuration.isPressed ? p.ink : p.inkDim)
+            .lineLimit(1)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 48)
+            .background(RoundedRectangle(cornerRadius: 16).fill(configuration.isPressed ? p.surface : Color.clear))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.stroke, lineWidth: p.lineWidth))
+            .contentShape(RoundedRectangle(cornerRadius: 16))
+            .opacity(enabled ? 1 : 0.55)
+            .fixedSize()
+    }
+}
+
 /// 직접 답변 카드(§8 「직접 답변」 줄 · 4차 1b ②): 질문(굵게 + 밑줄) + 안내 + 「답 쓰기」 — 작성창 맨 앞에 질문을 `> 질문` 으로 인용하고
 /// 커서를 둔다(방 화면 `quoteIntoDraft`). 답은 평소처럼 쓴다 — 보내는 글은 사용자가 친 그대로.
+/// #1009: 「답 쓰기」 옆 [답변 안 함] — 내 글은 무엇이든 이 질문을 닫으므로(§9.3) `답변 안 함` 한 줄도 닫는다.
 struct AgentAskCard: View {
     let question: String
     /// 묻는 쪽 이름 — 「순욱이 답을 기다립니다」. nil 이면 그 줄 없음.
     var asker: String? = nil
     var service = false
-    /// 방이 준비됐다(쓸 수 있다).
+    /// 방이 준비됐다(쓸 수 있다) — [답변 안 함]을 보내는 중이거나 꺼진 자리면 false(두 버튼이 같이 잠긴다).
     var enabled = true
+    /// [답변 안 함](#1009, 규격 §9.2): 방 화면이 `답변 안 함` 한 줄을 평소 전송 경로로 보낸다.
+    var dismiss: () -> Void = {}
     let write: () -> Void
     @Environment(\.hande) private var p
 
@@ -858,12 +914,15 @@ struct AgentAskCard: View {
                 .accessibilityIdentifier("ask-question")
             Text(Strings.turnAskHint).font(.caption).foregroundStyle(p.inkDim)
                 .fixedSize(horizontal: false, vertical: true)
-            Button(action: write) {
-                Text(Strings.turnAskWrite)
+            HStack(spacing: 10) {
+                Button(action: write) {
+                    Text(Strings.turnAskWrite)
+                }
+                .buttonStyle(TurnPrimaryButtonStyle())
+                .accessibilityIdentifier("ask-write")
+                TurnDismissButton(action: dismiss)
             }
-            .buttonStyle(TurnPrimaryButtonStyle())
             .disabled(!enabled)
-            .accessibilityIdentifier("ask-write")
         }
         .modifier(TurnCardFrame(service: service))
         .accessibilityElement(children: .contain)
@@ -957,15 +1016,18 @@ enum MyTurn {
         return draft.hasPrefix(quote) ? draft : quote + draft
     }
 
-    /// answered 카드 가운데 답(바로 다음 저장 글 — 글·첨부)을 이 기기가 아닌 곳에서 보낸 글 seq. `records` 는 저장된 글만(seq 오름차순).
-    /// 「내 답」 판정(같은 사람의 다른 기기 포함)은 Core `AgentChoices.cards` 가 이미 했다 — 여기서는 보낸 기기만 본다.
+    /// answered·dismissed 카드 가운데 그렇게 판정된 내 글(`Card.by` — 답 또는 「답변 안 함」)을 이 기기가 아닌 곳에서 보낸 카드의 글 seq.
+    /// #1009(규격 §9.1): 답은 바로 다음 글이 아닐 수 있다 — 「다음 글」이 아니라 Core 가 준 그 글(`by`)의 보낸 기기를 본다(웹 `sentElsewhere`).
+    /// `records` 는 저장된 글만. 「내 답」 판정(같은 사람의 다른 기기 포함)은 Core `AgentChoices.cards` 가 이미 했다 — 여기서는 보낸 기기만 본다.
     static func answeredElsewhere(_ records: [MessageRecord], cards: [Int64: AgentChoices.Card], myDevice: DeviceID) -> Set<Int64> {
-        let visible = records.filter { $0.kind == .text || $0.kind.isFile }
+        let answering = Set(cards.values.compactMap { $0.by })
+        guard !answering.isEmpty else { return [] }
+        var senders: [Int64: DeviceID] = [:]
+        for record in records where answering.contains(record.seq) { senders[record.seq] = record.senderDevice }
         var result: Set<Int64> = []
-        for (index, record) in visible.enumerated() where index + 1 < visible.count {
-            guard let state = cards[record.seq]?.state, case .answered = state else { continue }
-            let sender = visible[index + 1].senderDevice
-            if !sender.isEmpty && sender != myDevice { result.insert(record.seq) }
+        for (seq, card) in cards {
+            guard let by = card.by, let sender = senders[by] else { continue }
+            if !sender.isEmpty && sender != myDevice { result.insert(seq) }
         }
         return result
     }

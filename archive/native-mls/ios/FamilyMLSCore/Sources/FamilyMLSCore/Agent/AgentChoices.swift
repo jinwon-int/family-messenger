@@ -2,6 +2,7 @@
 // §6(#671 PR D): 명시 블록만 카드가 된다 — 머리줄 없는 끝 목록을 단서어로 추측하던 v1 판정은 없앴다.
 // 정본: archive/native-mls/AGENT-CHOICES-V1.md · 공유 벡터 tests/fixtures/agent-choices-vectors.json(웹·안드로이드와 같은 답).
 // 보내는 것은 손으로 치는 것과 같은 꼴의 글 `N. 라벨` 줄들(#624 — 손으로 친 `1, 3` 도 같은 답) 이다 — 봇·브리지·와이어 무변경(승인 카드 「승인 n」과 같은 결).
+// §9(#1009): 질문은 답할 때까지 열려 있다 — 뒤에 다른 글이 와도 닫히지 않고, 답·「답변 안 함」·새 질문만 닫는다(시작 시점 전의 글은 옛 규칙).
 //
 // 플랫폼 간 차이를 없애려고 정규식 대신 유니코드 스칼라를 직접 훑는다: 숫자는 ASCII `0-9` 만(전각 `１` 은 숫자가 아니다),
 // 공백(`\s`)은 스페이스·탭·줄바꿈만. Linux Foundation 에서도 같은 결과(Regex 리터럴·NSRegularExpression 미사용).
@@ -48,14 +49,17 @@ public struct AgentChoices: Equatable {
     /// 번호의 라벨(없으면 nil).
     public func label(of number: Int) -> String? { items.first { $0.number == number }?.label }
 
-    /// 타임라인에서 계산하는 카드 상태(저장하지 않는다, 규격 §2).
+    /// 타임라인에서 계산하는 카드 상태(저장하지 않는다, 규격 §9.1 — 시작 시점(§9.5) 전의 글은 옛 §2).
     public enum State: Equatable {
-        /// 그 글 뒤에 저장된 메시지가 없다 — 선택 카드(체크 + 보내기).
+        /// 아직 답하지 않았다 — 선택 카드(체크 + 보내기 + 답변 안 함). 뒤에 에이전트의 일반 글·내 다른 글·남의 글·첨부가 와도 열려 있다(#1009).
+        /// (옛 규칙: 그 글 뒤에 저장된 메시지가 없을 때만.)
         case open
-        /// 바로 다음 메시지가 내 글이고 「답 판정」으로 번호 목록 S(오름차순·중복 없음·비어 있지 않음, 모두 1..k)가 된다(#624)
-        /// — 한 줄 「✓ N번 선택 — 라벨」 / 여럿이면 「✓ 1, 3번 선택 — 라벨1 · 라벨3」.
+        /// 뒤의 내 글 가운데 처음으로 「답 판정」에 맞은 글이 번호 목록 S(오름차순·중복 없음·비어 있지 않음, 모두 1..k)가 된다(#624)
+        /// — 한 줄 「✓ N번 선택 — 라벨」 / 여럿이면 「✓ 1, 3번 선택 — 라벨1 · 라벨3」. (옛 규칙: 바로 다음 메시지만 본다.)
         case answered([Int])
-        /// 그 밖 — 카드 없음(말풍선만).
+        /// 뒤의 내 글이 「답변 안 함」(§9.2 `isDismiss`)이다 — 한 줄 「— 답변 안 함」. 답과 「답변 안 함」 가운데 먼저 온 것이 이긴다.
+        case dismissed
+        /// 새 질문이 대신했다(옛 규칙: open·answered 가 아닌 그 밖) — 카드 없음(말풍선만).
         case closed
     }
 
@@ -63,10 +67,14 @@ public struct AgentChoices: Equatable {
     public struct Card: Equatable {
         public let choices: AgentChoices
         public let state: State
+        /// answered·dismissed 로 판정한 내 글의 seq(그 밖의 상태는 nil) — 「다른 기기에서 보냄」 꼬리말은 바로 다음 글이 아니라
+        /// 이 글을 보낸 기기로 정한다(§9.1, 웹 `choiceState` 의 `by`).
+        public let by: Int64?
 
-        public init(choices: AgentChoices, state: State) {
+        public init(choices: AgentChoices, state: State, by: Int64? = nil) {
             self.choices = choices
             self.state = state
+            self.by = by
         }
     }
 
@@ -264,7 +272,8 @@ public struct AgentChoices: Equatable {
         }
     }
 
-    /// 내 답 → 고른 번호(규격 §2 「답 판정」 + §5.1). `one` 선택지에 번호가 둘 이상이면 답이 아니다(nil → closed).
+    /// 내 답 → 고른 번호(규격 §2 「답 판정」 + §5.1). `one` 선택지에 번호가 둘 이상이면 답이 아니다(nil — §9.1 에서는 카드가 열린 채 남고,
+    /// 옛 §2 에서는 closed).
     /// 웹 `choiceAnswer` 와 같은 답(공유 벡터 `answer`).
     public static func answer(_ choices: AgentChoices, _ text: String) -> [Int]? {
         guard let numbers = reply(text, count: choices.items.count) else { return nil }
@@ -293,37 +302,183 @@ public struct AgentChoices: Equatable {
     /// 답 판정의 양끝 공백 = 스페이스·탭·\r·\n.
     static func isReplyTrim(_ s: Unicode.Scalar) -> Bool { s == " " || s == "\t" || s == "\r" || s == "\n" }
 
-    // MARK: - 상태(규격 §2)
+    // MARK: - 「답변 안 함」 · 시작 시점(규격 §9.2 · §9.5, #1009)
+
+    /// §9.5 시작 시점(공유 벡터 `stickySince`, Unix **밀리초**) — 2026-12-10 00:00 KST.
+    public static let stickySinceMs: Int64 = 1_796_828_400_000
+    /// 같은 시점의 `Date`. 질문 글의 시각(`MessageRecord.receivedAt` — #405: 릴레이 기록 시각 `created_at`(Unix **초**), 내 글은 보낸 순간)이
+    /// 이 값 이상이면 §9, 그 전이면 옛 §2·§7·§7.1 이다. 이 기준이 없으면 배포하는 순간 지나간 옛 질문이 방마다 다시 열린다.
+    public static let stickySince = Date(timeIntervalSince1970: 1_796_828_400)
+
+    /// [답변 안 함] 버튼이 보내는 글(§9.2). 손으로 친 같은 글도 같은 판정이다.
+    public static let dismissText = "답변 안 함"
+
+    static let dismissKorean: [Unicode.Scalar] = Array("답변안함".unicodeScalars)
+    static let dismissEnglish: [Unicode.Scalar] = Array("noanswer".unicodeScalars)
+
+    /// 내 글이 「답변 안 함」인가(§9.2, 공유 벡터 `dismiss` — 웹 `isDismissReply` 와 같은 답): 양끝의 스페이스·탭·`\r`·`\n` 을 지우고,
+    /// 끝의 `.` 하나를 떼고, 스페이스·탭을 모두 지운 글이 `답변안함` 이거나 영문 소문자로 `noanswer` 일 때만.
+    /// 줄바꿈이 든 글·말이 더 붙은 글은 아니다. 유니코드 스칼라 단위로 비교한다(정규화가 다른 글은 같은 글로 보지 않는다 — 웹과 같다).
+    public static func isDismiss(_ text: String) -> Bool {
+        var s = Array(text.unicodeScalars)
+        while let first = s.first, isReplyTrim(first) { s.removeFirst() }
+        while let last = s.last, isReplyTrim(last) { s.removeLast() }
+        if s.last == "." { s.removeLast() }
+        s.removeAll(where: isSpaceOrTab)
+        return s == dismissKorean || s.map(asciiLowercased) == dismissEnglish
+    }
+
+    /// ASCII 대문자만 소문자로 — 비ASCII 글자는 그대로 둔다(`noanswer`·`answer` 의 글자로 바뀌는 비ASCII 대문자는 없어 JS `toLowerCase`·`/i` 와 같은 답).
+    static func asciiLowercased(_ s: Unicode.Scalar) -> Unicode.Scalar {
+        s.value >= 0x41 && s.value <= 0x5A ? Unicode.Scalar(UInt8(s.value + 0x20)) : s
+    }
+
+    /// §9.5: 시각을 모르는 글(저장된 시각이 0 이하 — `RoomSyncEngine.sentAt` 과 같은 기준)은 §9 로 본다.
+    /// 시각이 있고 시작 시점보다 앞설 때만 옛 규칙이다.
+    static func isSticky(_ record: MessageRecord) -> Bool {
+        !(record.receivedAt.timeIntervalSince1970 > 0 && record.receivedAt < stickySince)
+    }
+
+    // MARK: - 질문(규격 §9.1)
+
+    /// 상태 판정에 세는 「저장된 메시지」(§2) — 글·첨부. 시스템 줄·복호화 실패 줄은 건너뛴다.
+    static func isStored(_ record: MessageRecord) -> Bool { record.kind == .text || record.kind.isFile }
+
+    static let questionKorean: [Unicode.Scalar] = Array("답변".unicodeScalars)
+    static let questionEnglish: [Unicode.Scalar] = Array("answer".unicodeScalars)
+
+    /// 질문일 수 있는 글인가 — 머리줄 `[답변 필요]`·표시 `[직접 답변]`(영문 포함)에 반드시 드는 글자 `답변` 또는 `answer`(영문 대소문자 무시)가
+    /// 본문에 있는가. 없으면 훑지 않는다(웹 `MAYBE_QUESTION` — 방 목록·방 화면이 타임라인을 거슬러 훑을 때 글마다 파싱하지 않게).
+    static func maybeQuestion(_ body: String) -> Bool {
+        let lower = body.unicodeScalars.map(asciiLowercased)
+        return scalarsContain(lower, questionKorean) || scalarsContain(lower, questionEnglish)
+    }
+
+    /// 글의 첫 「직접 답변」 블록(§8, `AgentMarkdown.Block.ask` #913)의 질문 — 스킬 줄(#834)을 떼고, 연속 공백(스페이스·탭·줄바꿈)을
+    /// 한 칸으로 줄인 한 줄. 없으면 nil. 첫 블록만 본다(웹 `find`) — 그 글이 비면 뒤 블록으로 넘어가지 않고 nil.
+    static func askLine(_ body: String) -> String? {
+        for block in AgentMarkdown.parse(AgentSkills.split(body).body) {
+            guard case .ask(let text) = block else { continue }
+            let flat = text.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\n" }).joined(separator: " ")
+            return flat.isEmpty ? nil : flat
+        }
+        return nil
+    }
+
+    /// 누가 묻는 쪽인지와 「내 것」 기준(판정 함수들이 함께 쓴다).
+    struct Askers {
+        let roster: AgentRoster
+        let myDevice: DeviceID
+        let serviceActors: Set<String>
+
+        /// 묻는 쪽의 글 — 에이전트 또는 알림 전용 서비스 봇(§6.1)의 텍스트이고 내 글이 아니다.
+        func wrote(_ record: MessageRecord) -> Bool {
+            record.kind == .text && (roster.isAgent(record) || serviceActors.contains(record.senderActor))
+                && !record.isMine(device: myDevice)
+        }
+
+        /// 「질문」(§9.1) = 묻는 쪽의 글 가운데 선택 카드(§5) 또는 「직접 답변」 줄(§8)이 든 글. 새 질문은 앞 질문을 대신한다.
+        /// 내 글·남의 글은 머리줄이나 표시 줄이 있어도 질문이 아니다.
+        func isQuestion(_ record: MessageRecord) -> Bool {
+            guard wrote(record), AgentChoices.maybeQuestion(record.body) else { return false }
+            return AgentChoices.parse(record.body) != nil || AgentChoices.askLine(record.body) != nil
+        }
+    }
+
+    // MARK: - 상태(규격 §9.1 · 옛 §2)
 
     /// 선택지가 있는 에이전트 글 seq → 카드(선택지 + 상태). `records` 는 **저장된** 메시지만(seq 오름차순 — 보내는 중인 글 제외).
     /// 볼 메시지 = 글·첨부(시스템 줄·복호화 실패 제외). 「내 것」= `MessageRecord.isMine`(같은 사람의 다른 기기 포함 — 기존 규칙).
     /// `serviceActors` = 알림 전용 서비스 봇 actor(앱 `Strings.serviceNames` 키) — 그 글의 명시 블록도 카드다(§6.1, 플릿 알림 ok/hold).
+    /// §9.1(#1009, 공유 벡터 `stickyState` — 웹 `choiceState` 와 같은 답): 질문 글 뒤를 차례로 보아 새 질문이면 closed, 내 「답변 안 함」이면
+    /// dismissed, 내 답이면 answered, 그 밖은 건너뛰고 끝까지 없으면 open. 시작 시점(§9.5) 전의 글은 옛 §2(바로 다음 글만 본다).
     public static func cards(_ records: [MessageRecord], roster: AgentRoster, myDevice: DeviceID,
                              serviceActors: Set<String> = []) -> [Int64: Card] {
-        let visible = records.filter { $0.kind == .text || $0.kind.isFile }
+        let askers = Askers(roster: roster, myDevice: myDevice, serviceActors: serviceActors)
+        // 글마다 한 번만 훑는다: 그 글의 선택지와, 뒤 카드 판정이 쓰는 「질문인가」. 묻는 쪽의 글이 아니면 훑지 않는다.
+        let scanned = records.map { record -> (choices: AgentChoices?, question: Bool) in
+            guard askers.wrote(record) else { return (nil, false) }
+            let choices = parse(record.body)
+            return (choices, maybeQuestion(record.body) && (choices != nil || askLine(record.body) != nil))
+        }
         var result: [Int64: Card] = [:]
-        for (index, record) in visible.enumerated() {
-            guard record.kind == .text, roster.isAgent(record) || serviceActors.contains(record.senderActor),
-                  !record.isMine(device: myDevice),
-                  let choices = parse(record.body) else { continue }
-            let state: State
-            if index + 1 >= visible.count {
-                state = .open
-            } else {
-                let next = visible[index + 1]
-                if next.kind == .text, next.isMine(device: myDevice),
-                   let numbers = answer(choices, next.body) {   // one 모드에서 번호 여럿 → nil(closed, #671 PR B)
-                    state = .answered(numbers)
-                } else {
-                    state = .closed
-                }
-            }
-            result[record.seq] = Card(choices: choices, state: state)
+        for (index, record) in records.enumerated() {
+            guard let choices = scanned[index].choices else { continue }
+            result[record.seq] = card(choices, at: index, in: records, myDevice: myDevice, isQuestion: { scanned[$0].question })
         }
         return result
     }
 
-    /// 방 목록 「답변 필요」(#870, 규격 §7 — 공유 벡터 `roomList`, 웹 `roomAnswerNeeded` 와 같은 답)의 요약.
+    /// 선택지 글 `records[index]` 의 카드. `isQuestion(j)` = `records[j]` 가 질문인가(§9.1).
+    static func card(_ choices: AgentChoices, at index: Int, in records: [MessageRecord], myDevice: DeviceID,
+                     isQuestion: (Int) -> Bool) -> Card {
+        guard isSticky(records[index]) else {
+            // 옛 §2(시작 시점 전의 글): 뒤에 글이 없으면 open, 바로 다음 글이 내 답이면 answered, 그 밖은 closed.
+            guard let next = records[(index + 1)...].first(where: isStored) else { return Card(choices: choices, state: .open) }
+            if next.kind == .text, next.isMine(device: myDevice),
+               let numbers = answer(choices, next.body) {   // one 모드에서 번호 여럿 → nil(closed, #671 PR B)
+                return Card(choices: choices, state: .answered(numbers), by: next.seq)
+            }
+            return Card(choices: choices, state: .closed)
+        }
+        for later in (index + 1)..<records.count {
+            let record = records[later]
+            guard isStored(record) else { continue }
+            if isQuestion(later) { return Card(choices: choices, state: .closed) }   // 새 질문이 대신한다
+            // 에이전트의 일반 글·남의 글·첨부는 닫지 않는다.
+            guard record.kind == .text, record.isMine(device: myDevice) else { continue }
+            if isDismiss(record.body) { return Card(choices: choices, state: .dismissed, by: record.seq) }
+            // 내 다른 글(답이 아닌 글 — 범위 밖 번호·서술·`one` 에 번호 여럿)도 닫지 않는다.
+            if let numbers = answer(choices, record.body) {
+                return Card(choices: choices, state: .answered(numbers), by: record.seq)
+            }
+        }
+        return Card(choices: choices, state: .open)
+    }
+
+    /// 「직접 답변」 질문 `records[index]` 가 아직 열려 있는가(§9.3). 방의 가장 최근 질문에만 묻는다(뒤에 새 질문이 없다) —
+    /// 내 글(텍스트·첨부, 「답변 안 함」 포함)이 하나라도 오면 닫힌다. 에이전트의 일반 글·첨부, 남의 글은 닫지 않는다.
+    /// 시작 시점(§9.5) 전의 질문은 옛 §7.1: 뒤에 저장된 글이 하나라도 있으면 닫힌다.
+    static func askOpen(at index: Int, in records: [MessageRecord], myDevice: DeviceID) -> Bool {
+        let sticky = isSticky(records[index])
+        for later in records[(index + 1)...] where isStored(later) {
+            if !sticky || later.isMine(device: myDevice) { return false }
+        }
+        return true
+    }
+
+    /// 방의 가장 최근 질문 글의 자리(`records` 색인), 없으면 nil. 열린 질문은 여기에만 생기므로 방당 많아야 하나다(§9.1).
+    /// 뒤에서부터 훑는다 — 시작 시점 전의 글(§9.5)은 마지막 글일 때만 열릴 수 있으므로, 질문이 아닌 옛 글을 만나면 그 앞은 더 훑지 않는다.
+    static func latestQuestion(_ records: [MessageRecord], askers: Askers) -> Int? {
+        for index in records.indices.reversed() {
+            let record = records[index]
+            guard isStored(record) else { continue }
+            if askers.isQuestion(record) { return index }
+            if !isSticky(record) { return nil }
+        }
+        return nil
+    }
+
+    /// 방의 가장 최근 질문 하나와 그 열림(§9.4) — `roomAnswer`·`roomAsk`·`openTurn` 이 함께 쓴다.
+    /// `answer` = 그 글의 카드가 open 일 때의 요약, `ask` = 그 글에 「직접 답변」 줄이 있고 열려 있을 때의 첫 질문 한 줄.
+    static func latestOpen(_ records: [MessageRecord], askers: Askers) -> (seq: Int64, answer: RoomAnswer?, ask: String?)? {
+        guard let at = latestQuestion(records, askers: askers) else { return nil }
+        let record = records[at]
+        var answer: RoomAnswer?
+        // 가장 최근 질문 뒤에는 질문이 없다 — 뒤 글의 「질문인가」는 다시 훑지 않는다.
+        if let choices = parse(record.body),
+           card(choices, at: at, in: records, myDevice: askers.myDevice, isQuestion: { _ in false }).state == .open,
+           let first = choices.items.first {
+            let number = choices.recommendedNumbers.first ?? first.number
+            let item = choices.items.first { $0.number == number } ?? first
+            answer = RoomAnswer(mode: choices.mode, count: choices.items.count, number: item.number, label: item.label)
+        }
+        var ask: String?
+        if let question = askLine(record.body), askOpen(at: at, in: records, myDevice: askers.myDevice) { ask = question }
+        return (record.seq, answer, ask)
+    }
+
+    /// 방 목록 「답변 필요」(#870, 규격 §7 · §9.4 — 공유 벡터 `stickyRoomList`, 웹 `roomAnswerNeeded` 와 같은 답)의 요약.
     public struct RoomAnswer: Equatable {
         public let mode: Mode
         /// 선택지 개수.
@@ -341,36 +496,21 @@ public struct AgentChoices: Equatable {
         }
     }
 
-    /// 방의 마지막 저장 메시지(글·첨부, 시스템 줄·복호화 실패 제외)의 카드가 `open` 이면 그 요약, 아니면 nil.
-    /// `open` 은 마지막 글에만 생기므로 마지막 글 하나만 본다(`cards` 와 같은 판정). 오너가 답하면 다음 글이 생겨 nil 이 된다.
+    /// 방의 **가장 최근 질문** 글(글·첨부만 본다 — 시스템 줄·복호화 실패 제외)의 카드가 `open`(§9.1)이면 그 요약, 아니면 nil.
+    /// 마지막 글이 아니어도 된다(#1009) — 오너가 답하거나(카드·손으로 친 번호) 「답변 안 함」을 보내거나 새 질문이 오면 nil 이 된다.
+    /// 시작 시점(§9.5) 전의 질문은 옛 §7: 마지막 저장 글일 때만.
     public static func roomAnswer(_ records: [MessageRecord], roster: AgentRoster, myDevice: DeviceID,
                                   serviceActors: Set<String> = []) -> RoomAnswer? {
-        guard let last = records.last(where: { $0.kind == .text || $0.kind.isFile }),
-              let card = cards([last], roster: roster, myDevice: myDevice, serviceActors: serviceActors)[last.seq],
-              card.state == .open,
-              let first = card.choices.items.first else { return nil }
-        let choices = card.choices
-        let number = choices.recommendedNumbers.first ?? first.number
-        let item = choices.items.first { $0.number == number } ?? first
-        return RoomAnswer(mode: choices.mode, count: choices.items.count, number: item.number, label: item.label)
+        latestOpen(records, askers: Askers(roster: roster, myDevice: myDevice, serviceActors: serviceActors))?.answer
     }
 
-    /// 방 목록 「답변 필요」 — 직접 답변(§7.1, 리디자인 4차-3 결정 4 · #954, 공유 벡터 `roomListAsk`, 웹 `roomAskNeeded` 와 같은 답).
-    /// 방의 마지막 저장 메시지(글·첨부, 시스템 줄·복호화 실패 제외)가 에이전트·알림 전용 서비스 봇의 글이고(내 글 아님) 스킬 줄(#834)을 뗀
-    /// 본문에 「직접 답변」 블록(`AgentMarkdown.Block.ask`, #913)이 있으면 첫 블록의 질문 — 연속 공백(스페이스·탭·줄바꿈)을 한 칸으로 줄인
-    /// 한 줄. 아니면 nil. 열린 카드(§7 `roomAnswer`)가 앞선다 — 호출 쪽이 카드를 먼저 본다. 답하면 다음 저장 글이 생겨 nil 이 된다.
+    /// 방 목록 「답변 필요」 — 직접 답변(§7.1 · §9.3, 리디자인 4차-3 결정 4 · #954, 공유 벡터 `stickyRoomListAsk`, 웹 `roomAskNeeded` 와 같은 답).
+    /// 방의 가장 최근 질문 글(에이전트·알림 전용 서비스 봇의 글, 내 글 아님)에 「직접 답변」 블록(`AgentMarkdown.Block.ask`, #913)이 있고
+    /// 아직 열려 있으면 첫 블록의 질문 — 스킬 줄(#834)을 떼고 연속 공백(스페이스·탭·줄바꿈)을 한 칸으로 줄인 한 줄. 아니면 nil.
+    /// 열린 카드(§7 `roomAnswer`)가 앞선다 — 호출 쪽이 카드를 먼저 본다. 내 글(텍스트·첨부 — 「답변 안 함」 포함)이나 새 질문이 오면 nil 이 된다.
     public static func roomAsk(_ records: [MessageRecord], roster: AgentRoster, myDevice: DeviceID,
                                serviceActors: Set<String> = []) -> String? {
-        guard let last = records.last(where: { $0.kind == .text || $0.kind.isFile }),
-              last.kind == .text, !last.isMine(device: myDevice),
-              roster.isAgent(last) || serviceActors.contains(last.senderActor) else { return nil }
-        for block in AgentMarkdown.parse(AgentSkills.split(last.body).body) {
-            guard case .ask(let text) = block else { continue }
-            // 첫 「직접 답변」 블록만 본다(웹 `find`) — 그 글이 비면 뒤 블록으로 넘어가지 않고 nil.
-            let flat = text.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\n" }).joined(separator: " ")
-            return flat.isEmpty ? nil : flat
-        }
-        return nil
+        latestOpen(records, askers: Askers(roster: roster, myDevice: myDevice, serviceActors: serviceActors))?.ask
     }
 
     /// 방의 열린 「내 차례」 하나(리디자인 4차 1b · #954 조각 ④ — 웹 `openTurn` 과 같은 답). 카드·도크가 함께 쓴다.
@@ -380,7 +520,7 @@ public struct AgentChoices: Equatable {
         /// 직접 답변 줄(§7.1 `roomAsk` — 첫 질문 한 줄).
         case ask(seq: Int64, question: String)
 
-        /// 그 차례를 낸 글(방의 마지막 저장 메시지) seq.
+        /// 그 차례를 낸 **질문 글**의 seq — 방의 마지막 글이 아닐 수 있다(§9.4, 도크의 「질문으로 가기」가 그 말풍선으로 간다).
         public var seq: Int64 {
             switch self {
             case .choice(let seq, _): return seq
@@ -389,17 +529,14 @@ public struct AgentChoices: Equatable {
         }
     }
 
-    /// 새 판정은 없다: 열린 카드(§7 `roomAnswer`)가 먼저, 없으면 직접 답변(§7.1 `roomAsk`). 둘 다 마지막 저장 글(글·첨부,
-    /// 시스템 줄·복호화 실패 제외)에만 생기므로 방당 많아야 하나다. 없으면 nil.
+    /// 새 판정은 없다: 열린 카드(§7 `roomAnswer`)가 먼저, 없으면 직접 답변(§7.1 `roomAsk`). 둘 다 방의 가장 최근 질문 글에만
+    /// 생기므로 방당 많아야 하나다(§9.1). 없으면 nil.
     public static func openTurn(_ records: [MessageRecord], roster: AgentRoster, myDevice: DeviceID,
                                 serviceActors: Set<String> = []) -> Turn? {
-        guard let last = records.last(where: { $0.kind == .text || $0.kind.isFile }) else { return nil }
-        if let answer = roomAnswer(records, roster: roster, myDevice: myDevice, serviceActors: serviceActors) {
-            return .choice(seq: last.seq, answer: answer)
-        }
-        if let question = roomAsk(records, roster: roster, myDevice: myDevice, serviceActors: serviceActors) {
-            return .ask(seq: last.seq, question: question)
-        }
+        guard let latest = latestOpen(records, askers: Askers(roster: roster, myDevice: myDevice, serviceActors: serviceActors))
+        else { return nil }
+        if let answer = latest.answer { return .choice(seq: latest.seq, answer: answer) }
+        if let question = latest.ask { return .ask(seq: latest.seq, question: question) }
         return nil
     }
 

@@ -62,6 +62,11 @@ final class AgentStringsTests: XCTestCase {
         XCTAssertEqual(Strings.turnAskHint, "입력창에 이 질문을 인용해 둡니다. 답은 평소처럼 씁니다.")
         XCTAssertEqual(Strings.turnAskWrite, "답 쓰기")
         XCTAssertEqual(Strings.turnElsewhere, "다른 기기에서 보냄")
+        // #1009(규격 §9.2) 「답변 안 함」: 버튼 글자 = 보내는 글(웹 strings.choices.dismiss = DISMISS_TEXT) · 접힌 줄.
+        XCTAssertEqual(Strings.choiceDismiss, "답변 안 함")
+        XCTAssertEqual(Strings.choiceDismiss, AgentChoices.dismissText)
+        XCTAssertEqual(Strings.choiceDismissHint, "답하지 않고 이 질문 닫기")
+        XCTAssertEqual(Strings.choiceDismissed, "— 답변 안 함")
         XCTAssertEqual(Strings.turnDockChoice(AgentChoices.RoomAnswer(mode: .one, count: 2, number: 1, label: "(권장) 웹부터 구현")),
                        "하나만 선택 · 1. (권장) 웹부터 구현")
         XCTAssertEqual(Strings.turnDockSummary(.ask(seq: 7, question: "서버 주소는?")), "직접 답변 · 서버 주소는?")
@@ -76,7 +81,8 @@ final class AgentStringsTests: XCTestCase {
         XCTAssertEqual(MyTurn.quotedDraft(once, quoting: "서버 주소는?"), once)
     }
 
-    /// 답한 줄 「다른 기기에서 보냄」: 바로 다음 저장 글을 이 기기가 아닌 곳(내 다른 기기)에서 보냈을 때만(웹 app.js answeredElsewhere).
+    /// 접힌 줄 「다른 기기에서 보냄」: 답(또는 「답변 안 함」)으로 판정된 글(`Card.by`)을 이 기기가 아닌 곳(내 다른 기기)에서 보냈을 때만
+    /// (웹 app.js sentElsewhere). #1009: 그 글은 바로 다음 글이 아닐 수 있다 — 사이에 낀 글의 보낸 기기는 보지 않는다.
     func testMyTurnAnsweredElsewhere() {
         let roster = AgentRoster(setting: "bot")
         let me: DeviceID = "owner-iphone-27a879"
@@ -91,6 +97,14 @@ final class AgentStringsTests: XCTestCase {
         XCTAssertEqual(MyTurn.answeredElsewhere(fromHere, cards: AgentChoices.cards(fromHere, roster: roster, myDevice: me), myDevice: me), [])
         let open = [rec(1, "bot-gongmyoung", card)]
         XCTAssertEqual(MyTurn.answeredElsewhere(open, cards: AgentChoices.cards(open, roster: roster, myDevice: me), myDevice: me), [])
+        // 에이전트가 한 줄 더 보낸 뒤 이 기기에서 답했다 — 「다음 글」(에이전트 기기)이 아니라 답한 글을 본다.
+        let laterHere = [rec(1, "bot-gongmyoung", card), rec(2, "bot-gongmyoung", "한 줄 더"), rec(3, me, "1")]
+        XCTAssertEqual(MyTurn.answeredElsewhere(laterHere, cards: AgentChoices.cards(laterHere, roster: roster, myDevice: me), myDevice: me), [])
+        // 이 기기에서 딴말을 한 뒤 PC 에서 「답변 안 함」 — dismissed 도 꼬리말이 붙는다.
+        let dismissedOnPC = [rec(1, "bot-gongmyoung", card), rec(2, me, "잠깐만"), rec(3, "owner-pc", "답변 안 함")]
+        let cards = AgentChoices.cards(dismissedOnPC, roster: roster, myDevice: me)
+        XCTAssertEqual(cards[1]?.state, .dismissed)
+        XCTAssertEqual(MyTurn.answeredElsewhere(dismissedOnPC, cards: cards, myDevice: me), [1])
     }
 
     /// 도크 보이기: 카드가 타임라인 보이는 칸과 8pt 넘게 겹치면 보인다(웹 syncTurnDock) · 칸 높이를 모르면 보인다고 본다.

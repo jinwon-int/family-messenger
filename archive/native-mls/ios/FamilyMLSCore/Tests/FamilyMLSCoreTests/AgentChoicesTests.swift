@@ -1,7 +1,7 @@
 import XCTest
 @testable import FamilyMLSCore
 
-/// agent-choices(#620 · v2 #671 · §6 명시 블록만): 공유 벡터(웹·안드로이드와 같은 답) + 타임라인 상태.
+/// agent-choices(#620 · v2 #671 · §6 명시 블록만 · §9 답할 때까지 열림 #1009): 공유 벡터(웹·안드로이드와 같은 답) + 타임라인 상태.
 final class AgentChoicesTests: XCTestCase {
     // MARK: - fixture loading (#filePath walk-up)
 
@@ -160,14 +160,20 @@ final class AgentChoicesTests: XCTestCase {
         }
     }
 
-    /// #671 PR B: `one`(「하나만」) 선택지 뒤 내 답이 번호 둘 이상이면 closed, 하나면 answered.
-    func testOneModeMultiNumberReplyCloses() {
+    /// #671 PR B · #1009(§9.1): `one`(「하나만」) 선택지 뒤 내 글이 번호 둘 이상이면 답이 아니다 — 카드는 열린 채 남는다. 하나면 answered.
+    /// 시작 시점(§9.5) 전의 질문은 옛 §2 대로 closed.
+    func testOneModeMultiNumberReplyIsNotAnAnswer() {
         let one = "**[답변 필요]** 하나만 선택\n1. A\n2. B\n3. C"
         XCTAssertEqual(AgentChoices.parse(one)?.mode, .one)
-        XCTAssertEqual(AgentChoices.states([rec(1, bot, one), rec(2, me, "1, 2")], roster: roster, myDevice: me)[1], .closed)
-        XCTAssertEqual(AgentChoices.states([rec(1, bot, one), rec(2, me, "1. A\n2. B")], roster: roster, myDevice: me)[1], .closed)
+        XCTAssertEqual(AgentChoices.states([rec(1, bot, one), rec(2, me, "1, 2")], roster: roster, myDevice: me)[1], .open)
+        XCTAssertEqual(AgentChoices.states([rec(1, bot, one), rec(2, me, "1. A\n2. B")], roster: roster, myDevice: me)[1], .open)
         XCTAssertEqual(AgentChoices.states([rec(1, bot, one), rec(2, me, "2")], roster: roster, myDevice: me)[1], .answered([2]))
         XCTAssertEqual(AgentChoices.cards([rec(1, bot, one), rec(2, me, "2. B")], roster: roster, myDevice: me)[1]?.state, .answered([2]))
+        // 번호 둘을 보낸 뒤 하나를 다시 보내면 그 글이 답이다.
+        let retried = AgentChoices.cards([rec(1, bot, one), rec(2, me, "1, 2"), rec(3, me, "3")], roster: roster, myDevice: me)[1]
+        XCTAssertEqual(retried?.state, .answered([3]))
+        XCTAssertEqual(retried?.by, 3)
+        XCTAssertEqual(AgentChoices.states([rec(1, bot, one, at: legacy), rec(2, me, "1, 2")], roster: roster, myDevice: me)[1], .closed)
     }
 
     // MARK: - timeline state
@@ -179,9 +185,14 @@ final class AgentChoicesTests: XCTestCase {
     let bot: DeviceID = "bot-gongmyoung"
     let choices = "다음 단계\n**[답변 필요]** 여러 개 선택 가능\n1. 병합\n2. 보류\n3. 롤백"
 
-    func rec(_ seq: Int64, _ device: DeviceID, _ body: String, kind: MessageRecord.Kind = .text) -> MessageRecord {
+    /// 시작 시점(§9.5) 전의 시각 — 이 시각의 질문 글은 옛 §2·§7·§7.1 로 판정한다.
+    var legacy: Date { AgentChoices.stickySince.addingTimeInterval(-60) }
+
+    /// `at` 을 주지 않으면 시작 시점 뒤의 시각(새 규칙 §9, seq 만큼 초를 더해 차례대로) — 손으로 쓴 사례의 기본값.
+    func rec(_ seq: Int64, _ device: DeviceID, _ body: String, kind: MessageRecord.Kind = .text, at: Date? = nil) -> MessageRecord {
         MessageRecord(room: "family-acc", seq: seq, senderDevice: device, clientId: "c\(seq)", kind: kind, body: body,
-                      attachment: nil, receivedAt: Date(timeIntervalSince1970: 0), decryptedBy: .app)
+                      attachment: nil, receivedAt: at ?? AgentChoices.stickySince.addingTimeInterval(TimeInterval(seq)),
+                      decryptedBy: .app)
     }
 
     func testLastAgentChoiceIsOpen() {
@@ -196,7 +207,7 @@ final class AgentChoicesTests: XCTestCase {
         XCTAssertEqual(AgentChoices.states([rec(1, bot, choices), rec(2, me, " 3번. ")], roster: roster, myDevice: me)[1], .answered([3]))
         // 같은 사람의 다른 기기(PC)에서 보낸 답도 내 답(MessageRecord.isMine).
         XCTAssertEqual(AgentChoices.states([rec(1, bot, choices), rec(2, myPC, "1")], roster: roster, myDevice: me)[1], .answered([1]))
-        // 답 뒤에 에이전트가 이어 말해도 「바로 다음」이 내 답이면 answered.
+        // 답 뒤에 에이전트가 이어 말해도 answered 그대로다.
         let after = [rec(1, bot, choices), rec(2, me, "1"), rec(3, bot, "병합하겠습니다.")]
         XCTAssertEqual(AgentChoices.states(after, roster: roster, myDevice: me)[1], .answered([1]))
     }
@@ -210,27 +221,78 @@ final class AgentChoicesTests: XCTestCase {
         XCTAssertEqual(AgentChoices.states([rec(1, bot, choices), rec(2, me, sent)], roster: roster, myDevice: me)[1], .answered([1, 3]))
         XCTAssertEqual(AgentChoices.states([rec(1, bot, choices), rec(2, me, parsed?.composeReply([2]) ?? "")], roster: roster, myDevice: me)[1],
                        .answered([2]))
-        // 줄 형식은 모든 줄이 항목 줄이어야 한다 — 덧붙인 말이 있으면 closed.
-        XCTAssertEqual(AgentChoices.states([rec(1, bot, choices), rec(2, me, sent + "\n그리고 빨리요")], roster: roster, myDevice: me)[1], .closed)
+        // 줄 형식은 모든 줄이 항목 줄이어야 한다 — 덧붙인 말이 있으면 답이 아니다(§9.1: 카드는 열린 채, 옛 §2: closed).
+        XCTAssertEqual(AgentChoices.states([rec(1, bot, choices), rec(2, me, sent + "\n그리고 빨리요")], roster: roster, myDevice: me)[1], .open)
+        XCTAssertEqual(AgentChoices.states([rec(1, bot, choices, at: legacy), rec(2, me, sent + "\n그리고 빨리요")], roster: roster, myDevice: me)[1],
+                       .closed)
         XCTAssertEqual(AgentChoices.states([rec(1, bot, choices), rec(2, me, "3,1")], roster: roster, myDevice: me)[1], .answered([1, 3]))
         XCTAssertEqual(AgentChoices.states([rec(1, bot, choices), rec(2, me, "1 → 2 → 3")], roster: roster, myDevice: me)[1],
                        .answered([1, 2, 3]))
         XCTAssertEqual(AgentChoices.states([rec(1, bot, choices), rec(2, myPC, "2번, 2번")], roster: roster, myDevice: me)[1], .answered([2]))
-        // 하나라도 범위 밖 · 끝이 구분자 · 다른 사람의 복수 답 → closed.
+        // 하나라도 범위 밖 · 끝이 구분자 · 다른 사람의 복수 답 → 답이 아니다(§9.1: 열린 채, 옛 §2: closed).
         for next in [rec(2, me, "1, 4"), rec(2, me, "1,"), rec(2, other, "1, 3")] {
-            XCTAssertEqual(AgentChoices.states([rec(1, bot, choices), next], roster: roster, myDevice: me)[1], .closed, next.body)
+            XCTAssertEqual(AgentChoices.states([rec(1, bot, choices), next], roster: roster, myDevice: me)[1], .open, next.body)
+            XCTAssertEqual(AgentChoices.states([rec(1, bot, choices, at: legacy), next], roster: roster, myDevice: me)[1], .closed, next.body)
         }
     }
 
-    func testOtherFollowUpsClose() {
-        // 범위 밖 번호 · 일반 글 · 다른 사람의 답 · 에이전트의 다음 글 · 첨부 → closed.
+    /// #1009(§9.1): 답이 아닌 뒤 글은 카드를 닫지 않는다 — 답할 때까지 열려 있다.
+    func testOtherFollowUpsKeepTheCardOpen() {
+        // 범위 밖 번호 · 일반 글 · 다른 사람의 답 · 에이전트의 다음 글 · 내 첨부 → 건너뛴다(open).
         for next in [rec(2, me, "4"), rec(2, me, "병합해 줘"), rec(2, other, "1"), rec(2, bot, "더 할 말"),
                      rec(2, me, "photo.jpg", kind: .attachment)] {
-            XCTAssertEqual(AgentChoices.states([rec(1, bot, choices), next], roster: roster, myDevice: me)[1], .closed, next.body)
+            XCTAssertEqual(AgentChoices.states([rec(1, bot, choices), next], roster: roster, myDevice: me)[1], .open, next.body)
+        }
+        // 답은 바로 다음 글이 아니어도 된다 — 사이에 다른 글이 끼어도 그 뒤 내 번호가 답이고, `by` 는 그 글이다.
+        let late = [rec(1, bot, choices), rec(2, other, "음"), rec(3, bot, "한 줄 더"), rec(4, me, "1")]
+        let card = AgentChoices.cards(late, roster: roster, myDevice: me)[1]
+        XCTAssertEqual(card?.state, .answered([1]))
+        XCTAssertEqual(card?.by, 4)
+        XCTAssertNil(AgentChoices.cards([rec(1, bot, choices), rec(2, other, "음")], roster: roster, myDevice: me)[1]?.by)
+    }
+
+    /// §9.5: 시작 시점 전의 질문은 옛 §2 — 뒤에 저장된 글이 하나라도 오면 닫히고, 「바로 다음」 내 답만 answered 다.
+    func testLegacyQuestionKeepsTheOldRule() {
+        for next in [rec(2, me, "4"), rec(2, me, "병합해 줘"), rec(2, other, "1"), rec(2, bot, "더 할 말"),
+                     rec(2, me, "photo.jpg", kind: .attachment), rec(2, me, "답변 안 함")] {
+            XCTAssertEqual(AgentChoices.states([rec(1, bot, choices, at: legacy), next], roster: roster, myDevice: me)[1], .closed, next.body)
         }
         // 「바로 다음」만 본다 — 사이에 다른 글이 끼면 그 뒤 내 번호는 답이 아니다.
-        let late = [rec(1, bot, choices), rec(2, other, "음"), rec(3, me, "1")]
+        let late = [rec(1, bot, choices, at: legacy), rec(2, other, "음"), rec(3, me, "1")]
         XCTAssertEqual(AgentChoices.states(late, roster: roster, myDevice: me)[1], .closed)
+        XCTAssertEqual(AgentChoices.states([rec(1, bot, choices, at: legacy)], roster: roster, myDevice: me)[1], .open)
+        let answered = AgentChoices.cards([rec(1, bot, choices, at: legacy), rec(2, me, "2")], roster: roster, myDevice: me)[1]
+        XCTAssertEqual(answered?.state, .answered([2]))
+        XCTAssertEqual(answered?.by, 2)
+        // 경계: 시작 시점 바로 그 시각은 새 규칙이다.
+        let boundary = [rec(1, bot, choices, at: AgentChoices.stickySince), rec(2, bot, "더 할 말")]
+        XCTAssertEqual(AgentChoices.states(boundary, roster: roster, myDevice: me)[1], .open)
+    }
+
+    /// §9.5: 시각을 모르는 글(저장된 시각 0)은 새 규칙으로 본다.
+    func testUnknownTimestampUsesTheNewRule() {
+        let unknown = Date(timeIntervalSince1970: 0)
+        let records = [rec(1, bot, choices, at: unknown), rec(2, bot, "더 할 말", at: unknown)]
+        XCTAssertEqual(AgentChoices.states(records, roster: roster, myDevice: me)[1], .open)
+        XCTAssertEqual(AgentChoices.roomAnswer(records, roster: roster, myDevice: me)?.label, "병합")
+    }
+
+    /// #1009(§9.2): 내 「답변 안 함」이 카드를 닫는다 — 답과 「답변 안 함」 가운데 먼저 온 것이 이긴다. 남의 같은 글은 닫지 않는다.
+    func testDismissClosesTheCard() {
+        XCTAssertEqual(AgentChoices.dismissText, "답변 안 함")
+        XCTAssertTrue(AgentChoices.isDismiss(AgentChoices.dismissText))
+        let dismissed = AgentChoices.cards([rec(1, bot, choices), rec(2, bot, "한 줄 더"), rec(3, myPC, AgentChoices.dismissText)],
+                                           roster: roster, myDevice: me)[1]
+        XCTAssertEqual(dismissed?.state, .dismissed)
+        XCTAssertEqual(dismissed?.by, 3)
+        let first = [rec(1, bot, choices), rec(2, me, "답변 안 함"), rec(3, me, "1")]
+        XCTAssertEqual(AgentChoices.states(first, roster: roster, myDevice: me)[1], .dismissed)
+        let second = [rec(1, bot, choices), rec(2, me, "3"), rec(3, me, "답변 안 함")]
+        XCTAssertEqual(AgentChoices.states(second, roster: roster, myDevice: me)[1], .answered([3]))
+        XCTAssertEqual(AgentChoices.states([rec(1, bot, choices), rec(2, other, "답변 안 함")], roster: roster, myDevice: me)[1], .open)
+        XCTAssertEqual(AgentChoices.states([rec(1, bot, choices), rec(2, me, "답변 안 함 — 나중에")], roster: roster, myDevice: me)[1], .open)
+        // 방 목록·도크에서도 사라진다.
+        XCTAssertNil(AgentChoices.openTurn(first, roster: roster, myDevice: me))
     }
 
     func testSystemRowsAreSkipped() {
@@ -246,11 +308,27 @@ final class AgentChoicesTests: XCTestCase {
         XCTAssertTrue(AgentChoices.cards([rec(1, bot, "설치 순서입니다.\n1. a\n2. b")], roster: roster, myDevice: me).isEmpty)
         // §6: 머리줄 없는 끝 질문 목록도 카드가 아니다(단서어 추측 없음).
         XCTAssertTrue(AgentChoices.cards([rec(1, bot, "어느 쪽?\n1. 가\n2. 나")], roster: roster, myDevice: me).isEmpty)
-        // 앞선 선택지는 뒤 선택지가 와도 각자 판정한다.
-        let records = [rec(1, bot, choices), rec(2, me, "1"), rec(3, bot, "**[답변 필요]** 하나만 선택\n1. 가\n2. 나")]
+        // 새 질문이 오기 전에 답한 앞선 선택지는 answered 그대로, 뒤 선택지는 따로 판정한다.
+        let newer = "**[답변 필요]** 하나만 선택\n1. 가\n2. 나"
+        let records = [rec(1, bot, choices), rec(2, me, "1"), rec(3, bot, newer)]
         let states = AgentChoices.states(records, roster: roster, myDevice: me)
         XCTAssertEqual(states[1], .answered([1]))
         XCTAssertEqual(states[3], .open)
+    }
+
+    /// #1009(§9.1): 새 질문(카드든 직접 답변이든)이 앞 질문을 대신한다 — 열린 카드는 방당 많아야 하나.
+    func testNewerQuestionReplacesTheOlderCard() {
+        let newer = "**[답변 필요]** 하나만 선택\n1. 가\n2. 나"
+        let replaced = AgentChoices.states([rec(1, bot, choices), rec(2, bot, "중간 보고"), rec(3, bot, newer), rec(4, me, "1")],
+                                           roster: roster, myDevice: me)
+        XCTAssertEqual(replaced[1], .closed)            // 뒤의 `1` 은 새 카드의 답이다
+        XCTAssertEqual(replaced[3], .answered([1]))
+        let byAsk = [rec(1, bot, choices), rec(2, bot, "**[직접 답변]** 서버 주소는?")]
+        XCTAssertEqual(AgentChoices.states(byAsk, roster: roster, myDevice: me)[1], .closed)
+        // 내 글·남의 글의 머리줄·표시 줄은 질문이 아니다.
+        for next in [rec(2, me, newer), rec(2, other, "**[직접 답변]** 저녁 뭐 먹어요?")] {
+            XCTAssertEqual(AgentChoices.states([rec(1, bot, choices), next], roster: roster, myDevice: me)[1], .open, next.body)
+        }
     }
 
     /// §6.1(ccc-node#2700): 알림 전용 서비스 봇(플릿 알림)의 명시 블록도 카드 — 서비스 actor 로 넘겼을 때만.
@@ -271,8 +349,10 @@ final class AgentChoicesTests: XCTestCase {
                                          serviceActors: ["fleet"]).isEmpty)
     }
 
+    /// 빈 기기 ID 는 아무것도 내 글이 아니다 — 답으로 세지 않는다(§9.1: 카드는 열린 채, 옛 §2: closed).
     func testEmptyDeviceNeverAnswers() {
-        XCTAssertEqual(AgentChoices.states([rec(1, bot, choices), rec(2, me, "1")], roster: roster, myDevice: "")[1], .closed)
+        XCTAssertEqual(AgentChoices.states([rec(1, bot, choices), rec(2, me, "1")], roster: roster, myDevice: "")[1], .open)
+        XCTAssertEqual(AgentChoices.states([rec(1, bot, choices, at: legacy), rec(2, me, "1")], roster: roster, myDevice: "")[1], .closed)
     }
 
     /// 받은 글은 신뢰하지 않는다 — 아주 긴 숫자열도 넘치지 않고 그냥 선택지가 아니다.
@@ -314,11 +394,39 @@ final class AgentChoicesTests: XCTestCase {
         XCTAssertNil(parsed?.label(of: 9))
     }
 
-    // MARK: - #870 방 목록 「답변 필요」(규격 §7) — 공유 벡터 roomList(웹 roomAnswerNeeded 와 같은 답)
+    // MARK: - #1009 「답변 안 함」 · 답할 때까지 열림(규격 §9) — 공유 벡터 dismiss · stickySince · stickyState
 
-    /// 웹 벡터의 entry({kind, body, isAgent, isService, isMe}) → MessageRecord. 에이전트 = `bot`, 서비스 봇 = `fleet-bot`
-    /// (serviceActors `fleet`), 내 글 = `me`, 그 밖 = `other`.
-    private func roomListRecord(_ seq: Int64, _ raw: [String: Any]) throws -> MessageRecord {
+    /// §9.2: 공유 벡터 `dismiss`(웹 `isDismissReply` 와 같은 답).
+    func testDismissVectors() throws {
+        let root = try loadRoot()
+        let vectors = try XCTUnwrap(root["dismiss"] as? [[String: Any]], "fixture must have a dismiss array")
+        XCTAssertGreaterThanOrEqual(vectors.count, 18)
+        var seen: Set<Bool> = []
+        for (idx, raw) in vectors.enumerated() {
+            let text = try XCTUnwrap(raw["text"] as? String, "dismiss[\(idx)] text")
+            let expected = try XCTUnwrap(raw["expected"] as? Bool, "dismiss[\(idx)] expected")
+            XCTAssertEqual(AgentChoices.isDismiss(text), expected, "dismiss[\(idx)] \(text.debugDescription)")
+            seen.insert(expected)
+        }
+        XCTAssertEqual(seen, [true, false])
+    }
+
+    /// §9.5: 시작 시점 = 공유 벡터 `stickySince`(ms). `Date` 판(초)과 같은 순간이어야 한다 — 2026-12-10 00:00 KST.
+    func testStickySinceMatchesTheVector() throws {
+        let root = try loadRoot()
+        let since = try XCTUnwrap((root["stickySince"] as? NSNumber)?.int64Value, "fixture must have stickySince")
+        XCTAssertEqual(AgentChoices.stickySinceMs, since)
+        XCTAssertEqual(AgentChoices.stickySince, Date(timeIntervalSince1970: TimeInterval(since) / 1000))
+        var kst = Calendar(identifier: .gregorian)
+        kst.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 9 * 3600))
+        let parts = kst.dateComponents([.year, .month, .day, .hour, .minute, .second], from: AgentChoices.stickySince)
+        XCTAssertEqual([parts.year, parts.month, parts.day, parts.hour, parts.minute, parts.second], [2026, 12, 10, 0, 0, 0])
+    }
+
+    /// 웹 벡터의 entry({kind, body, isAgent, isService, isMe, ts?}) → MessageRecord. 에이전트 = `bot`, 서비스 봇 = `fleet-bot`
+    /// (serviceActors `fleet`), 내 글 = `me`, 그 밖 = `other`. `ts`(Unix ms) → `receivedAt`(초) — 없으면 시각을 모르는 글(0)이고
+    /// 새 규칙으로 본다(§9.5).
+    private func vectorRecord(_ seq: Int64, _ raw: [String: Any]) throws -> MessageRecord {
         let device: DeviceID
         if raw["isMe"] as? Bool == true { device = me }
         else if raw["isAgent"] as? Bool == true { device = bot }
@@ -329,22 +437,72 @@ final class AgentChoicesTests: XCTestCase {
         case "text": kind = .text
         case "attachment": kind = .attachment
         case "system": kind = .system
-        default: throw fixtureError("unknown roomList entry kind \(String(describing: raw["kind"]))")
+        default: throw fixtureError("unknown vector entry kind \(String(describing: raw["kind"]))")
         }
-        return rec(seq, device, (raw["body"] as? String) ?? "", kind: kind)
+        let millis = (raw["ts"] as? NSNumber)?.doubleValue
+        return rec(seq, device, (raw["body"] as? String) ?? "", kind: kind,
+                   at: Date(timeIntervalSince1970: millis.map { $0 / 1000 } ?? 0))
     }
 
-    func testRoomListVectors() throws {
+    /// §9.1: 공유 벡터 `stickyState`(웹 `choiceState` 와 같은 답) — `{state, numbers?, by?}` 를 비교한다. `null` = 카드 없음 또는 closed.
+    /// `by` 는 답(또는 「답변 안 함」)으로 판정한 글의 entries 색인이다 — 기록 seq 는 색인 + 1 로 넣는다. `ts` 가 든 사례는 시작 시점(§9.5) 앞뒤를 가른다.
+    func testStickyStateVectors() throws {
         let root = try loadRoot()
-        let vectors = try XCTUnwrap(root["roomList"] as? [[String: Any]], "fixture must have a roomList array")
-        XCTAssertGreaterThanOrEqual(vectors.count, 12)
+        let vectors = try XCTUnwrap(root["stickyState"] as? [[String: Any]], "fixture must have a stickyState array")
+        XCTAssertGreaterThanOrEqual(vectors.count, 35)
+        var seen: Set<String> = []
+        var timed = 0
         for (idx, raw) in vectors.enumerated() {
-            let name = (raw["name"] as? String) ?? "roomList[\(idx)]"
+            let name = (raw["name"] as? String) ?? "stickyState[\(idx)]"
             let entries = try XCTUnwrap(raw["entries"] as? [[String: Any]], "[\(name)] entries")
-            let records = try entries.enumerated().map { try roomListRecord(Int64($0.offset + 1), $0.element) }
+            let index = try XCTUnwrap(int(raw["index"]), "[\(name)] index")
+            if entries.contains(where: { $0["ts"] != nil }) { timed += 1 }
+            let records = try entries.enumerated().map { try vectorRecord(Int64($0.offset + 1), $0.element) }
+            let card = AgentChoices.cards(records, roster: roster, myDevice: me, serviceActors: ["fleet"])[Int64(index + 1)]
+            guard let expected = raw["expected"] as? [String: Any] else {
+                if let card {
+                    XCTAssertEqual(card.state, .closed, "[\(name)] expected null")
+                    XCTAssertNil(card.by, "[\(name)] closed has no by")
+                }
+                seen.insert("null")
+                continue
+            }
+            let state = try XCTUnwrap(expected["state"] as? String, "[\(name)] expected.state")
+            let got = try XCTUnwrap(card, "[\(name)] expected \(state), got no card")
+            switch state {
+            case "open":
+                XCTAssertEqual(got.state, .open, "[\(name)]")
+            case "answered":
+                let numbers = try XCTUnwrap(ints(expected["numbers"]), "[\(name)] expected.numbers")
+                XCTAssertEqual(got.state, .answered(numbers), "[\(name)]")
+            case "dismissed":
+                XCTAssertEqual(got.state, .dismissed, "[\(name)]")
+            default:
+                XCTFail("[\(name)] unknown expected.state \(state)")
+            }
+            XCTAssertEqual(got.by.map { Int($0) - 1 }, int(expected["by"]), "[\(name)] by")
+            seen.insert(state)
+        }
+        XCTAssertEqual(seen, ["open", "answered", "dismissed", "null"])
+        XCTAssertGreaterThanOrEqual(timed, 7, "ts 사례(시작 시점 앞뒤)가 실렸다")
+    }
+
+    // MARK: - #870 방 목록 「답변 필요」(규격 §7 · §9.4) — 공유 벡터 stickyRoomList(웹 roomAnswerNeeded 와 같은 답)
+    // 옛 묶음 roomList · roomListAsk 는 옛 규칙(§2 — 뒤에 글이 오면 닫힘)을 담고 있어 더 돌리지 않는다(#1009, §9.6).
+
+    func testStickyRoomListVectors() throws {
+        let root = try loadRoot()
+        let vectors = try XCTUnwrap(root["stickyRoomList"] as? [[String: Any]], "fixture must have a stickyRoomList array")
+        XCTAssertGreaterThanOrEqual(vectors.count, 20)
+        for (idx, raw) in vectors.enumerated() {
+            let name = (raw["name"] as? String) ?? "stickyRoomList[\(idx)]"
+            let entries = try XCTUnwrap(raw["entries"] as? [[String: Any]], "[\(name)] entries")
+            let records = try entries.enumerated().map { try vectorRecord(Int64($0.offset + 1), $0.element) }
             let got = AgentChoices.roomAnswer(records, roster: roster, myDevice: me, serviceActors: ["fleet"])
+            let turn = AgentChoices.openTurn(records, roster: roster, myDevice: me, serviceActors: ["fleet"])
             guard let expected = raw["expected"] as? [String: Any] else {
                 XCTAssertNil(got, "[\(name)] expected null, got \(String(describing: got))")
+                if case .choice? = turn { XCTFail("[\(name)] openTurn must not be a choice turn") }
                 continue
             }
             let mode = try XCTUnwrap(AgentChoices.Mode(rawValue: try XCTUnwrap(expected["mode"] as? String)), "[\(name)] mode")
@@ -353,19 +511,24 @@ final class AgentChoicesTests: XCTestCase {
                                                number: try XCTUnwrap(int(expected["number"]), "[\(name)] number"),
                                                label: try XCTUnwrap(expected["label"] as? String, "[\(name)] label"))
             XCTAssertEqual(got, want, "[\(name)]")
+            // 「내 차례」(도크 · 단축키 대상)도 같은 답이고, 그 seq 는 열린 카드의 질문 글이다(§9.4 — 마지막 글이 아닐 수 있다).
+            guard case .choice(let seq, let answer)? = turn else { XCTFail("[\(name)] expected a choice turn, got \(String(describing: turn))"); continue }
+            XCTAssertEqual(answer, want, "[\(name)] openTurn")
+            XCTAssertEqual(AgentChoices.cards(records, roster: roster, myDevice: me, serviceActors: ["fleet"])[seq]?.state, .open,
+                           "[\(name)] openTurn.seq is the open card")
         }
     }
 
-    /// §7.1(#954): 직접 답변도 「답변 필요」 — 공유 벡터 roomListAsk(웹 roomAskNeeded 와 같은 답). entry 매핑은 roomList 와 같다
+    /// §7.1(#954) · §9.3: 직접 답변도 「답변 필요」 — 공유 벡터 stickyRoomListAsk(웹 roomAskNeeded 와 같은 답). entry 매핑은 stickyRoomList 와 같다
     /// (시스템 줄 entry 도 `.system` 기록으로 넣는다 — iOS 타임라인에는 시스템 줄이 있다).
-    func testRoomListAskVectors() throws {
+    func testStickyRoomListAskVectors() throws {
         let root = try loadRoot()
-        let vectors = try XCTUnwrap(root["roomListAsk"] as? [[String: Any]], "fixture must have a roomListAsk array")
-        XCTAssertGreaterThanOrEqual(vectors.count, 18)
+        let vectors = try XCTUnwrap(root["stickyRoomListAsk"] as? [[String: Any]], "fixture must have a stickyRoomListAsk array")
+        XCTAssertGreaterThanOrEqual(vectors.count, 15)
         for (idx, raw) in vectors.enumerated() {
-            let name = (raw["name"] as? String) ?? "roomListAsk[\(idx)]"
+            let name = (raw["name"] as? String) ?? "stickyRoomListAsk[\(idx)]"
             let entries = try XCTUnwrap(raw["entries"] as? [[String: Any]], "[\(name)] entries")
-            let records = try entries.enumerated().map { try roomListRecord(Int64($0.offset + 1), $0.element) }
+            let records = try entries.enumerated().map { try vectorRecord(Int64($0.offset + 1), $0.element) }
             let got = AgentChoices.roomAsk(records, roster: roster, myDevice: me, serviceActors: ["fleet"])
             guard let expected = raw["expected"] as? [String: Any] else {
                 XCTAssertNil(got, "[\(name)] expected null, got \(String(describing: got))")
@@ -406,7 +569,7 @@ final class AgentChoicesTests: XCTestCase {
         guard case .choice? = turn else { return XCTFail("expected a choice turn, got \(String(describing: turn))") }
     }
 
-    /// 답했거나(다음 글이 있음) 사람 글 · 내 글 · 빈 목록이면 nil.
+    /// 답했거나(카드 = 내 번호, 직접 답변 = 내 글 아무거나) 사람 글 · 내 글 · 빈 목록이면 nil.
     func testOpenTurnNilWhenAnsweredHumanMineOrEmpty() {
         XCTAssertNil(AgentChoices.openTurn([rec(1, bot, turnCard), rec(2, me, "2")], roster: roster, myDevice: me))
         XCTAssertNil(AgentChoices.openTurn([rec(1, bot, turnAsk), rec(2, me, "처리 중이에요")], roster: roster, myDevice: me))
@@ -415,8 +578,28 @@ final class AgentChoicesTests: XCTestCase {
         XCTAssertNil(AgentChoices.openTurn([], roster: roster, myDevice: me))
     }
 
-    /// 시스템 줄은 건너뛰고 마지막 저장 글의 seq 를 준다.
-    func testOpenTurnSkipsSystemRowsAndKeepsTheLastStoredSeq() {
+    /// #1009(§9.4): 차례의 seq 는 **질문 글**의 seq 다 — 뒤에 에이전트의 일반 글·남의 글·첨부가 쌓여도 그대로 열려 있고 마지막 글의 seq 가 아니다.
+    func testOpenTurnKeepsTheQuestionSeqAfterLaterMessages() {
+        let after = [rec(2, bot, "한 줄 더"), rec(3, other, "음"), rec(4, bot, "photo.jpg", kind: .attachment)]
+        XCTAssertEqual(AgentChoices.openTurn([rec(1, bot, turnCard)] + after, roster: roster, myDevice: me),
+                       .choice(seq: 1, answer: AgentChoices.RoomAnswer(mode: .one, count: 2, number: 2, label: "(권장) 웹부터 구현")))
+        XCTAssertEqual(AgentChoices.openTurn([rec(1, bot, turnAsk)] + after, roster: roster, myDevice: me),
+                       .ask(seq: 1, question: "정부24 신청내역의 처리 상태를 알려 주세요."))
+        // 답이 아닌 내 글은 카드를 닫지 않지만(§9.1), 직접 답변은 내 글이면 무엇이든 닫는다(§9.3 — 첨부 포함).
+        XCTAssertEqual(AgentChoices.openTurn([rec(1, bot, turnCard), rec(2, me, "잠깐만")], roster: roster, myDevice: me)?.seq, 1)
+        XCTAssertNil(AgentChoices.openTurn([rec(1, bot, turnAsk), rec(2, me, "photo.jpg", kind: .attachment)], roster: roster, myDevice: me))
+        // 새 질문이 오면 차례는 새 질문으로 옮긴다.
+        XCTAssertEqual(AgentChoices.openTurn([rec(1, bot, turnCard), rec(2, bot, "중간 보고"), rec(3, bot, turnAsk)], roster: roster, myDevice: me)?.seq, 3)
+        // 시작 시점(§9.5) 전의 질문은 마지막 저장 글일 때만 — 뒤에 글이 오면 차례가 없다.
+        XCTAssertEqual(AgentChoices.openTurn([rec(1, bot, turnCard, at: legacy)], roster: roster, myDevice: me)?.seq, 1)
+        XCTAssertNil(AgentChoices.openTurn([rec(1, bot, turnCard, at: legacy), rec(2, bot, "한 줄 더")], roster: roster, myDevice: me))
+        XCTAssertNil(AgentChoices.openTurn([rec(1, bot, turnAsk, at: legacy), rec(2, bot, "한 줄 더")], roster: roster, myDevice: me))
+        // 질문이 아닌 옛 글을 만나면 그 앞은 더 훑지 않는다(§9.5 — 옛 질문이 한꺼번에 다시 열리지 않게).
+        XCTAssertNil(AgentChoices.openTurn([rec(1, bot, turnCard), rec(2, bot, "한 줄 더", at: legacy)], roster: roster, myDevice: me))
+    }
+
+    /// 시스템 줄은 건너뛰고 질문 글의 seq 를 준다.
+    func testOpenTurnSkipsSystemRowsAndKeepsTheQuestionSeq() {
         let turn = AgentChoices.openTurn([rec(1, bot, turnAsk), rec(2, "relay", "입장", kind: .system)], roster: roster, myDevice: me)
         XCTAssertEqual(turn?.seq, 1)
         // 서비스 봇(플릿 알림)은 serviceActors 로 넘겼을 때만.

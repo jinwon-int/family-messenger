@@ -51,6 +51,13 @@ extension Strings {
     static func choiceAnswered(_ numbers: [Int], labels: [String]) -> String {
         "✓ \(choiceNumberList(numbers))번 선택 — \(labels.joined(separator: " · "))"
     }
+    // 「답변 안 함」(#1009, 규격 §9.2): 열린 카드·직접 답변 카드의 둘째 버튼 — `답변 안 함` 한 줄(Core `AgentChoices.dismissText`)을 내 글로
+    // 보내 질문을 닫는다. 웹 strings.choices.dismiss · dismissLabel · dismissed 와 같은 말.
+    static let choiceDismiss = "답변 안 함"
+    /// 접근성 힌트(웹은 aria-label): 버튼 글자는 그대로 읽고 무엇을 하는지 덧붙인다.
+    static let choiceDismissHint = "답하지 않고 이 질문 닫기"
+    /// 「답변 안 함」으로 닫은 뒤 카드 대신 한 줄.
+    static let choiceDismissed = "— 답변 안 함"
     /// 접근성: 행 = 「N번: 라벨」(+ 「, 권장」).
     static func choiceRowA11y(_ number: Int, label: String, recommended: Bool) -> String {
         recommended ? "\(number)번: \(label), \(choiceRecommended)" : "\(number)번: \(label)"
