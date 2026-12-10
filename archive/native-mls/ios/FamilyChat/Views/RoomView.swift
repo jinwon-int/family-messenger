@@ -721,14 +721,23 @@ struct RoomView: View {
         _ = await model.send(room: room, text: text)
     }
 
-    /// #1009(규격 §9.2): 카드의 [답변 안 함] = `답변 안 함` 한 줄(`AgentChoices.dismissText`)을 내 글로 — 카드 「보내기」와 같은 전송 경로
+    /// #1009(규격 §9.2): 카드의 [답변 안 함] = 질문 인용 줄 + `답변 안 함`(`AgentChoices.composeDismiss`)을 내 글로 — 카드 「보내기」와 같은 전송 경로
     /// (`model.send`, 와이어·봇 무변경). 보내는 동안 그 카드(선택지 · 직접 답변)는 비활성 — 보낸 글이 저장소에 오르면 상태 규칙으로 선택 카드는
     /// dismissed, 직접 답변은 닫힘이 된다(실패하면 다시 누를 수 있다). 내 다른 기기에서도 같이 닫히고 에이전트도 글로 안다.
     private func dismissQuestion(_ seq: Int64) async {
         guard isReady, haltedReason == nil, !choiceSending.contains(seq) else { return }
         choiceSending.insert(seq)
         defer { choiceSending.remove(seq) }
-        _ = await model.send(room: room, text: AgentChoices.dismissText)
+        // 어느 질문을 닫는지 인용 줄로 싣는다(§9.2 보낼 글) — 열린 선택 카드면 종류·개수, 아니면 직접 답변 질문 한 줄.
+        let text: String
+        if let card = choiceCards[seq], card.state == .open {
+            text = card.choices.composeDismiss()
+        } else if let question = askQuestion(seq) {
+            text = AgentChoices.composeDismiss(ask: question)
+        } else {
+            text = AgentChoices.dismissText
+        }
+        _ = await model.send(room: room, text: text)
     }
 
     /// #954 보고서 카드 접힘(글 seq 별) 바인딩.

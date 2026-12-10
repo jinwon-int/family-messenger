@@ -279,6 +279,43 @@ class AgentChoicesTest {
         assertEquals(AgentChoices.State.Open, AgentChoices.cards(listOf(agent(1), me(2, question)))[0]!!.state, "내 글의 머리줄은 질문이 아니다")
     }
 
+    // §9.2 보낼 글 — 공유 벡터 `dismissCompose`(웹 `composeDismiss`). 보낸 글은 다시 「답변 안 함」으로 판정된다(왕복).
+    @Test fun dismissComposeVectors() {
+        val cases = fixture["dismissCompose"] as List<*>
+        assertTrue(cases.size >= 6, "dismissCompose 벡터가 6개 이상")
+        val kinds = mutableSetOf<String>()
+        for (c in cases) {
+            c as Map<*, *>
+            val name = c["name"] as String
+            val question = c["question"] as Map<*, *>?
+            val kind = if (question == null) "none" else question["kind"] as String
+            val sent = if (question == null) {
+                AgentChoices.DISMISS_TEXT // 질문을 모르면 한 줄만
+            } else if (kind == "choice") {
+                AgentChoices.composeDismiss(
+                    if (question["mode"] == "many") AgentChoices.Mode.MANY else AgentChoices.Mode.ONE,
+                    (question["count"] as Number).toInt(),
+                )
+            } else {
+                AgentChoices.composeDismissAsk(question["ask"] as String)
+            }
+            kinds += kind
+            assertEquals(c["expected"] as String, sent, name)
+            assertTrue(AgentChoices.isDismiss(sent), "$name — 왕복")
+        }
+        assertEquals(setOf("choice", "ask", "none"), kinds)
+    }
+
+    // §9.2 — 선택 카드의 인용 줄에는 선택지 라벨이 실리지 않는다(승인 문구가 내 글에 들어가지 않게). 인용 꼴은 답 판정으로 읽히지 않는다.
+    @Test fun dismissQuoteCarriesNoOptionLabel() {
+        val choices = AgentChoices.parse("**[답변 필요]** 하나만 선택\n1. (권장) #39 relay 머지\n2. 보류")!!
+        val sent = AgentChoices.composeDismiss(choices.mode, choices.items.size)
+        assertEquals("> [답변 필요] 하나만 선택 · 2개\n답변 안 함", sent)
+        for (item in choices.items) assertTrue(!sent.contains(item.label), item.label)
+        assertNull(AgentChoices.answer(choices, sent))
+        assertTrue(AgentChoices.isDismiss(sent))
+    }
+
     // §9.2 — 공유 벡터 `dismiss`(웹 `isDismissReply`).
     @Test fun dismissVectors() {
         val cases = fixture["dismiss"] as List<*>

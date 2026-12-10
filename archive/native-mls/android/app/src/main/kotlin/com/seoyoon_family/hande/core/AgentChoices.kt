@@ -305,15 +305,42 @@ data class AgentChoices(
          */
         const val STICKY_SINCE_MS = 1_796_828_400_000L
 
-        /** [답변 안 함] 버튼이 보내는 글(§9.2). 손으로 친 같은 글도 같은 판정이다. */
+        /** 「답변 안 함」 한 줄(§9.2). 손으로 친 이 글도 같은 판정이다. 버튼은 앞에 질문 인용 줄을 붙여 보낸다([composeDismiss]). */
         const val DISMISS_TEXT = "답변 안 함"
 
         /**
-         * 내 글이 「답변 안 함」인가(§9.2 — 공유 벡터 `dismiss`, 웹 `isDismissReply`): 양끝의 스페이스·탭·`\r`·`\n` 을 지우고, 끝의 `.` 하나를 떼고,
-         * 스페이스·탭을 모두 지운 글이 `답변안함` 이거나 영문 소문자로 `noanswer` 일 때만. 줄바꿈이 든 글·말이 더 붙은 글은 아니다.
+         * [답변 안 함] 버튼이 보내는 글 — 선택 카드(§9.2 「보낼 글」, 공유 벡터 `dismissCompose` — 웹 `composeDismiss` 와 같은 글):
+         * `> [답변 필요] 하나만 선택 · 3개` + 줄바꿈 + `답변 안 함`(MANY 는 「여러 개 선택」). 어느 질문을 닫는지 글만으로 알게 한다 —
+         * 인용 없이 나가면 에이전트가 지금 하던 일에 대한 말로 읽었다. 선택지 **라벨은 싣지 않는다**: 승인 문구가 든 항목이 내 글에 실리면
+         * 그 항목을 고른 것으로 읽힐 수 있다. 방에 열린 질문은 가장 최근 하나뿐이라(§9.1) 종류·개수만으로 그 질문을 가리킨다.
+         */
+        fun composeDismiss(mode: Mode, count: Int): String =
+            "> [답변 필요] ${if (mode == Mode.MANY) "여러 개 선택" else "하나만 선택"} · ${count}개\n$DISMISS_TEXT"
+
+        private val DISMISS_ASK_SPACES = Regex("[ \\t\\r\\n]+")
+
+        /**
+         * [답변 안 함] 버튼이 보내는 글 — 직접 답변(§9.2): `> [직접 답변] <질문 한 줄>` + 줄바꿈 + `답변 안 함`.
+         * 질문은 연속 공백(스페이스·탭·`\r`·`\n`)을 한 칸으로 줄이고 양끝 공백을 뗀 한 줄. 비면 `답변 안 함` 한 줄만.
+         */
+        fun composeDismissAsk(ask: String): String {
+            val line = ask.replace(DISMISS_ASK_SPACES, " ").trim { it == ' ' }
+            return if (line.isEmpty()) DISMISS_TEXT else "> [직접 답변] $line\n$DISMISS_TEXT"
+        }
+
+        /** 인용 줄(§9.2): 왼쪽 스페이스·탭 뒤 `>` 로 시작하는 줄. */
+        private fun quoteLine(line: String) = line.trimStart { spaceChar(it) }.startsWith(">")
+
+        /**
+         * 내 글이 「답변 안 함」인가(§9.2 — 공유 벡터 `dismiss`, 웹 `isDismissReply`): 먼저 글 **앞**의 인용 줄(`>` 로 시작)과 공백뿐인 줄을
+         * 뗀다(버튼이 붙인 질문 인용). 남은 글의 양끝 스페이스·탭·`\r`·`\n` 을 지우고, 끝의 `.` 하나를 떼고, 스페이스·탭을 모두 지운 글이
+         * `답변안함` 이거나 영문 소문자로 `noanswer` 일 때만. 인용 줄만 있는 글·줄바꿈이 든 글·말이 더 붙은 글·뒤에 인용이 붙은 글은 아니다.
          */
         fun isDismiss(text: String): Boolean {
-            var t = text.trim { trimChar(it) }
+            val lines = text.replace("\r\n", "\n").split("\n")
+            var start = 0
+            while (start < lines.size && (quoteLine(lines[start]) || blankLine(lines[start]))) start++
+            var t = lines.subList(start, lines.size).joinToString("\n").trim { trimChar(it) }
             if (t.endsWith('.')) t = t.dropLast(1)
             t = t.filterNot { spaceChar(it) }
             return t == "답변안함" || t.lowercase(Locale.ROOT) == "noanswer"

@@ -85,7 +85,11 @@ test('#1009 「답변 안 함」: 카드·직접 답변 카드의 둘째 버튼�
   assert.equal(strings.choices.dismiss, '답변 안 함');
   assert.equal(strings.choices.dismissed, '— 답변 안 함');
   assert.ok(strings.choices.dismissLabel.length > 0);
-  assert.match(app, /onDismiss: \(\) => sendText\(DISMISS_TEXT\),/);
+  // 어느 질문을 닫는지 인용 줄로 싣는다(§9.2 보낼 글) — 인용 없이 나가면 에이전트가 지금 하던 일에 대한 말로 읽었다.
+  assert.match(app, /onDismiss: \(question\) => sendText\(composeDismiss\(question\)\),/);
+  assert.match(ui, /\{ kind: 'choice', mode: one \? 'one' : 'many', count: items\.length \}/, '선택 카드: 종류·개수만 넘긴다(라벨 없음)');
+  assert.match(ui, /\{ kind: 'ask', ask: choice\.ask \}/, '직접 답변 카드: 질문 한 줄');
+  assert.match(ui, /onDismiss\(question\)/);
   assert.match(ui, /'data-testid': 'turn-dismiss'/);
   assert.match(ui, /class: 'choice-actions turn-actions' \}, send, skip\)/, '선택 카드: [보내기] 옆');
   assert.match(ui, /class: 'turn-actions' \}, write, skip\)/, '직접 답변 카드: [답 쓰기] 옆');
