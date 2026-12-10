@@ -148,6 +148,24 @@ final class ScrollFollowTests: XCTestCase {
         XCTAssertLessThan(n, TimelineTail.rows, "the window is smaller than the eager tail")
     }
 
+    /// #927 E3: 화면 보고 전의 기본값은 E2 창보다 좁다 — 진입 직후 최신 몇 행만 트리에 남고, 나머지는 화면에 걸쳤다는 보고가 올린다.
+    func testUnreportedAccessibilityWindowIsNarrowerThanTheLegacyWindow() {
+        let keep = TimelineTail.unreportedAccessibleRows
+        let ids = Array(Int64(1)...Int64(TimelineTail.rows))
+        let hidden = TimelineTail.accessibilityHidden(ids: ids, keep: keep)
+        XCTAssertEqual(hidden.count, TimelineTail.rows - keep)
+        XCTAssertFalse(hidden.contains(ids.last!), "the newest row stays accessible before any report")
+        XCTAssertFalse(hidden.contains(ids[ids.count - keep]))
+        XCTAssertTrue(hidden.contains(ids[ids.count - keep - 1]))
+        XCTAssertTrue(TimelineTail.accessibilityHidden(ids: ids).isSubset(of: hidden), "everything the legacy window hides is hidden here too")
+        XCTAssertLessThan(keep, TimelineTail.accessibleRows)
+        XCTAssertGreaterThan(keep, 0, "the newest rows must not drop out of the tree while reports are pending")
+        XCTAssertEqual(TimelineTail.accessibilityHidden(ids: ids, keep: 0).count, ids.count)
+        XCTAssertEqual(TimelineTail.accessibilityHidden(ids: ids, keep: -3).count, ids.count, "a negative keep is treated as zero")
+        XCTAssertGreaterThan(TimelineTail.onScreenThreshold, 0)
+        XCTAssertLessThan(TimelineTail.onScreenThreshold, 0.01, "a report many screens tall still counts as on screen when a part shows")
+    }
+
     /// #497 A6: 진입 때 보이는 기본 창(`AppModel.timelineLimit` 행)은 전부 꼬리(실제 높이) — LazyVStack 미배치 행 추정치가 없다.
     /// lazy 부분은 #472 페이징으로 과거 글을 위에 붙인 뒤에만 생긴다.
     func testDefaultWindowIsEntirelyEager() {
