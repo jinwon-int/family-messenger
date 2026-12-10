@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseChoices, choiceReply, composeChoice, choiceState, choiceKeyAction, choiceKeyInput, choiceToggle, choiceAnswer, roomAnswerNeeded, roomAskNeeded } from '../agent-choices.js';
+import { parseChoices, choiceReply, composeChoice, choiceState, choiceKeyAction, choiceKeyInput, choiceToggle, choiceAnswer, roomAnswerNeeded, roomAskNeeded, openTurn, isDismissReply, DISMISS_TEXT, STICKY_SINCE_MS } from '../agent-choices.js';
 import { installShortcuts } from '../shortcuts.js';
 
 const vectors = JSON.parse(readFileSync(new URL('../../../tests/fixtures/agent-choices-vectors.json', import.meta.url), 'utf8'));
@@ -76,12 +76,12 @@ for (const v of vectors.answer) {
   });
 }
 
-test('choiceState: one 모드에서 번호 둘을 보낸 답은 closed(null)', () => {
+test('choiceState: one 모드에서 번호 둘을 보낸 글은 답이 아니다 — 카드는 열린 채 남는다(§9.1)', () => {
   const entries = [
     {key: 'a', kind: 'text', isAgent: true, isMe: false, body: '**[답변 필요]** 하나만 선택\n1. A\n2. B'},
     {key: 'b', kind: 'text', isAgent: false, isMe: true, body: '1, 2'},
   ];
-  assert.equal(choiceState(entries, 0), null);
+  assert.equal(choiceState(entries, 0).state, 'open');
   entries[1].body = '2';
   assert.deepEqual(choiceState(entries, 0).numbers, [2]);
 });
@@ -167,8 +167,8 @@ test('state: 내 답이 여러 번호면 answered(오름차순 목록) + 라벨�
     assert.deepEqual(s.numbers, [1, 3], reply);
     assert.deepEqual(s.labels, ['유지', '보류'], reply);
   }
-  assert.equal(choiceState([agent('b'), mine('c', '1, 4')], 0), null);   // 하나라도 범위 밖이면 closed
-  assert.equal(choiceState([agent('b'), mine('c', '1,')], 0), null);
+  assert.equal(choiceState([agent('b'), mine('c', '1, 4')], 0).state, 'open');   // 하나라도 범위 밖이면 답이 아니다 — 열린 채(§9.1)
+  assert.equal(choiceState([agent('b'), mine('c', '1,')], 0).state, 'open');
 });
 
 test('state: 카드가 보낸 줄 형식(compose)이 다음 내 글이면 answered(#624)', () => {
@@ -181,14 +181,14 @@ test('state: 카드가 보낸 줄 형식(compose)이 다음 내 글이면 answer
   assert.deepEqual(s.labels, ['유지', '보류']);
   // 라벨 글은 비교하지 않는다 — 손으로 친 `2. 아무 말` 도 answered([2]).
   assert.deepEqual(choiceState([agent('b'), mine('c', '2. 아무 말')], 0)?.numbers, [2]);
-  assert.equal(choiceState([agent('b'), mine('c', '1. 유지\n그리고 빨리요')], 0), null);
+  assert.equal(choiceState([agent('b'), mine('c', '1. 유지\n그리고 빨리요')], 0).state, 'open');
 });
 
-test('state: 범위 밖 번호·다른 글·남의 글·첨부는 closed(null)', () => {
-  assert.equal(choiceState([agent('b'), mine('c', '4')], 0), null);
-  assert.equal(choiceState([agent('b'), mine('c', '2번으로 할게')], 0), null);
-  assert.equal(choiceState([agent('b'), other('c', '2')], 0), null);
-  assert.equal(choiceState([agent('b'), { key: 'c', kind: 'attachment', isMe: true, body: '' }], 0), null);
+test('state: 범위 밖 번호·다른 글·남의 글·첨부는 카드를 닫지 않는다(§9.1 — 옛 §2 는 closed)', () => {
+  assert.equal(choiceState([agent('b'), mine('c', '4')], 0).state, 'open');
+  assert.equal(choiceState([agent('b'), mine('c', '2번으로 할게')], 0).state, 'open');
+  assert.equal(choiceState([agent('b'), other('c', '2')], 0).state, 'open');
+  assert.equal(choiceState([agent('b'), { key: 'c', kind: 'attachment', isMe: true, body: '' }], 0).state, 'open');
 });
 
 test('state: 복호화 실패·시스템 줄은 건너뛴다(iOS 와 같다)', () => {
@@ -196,8 +196,39 @@ test('state: 복호화 실패·시스템 줄은 건너뛴다(iOS 와 같다)', (
   assert.deepEqual(choiceState([agent('b'), { key: 's', kind: 'system', isMe: false, body: 'x' }, mine('c', '2')], 0)?.numbers, [2]);
 });
 
-test('state: 「바로 다음」만 본다 — 남의 글 뒤의 내 `N` 은 closed', () => {
-  assert.equal(choiceState([agent('b'), other('c', '저는 1'), mine('d', '1')], 0), null);
+test('state: 「바로 다음」이 아니어도 답이다 — 남의 글 뒤의 내 `N` 은 answered, by 는 그 글의 위치(§9.1)', () => {
+  const s = choiceState([agent('b'), other('c', '저는 1'), mine('d', '1')], 0);
+  assert.equal(s.state, 'answered');
+  assert.deepEqual(s.numbers, [1]);
+  assert.equal(s.by, 2);
+});
+
+test('state: 「답변 안 함」은 dismissed — 답과 가운데 먼저 온 것이 이긴다(§9.2)', () => {
+  const s = choiceState([agent('b'), agent('x', '한 줄 더 보고합니다.'), mine('c', DISMISS_TEXT), mine('d', '1')], 0);
+  assert.equal(s.state, 'dismissed');
+  assert.equal(s.by, 2);
+  assert.equal(s.choices.items.length, 3);
+  assert.equal(choiceState([agent('b'), mine('c', '1'), mine('d', DISMISS_TEXT)], 0).state, 'answered');
+  assert.equal(isDismissReply(DISMISS_TEXT), true);
+  assert.equal(isDismissReply(undefined), false);
+});
+
+test('state: 새 질문이 오면 앞 질문은 닫힌다 — 방에 열린 질문은 많아야 하나(§9.1)', () => {
+  const entries = [agent('a'), agent('p', '중간 보고'), agent('b', '**[답변 필요]** 하나만 선택\n1. 가\n2. 나')];
+  assert.equal(choiceState(entries, 0), null);
+  assert.equal(choiceState(entries, 2).state, 'open');
+  assert.equal(openTurn(entries).key, 'b');
+  assert.equal(choiceState([agent('a'), agent('q', '**[직접 답변]** 주소?')], 0), null);   // 직접 답변도 새 질문
+});
+
+test('state: 시작 시점 전의 글은 옛 §2 그대로 — 바로 다음 글만 본다(§9.5)', () => {
+  const old = { ...agent('a'), ts: STICKY_SINCE_MS - 1 };
+  assert.equal(choiceState([old], 0).state, 'open');
+  assert.equal(choiceState([old, agent('p', '한 줄 더')], 0), null);
+  assert.equal(choiceState([old, mine('c', '잠깐'), mine('d', '1')], 0), null);
+  assert.deepEqual(choiceState([old, mine('c', '2')], 0).numbers, [2]);
+  assert.equal(choiceState([{ ...old, ts: STICKY_SINCE_MS }, agent('p', '한 줄 더')], 0).state, 'open');
+  assert.equal(STICKY_SINCE_MS, Date.parse('2026-12-10T00:00:00+09:00'));
 });
 
 test('state: 선택지 없는 글·사람 글·에이전트 첨부는 null', () => {
@@ -214,7 +245,7 @@ test('state: 머리줄 없는 끝 목록은 단서어가 있어도 카드가 없
 
 test('state: isMine 판정을 바꿔 끼울 수 있다(같은 사람의 다른 기기)', () => {
   const entries = [agent('b'), { key: 'c', kind: 'text', isAgent: false, isMe: false, sender: 'mom-iphone-1', body: '3' }];
-  assert.equal(choiceState(entries, 0), null);
+  assert.equal(choiceState(entries, 0).state, 'open');   // 남의 글은 답이 아니다 — 열린 채
   const s = choiceState(entries, 0, (e) => e.sender?.startsWith('mom-'));
   assert.equal(s.state, 'answered');
   assert.deepEqual(s.numbers, [3]);
@@ -389,15 +420,45 @@ test('state: 서비스 봇이라도 머리줄 없는 목록·사람 글은 카�
   assert.equal(choiceState([{ ...fleet('a'), isService: false }], 0), null);   // 사람 글
 });
 
-// ---- #870 방 목록 「답변 필요」(규격 §7) — 공유 벡터 roomList ----
-test('공유 벡터 roomList 가 실렸다', () => {
-  assert.ok(vectors.roomList.length >= 12);
-  assert.ok(vectors.roomList.some((v) => v.expected === null));
-  assert.ok(vectors.roomList.some((v) => v.expected && v.expected.mode === 'many'));
+// ---- #1009 「답변 안 함」 판정(규격 §9.2) — 공유 벡터 dismiss ----
+test('공유 벡터 dismiss 가 실렸다', () => {
+  assert.ok(vectors.dismiss.length >= 18);
+  assert.ok(vectors.dismiss.some((v) => v.expected === true) && vectors.dismiss.some((v) => v.expected === false));
+  assert.equal(vectors.stickySince, STICKY_SINCE_MS);
 });
 
-for (const v of vectors.roomList) {
-  test(`roomList: ${v.name}`, () => {
+for (const v of vectors.dismiss) {
+  test(`dismiss: ${JSON.stringify(v.text)} → ${v.expected}`, () => {
+    assert.equal(isDismissReply(v.text), v.expected);
+  });
+}
+
+// ---- #1009 답할 때까지 열림(규격 §9.1) — 공유 벡터 stickyState: {state, numbers?, by?} 만 비교한다 ----
+test('공유 벡터 stickyState 가 실렸다', () => {
+  assert.ok(vectors.stickyState.length >= 35);
+  for (const state of ['open', 'answered', 'dismissed']) assert.ok(vectors.stickyState.some((v) => v.expected?.state === state), state);
+  assert.ok(vectors.stickyState.some((v) => v.expected === null));
+  assert.ok(vectors.stickyState.some((v) => v.entries.some((e) => typeof e.ts === 'number' && e.ts < STICKY_SINCE_MS)));
+});
+
+for (const v of vectors.stickyState) {
+  test(`stickyState: ${v.name}`, () => {
+    const st = choiceState(v.entries, v.index);
+    const got = st === null ? null : {state: st.state, ...(st.numbers ? {numbers: st.numbers} : {}), ...(st.by === undefined ? {} : {by: st.by})};
+    assert.deepEqual(got, v.expected);
+  });
+}
+
+// ---- #870 방 목록 「답변 필요」(규격 §7 · §9.4) — 공유 벡터 stickyRoomList ----
+// 옛 묶음 roomList·roomListAsk 는 iOS·Android 가 §9 로 옮겨 올 때까지 그 두 앱이 쓴다(#1009) — 웹은 더 돌리지 않는다.
+test('공유 벡터 stickyRoomList 가 실렸다', () => {
+  assert.ok(vectors.stickyRoomList.length >= 20);
+  assert.ok(vectors.stickyRoomList.some((v) => v.expected === null));
+  assert.ok(vectors.stickyRoomList.some((v) => v.expected && v.expected.mode === 'many'));
+});
+
+for (const v of vectors.stickyRoomList) {
+  test(`stickyRoomList: ${v.name}`, () => {
     assert.deepEqual(roomAnswerNeeded(v.entries), v.expected);
   });
 }
@@ -407,15 +468,22 @@ test('roomAnswerNeeded: 배열이 아니면 null', () => {
   assert.equal(roomAnswerNeeded(null), null);
 });
 
-// ---- 4차-3 결정 4(#954) 방 목록 「답변 필요」 — 직접 답변(규격 §7.1) — 공유 벡터 roomListAsk ----
-test('공유 벡터 roomListAsk 가 실렸다', () => {
-  assert.ok(vectors.roomListAsk.length >= 15);
-  assert.ok(vectors.roomListAsk.some((v) => v.expected === null));
-  assert.ok(vectors.roomListAsk.some((v) => v.expected && typeof v.expected.ask === 'string'));
+// ---- 4차-3 결정 4(#954) 방 목록 「답변 필요」 — 직접 답변(규격 §7.1 · §9.3) — 공유 벡터 stickyRoomListAsk ----
+test('공유 벡터 stickyRoomListAsk 가 실렸다', () => {
+  assert.ok(vectors.stickyRoomListAsk.length >= 15);
+  assert.ok(vectors.stickyRoomListAsk.some((v) => v.expected === null));
+  assert.ok(vectors.stickyRoomListAsk.some((v) => v.expected && typeof v.expected.ask === 'string'));
 });
 
-for (const v of vectors.roomListAsk) {
-  test(`roomListAsk: ${v.name}`, () => {
+for (const v of vectors.stickyRoomListAsk) {
+  test(`stickyRoomListAsk: ${v.name}`, () => {
+    assert.deepEqual(roomAskNeeded(v.entries), v.expected);
+  });
+}
+
+// 옛 묶음의 「질문 글 하나만 있는 방」 사례는 §9 에서도 같은 답이다 — 판정(머리줄·표시 줄 읽기)이 바뀌지 않았는지 지킨다.
+for (const v of vectors.roomListAsk.filter((x) => x.entries.length <= 1)) {
+  test(`roomListAsk(한 글짜리): ${v.name}`, () => {
     assert.deepEqual(roomAskNeeded(v.entries), v.expected);
   });
 }

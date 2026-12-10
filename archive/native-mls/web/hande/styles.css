@@ -1107,7 +1107,12 @@ main.shell[data-view="room"] .pane-list { display: none; }
 .turn-card .choice-row[aria-checked="true"] { border-color: var(--line); background: color-mix(in srgb, var(--agent) 20%, transparent); }
 .turn-card .choice-check { width: 20px; height: 20px; margin-top: 0; border-radius: 6px; }
 .turn-card[data-mode="one"] .choice-check { border-radius: 50%; }
-.turn-card .turn-actions { display: flex; }
+.turn-card .turn-actions { display: flex; gap: var(--space-2); }
+/* [답변 안 함](#1009): 주 버튼 옆의 조용한 둘째 버튼 — 불(주황)은 주 버튼에만 쓴다. */
+.turn-card .turn-skip { flex: none; min-height: 48px; padding: 0 var(--space-4); border-radius: 16px; background: transparent; color: var(--text-2); border: 1px solid var(--line-strong); font-weight: 600; }
+.turn-card .turn-skip:hover:not(:disabled) { background: var(--surface); color: var(--text); }
+.turn-card .turn-skip:disabled { opacity: 0.55; }
+.bubble .choices-dismissed { color: var(--text-2); }
 .turn-card .turn-action { flex: 1; min-height: 48px; border-radius: 16px; background: var(--brand); color: var(--on-brand); border: none; font-weight: 700; }
 .turn-card .turn-action:active:not(:disabled) { background: var(--brand-strong); }
 .turn-card .turn-action:disabled { background: var(--brand-soft); color: var(--text-2); opacity: 1; }

@@ -224,22 +224,60 @@ function choicesOf(entry) {
 // 규격 §2 「저장된 메시지(텍스트·첨부)」 — 시스템 줄·복호화 실패 줄은 건너뛴다(iOS AgentChoices.cards 와 같다).
 const isStoredMessage = (e) => e != null && (e.kind === 'text' || e.kind === 'attachment');
 
+// ---- §9 답할 때까지 열림 · 「답변 안 함」(#1009) — 공유 벡터 `dismiss`·`stickyState`·`stickyRoomList`·`stickyRoomListAsk` ----
+
+/** §9.5 시작 시점: 질문 글의 시각이 이 값 이상이면 §9, 그 전이면 옛 §2(바로 다음 글만 본다). 2026-12-10 00:00 KST. */
+export const STICKY_SINCE_MS = Date.UTC(2026, 11, 9, 15, 0, 0);
+
+/** [답변 안 함] 버튼이 보내는 글(§9.2). 손으로 친 같은 글도 같은 판정이다. */
+export const DISMISS_TEXT = '답변 안 함';
+
 /**
- * 타임라인 entries[index] 의 선택지 상태(규격 §2).
- *   null                                   — 에이전트 텍스트가 아니거나 선택지가 없거나 `closed`(카드 없음)
- *   {state: 'open', choices}               — 뒤에 메시지가 없다 → 선택 카드
- *   {state: 'answered', numbers, labels, choices} — 바로 다음 메시지가 내 답(번호 목록, #624)
- *                                          → 한 줄 「✓ N번 선택 — 라벨」 / 「✓ 1, 3번 선택 — 라벨1 · 라벨3」
- * @param {{key:string, kind:string, body:string, isAgent:boolean, isService?:boolean, isMe:boolean}[]} entries app.js R.entries
- * @param {number} index
- * @param {(entry) => boolean} [isMine] 「내 것」 판정 — 기본은 app.js 가 계산해 둔 entry.isMe(같은 사람의 다른 기기 포함)
+ * 내 글이 「답변 안 함」인가(§9.2): 양끝의 스페이스·탭·`\r`·`\n` 을 지우고, 끝의 `.` 하나를 떼고, 스페이스·탭을 모두 지운 글이
+ * `답변안함` 이거나 영문 소문자로 `noanswer` 일 때만. 줄바꿈이 든 글·말이 더 붙은 글은 아니다.
  */
-export function choiceState(entries, index, isMine = (e) => Boolean(e?.isMe)) {
-  const entry = entries?.[index];
-  // §6.1: 에이전트 글 + 알림 전용 서비스 봇 글(플릿 알림 ok/hold). 명시 블록만 카드라 다른 알림 봇에는 영향 없다.
-  if (!entry || !(entry.isAgent || entry.isService) || entry.kind !== 'text') return null;
-  let next = null;
-  for (let j = index + 1; j < entries.length; j++) if (isStoredMessage(entries[j])) { next = entries[j]; break; }
+export function isDismissReply(text) {
+  if (typeof text !== 'string') return false;
+  let t = text.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+  if (t.endsWith('.')) t = t.slice(0, -1);
+  t = t.replace(/[ \t]/g, '');
+  return t === '답변안함' || t.toLowerCase() === 'noanswer';
+}
+
+/** 시각을 모르는 글(옛 저장분·벡터)은 §9 로 본다 — 시각이 있고 시작 시점보다 앞설 때만 옛 규칙이다. */
+const isSticky = (entry) => !(typeof entry.ts === 'number' && entry.ts < STICKY_SINCE_MS);
+
+const isAskerText = (e) => e != null && e.kind === 'text' && Boolean(e.isAgent || e.isService);
+
+const asked = new WeakMap();   // entry → {body, text}: 재렌더마다 같은 글을 다시 훑지 않게
+/** 에이전트·알림 봇 글의 첫 「직접 답변」 줄(§8) 한 줄, 없으면 null. 스킬 줄(#834)은 떼고 본다. */
+function askOf(entry) {
+  if (!isAskerText(entry) || entry.isMe) return null;
+  const hit = asked.get(entry);
+  if (hit && hit.body === entry.body) return hit.text;
+  const block = parseBlocks(splitSkills(entry.body).body).find((b) => b.type === 'ask');
+  const text = block ? block.text.replace(/[ \t\n]+/g, ' ').replace(/^ | $/g, '') || null : null;
+  asked.set(entry, {body: entry.body, text});
+  return text;
+}
+
+const MAYBE_QUESTION = /답변|answer/i;   // 머리줄 `[답변 필요]`·표시 `[직접 답변]`(영문 포함)에 반드시 드는 글자 — 없으면 훑지 않는다
+const questions = new WeakMap();   // entry → {body, yes}: 방 목록이 방마다 타임라인을 거슬러 훑으므로 글마다 한 번만 판정한다
+/** 「질문」 = 에이전트·알림 봇의 텍스트 글 가운데 선택 카드(§5) 또는 「직접 답변」 줄(§8)이 든 글. 새 질문은 앞 질문을 대신한다(§9.1). */
+function isQuestion(e) {
+  if (!isAskerText(e)) return false;
+  const hit = questions.get(e);
+  if (hit && hit.body === e.body) return hit.yes;
+  const yes = typeof e.body === 'string' && MAYBE_QUESTION.test(e.body) && (choicesOf(e) !== null || askOf(e) !== null);
+  questions.set(e, {body: e.body, yes});
+  return yes;
+}
+
+/** 옛 §2: M 뒤에 글이 없으면 open, 바로 다음 글이 내 답이면 answered, 그 밖은 closed. 시작 시점 전의 글에만 쓴다(§9.5). */
+function legacyChoiceState(entries, index, isMine) {
+  const entry = entries[index];
+  let next = null, at = -1;
+  for (let j = index + 1; j < entries.length; j++) if (isStoredMessage(entries[j])) { next = entries[j]; at = j; break; }
   // 뒤에 남의 글·첨부가 있으면 무조건 closed — 선택지를 훑을 필요도 없다.
   if (next && !(next.kind === 'text' && isMine(next))) return null;
   const choices = choicesOf(entry);
@@ -247,22 +285,76 @@ export function choiceState(entries, index, isMine = (e) => Boolean(e?.isMe)) {
   if (!next) return {state: 'open', choices};
   const numbers = choiceAnswer(choices, next.body);   // one 모드에서 번호 여럿 → null(closed, #671 PR B)
   if (numbers === null) return null;
-  return {state: 'answered', numbers, labels: numbers.map((n) => choices.items[n - 1].label), choices};
+  return {state: 'answered', numbers, labels: numbers.map((n) => choices.items[n - 1].label), choices, by: at};
 }
 
 /**
- * 방 목록 「답변 필요」(#870, 규격 §7 — 공유 벡터 `roomList`): 방의 마지막 저장 글의 카드가 `open` 이면 그 요약.
- * `open` 은 마지막 글에만 생기므로 방당 최대 1개다. 오너가 답하면(카드·손으로 친 번호) 다음 글이 생겨 null 이 된다.
+ * 타임라인 entries[index] 의 선택지 상태(규격 §9.1 — 시작 시점 전의 글은 옛 §2).
+ *   null                                   — 에이전트 텍스트가 아니거나 선택지가 없거나 `closed`(새 질문이 대신함 · 카드 없음)
+ *   {state: 'open', choices}               — 아직 답하지 않았다 → 선택 카드. 뒤에 에이전트의 일반 글·내 다른 글·남의 글·첨부가 와도 열려 있다.
+ *   {state: 'answered', numbers, labels, choices, by} — 뒤의 내 글 가운데 처음 답 판정에 맞은 글(entries[by])
+ *                                          → 한 줄 「✓ N번 선택 — 라벨」 / 「✓ 1, 3번 선택 — 라벨1 · 라벨3」
+ *   {state: 'dismissed', choices, by}      — 뒤의 내 글이 「답변 안 함」(entries[by]) → 한 줄 「답변 안 함」
+ * 답과 「답변 안 함」 가운데 먼저 온 것이 이긴다.
+ * @param {{key:string, kind:string, body:string, isAgent:boolean, isService?:boolean, isMe:boolean, ts?:number}[]} entries app.js R.entries
+ * @param {number} index
+ * @param {(entry) => boolean} [isMine] 「내 것」 판정 — 기본은 app.js 가 계산해 둔 entry.isMe(같은 사람의 다른 기기 포함)
+ */
+export function choiceState(entries, index, isMine = (e) => Boolean(e?.isMe)) {
+  const entry = entries?.[index];
+  // §6.1: 에이전트 글 + 알림 전용 서비스 봇 글(플릿 알림 ok/hold). 명시 블록만 카드라 다른 알림 봇에는 영향 없다.
+  if (!isAskerText(entry)) return null;
+  if (!isSticky(entry)) return legacyChoiceState(entries, index, isMine);
+  const choices = choicesOf(entry);
+  if (!choices) return null;
+  for (let j = index + 1; j < entries.length; j++) {
+    const e = entries[j];
+    if (!isStoredMessage(e)) continue;
+    if (isQuestion(e)) return null;                      // 새 질문이 대신한다
+    if (e.kind !== 'text' || !isMine(e)) continue;       // 에이전트의 일반 글·남의 글·첨부는 닫지 않는다
+    if (isDismissReply(e.body)) return {state: 'dismissed', choices, by: j};
+    const numbers = choiceAnswer(choices, e.body);       // 내 다른 글(답이 아닌 글)도 닫지 않는다
+    if (numbers !== null) return {state: 'answered', numbers, labels: numbers.map((n) => choices.items[n - 1].label), choices, by: j};
+  }
+  return {state: 'open', choices};
+}
+
+/** 「직접 답변」 질문 entries[index] 가 아직 열려 있는가(§9.3): 새 질문이 오거나 내 글(텍스트·첨부)이 오면 닫힌다. */
+function askOpen(entries, index, isMine = (e) => Boolean(e?.isMe)) {
+  const sticky = isSticky(entries[index]);
+  for (let j = index + 1; j < entries.length; j++) {
+    const e = entries[j];
+    if (!isStoredMessage(e)) continue;
+    if (!sticky) return false;                           // 옛 규칙: 뒤에 저장 글이 하나라도 있으면 닫힘
+    if (isQuestion(e) || isMine(e)) return false;
+  }
+  return true;
+}
+
+/** 방의 가장 최근 질문 글의 위치(없으면 -1). 열린 질문은 여기에만 생기므로 방당 많아야 하나다(§9.1). */
+function latestQuestion(entries) {
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const e = entries[i];
+    if (!isStoredMessage(e)) continue;
+    if (isQuestion(e)) return i;
+    // 시작 시점 전의 글(§9.5)은 마지막 글일 때만 열릴 수 있다 — 질문이 아닌 옛 글을 만나면 그 앞은 더 훑지 않는다.
+    if (!isSticky(e)) return -1;
+  }
+  return -1;
+}
+
+/**
+ * 방 목록 「답변 필요」(#870, 규격 §7 · §9.4 — 공유 벡터 `stickyRoomList`): 방의 가장 최근 질문의 카드가 `open` 이면 그 요약.
+ * 열린 카드는 방당 최대 1개다. 오너가 답하거나(카드·손으로 친 번호) 「답변 안 함」을 보내거나 새 질문이 오면 null 이 된다.
  *   null                                       — 답할 카드가 없다
  *   {mode, count, number, label}               — 대표 항목 = 첫 권장 번호(recommendedNumbers), 없으면 1번
- * @param {{kind:string, body:string, isAgent:boolean, isService?:boolean, isMe:boolean}[]} entries app.js R.entries
+ * @param {{kind:string, body:string, isAgent:boolean, isService?:boolean, isMe:boolean, ts?:number}[]} entries app.js R.entries
  */
 export function roomAnswerNeeded(entries) {
   if (!Array.isArray(entries)) return null;
-  let last = -1;
-  for (let i = entries.length - 1; i >= 0; i--) if (isStoredMessage(entries[i])) { last = i; break; }
-  if (last < 0) return null;
-  const st = choiceState(entries, last);
+  const at = latestQuestion(entries);
+  if (at < 0) return null;
+  const st = choiceState(entries, at);
   if (!st || st.state !== 'open') return null;
   const {items, mode, recommendedNumbers} = st.choices;
   const number = recommendedNumbers?.[0] ?? items[0].number;
@@ -270,45 +362,38 @@ export function roomAnswerNeeded(entries) {
   return {mode, count: items.length, number: item.number, label: item.label};
 }
 
-const asked = new WeakMap();   // entry → {body, text}: 재렌더마다 같은 글을 다시 훑지 않게
-
 /**
- * 방 목록 「답변 필요」 — 직접 답변(§7.1, 4차-3 결정 4 · #954, 공유 벡터 `roomListAsk`): 방의 마지막 저장 글이 에이전트·알림 봇의
- * 글이고 그 안에 「직접 답변」 줄(§8)이 있으면 `{ask: 첫 질문 한 줄}`, 아니면 null. 열린 카드(§7 `roomAnswerNeeded`)가 앞선다 — 호출 쪽이
- * 카드를 먼저 본다. 답하면(내 글이든 남의 글이든) 다음 저장 글이 생겨 null 이 된다. 스킬 줄(#834)은 떼고 본다.
- * @param {{kind:string, body:string, isAgent:boolean, isService?:boolean, isMe:boolean}[]} entries
+ * 방 목록 「답변 필요」 — 직접 답변(§7.1 · §9.3, 4차-3 결정 4 · #954, 공유 벡터 `stickyRoomListAsk`): 방의 가장 최근 질문 글에
+ * 「직접 답변」 줄(§8)이 있고 아직 열려 있으면 `{ask: 첫 질문 한 줄}`, 아니면 null. 열린 카드(§7 `roomAnswerNeeded`)가 앞선다 — 호출 쪽이
+ * 카드를 먼저 본다. 내 글(텍스트·첨부 — 「답변 안 함」 포함)이 오거나 새 질문이 오면 null 이 된다. 스킬 줄(#834)은 떼고 본다.
+ * @param {{kind:string, body:string, isAgent:boolean, isService?:boolean, isMe:boolean, ts?:number}[]} entries
  * @returns {null | {ask: string}}
  */
 export function roomAskNeeded(entries) {
   if (!Array.isArray(entries)) return null;
-  let last = null;
-  for (let i = entries.length - 1; i >= 0; i--) if (isStoredMessage(entries[i])) { last = entries[i]; break; }
-  if (!last || last.kind !== 'text' || last.isMe || !(last.isAgent || last.isService)) return null;
-  const hit = asked.get(last);
-  if (hit && hit.body === last.body) return hit.text === null ? null : {ask: hit.text};
-  const block = parseBlocks(splitSkills(last.body).body).find((b) => b.type === 'ask');
-  const text = block ? block.text.replace(/[ \t\n]+/g, ' ').replace(/^ | $/g, '') || null : null;
-  asked.set(last, {body: last.body, text});
-  return text === null ? null : {ask: text};
+  const at = latestQuestion(entries);
+  if (at < 0) return null;
+  const text = askOf(entries[at]);
+  return text !== null && askOpen(entries, at) ? {ask: text} : null;
 }
 
 /**
  * 방의 열린 「내 차례」 하나(리디자인 4차 1b · #954 조각 ④) — 카드·도크가 함께 쓴다. 새 판정은 없다: 열린 카드(§7 `roomAnswerNeeded`)가
- * 먼저, 없으면 직접 답변(§7.1 `roomAskNeeded`). 둘 다 마지막 저장 글에만 생기므로 방당 많아야 하나다.
+ * 먼저, 없으면 직접 답변(§7.1 `roomAskNeeded`). 둘 다 가장 최근 질문 글에만 생기므로 방당 많아야 하나다(§9.1).
  *   null                                                   — 내 차례가 없다
  *   {kind: 'choice', key, mode, count, number, label}       — 열린 선택 카드(대표 항목 = 첫 권장, 없으면 1번)
  *   {kind: 'ask', key, ask}                                 — 직접 답변 줄(첫 질문 한 줄)
- * @param {{key:string, kind:string, body:string, isAgent:boolean, isService?:boolean, isMe:boolean}[]} entries
+ * `key` 는 그 질문 글의 키다 — 마지막 글이 아닐 수 있다(§9).
+ * @param {{key:string, kind:string, body:string, isAgent:boolean, isService?:boolean, isMe:boolean, ts?:number}[]} entries
  */
 export function openTurn(entries) {
   if (!Array.isArray(entries)) return null;
-  let last = null;
-  for (let i = entries.length - 1; i >= 0; i--) if (isStoredMessage(entries[i])) { last = entries[i]; break; }
-  if (!last) return null;
+  const at = latestQuestion(entries);
+  if (at < 0) return null;
   const answer = roomAnswerNeeded(entries);
-  if (answer) return {kind: 'choice', key: last.key, ...answer};
+  if (answer) return {kind: 'choice', key: entries[at].key, ...answer};
   const ask = roomAskNeeded(entries);
-  return ask ? {kind: 'ask', key: last.key, ask: ask.ask} : null;
+  return ask ? {kind: 'ask', key: entries[at].key, ask: ask.ask} : null;
 }
 
 // ---- 키보드 단축키(#629, 규격 §3.1) — 공유 벡터 `keys` ----

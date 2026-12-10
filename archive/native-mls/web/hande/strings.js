@@ -768,6 +768,10 @@ export const strings = {
     askHint: '입력창에 이 질문을 인용해 둡니다. 답은 평소처럼 씁니다.',
     askWrite: '답 쓰기',
     elsewhere: '다른 기기에서 보냄',
+    // 「답변 안 함」(#1009, 규격 §9.2): 열린 카드·직접 답변 카드의 둘째 버튼 — `답변 안 함` 한 줄을 내 글로 보내 질문을 닫는다.
+    dismiss: '답변 안 함',
+    dismissLabel: '답하지 않고 이 질문 닫기',
+    dismissed: '— 답변 안 함',
     // 도크 한 줄: 「하나만 선택 · 1. (권장) 웹부터 구현」(방향안 1b) — 개수는 카드에 있으니 뺀다.
     dockChoice: ({mode, number, label}) => `${mode === 'many' ? '여러 개 선택' : '하나만 선택'} · ${number}. ${label}`,
     dockJump: '질문으로 가기',

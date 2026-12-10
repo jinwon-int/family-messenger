@@ -15,7 +15,7 @@ import {readReadSeq, writeReadSeq, latestSeq, isUnread} from './read-seq.js';
 import {readConsent, writeConsent, agentsIn, needsConsent} from './agent-consent.js';
 import {isLocalOnlyRoom, forgetRoomKeys, welcomeReplacesRoom, canCloseRoom, isClosedRoom, listedRoomIds} from './local-room.js';
 import {createStatusBoard, applyStatus, clearStatusOnMessage, visibleStatuses} from './status-v1.js';
-import {choiceState, composeChoice, openTurn, roomAnswerNeeded, roomAskNeeded} from './agent-choices.js';
+import {choiceState, composeChoice, DISMISS_TEXT, openTurn, roomAnswerNeeded, roomAskNeeded} from './agent-choices.js';
 import {createWorkerBridge} from './worker-bridge.js';
 import {createRelay} from './relay.js';
 import {createPreviewSites} from './preview-sites.js';
@@ -260,6 +260,8 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
         // 링크·미리보기 카드 대상(#690): 사이트 목록이 오면 링크 집합이 바뀌고(key), 링크가 있는 말풍선만 다시 그려진다.
         links: previewSites.current,
         onChoose: (numbers, labels) => sendText(composeChoice(numbers, labels)),
+        // #1009(규격 §9.2): 카드의 [답변 안 함] — `답변 안 함` 한 줄을 내 글로 보낸다(내 다른 기기에서도 같이 닫히고 에이전트도 안다).
+        onDismiss: () => sendText(DISMISS_TEXT),
         // 연결 배너(디자인 2차-A §A4): 릴레이에 닿지 않는 동안 머리 아래 「릴레이에 닿지 않아요 — 연결되면 보낼게요」.
         offline: Boolean(relay.offline || app.offlineAt),
         attachmentPending: R.session.attachmentPending ? {size: 0, onRetry: () => sendAttachment(null)} : null};
@@ -288,8 +290,9 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     R.entries.forEach((e, i) => {
       if (!(e.isAgent || e.isService) || e.kind !== 'text') return;   // 서비스 봇(플릿 알림 ok/hold)도 명시 블록 카드(§6.1)
       const st = choiceState(R.entries, i);
-      // 4차 1b(#954 ④): 답이 이 기기가 아닌 내 다른 기기에서 왔으면 접힌 줄에 「다른 기기에서 보냄」.
-      const elsewhere = st?.state === 'answered' ? answeredElsewhere(R.entries, i) : false;
+      // 4차 1b(#954 ④): 답(또는 「답변 안 함」)이 이 기기가 아닌 내 다른 기기에서 왔으면 접힌 줄에 「다른 기기에서 보냄」.
+      // #1009: 답은 바로 다음 글이 아닐 수 있다 — choiceState 가 준 그 글의 위치(by)를 본다.
+      const elsewhere = st?.state === 'answered' || st?.state === 'dismissed' ? sentElsewhere(R.entries[st.by]) : false;
       if (st) out.set(e.key, {...st, id: `${roomId}\u0000${e.key}`, sending, disabled, elsewhere});
     });
     // 직접 답변(§7.1): 선택 카드가 없는 마지막 에이전트·알림 봇 글의 「직접 답변」 줄 → 「내 차례」 카드(답 쓰기).
@@ -297,14 +300,9 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     if (turn?.kind === 'ask' && !out.has(turn.key)) out.set(turn.key, {state: 'ask', ask: turn.ask, id: `${roomId}\u0000${turn.key}`, disabled});
     return out;
   }
-  /** entries[i] 바로 다음 저장 글(답)을 이 기기가 아닌 곳에서 보냈는가. */
-  function answeredElsewhere(entries, i) {
-    for (let j = i + 1; j < entries.length; j++) {
-      const e = entries[j];
-      if (e.kind !== 'text' && e.kind !== 'attachment') continue;
-      return Boolean(e.sender) && e.sender !== app.device;
-    }
-    return false;
+  /** 답으로 판정된 글(choiceState 의 by)을 이 기기가 아닌 곳에서 보냈는가. */
+  function sentElsewhere(entry) {
+    return Boolean(entry?.sender) && entry.sender !== app.device;
   }
   /** 「답 쓰기」(4차 1b): 질문을 `> 질문` 한 줄로 작성창 맨 앞에 인용한다 — 이미 있으면 두 번 넣지 않는다. 결과 글을 돌려준다. */
   function quoteIntoDraft(question) {

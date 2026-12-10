@@ -76,7 +76,30 @@ test('app.js: 도크 차례·직접 답변 카드·인용·다른 기기 표시�
   assert.match(app, /onQuote: quoteIntoDraft,/);
   assert.match(app, /out\.set\(turn\.key, \{state: 'ask', ask: turn\.ask,/);
   assert.match(app, /const next = draft\.startsWith\(quote\) \? draft : `\$\{quote\}\$\{draft\}`;/, '같은 인용을 두 번 넣지 않는다');
-  assert.match(app, /return Boolean\(e\.sender\) && e\.sender !== app\.device;/);
+  // #1009: 답은 바로 다음 글이 아닐 수 있다 — choiceState 가 준 위치(by)의 글로 「다른 기기에서 보냄」을 정한다.
+  assert.match(app, /sentElsewhere\(R\.entries\[st\.by\]\)/);
+  assert.match(app, /return Boolean\(entry\?\.sender\) && entry\.sender !== app\.device;/);
+});
+
+test('#1009 「답변 안 함」: 카드·직접 답변 카드의 둘째 버튼이 평소 전송 경로로 한 줄을 보낸다', () => {
+  assert.equal(strings.choices.dismiss, '답변 안 함');
+  assert.equal(strings.choices.dismissed, '— 답변 안 함');
+  assert.ok(strings.choices.dismissLabel.length > 0);
+  assert.match(app, /onDismiss: \(\) => sendText\(DISMISS_TEXT\),/);
+  assert.match(ui, /'data-testid': 'turn-dismiss'/);
+  assert.match(ui, /class: 'choice-actions turn-actions' \}, send, skip\)/, '선택 카드: [보내기] 옆');
+  assert.match(ui, /class: 'turn-actions' \}, write, skip\)/, '직접 답변 카드: [답 쓰기] 옆');
+  assert.match(ui, /if \(choice\.state === 'dismissed'\) \{/, '닫힌 뒤 한 줄로 접힌다');
+  assert.match(ui, /skip\.disabled = locked;/, '보내는 중·쓸 수 없는 방에서는 잠긴다');
+  assert.match(css, /\.turn-card \.turn-skip \{/);
+});
+
+test('#1009 열린 차례는 마지막 글이 아니어도 남는다 — 도크·카드의 키는 질문 글이다', () => {
+  const later = [agent('a', CARD), agent('p', '중간 보고입니다.'), mine('m', '잠깐만요')];
+  assert.deepEqual(openTurn(later), { kind: 'choice', key: 'a', mode: 'one', count: 2, number: 2, label: '(권장) 웹부터 구현' });
+  assert.deepEqual(openTurn([agent('a', ASK), agent('p', '중간 보고입니다.')]), { kind: 'ask', key: 'a', ask: '정부24 신청내역의 처리 상태를 알려 주세요.' });
+  assert.equal(openTurn([...later, mine('d', '답변 안 함')]), null);
+  assert.equal(openTurn([agent('a', ASK), agent('p', '중간 보고입니다.'), mine('d', '답변 안 함')]), null);
 });
 
 test('직접 답변 카드가 열린 동안 본문의 같은 줄은 숨긴다(복사 글은 그대로)', () => {

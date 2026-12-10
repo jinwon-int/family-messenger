@@ -991,7 +991,7 @@ function previewRetry(entry, onRetryPreview) {
 const senderLabel = (name, isAgent) => (isAgent && name ? `${name} · ${strings.chat.agentBadge}` : name);
 
 // ---- 에이전트 선택지 카드(#620, AGENT-CHOICES-V1.md §3) ----
-// 상태(open/answered)는 app.js 가 타임라인에서 계산해 넘긴다(agent-choices.js choiceState). 고른 번호(Set, 복수 선택 #624)는
+// 상태(open/answered/dismissed)는 app.js 가 타임라인에서 계산해 넘긴다(agent-choices.js choiceState). 고른 번호(Set, 복수 선택 #624)는
 // 이 화면만의 상태라 서명에 넣지 않는다: 같은 서명이면 붙어 있는 노드(그 DOM 의 선택)를 그대로 두고, 보내는 중 잠금·방 전환으로 다시 그려질 때는
 // 아래 맵(choice.id = 방 + entry 키)에서 되살린다. 답이 오거나 카드가 닫히면 지운다.
 const choiceSelection = new Map();
@@ -1019,6 +1019,24 @@ function turnHead(kind, who) {
     who ? el('p', { class: 'turn-who' }, who) : null);
 }
 
+/**
+ * [답변 안 함] 버튼(#1009, 규격 §9.2): 평소 전송 경로(app.js onDismiss → sendText)로 `답변 안 함` 한 줄을 보낸다. 보낸 글이 타임라인에 오면
+ * 카드는 dismissed(선택 카드) 또는 닫힘(직접 답변)이 된다. lock(true/false)은 보내는 동안 카드를 잠그고 실패하면 푸는 호출 쪽 손잡이다.
+ */
+function dismissButton(lock, isLocked) {
+  const t = strings.choices;
+  const button = el('button', { type: 'button', class: 'turn-skip', 'data-testid': 'turn-dismiss', 'aria-label': t.dismissLabel, title: t.dismissLabel, onclick: () => {
+    if (isLocked()) return;
+    const screen = button.closest('.room-screen');
+    const onDismiss = screen ? liveProps.get(screen)?.onDismiss : null;
+    if (typeof onDismiss !== 'function') return;
+    lock(true);
+    const unlock = () => lock(false);
+    Promise.resolve(onDismiss()).then((ok) => { if (ok === false) unlock(); }, unlock);
+  } }, t.dismiss);
+  return button;
+}
+
 /** 직접 답변 카드(§8 「직접 답변」 줄 · 4차 1b ②): 질문(굵게 + 밑줄) + 안내 + 「답 쓰기」 — 작성창에 질문을 인용하고 커서를 둔다. */
 function askCard(choice, entry) {
   const t = strings.choices;
@@ -1033,11 +1051,16 @@ function askCard(choice, entry) {
     textarea.focus();
     textarea.setSelectionRange(textarea.value.length, textarea.value.length);
   } }, t.askWrite);
-  return el('div', { class: 'turn-card', 'data-testid': 'ask-card', 'data-turn': 'open', 'data-asker': entry?.isService ? 'service' : 'agent', role: 'group', 'aria-label': t.askKind },
+  let busy = false;   // [답변 안 함]을 누른 뒤 app 의 결과가 올 때까지
+  const skip = dismissButton((on) => { busy = on; if (card.isConnected !== false) paint(); }, () => busy || Boolean(choice.disabled));
+  const card = el('div', { class: 'turn-card', 'data-testid': 'ask-card', 'data-turn': 'open', 'data-asker': entry?.isService ? 'service' : 'agent', role: 'group', 'aria-label': t.askKind },
     turnHead(t.askKind, name ? t.askWho(name) : null),
     el('p', { class: 'turn-question' }, choice.ask),
     el('p', { class: 'turn-hint' }, t.askHint),
-    el('div', { class: 'turn-actions' }, write));
+    el('div', { class: 'turn-actions' }, write, skip));
+  const paint = () => { const locked = busy || Boolean(choice.disabled); write.disabled = locked; skip.disabled = locked; };
+  paint();
+  return card;
 }
 
 function choiceCard(choice, entry = null) {
@@ -1050,6 +1073,13 @@ function choiceCard(choice, entry = null) {
     const line = t.answered(choice.numbers, choice.labels);
     return el('div', { class: 'choices-done', 'data-testid': 'choice-done' },
       el('p', { class: 'choices-answered', 'data-testid': 'choice-answered', title: line }, line),
+      choice.elsewhere ? el('p', { class: 'choices-elsewhere', 'data-testid': 'choice-elsewhere' }, t.elsewhere) : null);
+  }
+  if (choice.state === 'dismissed') {
+    choiceSelection.delete(choice.id);
+    // 「답변 안 함」으로 닫음(#1009, §9.2) — 답한 카드처럼 한 줄로 접힌다.
+    return el('div', { class: 'choices-done', 'data-testid': 'choice-done' },
+      el('p', { class: 'choices-answered choices-dismissed', 'data-testid': 'choice-dismissed' }, t.dismissed),
       choice.elsewhere ? el('p', { class: 'choices-elsewhere', 'data-testid': 'choice-elsewhere' }, t.elsewhere) : null);
   }
   if (choice.state !== 'open') { choiceSelection.delete(choice.id); return null; }
@@ -1073,6 +1103,9 @@ function choiceCard(choice, entry = null) {
   el('span', { class: 'choice-label', 'aria-hidden': 'true' }, item.label),
   recommended.has(item.number) ? el('span', { class: 'pill choice-recommended', 'aria-hidden': 'true' }, t.recommended) : null));
   const send = el('button', { type: 'button', class: 'primary choice-send turn-action', 'data-testid': 'choice-send', onclick: () => submit() }, t.sendIdle);
+  const isLocked = () => busy || Boolean(choice.sending) || Boolean(choice.disabled);
+  // #1009: 고르지 않고 닫는 길 — [보내기] 옆 [답변 안 함]. 보내는 동안은 카드 전체가 잠긴다.
+  const skip = dismissButton((on) => { busy = on; if (card.isConnected !== false) paint(); }, isLocked);
   // 4차 1b: 「내 차례」 머리 — 종류(하나만·여러 개, 알림 봇은 「알림 확인 · 」) + 「누가 기다립니다」. 묻는 쪽 선 색은 data-asker 로.
   const service = Boolean(entry?.isService);
   const name = entry?.senderName || displayName(entry?.sender ?? '');
@@ -1080,9 +1113,8 @@ function choiceCard(choice, entry = null) {
   const card = el('div', { class: 'choices turn-card', role: one ? 'radiogroup' : 'group', 'aria-label': t.region, 'data-testid': 'agent-choices', 'data-mode': one ? 'one' : 'many',
     'data-turn': 'open', 'data-asker': service ? 'service' : 'agent' },
     turnHead(kind, name ? (service ? t.confirmWho(name) : t.chooseWho(name)) : null),
-    el('div', { class: 'choice-list' }, rows), el('div', { class: 'choice-actions turn-actions' }, send),
+    el('div', { class: 'choice-list' }, rows), el('div', { class: 'choice-actions turn-actions' }, send, skip),
     finePointer() ? el('p', { class: 'choice-hint', 'data-testid': 'choice-hint' }, t.keysHint) : null);
-  const isLocked = () => busy || Boolean(choice.sending) || Boolean(choice.disabled);
   const paint = () => {
     const locked = isLocked();
     card.dataset.locked = locked ? 'true' : 'false';
@@ -1092,6 +1124,7 @@ function choiceCard(choice, entry = null) {
       row.disabled = locked;
     }
     send.disabled = locked || selected.size === 0;
+    skip.disabled = locked;
     // 4차 1b: 고르기 전 「고른 뒤 보내기」(비활성) → 「N번 보내기」 → 보내는 중엔 카드 전체 잠김 + 「보내는 중…」.
     const label = busy || choice.sending ? t.sending : selected.size === 0 ? t.sendIdle : t.sendNumber(picked());
     if (send.textContent !== label) send.textContent = label;
@@ -1122,7 +1155,7 @@ function choiceCard(choice, entry = null) {
 }
 
 /**
- * 지금 열린 방의 open 선택지 카드 조작(#629) — open 은 방의 마지막 글에만 생기므로 많아야 하나다. 없으면 null.
+ * 지금 열린 방의 open 선택지 카드 조작(#629) — open 은 방의 가장 최근 질문에만 생기므로 많아야 하나다(§9.1). 없으면 null.
  * @returns {null | {card: () => {count: number, selected: number[], enabled: boolean}, toggle: (n: number) => void, submit: () => void}}
  */
 export function openChoiceCard(root) {
