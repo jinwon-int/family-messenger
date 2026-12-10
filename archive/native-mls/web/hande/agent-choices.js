@@ -229,16 +229,41 @@ const isStoredMessage = (e) => e != null && (e.kind === 'text' || e.kind === 'at
 /** §9.5 시작 시점: 질문 글의 시각이 이 값 이상이면 §9, 그 전이면 옛 §2(바로 다음 글만 본다). 2026-12-10 00:00 KST. */
 export const STICKY_SINCE_MS = Date.UTC(2026, 11, 9, 15, 0, 0);
 
-/** [답변 안 함] 버튼이 보내는 글(§9.2). 손으로 친 같은 글도 같은 판정이다. */
+/** 「답변 안 함」 한 줄(§9.2). 손으로 친 이 글도 같은 판정이다. 버튼은 앞에 질문 인용 줄을 붙여 보낸다([composeDismiss]). */
 export const DISMISS_TEXT = '답변 안 함';
 
+const QUOTE_LINE = /^[ \t]*>/;   // 인용 줄: 왼쪽 스페이스·탭 뒤 `>` 로 시작
+
 /**
- * 내 글이 「답변 안 함」인가(§9.2): 양끝의 스페이스·탭·`\r`·`\n` 을 지우고, 끝의 `.` 하나를 떼고, 스페이스·탭을 모두 지운 글이
- * `답변안함` 이거나 영문 소문자로 `noanswer` 일 때만. 줄바꿈이 든 글·말이 더 붙은 글은 아니다.
+ * [답변 안 함] 버튼이 보내는 글(§9.2 「보낼 글」, 공유 벡터 `dismissCompose`): 어느 질문을 닫는지 인용 줄로 싣고 다음 줄에 `답변 안 함`.
+ *   선택 카드  → `> [답변 필요] 하나만 선택 · 3개\n답변 안 함`(`many` 는 「여러 개 선택」)
+ *   직접 답변  → `> [직접 답변] <질문 한 줄>\n답변 안 함`
+ * 선택지 **라벨은 싣지 않는다** — 승인 문구가 든 항목이 내 글에 실리면 그 항목을 고른 것으로 읽힐 수 있다. 방에 열린 질문은 가장 최근
+ * 하나뿐이라(§9.1) 종류·개수만으로 그 질문을 가리킨다. 질문을 모르면(null) `답변 안 함` 한 줄만.
+ * @param {null | {kind: 'choice', mode?: 'one'|'many', count: number} | {kind: 'ask', ask: string}} question
+ */
+export function composeDismiss(question) {
+  if (question?.kind === 'choice') {
+    return `> [답변 필요] ${question.mode === 'many' ? '여러 개 선택' : '하나만 선택'} · ${question.count}개\n${DISMISS_TEXT}`;
+  }
+  if (question?.kind === 'ask') {
+    const ask = String(question.ask ?? '').replace(/[ \t\r\n]+/g, ' ').replace(/^ | $/g, '');
+    return ask === '' ? DISMISS_TEXT : `> [직접 답변] ${ask}\n${DISMISS_TEXT}`;
+  }
+  return DISMISS_TEXT;
+}
+
+/**
+ * 내 글이 「답변 안 함」인가(§9.2, 공유 벡터 `dismiss`): 먼저 글 **앞**의 인용 줄(`>` 로 시작)과 공백뿐인 줄을 뗀다(버튼이 붙인 질문 인용).
+ * 남은 글의 양끝 스페이스·탭·`\r`·`\n` 을 지우고, 끝의 `.` 하나를 떼고, 스페이스·탭을 모두 지운 글이 `답변안함` 이거나 영문 소문자로
+ * `noanswer` 일 때만. 인용 줄만 있는 글·줄바꿈이 든 글·말이 더 붙은 글·뒤에 인용이 붙은 글은 아니다.
  */
 export function isDismissReply(text) {
   if (typeof text !== 'string') return false;
-  let t = text.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  let start = 0;
+  while (start < lines.length && (QUOTE_LINE.test(lines[start]) || BLANK.test(lines[start]))) start++;
+  let t = lines.slice(start).join('\n').replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
   if (t.endsWith('.')) t = t.slice(0, -1);
   t = t.replace(/[ \t]/g, '');
   return t === '답변안함' || t.toLowerCase() === 'noanswer';

@@ -2041,8 +2041,9 @@ fun RoomScreen(
                                 m, card, enabled = canChoose && choiceSending[m.seq] != true,
                                 picked = choicePicked(card, choicePicks[m.seq].orEmpty()), onPicked = { choicePicks[m.seq] = it },
                                 onSend = { text -> sendChoice(m.seq, text) },
-                                // #1009(§9.2): [답변 안 함] — `답변 안 함` 한 줄을 [보내기]와 같은 길로 보낸다(보내는 동안 카드 잠금).
-                                onDismiss = { sendChoice(m.seq, AgentChoices.DISMISS_TEXT) },
+                                // #1009(§9.2): [답변 안 함] — 질문 인용 줄(종류·개수, 라벨 없음) + `답변 안 함` 을 [보내기]와 같은 길로 보낸다
+                                // (보내는 동안 카드 잠금). 인용 없이 나가면 에이전트가 지금 하던 일에 대한 말로 읽었다.
+                                onDismiss = { sendChoice(m.seq, AgentChoices.composeDismiss(card.choices.mode, card.choices.items.size)) },
                                 sending = choiceSending[m.seq] == true,
                                 // 4차 1b: 답(또는 「답변 안 함」)이 이 기기가 아닌 내 다른 기기에서 왔으면 접힌 줄에 「다른 기기에서 보냄」.
                                 // #1009: 답은 바로 다음 글이 아닐 수 있다 — 카드가 준 그 글의 위치(`card.by`)를 본다(open 이면 null → false).
@@ -2055,8 +2056,8 @@ fun RoomScreen(
                             AskTurnCard(
                                 m, ask.ask, enabled = canChoose && choiceSending[m.seq] != true,
                                 onWrite = { quoteIntoDraft(ask.ask) },
-                                // #1009(§9.2 · §9.3): 직접 답변도 [답변 안 함] — 내 글이 오면 닫힌다. 선택 카드와 같은 전송·잠금 길.
-                                onDismiss = { sendChoice(m.seq, AgentChoices.DISMISS_TEXT) },
+                                // #1009(§9.2 · §9.3): 직접 답변도 [답변 안 함] — 질문 인용 줄 + `답변 안 함`. 내 글이 오면 닫힌다. 선택 카드와 같은 전송·잠금 길.
+                                onDismiss = { sendChoice(m.seq, AgentChoices.composeDismissAsk(ask.ask)) },
                             )
                         }
                     } else {

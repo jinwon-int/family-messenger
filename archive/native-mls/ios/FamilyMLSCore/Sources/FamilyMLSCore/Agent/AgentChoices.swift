@@ -310,17 +310,55 @@ public struct AgentChoices: Equatable {
     /// 이 값 이상이면 §9, 그 전이면 옛 §2·§7·§7.1 이다. 이 기준이 없으면 배포하는 순간 지나간 옛 질문이 방마다 다시 열린다.
     public static let stickySince = Date(timeIntervalSince1970: 1_796_828_400)
 
-    /// [답변 안 함] 버튼이 보내는 글(§9.2). 손으로 친 같은 글도 같은 판정이다.
+    /// 「답변 안 함」 한 줄(§9.2). 손으로 친 이 글도 같은 판정이다. 버튼은 앞에 질문 인용 줄을 붙여 보낸다(`composeDismiss`).
     public static let dismissText = "답변 안 함"
+
+    /// [답변 안 함] 버튼이 보내는 글 — 선택 카드(§9.2 「보낼 글」, 공유 벡터 `dismissCompose` — 웹 `composeDismiss` 와 같은 글):
+    /// `> [답변 필요] 하나만 선택 · 3개` + 줄바꿈 + `답변 안 함`(`many` 는 「여러 개 선택」). 어느 질문을 닫는지 글만으로 알게 한다 —
+    /// 인용 없이 나가면 에이전트가 지금 하던 일에 대한 말로 읽었다. 선택지 **라벨은 싣지 않는다**: 승인 문구가 든 항목이 내 글에 실리면
+    /// 그 항목을 고른 것으로 읽힐 수 있다. 방에 열린 질문은 가장 최근 하나뿐이라(§9.1) 종류·개수만으로 그 질문을 가리킨다.
+    public static func composeDismiss(mode: Mode, count: Int) -> String {
+        "> [답변 필요] \(mode == .many ? "여러 개 선택" : "하나만 선택") · \(count)개\n\(dismissText)"
+    }
+
+    /// 이 선택지 카드를 닫는 글(`composeDismiss(mode:count:)`).
+    public func composeDismiss() -> String { AgentChoices.composeDismiss(mode: mode, count: items.count) }
+
+    /// [답변 안 함] 버튼이 보내는 글 — 직접 답변(§9.2): `> [직접 답변] <질문 한 줄>` + 줄바꿈 + `답변 안 함`.
+    /// 질문은 연속 공백(스페이스·탭·`\r`·`\n`)을 한 칸으로 줄이고 양끝 공백을 뗀 한 줄. 비면 `답변 안 함` 한 줄만.
+    public static func composeDismiss(ask: String) -> String {
+        var line = String.UnicodeScalarView()
+        var gap = false
+        for s in ask.unicodeScalars {
+            if isReplyTrim(s) { gap = true; continue }
+            if gap, !line.isEmpty { line.append(" ") }
+            gap = false
+            line.append(s)
+        }
+        return line.isEmpty ? dismissText : "> [직접 답변] \(String(line))\n\(dismissText)"
+    }
+
+    /// 인용 줄(§9.2): 왼쪽 스페이스·탭 뒤 `>` 로 시작하는 줄.
+    static func isQuoteLine(_ line: [Unicode.Scalar]) -> Bool {
+        line.first(where: { !isSpaceOrTab($0) }) == ">"
+    }
 
     static let dismissKorean: [Unicode.Scalar] = Array("답변안함".unicodeScalars)
     static let dismissEnglish: [Unicode.Scalar] = Array("noanswer".unicodeScalars)
 
-    /// 내 글이 「답변 안 함」인가(§9.2, 공유 벡터 `dismiss` — 웹 `isDismissReply` 와 같은 답): 양끝의 스페이스·탭·`\r`·`\n` 을 지우고,
-    /// 끝의 `.` 하나를 떼고, 스페이스·탭을 모두 지운 글이 `답변안함` 이거나 영문 소문자로 `noanswer` 일 때만.
-    /// 줄바꿈이 든 글·말이 더 붙은 글은 아니다. 유니코드 스칼라 단위로 비교한다(정규화가 다른 글은 같은 글로 보지 않는다 — 웹과 같다).
+    /// 내 글이 「답변 안 함」인가(§9.2, 공유 벡터 `dismiss` — 웹 `isDismissReply` 와 같은 답): 먼저 글 **앞**의 인용 줄(`>` 로 시작)과
+    /// 공백뿐인 줄을 뗀다(버튼이 붙인 질문 인용). 남은 글의 양끝 스페이스·탭·`\r`·`\n` 을 지우고, 끝의 `.` 하나를 떼고, 스페이스·탭을 모두
+    /// 지운 글이 `답변안함` 이거나 영문 소문자로 `noanswer` 일 때만. 인용 줄만 있는 글·줄바꿈이 든 글·말이 더 붙은 글·뒤에 인용이 붙은 글은
+    /// 아니다. 유니코드 스칼라 단위로 비교한다(정규화가 다른 글은 같은 글로 보지 않는다 — 웹과 같다).
     public static func isDismiss(_ text: String) -> Bool {
-        var s = Array(text.unicodeScalars)
+        let lines = splitLines(text)
+        var start = 0
+        while start < lines.count, isQuoteLine(lines[start]) || isBlank(lines[start]) { start += 1 }
+        var s: [Unicode.Scalar] = []
+        for (offset, line) in lines[start...].enumerated() {
+            if offset > 0 { s.append("\n") }
+            s.append(contentsOf: line)
+        }
         while let first = s.first, isReplyTrim(first) { s.removeFirst() }
         while let last = s.last, isReplyTrim(last) { s.removeLast() }
         if s.last == "." { s.removeLast() }

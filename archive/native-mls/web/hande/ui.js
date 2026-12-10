@@ -1020,10 +1020,10 @@ function turnHead(kind, who) {
 }
 
 /**
- * [답변 안 함] 버튼(#1009, 규격 §9.2): 평소 전송 경로(app.js onDismiss → sendText)로 `답변 안 함` 한 줄을 보낸다. 보낸 글이 타임라인에 오면
+ * [답변 안 함] 버튼(#1009, 규격 §9.2): 평소 전송 경로(app.js onDismiss → sendText)로 질문 인용 줄 + `답변 안 함` 을 보낸다. 보낸 글이 타임라인에 오면
  * 카드는 dismissed(선택 카드) 또는 닫힘(직접 답변)이 된다. lock(true/false)은 보내는 동안 카드를 잠그고 실패하면 푸는 호출 쪽 손잡이다.
  */
-function dismissButton(lock, isLocked) {
+function dismissButton(lock, isLocked, question) {
   const t = strings.choices;
   const button = el('button', { type: 'button', class: 'turn-skip', 'data-testid': 'turn-dismiss', 'aria-label': t.dismissLabel, title: t.dismissLabel, onclick: () => {
     if (isLocked()) return;
@@ -1032,7 +1032,8 @@ function dismissButton(lock, isLocked) {
     if (typeof onDismiss !== 'function') return;
     lock(true);
     const unlock = () => lock(false);
-    Promise.resolve(onDismiss()).then((ok) => { if (ok === false) unlock(); }, unlock);
+    // 어느 질문을 닫는지 함께 넘긴다 — app.js 가 인용 줄을 붙여 보낸다(composeDismiss, §9.2).
+    Promise.resolve(onDismiss(question)).then((ok) => { if (ok === false) unlock(); }, unlock);
   } }, t.dismiss);
   return button;
 }
@@ -1052,7 +1053,8 @@ function askCard(choice, entry) {
     textarea.setSelectionRange(textarea.value.length, textarea.value.length);
   } }, t.askWrite);
   let busy = false;   // [답변 안 함]을 누른 뒤 app 의 결과가 올 때까지
-  const skip = dismissButton((on) => { busy = on; if (card.isConnected !== false) paint(); }, () => busy || Boolean(choice.disabled));
+  const skip = dismissButton((on) => { busy = on; if (card.isConnected !== false) paint(); }, () => busy || Boolean(choice.disabled),
+    { kind: 'ask', ask: choice.ask });
   const card = el('div', { class: 'turn-card', 'data-testid': 'ask-card', 'data-turn': 'open', 'data-asker': entry?.isService ? 'service' : 'agent', role: 'group', 'aria-label': t.askKind },
     turnHead(t.askKind, name ? t.askWho(name) : null),
     el('p', { class: 'turn-question' }, choice.ask),
@@ -1105,7 +1107,8 @@ function choiceCard(choice, entry = null) {
   const send = el('button', { type: 'button', class: 'primary choice-send turn-action', 'data-testid': 'choice-send', onclick: () => submit() }, t.sendIdle);
   const isLocked = () => busy || Boolean(choice.sending) || Boolean(choice.disabled);
   // #1009: 고르지 않고 닫는 길 — [보내기] 옆 [답변 안 함]. 보내는 동안은 카드 전체가 잠긴다.
-  const skip = dismissButton((on) => { busy = on; if (card.isConnected !== false) paint(); }, isLocked);
+  const skip = dismissButton((on) => { busy = on; if (card.isConnected !== false) paint(); }, isLocked,
+    { kind: 'choice', mode: one ? 'one' : 'many', count: items.length });
   // 4차 1b: 「내 차례」 머리 — 종류(하나만·여러 개, 알림 봇은 「알림 확인 · 」) + 「누가 기다립니다」. 묻는 쪽 선 색은 data-asker 로.
   const service = Boolean(entry?.isService);
   const name = entry?.senderName || displayName(entry?.sender ?? '');

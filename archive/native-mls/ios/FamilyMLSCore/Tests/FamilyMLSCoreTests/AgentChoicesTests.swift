@@ -396,6 +396,47 @@ final class AgentChoicesTests: XCTestCase {
 
     // MARK: - #1009 「답변 안 함」 · 답할 때까지 열림(규격 §9) — 공유 벡터 dismiss · stickySince · stickyState
 
+    /// §9.2 보낼 글: 공유 벡터 `dismissCompose`(웹 `composeDismiss` 와 같은 글) — 보낸 글은 다시 「답변 안 함」으로 판정된다(왕복).
+    func testDismissComposeVectors() throws {
+        let root = try loadRoot()
+        let vectors = try XCTUnwrap(root["dismissCompose"] as? [[String: Any]], "fixture must have a dismissCompose array")
+        XCTAssertGreaterThanOrEqual(vectors.count, 6)
+        var kinds: Set<String> = []
+        for (idx, raw) in vectors.enumerated() {
+            let name = raw["name"] as? String ?? "#\(idx)"
+            let expected = try XCTUnwrap(raw["expected"] as? String, "dismissCompose[\(idx)] expected")
+            let sent: String
+            if let question = raw["question"] as? [String: Any] {
+                let kind = try XCTUnwrap(question["kind"] as? String, "[\(name)] kind")
+                kinds.insert(kind)
+                if kind == "choice" {
+                    let mode: AgentChoices.Mode = (question["mode"] as? String) == "many" ? .many : .one
+                    let count = try XCTUnwrap((question["count"] as? NSNumber)?.intValue, "[\(name)] count")
+                    sent = AgentChoices.composeDismiss(mode: mode, count: count)
+                } else {
+                    sent = AgentChoices.composeDismiss(ask: try XCTUnwrap(question["ask"] as? String, "[\(name)] ask"))
+                }
+            } else {
+                kinds.insert("none")
+                sent = AgentChoices.dismissText   // 질문을 모르면 한 줄만
+            }
+            XCTAssertEqual(sent, expected, "[\(name)]")
+            XCTAssertTrue(AgentChoices.isDismiss(sent), "[\(name)] round trip")
+        }
+        XCTAssertEqual(kinds, ["choice", "ask", "none"])
+    }
+
+    /// §9.2: 선택 카드의 인용 줄에는 선택지 라벨이 실리지 않는다 — 승인 문구가 내 글에 들어가지 않게. 인용 꼴이 카드를 dismissed 로 닫는다.
+    func testDismissQuoteCarriesNoOptionLabel() throws {
+        let body = "**[답변 필요]** 하나만 선택\n1. (권장) #39 relay 머지\n2. 보류"
+        let choices = try XCTUnwrap(AgentChoices.parse(body))
+        let sent = choices.composeDismiss()
+        XCTAssertEqual(sent, "> [답변 필요] 하나만 선택 · 2개\n답변 안 함")
+        for item in choices.items { XCTAssertFalse(sent.contains(item.label), item.label) }
+        XCTAssertNil(AgentChoices.answer(choices, sent))
+        XCTAssertTrue(AgentChoices.isDismiss(sent))
+    }
+
     /// §9.2: 공유 벡터 `dismiss`(웹 `isDismissReply` 와 같은 답).
     func testDismissVectors() throws {
         let root = try loadRoot()

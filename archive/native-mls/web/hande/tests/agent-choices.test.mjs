@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseChoices, choiceReply, composeChoice, choiceState, choiceKeyAction, choiceKeyInput, choiceToggle, choiceAnswer, roomAnswerNeeded, roomAskNeeded, openTurn, isDismissReply, DISMISS_TEXT, STICKY_SINCE_MS } from '../agent-choices.js';
+import { parseChoices, choiceReply, composeChoice, composeDismiss, choiceState, choiceKeyAction, choiceKeyInput, choiceToggle, choiceAnswer, roomAnswerNeeded, roomAskNeeded, openTurn, isDismissReply, DISMISS_TEXT, STICKY_SINCE_MS } from '../agent-choices.js';
 import { installShortcuts } from '../shortcuts.js';
 
 const vectors = JSON.parse(readFileSync(new URL('../../../tests/fixtures/agent-choices-vectors.json', import.meta.url), 'utf8'));
@@ -432,6 +432,41 @@ for (const v of vectors.dismiss) {
     assert.equal(isDismissReply(v.text), v.expected);
   });
 }
+
+// ---- #1009 「답변 안 함」 보낼 글(규격 §9.2) — 공유 벡터 dismissCompose ----
+test('공유 벡터 dismissCompose 가 실렸다', () => {
+  assert.ok(vectors.dismissCompose.length >= 6);
+  assert.ok(vectors.dismissCompose.some((v) => v.question?.kind === 'choice') && vectors.dismissCompose.some((v) => v.question?.kind === 'ask'));
+});
+
+for (const v of vectors.dismissCompose) {
+  test(`dismissCompose: ${v.name}`, () => {
+    const sent = composeDismiss(v.question);
+    assert.equal(sent, v.expected);
+    assert.equal(isDismissReply(sent), true, '보낸 글은 다시 「답변 안 함」으로 판정된다(왕복)');
+  });
+}
+
+test('dismissCompose: 선택 카드의 인용 줄에는 선택지 라벨이 실리지 않는다 — 승인 문구가 내 글에 들어가지 않게', () => {
+  const body = '**[답변 필요]** 하나만 선택\n1. (권장) #39 relay 머지\n2. 보류';
+  const choices = parseChoices(body);
+  const sent = composeDismiss({kind: 'choice', mode: choices.mode, count: choices.items.length});
+  assert.equal(sent, '> [답변 필요] 하나만 선택 · 2개\n답변 안 함');
+  for (const item of choices.items) assert.equal(sent.includes(item.label), false, item.label);
+  assert.equal(sent.includes('relay 머지'), false);
+  // 인용 꼴로 보낸 글이 카드를 dismissed 로 닫는다 — 답 판정(번호)으로 읽히지 않는다.
+  const st = choiceState([agent('a', body), agent('p', '중간 보고'), mine('d', sent)], 0);
+  assert.equal(st.state, 'dismissed');
+  assert.equal(st.by, 2);
+  assert.equal(choiceAnswer(choices, sent), null);
+});
+
+test('dismissCompose: 직접 답변을 인용 꼴로 닫으면 방의 차례가 사라진다', () => {
+  const ask = '**[직접 답변]** 서버 주소를 알려 주세요.';
+  const sent = composeDismiss({kind: 'ask', ask: '서버 주소를 알려 주세요.'});
+  assert.equal(openTurn([agent('a', ask), agent('p', '중간 보고'), mine('d', sent)]), null);
+  assert.equal(composeDismiss(undefined), DISMISS_TEXT);
+});
 
 // ---- #1009 답할 때까지 열림(규격 §9.1) — 공유 벡터 stickyState: {state, numbers?, by?} 만 비교한다 ----
 test('공유 벡터 stickyState 가 실렸다', () => {

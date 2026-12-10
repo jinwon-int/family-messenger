@@ -2056,6 +2056,70 @@
   {
    "text": "1",
    "expected": false
+  },
+  {
+   "text": "> [답변 필요] 하나만 선택 · 3개\n답변 안 함",
+   "expected": true
+  },
+  {
+   "text": "> [답변 필요] 여러 개 선택 · 2개\n답변 안 함",
+   "expected": true
+  },
+  {
+   "text": "> [직접 답변] 정부24 신청내역의 처리 상태를 알려 주세요.\n답변 안 함",
+   "expected": true
+  },
+  {
+   "text": "> [답변 필요] 하나만 선택 · 3개\r\n답변 안 함\r\n",
+   "expected": true
+  },
+  {
+   "text": "> 첫 줄\n> 둘째 줄\n\n답변 안 함.",
+   "expected": true
+  },
+  {
+   "text": "  > 들여 쓴 인용\n답변안함",
+   "expected": true
+  },
+  {
+   "text": ">인용\nNo answer",
+   "expected": true
+  },
+  {
+   "text": "\n\n> 인용\n\n답변 안 함\n",
+   "expected": true
+  },
+  {
+   "text": "> [답변 필요] 하나만 선택 · 3개",
+   "expected": false
+  },
+  {
+   "text": "> [답변 필요] 하나만 선택 · 3개\n",
+   "expected": false
+  },
+  {
+   "text": "> 인용\n답변 안 함\n> 뒤에 붙은 인용",
+   "expected": false
+  },
+  {
+   "text": "> 인용\n답변 안 함 — 나중에 볼게요",
+   "expected": false
+  },
+  {
+   "text": "> 인용\n1",
+   "expected": false
+  },
+  {
+   "text": "답변 안 함\n> 인용",
+   "expected": false
+  },
+  {
+   "text": "인용 아님\n답변 안 함",
+   "expected": false
+  },
+  {
+   "text": "> 인용\n답변\n안 함",
+   "expected": false
   }
  ],
  "stickySince": 1796828400000,
@@ -4055,6 +4119,73 @@
    "name": "empty room -> null",
    "entries": [],
    "expected": null
+  }
+ ],
+ "dismissCompose": [
+  {
+   "name": "one-mode card",
+   "question": {
+    "kind": "choice",
+    "mode": "one",
+    "count": 3
+   },
+   "expected": "> [답변 필요] 하나만 선택 · 3개\n답변 안 함"
+  },
+  {
+   "name": "many-mode card",
+   "question": {
+    "kind": "choice",
+    "mode": "many",
+    "count": 2
+   },
+   "expected": "> [답변 필요] 여러 개 선택 · 2개\n답변 안 함"
+  },
+  {
+   "name": "single-item card",
+   "question": {
+    "kind": "choice",
+    "mode": "one",
+    "count": 1
+   },
+   "expected": "> [답변 필요] 하나만 선택 · 1개\n답변 안 함"
+  },
+  {
+   "name": "nine-item many card",
+   "question": {
+    "kind": "choice",
+    "mode": "many",
+    "count": 9
+   },
+   "expected": "> [답변 필요] 여러 개 선택 · 9개\n답변 안 함"
+  },
+  {
+   "name": "direct answer",
+   "question": {
+    "kind": "ask",
+    "ask": "정부24 신청내역의 처리 상태를 알려 주세요."
+   },
+   "expected": "> [직접 답변] 정부24 신청내역의 처리 상태를 알려 주세요.\n답변 안 함"
+  },
+  {
+   "name": "direct answer: whitespace and line breaks collapse to one line",
+   "question": {
+    "kind": "ask",
+    "ask": "  서버 주소를\n알려\t주세요.  "
+   },
+   "expected": "> [직접 답변] 서버 주소를 알려 주세요.\n답변 안 함"
+  },
+  {
+   "name": "direct answer with an empty question -> the bare line",
+   "question": {
+    "kind": "ask",
+    "ask": "   "
+   },
+   "expected": "답변 안 함"
+  },
+  {
+   "name": "unknown question -> the bare line",
+   "question": null,
+   "expected": "답변 안 함"
   }
  ]
 }

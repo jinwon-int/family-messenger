@@ -15,7 +15,7 @@ import {readReadSeq, writeReadSeq, latestSeq, isUnread} from './read-seq.js';
 import {readConsent, writeConsent, agentsIn, needsConsent} from './agent-consent.js';
 import {isLocalOnlyRoom, forgetRoomKeys, welcomeReplacesRoom, canCloseRoom, isClosedRoom, listedRoomIds} from './local-room.js';
 import {createStatusBoard, applyStatus, clearStatusOnMessage, visibleStatuses} from './status-v1.js';
-import {choiceState, composeChoice, DISMISS_TEXT, openTurn, roomAnswerNeeded, roomAskNeeded} from './agent-choices.js';
+import {choiceState, composeChoice, composeDismiss, openTurn, roomAnswerNeeded, roomAskNeeded} from './agent-choices.js';
 import {createWorkerBridge} from './worker-bridge.js';
 import {createRelay} from './relay.js';
 import {createPreviewSites} from './preview-sites.js';
@@ -260,8 +260,9 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
         // 링크·미리보기 카드 대상(#690): 사이트 목록이 오면 링크 집합이 바뀌고(key), 링크가 있는 말풍선만 다시 그려진다.
         links: previewSites.current,
         onChoose: (numbers, labels) => sendText(composeChoice(numbers, labels)),
-        // #1009(규격 §9.2): 카드의 [답변 안 함] — `답변 안 함` 한 줄을 내 글로 보낸다(내 다른 기기에서도 같이 닫히고 에이전트도 안다).
-        onDismiss: () => sendText(DISMISS_TEXT),
+        // #1009(규격 §9.2): 카드의 [답변 안 함] — 질문 인용 줄 + `답변 안 함` 을 내 글로 보낸다(내 다른 기기에서도 같이 닫히고,
+        // 에이전트는 어느 질문을 닫는지 글만으로 안다 — 인용 없이 나가면 지금 하던 일에 대한 말로 읽혔다).
+        onDismiss: (question) => sendText(composeDismiss(question)),
         // 연결 배너(디자인 2차-A §A4): 릴레이에 닿지 않는 동안 머리 아래 「릴레이에 닿지 않아요 — 연결되면 보낼게요」.
         offline: Boolean(relay.offline || app.offlineAt),
         attachmentPending: R.session.attachmentPending ? {size: 0, onRetry: () => sendAttachment(null)} : null};
