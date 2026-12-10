@@ -140,10 +140,13 @@ type relay struct {
 	// (-hande-frame-src; the filebox pane). Empty = no frames (handeCSP as is).
 	handeFrameSrc []string
 	// push sends APNs alerts after new events (#275 ②); nil = -apns-key not
-	// given, registrations are still stored. pushTopics, when non-empty, is
-	// the allowed set of registration topics (bundle ids). pushWG tracks the
-	// in-flight notify goroutines (tests wait on it).
+	// given, registrations are still stored. fcm sends the Android data-only
+	// wake-up (#904 G3); nil = -fcm-service-account not given, fcm
+	// registrations are stored and never sent. pushTopics, when non-empty, is
+	// the allowed set of registration topics (bundle ids and application
+	// ids). pushWG tracks the in-flight notify goroutines (tests wait on it).
 	push       *apnsSender
+	fcm        *fcmSender
 	pushTopics map[string]bool
 	pushWG     sync.WaitGroup
 	// typing is the memory-only typing-indicator state (#562, typing.go);

@@ -13,6 +13,10 @@ import (
 //
 //   - POST   /v2/push/devices {device, apns_token(base64), topic} → 204, idempotent;
 //     a new token for the same device replaces the old one (token rotation).
+//     An Android device sends {device, fcm_token(string), topic} instead (#904
+//     G3): exactly one of the two tokens, topic = the application id. The row
+//     remembers its platform; a body without fcm_token is handled exactly as
+//     before.
 //   - DELETE /v2/push/devices?device= → 204 (also when nothing was registered).
 //   - After an application or welcome event commits, member devices whose cursor
 //     is behind the new seq (sender excluded) get one APNs alert, sent outside
@@ -26,26 +30,77 @@ import (
 // Commit events do not push: an alert push must show a notification, and a
 // roster change is not a new message. The payload carries no plaintext,
 // ciphertext or sender — the device fetches the event itself.
+//
+// Delivery is per platform: an apns row goes to the APNs sender (-apns-key),
+// an fcm row to the FCM sender (-fcm-service-account, fcm.go). A platform
+// whose sender is not configured is stored but never sent, and never handed
+// to the other platform's sender.
 
 const (
 	maxAPNsTokenBytes = 100 // Apple device tokens are 32 bytes today; leave headroom, refuse junk
-	maxTopicLen       = 155
+	// FCM registration tokens are opaque strings with no documented fixed
+	// length (a few hundred characters today); leave headroom, refuse junk.
+	maxFCMTokenLen = 4096
+	maxTopicLen    = 155
+
+	platformAPNs = "apns"
+	platformFCM  = "fcm"
 )
 
 type pushRegistration struct {
 	Device    string `json:"device"`
 	APNsToken []byte `json:"apns_token"` // standard base64 on the wire (encoding/json)
+	FCMToken  string `json:"fcm_token"`  // #904 G3: FCM registration token, as issued
 	Topic     string `json:"topic"`
+}
+
+// platform: fcm when the body carried fcm_token, otherwise apns (the only
+// shape before #904 G3).
+func (r pushRegistration) platform() string {
+	if r.FCMToken != "" {
+		return platformFCM
+	}
+	return platformAPNs
+}
+
+// token is the stored form: APNs bytes as sent, or the FCM token's bytes.
+func (r pushRegistration) token() []byte {
+	if r.FCMToken != "" {
+		return []byte(r.FCMToken)
+	}
+	return r.APNsToken
 }
 
 // validTopic: an iOS bundle id (reverse DNS) — letters, digits, '-' and '.',
 // no empty labels. Bundle ids are not identifiers (validIdentifier refuses '.').
-func validTopic(s string) bool {
+func validTopic(s string) bool { return validDottedTopic(s, '-') }
+
+// validPackageTopic: an Android application id — letters, digits, '_' and
+// '.', no empty labels ('-' is not legal in a package name, '_' is).
+func validPackageTopic(s string) bool { return validDottedTopic(s, '_') }
+
+func validDottedTopic(s string, extra rune) bool {
 	if s == "" || len(s) > maxTopicLen || strings.HasPrefix(s, ".") || strings.HasSuffix(s, ".") || strings.Contains(s, "..") {
 		return false
 	}
 	for _, r := range s {
-		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '-' && r != '.' {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != extra && r != '.' {
+			return false
+		}
+	}
+	return true
+}
+
+// validFCMToken: non-empty, bounded, visible ASCII only. Google documents no
+// alphabet or length for registration tokens ("do not truncate the token or
+// add additional characters"), so this refuses only what can never be one:
+// whitespace, control bytes and non-ASCII.
+func validFCMToken(s string) bool {
+	if s == "" || len(s) > maxFCMTokenLen {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x21 || s[i] > 0x7e {
 			return false
 		}
 	}
@@ -70,10 +125,16 @@ func (s *relay) handleRegisterPush(w http.ResponseWriter, req *http.Request) {
 	case !validIdentifier(reg.Device):
 		s.fail(w, http.StatusBadRequest, apiError{Error: "bad_identifier", Detail: "device"})
 		return
-	case len(reg.APNsToken) == 0 || len(reg.APNsToken) > maxAPNsTokenBytes:
+	case reg.FCMToken != "" && len(reg.APNsToken) != 0:
+		s.fail(w, http.StatusBadRequest, apiError{Error: "push_token_conflict", Detail: "apns_token and fcm_token"})
+		return
+	case reg.FCMToken != "" && !validFCMToken(reg.FCMToken):
+		s.fail(w, http.StatusBadRequest, apiError{Error: "bad_fcm_token"})
+		return
+	case reg.FCMToken == "" && (len(reg.APNsToken) == 0 || len(reg.APNsToken) > maxAPNsTokenBytes):
 		s.fail(w, http.StatusBadRequest, apiError{Error: "bad_apns_token"})
 		return
-	case !validTopic(reg.Topic):
+	case reg.FCMToken == "" && !validTopic(reg.Topic), reg.FCMToken != "" && !validPackageTopic(reg.Topic):
 		s.fail(w, http.StatusBadRequest, apiError{Error: "bad_topic"})
 		return
 	case len(s.pushTopics) > 0 && !s.pushTopics[reg.Topic]:
@@ -119,15 +180,16 @@ func (s *relay) handleUnregisterPush(w http.ResponseWriter, req *http.Request) {
 func (s *relay) savePushDevice(reg pushRegistration, now int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.Exec(`INSERT INTO push_devices (device, token, topic, updated_at) VALUES (?, ?, ?, ?)
-ON CONFLICT(device) DO UPDATE SET token = excluded.token, topic = excluded.topic, updated_at = excluded.updated_at`,
-		reg.Device, reg.APNsToken, reg.Topic, now)
+	_, err := s.db.Exec(`INSERT INTO push_devices (device, token, topic, updated_at, platform) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(device) DO UPDATE SET token = excluded.token, topic = excluded.topic, updated_at = excluded.updated_at,
+	platform = excluded.platform`,
+		reg.Device, reg.token(), reg.Topic, now, reg.platform())
 	return err
 }
 
 // deletePushDevice removes the registration; with onlyToken set it removes it
-// only while that token is still current, so a token Apple rejected cannot
-// erase a rotation that landed in between.
+// only while that token is still current, so a token Apple or FCM rejected
+// cannot erase a rotation that landed in between.
 func (s *relay) deletePushDevice(device string, onlyToken []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -141,9 +203,10 @@ func (s *relay) deletePushDevice(device string, onlyToken []byte) error {
 }
 
 type pushTarget struct {
-	device string
-	token  []byte
-	topic  string
+	device   string
+	token    []byte
+	topic    string
+	platform string
 }
 
 // pushTargets: registered devices of the room, sender excluded, that are a
@@ -164,7 +227,7 @@ func (s *relay) pushTargets(room, sender, kind string, seq int64) ([]pushTarget,
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	rows, err := s.db.Query(`
-SELECT p.device, p.token, p.topic FROM push_devices p
+SELECT p.device, p.token, p.topic, p.platform FROM push_devices p
 WHERE p.device <> ?2
   AND (EXISTS (SELECT 1 FROM mls_members m WHERE m.room = ?1 AND m.device = p.device)
        OR EXISTS (SELECT 1 FROM mls_cursors c WHERE c.room = ?1 AND c.device = p.device AND c.removed_at IS NULL))
@@ -183,7 +246,7 @@ ORDER BY p.device`, room, sender, seq, actorScoped)
 	var out []pushTarget
 	for rows.Next() {
 		var t pushTarget
-		if err := rows.Scan(&t.device, &t.token, &t.topic); err != nil {
+		if err := rows.Scan(&t.device, &t.token, &t.topic, &t.platform); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -196,7 +259,7 @@ ORDER BY p.device`, room, sender, seq, actorScoped)
 // A status-v1 event (`status-<uuid>` client_id, status.go) is stored but not
 // pushed — it is a transient progress line replaced every few seconds (#560).
 func (s *relay) notifyEvent(room, sender, kind, clientID string, seq int64) {
-	if s.push == nil || (kind != "application" && kind != "welcome") {
+	if (s.push == nil && s.fcm == nil) || (kind != "application" && kind != "welcome") {
 		return
 	}
 	if kind == "application" && isStatusClientID(clientID) {
@@ -207,24 +270,63 @@ func (s *relay) notifyEvent(room, sender, kind, clientID string, seq int64) {
 		defer s.pushWG.Done()
 		targets, err := s.pushTargets(room, sender, kind, seq)
 		if err != nil {
-			log.Printf("apns room=%s seq=%d: targets: %v", room, seq, err)
+			log.Printf("push room=%s seq=%d: targets: %v", room, seq, err)
 			return
 		}
-		payload := newPushPayload(room, seq)
+		var payload []byte
+		if s.push != nil {
+			payload = newPushPayload(room, seq)
+		}
 		for _, t := range targets {
-			res := s.push.send(context.Background(), t.token, t.topic, payload)
-			switch {
-			case res.err != nil:
-				log.Printf("apns room=%s seq=%d device=%s: %v", room, seq, t.device, res.err)
-			case res.status == http.StatusOK:
-			case res.gone():
-				log.Printf("apns room=%s seq=%d device=%s: status=%d reason=%s; dropping token", room, seq, t.device, res.status, res.reason)
-				if err := s.deletePushDevice(t.device, t.token); err != nil && err != sql.ErrNoRows {
-					log.Printf("apns device=%s: drop token: %v", t.device, err)
-				}
+			switch t.platform {
+			case platformAPNs:
+				s.sendAPNs(room, seq, t, payload)
+			case platformFCM:
+				s.sendFCM(room, seq, t)
 			default:
-				log.Printf("apns room=%s seq=%d device=%s: status=%d reason=%s", room, seq, t.device, res.status, res.reason)
+				log.Printf("push room=%s seq=%d device=%s: unknown platform %q; not sent", room, seq, t.device, t.platform)
 			}
 		}
 	}()
+}
+
+// sendAPNs delivers one alert; without -apns-key the row is left alone.
+func (s *relay) sendAPNs(room string, seq int64, t pushTarget, payload []byte) {
+	if s.push == nil {
+		return
+	}
+	res := s.push.send(context.Background(), t.token, t.topic, payload)
+	switch {
+	case res.err != nil:
+		log.Printf("apns room=%s seq=%d device=%s: %v", room, seq, t.device, res.err)
+	case res.status == http.StatusOK:
+	case res.gone():
+		log.Printf("apns room=%s seq=%d device=%s: status=%d reason=%s; dropping token", room, seq, t.device, res.status, res.reason)
+		if err := s.deletePushDevice(t.device, t.token); err != nil && err != sql.ErrNoRows {
+			log.Printf("apns device=%s: drop token: %v", t.device, err)
+		}
+	default:
+		log.Printf("apns room=%s seq=%d device=%s: status=%d reason=%s", room, seq, t.device, res.status, res.reason)
+	}
+}
+
+// sendFCM delivers one data-only wake-up; without -fcm-service-account the
+// row is left alone (stored, never sent, never dropped).
+func (s *relay) sendFCM(room string, seq int64, t pushTarget) {
+	if s.fcm == nil {
+		return
+	}
+	res := s.fcm.send(context.Background(), string(t.token), t.topic, room, seq)
+	switch {
+	case res.err != nil:
+		log.Printf("fcm room=%s seq=%d device=%s: %v", room, seq, t.device, res.err)
+	case res.status == http.StatusOK:
+	case res.gone():
+		log.Printf("fcm room=%s seq=%d device=%s: status=%d code=%s; dropping token", room, seq, t.device, res.status, res.code)
+		if err := s.deletePushDevice(t.device, t.token); err != nil && err != sql.ErrNoRows {
+			log.Printf("fcm device=%s: drop token: %v", t.device, err)
+		}
+	default:
+		log.Printf("fcm room=%s seq=%d device=%s: status=%d code=%s", room, seq, t.device, res.status, res.code)
+	}
 }

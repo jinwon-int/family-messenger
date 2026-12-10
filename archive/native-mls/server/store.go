@@ -170,7 +170,8 @@ CREATE TABLE IF NOT EXISTS push_devices (
 	device     TEXT PRIMARY KEY,
 	token      BLOB NOT NULL,
 	topic      TEXT NOT NULL,
-	updated_at INTEGER NOT NULL
+	updated_at INTEGER NOT NULL,
+	platform   TEXT NOT NULL DEFAULT 'apns'
 );
 CREATE TABLE IF NOT EXISTS device_candidates (
 	device      TEXT PRIMARY KEY,
@@ -269,6 +270,8 @@ func migrate(db *sql.DB) error {
 		// NULL and derive the set from the earliest mls_members rows on first
 		// use (foundingActors) — the founding commit event itself is pruned.
 		{"mls_rooms", "founding_actors", "TEXT"},
+		// #904 G3: registrations made before FCM existed are all APNs.
+		{"push_devices", "platform", "TEXT NOT NULL DEFAULT 'apns'"},
 	} {
 		added, err := ensureColumn(db, c.table, c.column, c.decl)
 		if err != nil {
