@@ -110,6 +110,15 @@ class StringsTest {
         assertEquals("질문으로 가기", Strings.choiceDockJump)
     }
 
+    /** #1009(규격 §9.2): 「답변 안 함」 — 웹 strings.js `choices.dismiss` · `dismissLabel` · `dismissed` 와 같은 말. 버튼이 보내는 글은 판정에 맞아야 한다. */
+    @Test fun dismissLabels() {
+        assertEquals("답변 안 함", Strings.choiceDismiss)
+        assertEquals("답하지 않고 이 질문 닫기", Strings.choiceDismissLabel)
+        assertEquals("— 답변 안 함", Strings.choiceDismissed)
+        assertEquals("답변 안 함", AgentChoices.DISMISS_TEXT)
+        assertEquals(true, AgentChoices.isDismiss(AgentChoices.DISMISS_TEXT))
+    }
+
     /** 4차 1a(#954 ⑤): 목록 관제판 — 웹 strings.rooms.working · waiting · turnTitle · turnHint · kindLabel · pending/halted/closed 와 같은 말. */
     @Test fun roomBoardLabels() {
         assertEquals("작업 중", Strings.roomWorking)

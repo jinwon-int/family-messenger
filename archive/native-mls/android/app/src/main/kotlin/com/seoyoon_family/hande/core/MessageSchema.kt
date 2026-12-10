@@ -61,6 +61,13 @@ object MessageSchema {
     const val KIND_FILE_V2 = "file-v2"
     const val KIND_UNDECRYPTABLE = "undecryptable"
 
+    /**
+     * `messages.received_at`(REAL, epoch **초** — `MessageDb` 가 `System.currentTimeMillis() / 1000.0` 으로 적는다) → epoch 밀리초(반올림).
+     * 값이 없거나 0 이하·유한하지 않으면 「모름」(null) — 시각을 모르는 글은 agent-choices §9 로 본다(§9.5, #1009).
+     */
+    fun receivedAtMs(seconds: Double?): Long? =
+        if (seconds == null || !seconds.isFinite() || seconds <= 0.0) null else Math.round(seconds * 1000.0)
+
     /** 기기 ID 의 actor(첫 `-` 앞, 없으면 ID 전체) — iOS `MessageRecord.actor(of:)`. */
     fun actor(device: String): String = device.substringBefore('-')
 

@@ -55,10 +55,13 @@ object RoomBoard {
         return type == Character.DECIMAL_DIGIT_NUMBER.toInt() || type == Character.LETTER_NUMBER.toInt() || type == Character.OTHER_NUMBER.toInt()
     }
 
-    /** 미리보기 자리가 「답변 필요」인가(`RoomListSlot.Kind.ANSWER` — 꺼진 자리·참여 전은 아니다, 열린 카드 또는 직접 답변). */
+    /**
+     * 미리보기 자리가 「답변 필요」인가(`RoomListSlot.Kind.ANSWER` — 꺼진 자리·참여 전은 아니다, 열린 카드 또는 직접 답변).
+     * #1009(§9.4): 마지막 글이 아니라 방의 가장 최근 질문을 본다 — 답하거나 「답변 안 함」을 보내거나 새 질문이 올 때까지 남는다.
+     */
     fun needsAnswer(room: RoomUi): Boolean {
         if (room.halted != null || !room.joined) return false
-        return AgentChoices.roomAnswer(room.messages) != null || AgentChoices.roomAsk(room.messages) != null
+        return AgentChoices.openTurn(room.messages) != null
     }
 
     /** 맨 위 「내 차례」 모음(웹 `turnRooms`): 답을 기다리는 방만, 목록 순서 그대로. 순서 편집 중에는 없다. */

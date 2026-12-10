@@ -1,5 +1,6 @@
-// #870(AGENT-CHOICES-V1 §7) 방 목록 「답변 필요」 — 웹 roomAnswerNeeded · iOS AgentChoices.roomAnswer 와 같은 공유 벡터 `roomList`.
-// §7.1(#954) 직접 답변 — 웹 roomAskNeeded 와 같은 공유 벡터 `roomListAsk`(`AgentChoices.roomAsk`).
+// #870(AGENT-CHOICES-V1 §7 · §9.4) 방 목록 「답변 필요」 — 웹 roomAnswerNeeded 와 같은 공유 벡터 `stickyRoomList`.
+// §7.1 · §9.3(#954) 직접 답변 — 웹 roomAskNeeded 와 같은 공유 벡터 `stickyRoomListAsk`(`AgentChoices.roomAsk`).
+// #1009: 옛 묶음 `roomList`·`roomListAsk` 는 「마지막 글일 때만 열림」(옛 §7)을 고정한다 — §9 로 옮겨 온 Android 는 웹처럼 `sticky…` 묶음을 돌린다.
 package com.seoyoon_family.hande.core
 
 import java.io.File
@@ -21,26 +22,17 @@ class RoomListAnswerTest {
     }
 
     /**
-     * 웹 벡터 entry({kind, body, isAgent, isService, isMe}) → MessageUi. Android 타임라인(`messages`)은 저장된 글·첨부만이라
-     * 시스템 줄(`kind: system`)은 애초에 없다 → 건너뛴다(규격 §2 「저장된 메시지」와 같은 뜻).
+     * 웹 벡터 entry({kind, body, isAgent, isService, isMe, ts?}) → MessageUi([VectorTimeline] — AgentChoicesTest.kt). Android 타임라인(`messages`)은
+     * 저장된 글·첨부만이라 시스템 줄(`kind: system`)은 건너뛴다. `ts`(밀리초)는 `receivedAtMs` 로 — 시작 시점 전(§9.5) 사례가 옛 규칙으로 판정된다.
      */
-    private fun toMessages(entries: List<*>): List<MessageUi> = entries.mapIndexedNotNull { i, raw ->
-        raw as Map<*, *>
-        val kind = raw["kind"] as String
-        if (kind == "system") return@mapIndexedNotNull null
-        val mine = raw["isMe"] == true
-        val sender = when {
-            mine -> "owner-iphone-27a879"
-            raw["isAgent"] == true -> "bot-gongmyoung"
-            raw["isService"] == true -> "fleet-bot"
-            else -> "jungin-iphone-1b89e3"
-        }
-        MessageUi(seq = i + 1L, sender = sender, text = raw["body"] as String, mine = mine, attachment = kind == "attachment")
-    }
+    private fun toMessages(entries: List<*>): List<MessageUi> = VectorTimeline(entries).messages
 
-    @Test fun roomListVectors() {
-        val cases = fixture["roomList"] as List<*>
-        assertTrue(cases.size >= 12, "roomList vectors loaded")
+    /** §9.4(#1009): 방의 가장 최근 질문의 카드가 열려 있으면 그 요약 — 웹 roomAnswerNeeded 와 같은 공유 벡터 `stickyRoomList`. */
+    @Test fun stickyRoomListVectors() {
+        val cases = fixture["stickyRoomList"] as List<*>
+        assertTrue(cases.size >= 20, "stickyRoomList vectors loaded")
+        assertTrue(cases.any { (it as Map<*, *>)["expected"] == null }, "stickyRoomList has null cases")
+        assertTrue(cases.any { ((it as Map<*, *>)["expected"] as Map<*, *>?)?.get("mode") == "many" }, "stickyRoomList has a many-mode case")
         for (c in cases) {
             c as Map<*, *>
             val name = c["name"] as String
@@ -56,16 +48,59 @@ class RoomListAnswerTest {
         }
     }
 
-    /** §7.1(#954): 직접 답변 — 웹 roomAskNeeded 와 같은 공유 벡터 `roomListAsk`. 시스템 줄 entry 는 `roomList` 와 같이 [toMessages] 가 건너뛴다. */
-    @Test fun roomListAskVectors() {
-        val cases = fixture["roomListAsk"] as List<*>
-        assertTrue(cases.size >= 18, "roomListAsk vectors loaded")
+    /**
+     * §7.1 · §9.3(#954 · #1009): 직접 답변 — 웹 roomAskNeeded 와 같은 공유 벡터 `stickyRoomListAsk`. 시스템 줄 entry 는 `stickyRoomList` 와 같이
+     * [toMessages] 가 건너뛴다.
+     */
+    @Test fun stickyRoomListAskVectors() {
+        val cases = fixture["stickyRoomListAsk"] as List<*>
+        assertTrue(cases.size >= 15, "stickyRoomListAsk vectors loaded")
+        assertTrue(cases.any { (it as Map<*, *>)["expected"] == null }, "stickyRoomListAsk has null cases")
+        assertTrue(cases.any { ((it as Map<*, *>)["expected"] as Map<*, *>?)?.get("ask") is String }, "stickyRoomListAsk has ask cases")
         for (c in cases) {
             c as Map<*, *>
             val name = c["name"] as String
             val got = AgentChoices.roomAsk(toMessages(c["entries"] as List<*>))
             val expected = c["expected"] as Map<*, *>?
             assertEquals(expected?.get("ask") as String?, got, "[$name]")
+        }
+    }
+
+    /**
+     * 옛 묶음 `roomListAsk` 의 「질문 글 하나만 있는 방」 사례는 §9 에서도 같은 답이다(웹 테스트와 같은 거름) — 표시 줄 읽기(영문 표시·굵게 감싼 줄·
+     * 빈 표시 줄·스킬 줄·펜스·목록)가 바뀌지 않았는지 지킨다. 글이 둘 이상인 사례는 옛 「마지막 글」 규칙이라 돌리지 않는다.
+     */
+    @Test fun singleMessageAskVectorsStillHold() {
+        val cases = (fixture["roomListAsk"] as List<*>).map { it as Map<*, *> }.filter { (it["entries"] as List<*>).size <= 1 }
+        assertTrue(cases.size >= 10, "roomListAsk single-message vectors loaded")
+        for (c in cases) {
+            val name = c["name"] as String
+            val got = AgentChoices.roomAsk(toMessages(c["entries"] as List<*>))
+            val expected = c["expected"] as Map<*, *>?
+            assertEquals(expected?.get("ask") as String?, got, "[$name]")
+        }
+    }
+
+    /** §9.4: 방 목록·도크가 쓰는 `openTurn` 도 같은 벡터와 같은 답이다 — 카드가 먼저, 없으면 직접 답변, 위치는 가장 최근 질문 글. */
+    @Test fun openTurnAgreesWithBothVectorGroups() {
+        for (group in listOf("stickyRoomList", "stickyRoomListAsk")) {
+            for (c in fixture[group] as List<*>) {
+                c as Map<*, *>
+                val name = c["name"] as String
+                val messages = toMessages(c["entries"] as List<*>)
+                val answer = AgentChoices.roomAnswer(messages)
+                val ask = AgentChoices.roomAsk(messages)
+                val turn = AgentChoices.openTurn(messages)
+                when {
+                    answer != null -> assertEquals(answer, (turn as? AgentChoices.Turn.Choice)?.answer, "[$group/$name] choice turn")
+                    ask != null -> assertEquals(ask, (turn as? AgentChoices.Turn.Ask)?.ask, "[$group/$name] ask turn")
+                    else -> assertNull(turn, "[$group/$name] no turn")
+                }
+                if (turn != null) {
+                    assertEquals(messages[turn.index].seq, turn.seq, "[$group/$name] turn points at the question message")
+                    assertTrue(AgentChoices.isAgentText(messages[turn.index]), "[$group/$name] the question is an agent/service text")
+                }
+            }
         }
     }
 

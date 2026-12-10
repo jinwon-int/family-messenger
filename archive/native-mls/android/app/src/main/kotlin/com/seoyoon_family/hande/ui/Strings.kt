@@ -222,7 +222,8 @@ object Strings {
     }
 
     // 「내 차례」 가족(리디자인 4차 1b · #954 ④) — 웹 strings.js `choices.*`(turn · kindOne · kindMany · alertKind · chooseWho · confirmWho · sendIdle ·
-    // askKind · askWho · askHint · askWrite · elsewhere · dockChoice · dockJump)와 같은 말: 카드 머리 · 도크 · 직접 답변 카드 · 접힌 줄 꼬리말.
+    // askKind · askWho · askHint · askWrite · elsewhere · dismiss · dismissLabel · dismissed · dockChoice · dockJump)와 같은 말: 카드 머리 · 도크 ·
+    // 직접 답변 카드 · 접힌 줄 꼬리말.
     const val choiceTurn = "내 차례"
     const val choiceKindOne = "하나만 선택"
     const val choiceKindMany = "여러 개 선택"
@@ -236,6 +237,12 @@ object Strings {
     const val choiceAskHint = "입력창에 이 질문을 인용해 둡니다. 답은 평소처럼 씁니다."
     const val choiceAskWrite = "답 쓰기"
     const val choiceElsewhere = "다른 기기에서 보냄"
+    // 「답변 안 함」(#1009, 규격 §9.2): 열린 카드·직접 답변 카드의 둘째 버튼 — `답변 안 함` 한 줄(`AgentChoices.DISMISS_TEXT`)을 내 글로 보내 질문을 닫는다.
+    const val choiceDismiss = "답변 안 함"
+    /** [답변 안 함] 접근성 라벨. */
+    const val choiceDismissLabel = "답하지 않고 이 질문 닫기"
+    /** 「답변 안 함」으로 닫은 카드의 접힌 한 줄. */
+    const val choiceDismissed = "— 답변 안 함"
     const val choiceDockJump = "질문으로 가기"
     /** 카드 머리의 종류: 「하나만 선택」/「여러 개 선택」 — 알림 전용 서비스 봇(플릿 알림)이 물으면 앞에 「알림 확인 · 」. */
     fun choiceKind(mode: AgentChoices.Mode, service: Boolean): String =
@@ -401,7 +408,7 @@ object Strings {
     const val newPostPill = unread
 
     // ---- #870(AGENT-CHOICES §7): 방 목록 「답변 필요」 — 웹 strings.rooms.answerBadge/answerPreview · iOS Strings+Agent 와 같은 말
-    /** 마지막 글의 `[답변 필요]` 카드가 열린 방 — 이름 옆 알약(에이전트 색 면 + 종이 글자). */
+    /** 가장 최근 질문의 `[답변 필요]` 카드가 열린 방(§9.4 — 답할 때까지 남는다) — 이름 옆 알약(에이전트 색 면 + 종이 글자). */
     const val answerNeededPill = "답변 필요"
     /** 미리보기 자리의 질문 요약. 한 줄 말줄임이라 짧은 머리(모드·개수)를 앞에 둔다: 「하나만 선택 · 3개 · 1. (권장) A안」. */
     fun answerNeededPreview(a: AgentChoices.RoomAnswer): String =

@@ -1,6 +1,7 @@
 // 방 목록 줄의 미리보기 자리(#870, AGENT-CHOICES-V1 §7) — 웹 `roomPreviewSlot`·iOS `CampfireCard` 와 같은 우선순위.
 // 꺼진 자리·참여 전 > 답변 필요 > status-v1 Working/대기 중 줄(#560) > 평소 미리보기. android.* 없이 JVM 에서 돈다.
 // §7.1(#954): 답변 필요 = 열린 카드(`answer`) 또는 카드가 없을 때의 직접 답변(`ask`, `AgentChoices.roomAsk`).
+// §9.4(#1009): 둘 다 방의 가장 최근 질문에서 온다(마지막 글이 아닐 수 있다) — 자리의 우선순위는 그대로, 사라지는 때만 바뀌었다.
 // 4차 1a(#954 ⑤): status 줄은 상태 열(「작업 중」 WORKING ·「대기 중」 WAITING)과 미리보기 내용(`detail` — `Bash: ls` · `PR #963 CI`)으로 나눈다.
 package com.seoyoon_family.hande.core
 

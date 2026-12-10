@@ -13,9 +13,14 @@ import android.util.Log
 import org.json.JSONObject
 import java.io.File
 
-/** [undecryptable] = 복호화·검증 실패 행(본문은 자리 표시 글) — 복사·공유·답장 대상이 아니다(`MessageCopy`). */
+/**
+ * [undecryptable] = 복호화·검증 실패 행(본문은 자리 표시 글) — 복사·공유·답장 대상이 아니다(`MessageCopy`).
+ * [receivedAtMs] = 이 기기가 그 글을 받아 저장한 시각(epoch 밀리초 — `messages.received_at` 초 값을 밀리초로), 모르면 null.
+ * 화면에 시각을 그리지는 않는다 — agent-choices §9.5 시작 시점 비교(`AgentChoices.STICKY_SINCE_MS`)에만 쓴다(#1009).
+ */
 data class MessageUi(
     val seq: Long, val sender: String, val text: String, val mine: Boolean, val attachment: Boolean = false, val undecryptable: Boolean = false,
+    val receivedAtMs: Long? = null,
 )
 
 class MessageDb(context: Context, private val myDevice: () -> String?) : SQLiteOpenHelper(context, DB_NAME, null, MessageSchema.VERSION) {
@@ -93,7 +98,7 @@ class MessageDb(context: Context, private val myDevice: () -> String?) : SQLiteO
     /** 방의 글 전부(seq 순). C 단계에서 페이지 단위로 바꾼다. */
     fun messages(room: String): List<MessageUi> = synchronized(lock) {
         val me = myDevice()
-        readableDatabase.rawQuery("SELECT seq, sender_device, kind, body FROM messages WHERE room = ? ORDER BY seq", arrayOf(room)).use { c ->
+        readableDatabase.rawQuery("SELECT seq, sender_device, kind, body, received_at FROM messages WHERE room = ? ORDER BY seq", arrayOf(room)).use { c ->
             val out = ArrayList<MessageUi>(c.count)
             while (c.moveToNext()) {
                 val sender = c.getString(1)
@@ -102,6 +107,7 @@ class MessageDb(context: Context, private val myDevice: () -> String?) : SQLiteO
                 out += MessageUi(
                     c.getLong(0), sender, c.getString(3), mine = MessageSchema.isMine(sender, me), attachment = attachment,
                     undecryptable = kind == MessageSchema.KIND_UNDECRYPTABLE,
+                    receivedAtMs = MessageSchema.receivedAtMs(if (c.isNull(4)) null else c.getDouble(4)),
                 )
             }
             out

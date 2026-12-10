@@ -5,6 +5,7 @@ package com.seoyoon_family.hande.core
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
@@ -128,13 +129,21 @@ class AgentChoicesTest {
         }
     }
 
-    @Test fun oneModeCardClosesOnSeveralNumbers() {
+    // §9.1(#1009): ONE 선택지에 번호를 둘 이상 보낸 글은 답이 아니다 — 카드는 열린 채 남는다(옛 §2 에서는 closed 였다).
+    @Test fun oneModeSeveralNumbersAreNotAnAnswer() {
         val oneQuestion = "**[답변 필요]** 하나만 선택\n1. A\n2. B\n3. C"
         assertEquals(AgentChoices.Mode.ONE, AgentChoices.parse(oneQuestion)!!.mode)
-        assertNull(AgentChoices.cards(listOf(agent(1, oneQuestion), me(2, "1, 2")))[0], "ONE + 번호 둘 → closed")
-        assertNull(AgentChoices.cards(listOf(agent(1, oneQuestion), me(2, "1. A\n2. B")))[0], "ONE + 줄 둘 → closed")
+        assertEquals(AgentChoices.State.Open, AgentChoices.cards(listOf(agent(1, oneQuestion), me(2, "1, 2")))[0]!!.state, "ONE + 번호 둘 → 아직 open")
+        assertEquals(AgentChoices.State.Open, AgentChoices.cards(listOf(agent(1, oneQuestion), me(2, "1. A\n2. B")))[0]!!.state, "ONE + 줄 둘 → 아직 open")
+        // 그 뒤에 하나만 보내면 그 글이 답이다(by = 그 글의 위치).
+        val later = AgentChoices.cards(listOf(agent(1, oneQuestion), me(2, "1, 2"), me(3, "2")))[0]!!
+        assertEquals(AgentChoices.State.Answered(listOf(2)), later.state)
+        assertEquals(2, later.by)
         assertEquals(AgentChoices.State.Answered(listOf(2)), AgentChoices.cards(listOf(agent(1, oneQuestion), me(2, "2")))[0]!!.state)
         assertEquals(AgentChoices.State.Open, AgentChoices.cards(listOf(agent(1, oneQuestion)))[0]!!.state)
+        // 시작 시점 전에 받은 글(§9.5)은 옛 규칙 그대로 closed.
+        assertNull(AgentChoices.cards(listOf(old(agent(1, oneQuestion)), old(me(2, "1, 2"))))[0], "옛 글: ONE + 번호 둘 → closed")
+        assertNull(AgentChoices.cards(listOf(old(agent(1, oneQuestion)), old(me(2, "1. A\n2. B"))))[0], "옛 글: ONE + 줄 둘 → closed")
     }
 
     @Test fun composeRoundTripsThroughReply() {
@@ -151,6 +160,8 @@ class AgentChoicesTest {
     private fun agent(seq: Long, text: String = question) = MessageUi(seq, "gongmyoung-ab12", text, mine = false)
     private fun me(seq: Long, text: String, attachment: Boolean = false) = MessageUi(seq, "owner-cd34", text, mine = true, attachment = attachment)
     private fun person(seq: Long, text: String) = MessageUi(seq, "jungin-ef56", text, mine = false)
+    /** §9.5 시작 시점 바로 전에 받은 글(옛 §2 규칙으로 판정된다). */
+    private fun old(m: MessageUi) = m.copy(receivedAtMs = AgentChoices.STICKY_SINCE_MS - 1)
 
     @Test fun openWhenNothingFollows() {
         val cards = AgentChoices.cards(listOf(me(1, "상태?"), agent(2)))
@@ -209,26 +220,163 @@ class AgentChoicesTest {
         val cards = AgentChoices.cards(listOf(agent(1), me(2, sent)))
         assertEquals(AgentChoices.State.Answered(listOf(1, 3)), cards[0]!!.state)
         assertNull(cards[1])
-        // 줄 형식이 아닌 줄이 섞이면 closed.
-        assertNull(AgentChoices.cards(listOf(agent(1), me(2, "$sent\n그리고 빨리요")))[0])
+        // 줄 형식이 아닌 줄이 섞이면 답이 아니다 — §9.1: 카드는 열린 채 남는다(시작 시점 전의 글은 옛 규칙대로 closed).
+        assertEquals(AgentChoices.State.Open, AgentChoices.cards(listOf(agent(1), me(2, "$sent\n그리고 빨리요")))[0]!!.state)
+        assertNull(AgentChoices.cards(listOf(old(agent(1)), old(me(2, "$sent\n그리고 빨리요"))))[0])
     }
 
-    @Test fun closedWhenNextIsSomethingElse() {
-        val cases = listOf(
-            "다른 사람의 숫자" to person(2, "2"),
-            "범위 밖" to me(2, "4"),
-            "여럿 중 하나가 범위 밖" to me(2, "1, 4"),
-            "끝이 구분자" to me(2, "1,"),
-            "하이픈은 구분자가 아님" to me(2, "1-2"),
-            "문장" to me(2, "2번으로 해 주세요"),
-            "첨부" to me(2, "2", attachment = true),
-            "에이전트의 다음 글" to agent(2, "작업을 시작합니다."),
-        )
-        for ((name, next) in cases) {
-            assertNull(AgentChoices.cards(listOf(agent(1), next))[0], name)
+    private val notAnswers = listOf(
+        "다른 사람의 숫자" to person(2, "2"),
+        "범위 밖" to me(2, "4"),
+        "여럿 중 하나가 범위 밖" to me(2, "1, 4"),
+        "끝이 구분자" to me(2, "1,"),
+        "하이픈은 구분자가 아님" to me(2, "1-2"),
+        "문장" to me(2, "2번으로 해 주세요"),
+        "첨부" to me(2, "2", attachment = true),
+        "에이전트의 다음 글" to agent(2, "작업을 시작합니다."),
+    )
+
+    // §9.1(#1009): 답이 아닌 글(남의 글·범위 밖·서술·첨부·에이전트의 일반 글)은 카드를 닫지 않는다 — 답할 때까지 열려 있다.
+    @Test fun staysOpenWhenWhatFollowsIsNotAnAnswer() {
+        for ((name, next) in notAnswers) {
+            val card = AgentChoices.cards(listOf(agent(1), next))[0]
+            assertEquals(AgentChoices.State.Open, card?.state, name)
+            assertNull(card?.by, name)
         }
-        // 바로 다음 글만 본다 — 남의 글 뒤에 온 내 답은 answered 가 아니다.
-        assertNull(AgentChoices.cards(listOf(agent(1), person(2, "음"), me(3, "1")))[0])
+        // 답은 바로 다음 글이 아니어도 된다 — 남의 글 뒤에 온 내 답도 answered, by 는 그 글의 위치.
+        val later = AgentChoices.cards(listOf(agent(1), person(2, "음"), me(3, "1")))[0]!!
+        assertEquals(AgentChoices.State.Answered(listOf(1)), later.state)
+        assertEquals(2, later.by)
+    }
+
+    // §9.5: 시작 시점 전에 받은 글은 옛 §2 — 바로 다음 글이 내 답이 아니면 closed, 남의 글 뒤에 온 내 답은 answered 가 아니다.
+    @Test fun legacyClosedWhenNextIsSomethingElse() {
+        for ((name, next) in notAnswers) {
+            assertNull(AgentChoices.cards(listOf(old(agent(1)), old(next)))[0], name)
+        }
+        assertNull(AgentChoices.cards(listOf(old(agent(1)), old(person(2, "음")), old(me(3, "1"))))[0])
+        // 옛 글도 뒤에 글이 없으면 open, 바로 다음 내 답이면 answered(by = 다음 글).
+        assertEquals(AgentChoices.State.Open, AgentChoices.cards(listOf(old(agent(1))))[0]!!.state)
+        val answered = AgentChoices.cards(listOf(old(agent(1)), me(2, "2")))[0]!!
+        assertEquals(AgentChoices.State.Answered(listOf(2)), answered.state)
+        assertEquals(1, answered.by)
+        // 옛 글에서는 「답변 안 함」도 보통 글이다 → closed.
+        assertNull(AgentChoices.cards(listOf(old(agent(1)), me(2, AgentChoices.DISMISS_TEXT)))[0])
+    }
+
+    // §9.2(#1009): 「답변 안 함」 — 내 텍스트 글일 때만, 답과 가운데 먼저 온 것이 이긴다. 새 질문이 오면 앞 카드는 닫힌다.
+    @Test fun dismissedAndReplacedCards() {
+        val dismissed = AgentChoices.cards(listOf(agent(1), agent(2, "한 줄 더"), me(3, " 답변안함. "), me(4, "1")))[0]!!
+        assertEquals(AgentChoices.State.Dismissed, dismissed.state)
+        assertEquals(2, dismissed.by)
+        assertEquals(AgentChoices.State.Open, AgentChoices.cards(listOf(agent(1), person(2, "답변 안 함")))[0]!!.state, "남의 「답변 안 함」은 닫지 않는다")
+        assertEquals(AgentChoices.State.Open, AgentChoices.cards(listOf(agent(1), me(2, "답변 안 함", attachment = true)))[0]!!.state, "첨부는 글이 아니다")
+        val replaced = AgentChoices.cards(listOf(agent(1), agent(2, "다시 묻습니다.\n\n[답변 필요] 하나만 선택\n1. 가\n2. 나"), me(3, "1")))
+        assertNull(replaced[0], "새 질문이 대신한다")
+        assertEquals(AgentChoices.State.Answered(listOf(1)), replaced[1]!!.state)
+        assertEquals(2, replaced[1]!!.by)
+        assertNull(AgentChoices.cards(listOf(agent(1), agent(2, "**[직접 답변]** 서버 주소를 알려 주세요.")))[0], "직접 답변 질문도 앞 카드를 대신한다")
+        assertEquals(AgentChoices.State.Open, AgentChoices.cards(listOf(agent(1), me(2, question)))[0]!!.state, "내 글의 머리줄은 질문이 아니다")
+    }
+
+    // §9.2 — 공유 벡터 `dismiss`(웹 `isDismissReply`).
+    @Test fun dismissVectors() {
+        val cases = fixture["dismiss"] as List<*>
+        assertTrue(cases.size >= 18, "dismiss 벡터가 18개 이상")
+        assertTrue(cases.any { (it as Map<*, *>)["expected"] == true } && cases.any { (it as Map<*, *>)["expected"] == false })
+        for (c in cases) {
+            c as Map<*, *>
+            val text = c["text"] as String
+            assertEquals(c["expected"] as Boolean, AgentChoices.isDismiss(text), "isDismiss('${text.replace("\n", "\\n").replace("\t", "\\t")}')")
+        }
+    }
+
+    // §9.5 — 공유 벡터 `stickySince`(2026-12-10 00:00 KST, 밀리초). `received_at`(초) → 밀리초 변환도 같은 경계를 지켜야 한다.
+    @Test fun stickySinceVector() {
+        assertEquals(fixture["stickySince"] as Long, AgentChoices.STICKY_SINCE_MS)
+        assertEquals(AgentChoices.STICKY_SINCE_MS, MessageSchema.receivedAtMs(1_796_828_400.0))
+        assertEquals(AgentChoices.STICKY_SINCE_MS - 1, MessageSchema.receivedAtMs(1_796_828_399.999))
+        assertEquals(AgentChoices.STICKY_SINCE_MS + 5, MessageSchema.receivedAtMs(1_796_828_400.005))
+        assertNull(MessageSchema.receivedAtMs(null))
+        assertNull(MessageSchema.receivedAtMs(0.0))
+        assertNull(MessageSchema.receivedAtMs(Double.NaN))
+    }
+
+    /** `stickyState` 기대값·판정 결과를 같은 모양으로: 상태 이름 + 고른 번호(answered) + 답한 글의 **벡터 entries 위치**(`by`). */
+    private data class Verdict(val state: String, val numbers: List<Int>?, val by: Int?)
+
+    // §9.1 — 공유 벡터 `stickyState`(웹 `choiceState`): {state, numbers?, by?} 만 비교한다. Android 타임라인에는 시스템 줄이 없어
+    // [VectorTimeline] 이 그 entry 를 건너뛴다 — 벡터의 `index` 는 걸러 낸 목록의 위치로 옮기고, 결과의 `by` 는 벡터 위치로 되돌려 비교한다.
+    @Test fun stickyStateVectors() {
+        val cases = (fixture["stickyState"] as List<*>).map { it as Map<*, *> }
+        assertTrue(cases.size >= 35, "stickyState 벡터가 35개 이상")
+        for (state in listOf("open", "answered", "dismissed")) {
+            assertTrue(cases.any { (it["expected"] as Map<*, *>?)?.get("state") == state }, "stickyState 에 $state 사례")
+        }
+        assertTrue(cases.any { it["expected"] == null }, "stickyState 에 null 사례")
+        assertTrue(
+            cases.any { c -> (c["entries"] as List<*>).any { e -> ((e as Map<*, *>)["ts"] as Long?)?.let { it < AgentChoices.STICKY_SINCE_MS } == true } },
+            "stickyState 에 시작 시점 전(ts) 사례",
+        )
+        assertTrue(cases.any { c -> (c["entries"] as List<*>).any { e -> (e as Map<*, *>)["kind"] == "system" } }, "stickyState 에 시스템 줄 사례")
+        for (c in cases) {
+            val name = c["name"] as String
+            val timeline = VectorTimeline(c["entries"] as List<*>)
+            // 시스템 줄을 가리키는 index 는 Android 타임라인에 없는 글이다 → 카드 없음(웹도 null).
+            val at = timeline.messageIndex((c["index"] as Long).toInt())
+            val card = if (at == null) null else AgentChoices.cardAt(timeline.messages, at)
+            val got = card?.let { found ->
+                val state = found.state
+                Verdict(
+                    state = when (state) {
+                        AgentChoices.State.Open -> "open"
+                        is AgentChoices.State.Answered -> "answered"
+                        AgentChoices.State.Dismissed -> "dismissed"
+                    },
+                    numbers = (state as? AgentChoices.State.Answered)?.numbers,
+                    by = found.by?.let { timeline.vectorIndex[it] },
+                )
+            }
+            val want = (c["expected"] as Map<*, *>?)?.let { expected ->
+                Verdict(
+                    state = expected["state"] as String,
+                    numbers = (expected["numbers"] as List<*>?)?.map { (it as Long).toInt() },
+                    by = (expected["by"] as Long?)?.toInt(),
+                )
+            }
+            assertEquals(want, got, "[$name]")
+            // `cards` 도 같은 판정이다(대화방 화면이 쓰는 길).
+            if (at != null) assertEquals(card, AgentChoices.cards(timeline.messages)[at], "[$name] cards")
+        }
+    }
+
+    // [VectorTimeline]: 시스템 줄을 건너뛰어도 위치가 어긋나지 않는다 — 벡터 위치 ↔ Android 타임라인 위치.
+    @Test fun vectorTimelineMapsIndicesAcrossSkippedSystemLines() {
+        fun entry(kind: String, body: String, isAgent: Boolean = false, isMe: Boolean = false, ts: Long? = null): Map<String, Any?> {
+            val raw = linkedMapOf<String, Any?>("kind" to kind, "body" to body, "isAgent" to isAgent, "isService" to false, "isMe" to isMe)
+            if (ts != null) raw["ts"] = ts
+            return raw
+        }
+        val timeline = VectorTimeline(
+            listOf(
+                entry("system", "입장"),
+                entry("text", question, isAgent = true, ts = AgentChoices.STICKY_SINCE_MS),
+                entry("system", "입장"),
+                entry("text", "3", isMe = true),
+            ),
+        )
+        assertEquals(2, timeline.messages.size)
+        assertEquals(listOf(1, 3), timeline.vectorIndex)
+        assertNull(timeline.messageIndex(0), "시스템 줄은 Android 타임라인에 없다")
+        assertEquals(0, timeline.messageIndex(1))
+        assertEquals(1, timeline.messageIndex(3))
+        assertEquals(AgentChoices.STICKY_SINCE_MS, timeline.messages[0].receivedAtMs)
+        assertNull(timeline.messages[1].receivedAtMs, "ts 가 없는 entry 는 시각 모름(§9 규칙)")
+        assertFalse(timeline.messages[0].mine)
+        val card = AgentChoices.cardAt(timeline.messages, 0)!!
+        assertEquals(AgentChoices.State.Answered(listOf(3)), card.state)
+        assertEquals(1, card.by, "Android 타임라인 위치")
+        assertEquals(3, timeline.vectorIndex[card.by!!], "벡터 entries 위치")
     }
 
     @Test fun onlyAgentTextMessagesGetCards() {
@@ -272,6 +420,45 @@ class AgentChoicesTest {
         assertEquals(AgentChoices.State.Answered(listOf(1)), cards[0]!!.state)
         assertEquals(AgentChoices.State.Open, cards[2]!!.state)
     }
+}
+
+/**
+ * 공유 벡터 entries({kind, body, isAgent, isService, isMe, ts?}) → Android 타임라인(`MessageUi` 목록). RoomListAnswerTest 도 쓴다.
+ * Android 타임라인(`messages`)은 저장된 글·첨부만이라 시스템 줄(`kind: system`)은 애초에 없다 → 건너뛴다(규격 §2 「저장된 메시지」와 같은 뜻).
+ * 건너뛰면 위치가 밀리므로 두 방향의 위치를 함께 둔다: [messageIndex](벡터 `index` → 타임라인 위치) · [vectorIndex](타임라인 위치 → 벡터 위치,
+ * 결과의 `by` 를 벡터 기대값과 비교할 때). `ts`(epoch 밀리초, 없을 수 있다)는 `receivedAtMs` 로 — 없으면 null(시각 모름 = §9 규칙).
+ */
+internal class VectorTimeline(entries: List<*>) {
+    /** 타임라인 위치 → 벡터 entries 위치. */
+    val vectorIndex: List<Int>
+    val messages: List<MessageUi>
+
+    init {
+        val kept = ArrayList<Int>()
+        val out = ArrayList<MessageUi>()
+        entries.forEachIndexed { i, raw ->
+            raw as Map<*, *>
+            val kind = raw["kind"] as String
+            if (kind == "system") return@forEachIndexed
+            val mine = raw["isMe"] == true
+            val sender = when {
+                mine -> "owner-iphone-27a879"
+                raw["isAgent"] == true -> "bot-gongmyoung"
+                raw["isService"] == true -> "fleet-bot"
+                else -> "jungin-iphone-1b89e3"
+            }
+            kept += i
+            out += MessageUi(
+                seq = i + 1L, sender = sender, text = raw["body"] as String, mine = mine, attachment = kind == "attachment",
+                receivedAtMs = raw["ts"] as Long?,
+            )
+        }
+        vectorIndex = kept
+        messages = out
+    }
+
+    /** 벡터 entries 위치 → 타임라인 위치. 건너뛴 줄(시스템 줄)이나 범위 밖이면 null. */
+    fun messageIndex(vector: Int): Int? = vectorIndex.indexOf(vector).takeIf { it >= 0 }
 }
 
 /** 테스트 전용 최소 JSON 읽개: 객체 → Map, 배열 → List, 문자열 → String, 정수 → Long, true/false → Boolean, null → null. */
