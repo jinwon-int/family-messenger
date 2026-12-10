@@ -133,6 +133,7 @@ native-mls-bot room status  <room>                  --rooms-dir <dir>   # room �
 오너와 에이전트 여럿이 한 방에 있는 **오너 전용 그룹방**이다. 오너가 이름을 부른 에이전트만 답하고, 봇끼리는 답하지 않는다(#425 규칙 그대로).
 `agent` 방의 rooms-dir 에 `<방>.wake` 를 두면 켜진다. 노드 개인방이 이미 `agent` 라 그룹방은 두 번째 `agent` 방이 되므로 `--room-frames` 가 필요하고,
 응답기 브리지 방 목록에도 먼저 넣는다(위 「여러 agent 방」).
+노드에 올리고 내리는 순서는 [GROUP-ROOM-RUNBOOK.md](GROUP-ROOM-RUNBOOK.md).
 
 ```
 # <dir>/agents.wake — 이 노드의 호출어
@@ -142,7 +143,7 @@ daegyo
 
 | 메시지 | 처리(`agent_skipped.reason`, `policy: "mention"`) |
 |---|---|
-| 봇(에이전트 actor) 발신 | turn 아님(`bot_actor` — 개인방과 같음) |
+| 봇(에이전트 actor) 발신 | turn 아님. actor 가 `bot*` 이거나 `--agent-actors` 목록에 있으면 `bot_actor`(개인방과 같음). 목록을 주지 않은 노드에서는 다른 에이전트의 `<노드>-bot` 글이 아래 줄의 `not_owner` 로 찍힌다 — 결과는 같다 |
 | 오너 actor 가 아닌 사람 | turn 아님(`not_owner`) |
 | 첨부 · status | turn 아님(`attachment` · `status`, 1단계 범위 밖) |
 | 승인 답장(`승인 n` 등) | 받지 않음(`approval_not_here`) — 승인은 개인방에서만. 그룹방에서 한 번 보낸 「승인 1」이 방의 모든 에이전트에 닿는 것을 막는다 |
