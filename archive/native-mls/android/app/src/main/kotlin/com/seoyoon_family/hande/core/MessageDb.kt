@@ -26,9 +26,15 @@ data class MessageUi(
 class MessageDb(context: Context, private val myDevice: () -> String?) : SQLiteOpenHelper(context, DB_NAME, null, MessageSchema.VERSION) {
     private val lock = Any()
     private val appContext: Context = context.applicationContext
+    /** 방별 글 목록(#1025) — 바뀌지 않은 방은 다시 읽지 않는다. `lock` 안에서만 만진다. */
+    private val cache = MessageCache()
+    /** 보낸이 기기 ID 는 방마다 몇 개뿐 — 행마다 새 문자열을 만들지 않고 하나를 나눠 쓴다(#1025). `lock` 안에서만 만진다. */
+    private val senders = HashMap<String, String>()
 
     /** 이 기기 지우기(#584): 연결을 닫고 `messages.db`(저널 포함)를 지운다. 다음 접근 때 `SQLiteOpenHelper` 가 빈 파일을 새로 만든다. */
     fun wipe(): Boolean = synchronized(lock) {
+        cache.clear()
+        senders.clear()
         close()
         appContext.deleteDatabase(DB_NAME)
     }
@@ -83,7 +89,8 @@ class MessageDb(context: Context, private val myDevice: () -> String?) : SQLiteO
                 put("room", room); put("seq", seq); put("sender_device", senderDevice); put("client_id", clientId); put("kind", kind)
                 put("body", body); put("attachment", attachment); put("received_at", receivedAt); put("decrypted_by", "app")
             }
-            writableDatabase.insertWithOnConflict("messages", null, v, SQLiteDatabase.CONFLICT_IGNORE)
+            // 이미 있는 (room, seq) 는 무시된다(-1) — 그때는 목록이 그대로다.
+            if (writableDatabase.insertWithOnConflict("messages", null, v, SQLiteDatabase.CONFLICT_IGNORE) != -1L) cache.inserted(room, seq)
             Unit
         }
 
@@ -95,13 +102,24 @@ class MessageDb(context: Context, private val myDevice: () -> String?) : SQLiteO
         ).use { c -> if (c.moveToFirst() && !c.isNull(1)) c.getString(0) to c.getBlob(1) else null }
     }
 
-    /** 방의 글 전부(seq 순). C 단계에서 페이지 단위로 바꾼다. */
+    /**
+     * 방의 글 전부(seq 순). 바뀌지 않은 방은 지난번과 **같은 목록 객체**를 돌려주고, 새 글이 뒤에 온 방은 그 글만 읽어 붙인다(`MessageCache`, #1025).
+     * 돌려준 목록은 고치지 않는다(화면 · 다음 호출이 함께 본다). 페이지 단위 읽기는 아직 아니다 — 기기의 글 전체가 힙에 한 벌 올라간다.
+     */
     fun messages(room: String): List<MessageUi> = synchronized(lock) {
         val me = myDevice()
-        readableDatabase.rawQuery("SELECT seq, sender_device, kind, body, received_at FROM messages WHERE room = ? ORDER BY seq", arrayOf(room)).use { c ->
+        cache.get(room, me, loadAll = { query(room, me, null) }, loadAfter = { last -> query(room, me, last) })
+    }
+
+    /** [after] 가 null 이면 방의 글 전부, 아니면 그 seq 보다 뒤의 글만(seq 순). `lock` 안에서만 부른다. */
+    private fun query(room: String, me: String?, after: Long?): List<MessageUi> {
+        val sql = "SELECT seq, sender_device, kind, body, received_at FROM messages WHERE room = ?" + (if (after == null) "" else " AND seq > ?") + " ORDER BY seq"
+        val args = if (after == null) arrayOf(room) else arrayOf(room, after.toString())
+        return readableDatabase.rawQuery(sql, args).use { c ->
             val out = ArrayList<MessageUi>(c.count)
             while (c.moveToNext()) {
-                val sender = c.getString(1)
+                val raw = c.getString(1)
+                val sender = senders.getOrPut(raw) { raw }
                 val kind = c.getString(2)
                 val attachment = kind == KIND_ATTACHMENT || kind == MessageSchema.KIND_FILE_V2
                 out += MessageUi(
@@ -149,6 +167,7 @@ class MessageDb(context: Context, private val myDevice: () -> String?) : SQLiteO
                 } finally {
                     db.endTransaction()
                 }
+                cache.clear() // 옛 seq 자리에 행이 들어왔다 — 이미 읽어 둔 목록이 있었다면 다시 읽는다(#1025)
             }
             f.delete()
             File(dir, f.name + ".tmp").delete()
