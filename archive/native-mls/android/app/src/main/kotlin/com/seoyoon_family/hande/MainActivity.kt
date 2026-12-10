@@ -12,7 +12,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,9 +27,6 @@ import com.seoyoon_family.hande.ui.HandeRoot
 import com.seoyoon_family.hande.ui.theme.HandeTheme
 
 class MainActivity : ComponentActivity() {
-    /** Android 13+ 알림 권한(#904 D) — 결과는 쓰지 않는다: 거절해도 앱은 그대로 돌고, 알림만 뜨지 않는다. */
-    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = application as HandeApp
@@ -51,13 +47,15 @@ class MainActivity : ComponentActivity() {
 
     /**
      * 알림 권한을 한 번만 묻는다(#904 D): Android 13+ · Firebase 설정이 든 빌드 · 처음 설정을 마친 기기에서만.
-     * 거절하면 다시 묻지 않는다 — 다시 켜기는 시스템 설정의 앱 알림에서.
+     * 거절하면 다시 묻지 않는다 — 다시 켜기는 시스템 설정의 앱 알림에서. 결과는 쓰지 않는다(거절해도 앱은 그대로 돌고 알림만 뜨지 않는다).
+     * ActivityResult API 대신 기본 `requestPermissions` 를 쓴다: FCM 이 끌어오는 옛 `androidx.fragment` 때문에 릴리스 lint 가 막고
+     * (InvalidFragmentVersionForActivityResult), 결과를 쓰지 않는 요청 하나를 위해 의존성을 늘리지 않는다.
      */
     private fun maybeAskNotifications(app: HandeApp) {
         if (Build.VERSION.SDK_INT < 33 || !PushSetup.configured() || !app.settings.isConfigured || app.settings.notificationsAsked) return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
         app.settings.notificationsAsked = true
-        askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
     }
 
     /** 투명 시스템 바 + 모드별 아이콘 색. 배경은 Compose 의 `CampfireBackground` 가 화면 끝까지 그린다. */
@@ -90,5 +88,10 @@ class MainActivity : ComponentActivity() {
         if (intent.action != Intent.ACTION_VIEW || data.scheme?.lowercase() != AppLogin.CALLBACK_SCHEME) return
         (application as HandeApp).hub.completeLogin(lifecycleScope, data.toString())
         intent.data = null // 회전·재생성 때 같은 콜백을 두 번 처리하지 않는다
+    }
+
+    private companion object {
+        /** `requestPermissions` 요청 번호(결과를 받지 않으므로 구분용일 뿐). */
+        const val REQUEST_NOTIFICATIONS = 904
     }
 }
