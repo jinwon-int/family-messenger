@@ -47,6 +47,7 @@ final class CountingEngine: MlsEngine {
     func publicKey() throws -> Data { try base.publicKey() }
     func fingerprint() throws -> String { try base.fingerprint() }
     func hasPending() throws -> Bool { try base.hasPending() }
+    func epoch() throws -> UInt64? { try base.epoch() }
 }
 
 struct CountingEngineFactory: MlsEngineFactory {

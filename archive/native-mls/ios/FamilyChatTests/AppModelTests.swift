@@ -19,6 +19,7 @@ final class FakeEngine: MlsEngine {
     func publicKey() throws -> Data { Data(repeating: 0xab, count: 32) }
     func fingerprint() throws -> String { String(repeating: "f", count: 64) }
     func hasPending() throws -> Bool { false }
+    func epoch() throws -> UInt64? { nil }   // epoch 를 흉내 내지 않는다 — 어긋남 판정(#813 S1·#942 S4)에 관여하지 않음
 }
 
 struct FakeFactory: MlsEngineFactory {

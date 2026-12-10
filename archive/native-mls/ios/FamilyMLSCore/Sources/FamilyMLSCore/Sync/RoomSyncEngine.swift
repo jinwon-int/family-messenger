@@ -28,6 +28,7 @@
 //
 // 릴레이와 어긋남(#813 1단계·#942 S4, host-core room.rs `RelayDiverged` 와 같은 규칙): S1 `epoch_regressed` · S3 `not_a_member` ·
 //   S4 `undecryptable_run` 을 `relayDiverged` 로 알리기만 한다 — 정지·복구 없음, 영속하지 않음(다음 폴링이 다시 판정).
+//   이 기기 그룹 epoch 는 엔진이 내준 값(`MlsEngine.epoch`, #1006)을 판정하는 자리에서 읽는다 — 따로 따라가지 않는다.
 import Foundation
 
 /// ⛔ 정지 사유 문자열. commit 정책 거부는 `CommitRefusalReason.rawValue` 를 그대로 쓴다(웹·봇과 같은 토큰).
@@ -56,7 +57,7 @@ public struct RelayDiverged: Equatable {
     public var reason: Reason
     /// 릴레이 방 epoch(마지막 페이지).
     public var relayEpoch: Int64
-    /// 이 기기 MLS 그룹 epoch(추정 — `RoomSyncEngine` 의 `Divergence.localEpoch`).
+    /// 이 기기 MLS 그룹 epoch(엔진이 내준 실제 값 — `MlsEngine.epoch`, #1006).
     public var localEpoch: Int64
 
     public init(reason: Reason, relayEpoch: Int64, localEpoch: Int64) {
@@ -172,9 +173,6 @@ public final class RoomSyncEngine {
     /// #813·#942 판정 재료 — host-core `RoomSync` 의 `diverged`·`refused_member`·`undecryptable_run`. 메모리 전용.
     private struct Divergence {
         var diverged: RelayDiverged?
-        /// 이 기기 MLS 그룹 epoch. iOS 엔진(ios-ffi `MlsDevice`)은 epoch 를 내주지 않아(host-core `MlsGroup::epoch` 없음) 여기서 따라간다:
-        /// 시작 = 지난 실행의 방 기록 epoch(따라잡은 기기면 그룹 epoch 와 같다), Welcome join = 그 행 epoch, commit merge = 그 행 epoch + 1.
-        var localEpoch: Int64?
         /// S3: 403 `not_a_member`(POST·ack)를 받았다 — 다음 페이지가 가린다.
         var refusedMember = false
         /// S4: 내 epoch 에서 해독하지 못한 서로 다른 application(`sha256`, 없으면 `seq:<n>`) — 성공·commit 적용이 비운다.
@@ -186,9 +184,9 @@ public final class RoomSyncEngine {
             if diverged?.reason == .undecryptableRun { diverged = nil }
         }
 
-        /// S4: 해독 불가 1건. 내 epoch 의 행만 센다(옛 epoch 의 늦은 글·같은 암호문 재전송은 정상 운영에서도 생긴다).
-        /// 먼저 선 S1·S3 판정은 그대로 둔다 — 그것이 원인이다.
-        mutating func undecryptable(_ ev: StoredEvent, relayEpoch: Int64) {
+        /// S4: 해독 불가 1건. `localEpoch` = 지금 이 기기 그룹 epoch(`groupEpoch`). 내 epoch 의 행만 센다(옛 epoch 의 늦은 글·같은
+        /// 암호문 재전송은 정상 운영에서도 생긴다). 먼저 선 S1·S3 판정은 그대로 둔다 — 그것이 원인이다.
+        mutating func undecryptable(_ ev: StoredEvent, relayEpoch: Int64, localEpoch: Int64?) {
             guard localEpoch == ev.epoch else { return }
             let key = ev.sha256.isEmpty ? "seq:\(ev.seq)" : ev.sha256
             if !undecryptableRun.contains(key) { undecryptableRun.append(key) }
@@ -201,6 +199,14 @@ public final class RoomSyncEngine {
 
     /// #813·#942: 이 방이 릴레이와 어긋났다(알림 전용 — 화면은 방 위 경고 안내). nil = 어긋남 없음.
     public var relayDiverged: RelayDiverged? { divergence.diverged }
+
+    /// 이 기기 MLS 그룹의 epoch — 엔진이 내준 실제 값(#1006: ios-ffi `MlsDevice.epoch`, host-core 가 `MlsGroup::epoch` 로 읽는 것과
+    /// 같은 값). 그룹이 없으면 nil. 종전에는 방 기록·이벤트 행에서 따라갔는데, 그 근사는 재시작 직후(방 기록 = 본 릴레이 epoch 의
+    /// 최댓값이라 그룹보다 클 수 있다)와 NSE 가 commit 을 먼저 처리한 뒤(앱 프로세스의 값이 작게 남는다)에 실제와 달랐다.
+    /// 릴레이 epoch(Int64)와 견주도록 좁힌다 — 넘치면 최댓값(host-core `epoch_regressed` 와 같다).
+    private static func groupEpoch(_ engine: MlsEngine) throws -> Int64? {
+        try engine.epoch().map { Int64(clamping: $0) }
+    }
 
     /// #659: 릴레이 `GET /v2/rooms` 가 알려 준 이 방의 `last_seq` 와 그때(호출자 시계). 송신 직전 GET 생략 판단에만 쓴다.
     public private(set) var relayLastSeqHint: (seq: Int64, at: Date)?
@@ -249,8 +255,6 @@ public final class RoomSyncEngine {
         // 재시작 뒤에도 ⛔ 정지는 유지(relay-app localStorage 상당 = rooms.halted_reason).
         if let record = try messages.rooms().first(where: { $0.room == room }) {
             epoch = record.epoch; revision = record.revision; haltedReason = record.haltedReason
-            // #813: 그룹 epoch 의 출발점 — 지난 실행이 본 릴레이 epoch(정상 운영에서 따라잡은 기기의 그룹 epoch 와 같다).
-            divergence.localEpoch = record.epoch
         }
     }
 
@@ -416,7 +420,7 @@ public final class RoomSyncEngine {
         }
         // #813 S1(host-core `poll`·`epoch_regressed`), 이 페이지가 그룹을 움직이기 전: 릴레이는 내가 merge 한 epoch 에 모두 닿아
         // 있다 — commit 을 잃지 않았다면. 다시 같거나 앞서면 S1 판정만 지운다. 알리기만 한다(페이지는 그대로 읽는다).
-        if joinedNow, let local = div.localEpoch, page.epoch < local {
+        if joinedNow, let local = try Self.groupEpoch(engine), page.epoch < local {
             div.diverged = RelayDiverged(reason: .epochRegressed, relayEpoch: page.epoch, localEpoch: local)
         } else if div.diverged?.reason == .epochRegressed {
             div.diverged = nil
@@ -425,7 +429,7 @@ public final class RoomSyncEngine {
             if ev.device == identity {
                 // 내 echo. MLS 는 자기 메시지를 처리하지 않는다 — 내 commit 의 echo 가 merge_pending 의 자리.
                 if ev.kind == .commit, joinedNow, try engine.hasPending() {
-                    do { _ = try engine.dispatch(.mergePending, Data()); dirty = true; div.localEpoch = ev.epoch + 1 }
+                    do { _ = try engine.dispatch(.mergePending, Data()); dirty = true }
                     catch EngineError.rejected { pass.rejected.append(ev.seq) }
                 }
                 pass.cursor = ev.seq
@@ -437,7 +441,6 @@ public final class RoomSyncEngine {
                     _ = try engine.dispatch(.join, ev.bytes)
                     dirty = true
                     joinedNow = try isJoined(engine)
-                    div.localEpoch = ev.epoch   // #813: Welcome 은 그 commit 뒤의 epoch 로 올라온다(웹 room.js invite)
                 } catch EngineError.rejected {
                     pass.rejected.append(ev.seq)   // poison Welcome: 엔진 복원됨, 건너뜀
                 }
@@ -447,7 +450,6 @@ public final class RoomSyncEngine {
                 switch try applyForeignCommit(ev, page: page, engine: engine) {
                 case .applied:
                     dirty = true
-                    div.localEpoch = ev.epoch + 1
                     div.undecryptableRun.removeAll()   // #942 S4: 새 epoch 는 새 연속
                 case .rejected:
                     pass.rejected.append(ev.seq)
@@ -459,7 +461,6 @@ public final class RoomSyncEngine {
                     return pass
                 case .removed:
                     dirty = true
-                    div.localEpoch = ev.epoch + 1
                     div.undecryptableRun.removeAll()
                     pass.cursor = ev.seq
                     pass.halted = SyncHaltReason.removedFromRoom
@@ -486,7 +487,8 @@ public final class RoomSyncEngine {
                     case .refused:
                         pass.rejected.append(ev.seq); div.decrypted()   // MLS 해독은 됐다(host-core `decrypt` Ok)
                     case .undecryptable:
-                        pass.rejected.append(ev.seq); div.undecryptable(ev, relayEpoch: page.epoch)
+                        pass.rejected.append(ev.seq)
+                        div.undecryptable(ev, relayEpoch: page.epoch, localEpoch: try Self.groupEpoch(engine))
                     }
                 }
             default:
@@ -501,7 +503,7 @@ public final class RoomSyncEngine {
         if div.refusedMember {
             div.refusedMember = false
             if div.diverged == nil, try isJoined(engine) {
-                div.diverged = RelayDiverged(reason: .notAMember, relayEpoch: page.epoch, localEpoch: div.localEpoch ?? 0)
+                div.diverged = RelayDiverged(reason: .notAMember, relayEpoch: page.epoch, localEpoch: try Self.groupEpoch(engine) ?? 0)
             }
         }
         return pass

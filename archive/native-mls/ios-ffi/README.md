@@ -8,7 +8,7 @@
 
 | 파일 | 역할 |
 |---|---|
-| `src/lib.rs` | `MlsDevice` 객체(uniffi): `new / import_state / export_state / public_key / fingerprint / dispatch(method, bytes)`. **MLS 로직 0줄** — 와이어 프레이밍·AAD·commit 검사·record 코덱은 전부 파사드 |
+| `src/lib.rs` | `MlsDevice` 객체(uniffi): `new / import_state / export_state / public_key / fingerprint / epoch / dispatch(method, bytes)`. **MLS 로직 0줄** — 와이어 프레이밍·AAD·commit 검사·record 코덱은 전부 파사드 |
 | `src/room.rs` | **`MlsRoom` 객체**(#366 3a, Android 먼저): 방 하나의 동기화(`poll`)·송신(`send`)·초대 게시(`post_commit`/`post_welcome`)·`dispatch`. 상태기계·릴레이 와이어는 host-core `room`/`api` — **봇과 같은 코드**. 호스트는 `HttpTransport`(바이트 전송)·`RoomObserver`(영속·이벤트·메시지·정지) 두 trait 만 구현한다(아래 절) |
 | `tests/host_roundtrip.rs` | 봇 `tests/native_facade_link.rs` 의 두 시나리오를 FFI 객체로 반복 + 거부 시 스냅샷 롤백 검사 (host, `cargo test`) |
 | `src/lobby.rs` | **`MlsLobby` 객체**(#366 3c, 기기 수준·방 무관): 로비 key package 보충(`replenish`, iOS `LobbyKeyring` 규칙)·`welcomes`(#574 `from`)·`withdraw` · 방 목록 `rooms` · 푸시 `register_push`/`unregister_push` · **기기 셀프서비스(#574)** `me`(`GET /v2/me`) · `post_candidate` · `list_candidates` · `approve`(지문 재계산 → `sign_approval` → `POST /v2/devices/approvals`) · `set_roles`(`sign_roles` → `POST /v2/devices/roles`) · `dispatch`(정책 메서드 셋만). 호스트는 `LobbyObserver.persist(slot)` 하나를 구현한다. `MlsRoom::adopt`(로비 시드/Welcome 으로 방 시작)·`MlsRoom::close_room` 도 3c, `MlsRoom::invite`(형제 기기 초대: key package 소비 → commit → echo → Welcome; 대기 Welcome 은 `RoomSyncState::pending_invite` 로 영속 — #574 후속)는 #574 |

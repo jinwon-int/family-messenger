@@ -114,6 +114,13 @@ impl MlsDevice {
         self.with(|d| Ok(d.key_packages_outstanding()))
     }
 
+    /// 이 기기 MLS 그룹의 epoch(파사드 `Device::epoch`). 그룹이 없으면(참여 전·퇴역) `None`.
+    /// 릴레이와 어긋남 판정(#813 S1·#942 S4)의 재료다 — `MlsRoom` 이 host-core `MlsGroup::epoch` 로 읽는 것과 같은 값이고,
+    /// 방 동기화를 Swift 로 돌리는 iOS 호스트(`RoomSyncEngine`)가 이 값으로 판정한다(#1006). 읽기 전용 — 상태를 바꾸지 않는다.
+    pub fn epoch(&self) -> Result<Option<u64>, MlsError> {
+        self.with(|d| Ok(d.epoch()))
+    }
+
     /// 워커·봇과 같은 단일 진입점. 실패 시 기기 객체는 연산 전 스냅샷으로 되돌아간다.
     pub fn dispatch(&self, method: String, input: Vec<u8>) -> Result<Vec<u8>, MlsError> {
         self.with(|d| dispatch_guarded(d, &self.identity, &method, &input))
