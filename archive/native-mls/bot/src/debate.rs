@@ -180,6 +180,39 @@ pub fn context_for(recent: &Recent, exclude_seq: i64, brief: Option<&str>, messa
 
 /// The roster name to show the moderator: the first non-ASCII call word (the
 /// Korean name), else the first call word.
+/// What separates a group-room turn's context from the message itself.
+const MESSAGE_MARKER: &str = "\n\n[지금 받은 메시지]\n";
+
+/// #940 D3: the one line in front of every group-room turn — which room this
+/// is, what of it the agent can see, and whose request to answer. In the
+/// 2026-12-07 pilot an agent described the room from an earlier check kept in
+/// its memory ("this room is still silent") while it was answering in it.
+pub fn room_note(room: &str) -> String {
+    format!(
+        "[그룹방 안내] 지금 그룹방 `{room}`에서 이름이 불려 받은 요청입니다. 이 방의 다른 글은 아래 「그룹방 최근 대화」에 실린 것만 보입니다. \
+         방의 상태(모드·참여자·설정)를 기억이나 예전 확인 결과로 단정하지 말고, 자기에게 온 요청에만 답하세요."
+    )
+}
+
+/// A group-room turn's whole prompt: the room note, the transcript and brief
+/// sized to what is left (`context_for`), then the message. The message is
+/// never what gets cut: when the note does not fit, the prompt is exactly
+/// what it was before the note existed.
+pub fn group_prompt(room: &str, recent: &Recent, exclude_seq: i64, brief: Option<&str>, text: &str, prompt_max: usize) -> String {
+    let note = room_note(room);
+    let noted = match context_for(recent, exclude_seq, brief, text.len() + note.len() + 2, prompt_max) {
+        Some(context) => format!("{note}\n\n{context}{MESSAGE_MARKER}{text}"),
+        None => format!("{note}{MESSAGE_MARKER}{text}"),
+    };
+    if noted.len() <= prompt_max {
+        return noted;
+    }
+    match context_for(recent, exclude_seq, brief, text.len(), prompt_max) {
+        Some(context) => format!("{context}{MESSAGE_MARKER}{text}"),
+        None => text.to_string(),
+    }
+}
+
 fn display_name(words: &[String]) -> Option<&str> {
     words.iter().find(|w| !w.is_ascii()).or_else(|| words.first()).map(String::as_str)
 }
@@ -423,6 +456,40 @@ mod tests {
         let mut quiet = Recent::default();
         quiet.record(1, "owner-iphone-1", "주제");
         assert_eq!(context_for(&quiet, 0, None, 100, PROMPT_MAX), transcript(&quiet, 0));
+    }
+
+    /// #940 D3: every group-room prompt opens with the room note, and the note
+    /// gives way before the message does.
+    #[test]
+    fn group_prompt_opens_with_the_room_note_and_never_cuts_the_message() {
+        const PROMPT_MAX: usize = 15 * 1024;
+        let note = room_note("team9");
+        assert!(note.starts_with("[그룹방 안내] ") && note.contains("`team9`") && !note.contains('\n'), "{note}");
+        assert!(note.len() < 512, "one line, not a page: {}", note.len());
+
+        // A quiet room (nothing to quote): note, marker, message.
+        let quiet = Recent::default();
+        assert_eq!(group_prompt("team9", &quiet, 5, None, "대교야 이거 봐줘", PROMPT_MAX), format!("{note}\n\n[지금 받은 메시지]\n대교야 이거 봐줘"));
+
+        // With a transcript and a brief: note first, message last, nothing over the cap.
+        let mut busy = Recent::default();
+        for seq in 1..=60 {
+            busy.record(seq, "x-bot", &"가".repeat(600));
+        }
+        for size in [200usize, 2_000, 9_000] {
+            let message = "나".repeat(size / 3);
+            let p = group_prompt("team9", &busy, 0, Some("BRIEF"), &message, PROMPT_MAX);
+            assert!(p.len() <= PROMPT_MAX, "message {size}: {} bytes", p.len());
+            assert!(p.starts_with(&note) && p.contains("[그룹방 최근 대화") && p.contains("BRIEF"), "message {size}");
+            assert!(p.ends_with(&format!("[지금 받은 메시지]\n{message}")), "the message is whole and last");
+        }
+
+        // The note does not fit: the prompt is what it was before the note.
+        let near = "다".repeat((PROMPT_MAX - 300) / 3);
+        let p = group_prompt("team9", &quiet, 0, None, &near, PROMPT_MAX);
+        assert_eq!(p, near, "no note, no cut");
+        let full = "라".repeat(PROMPT_MAX / 3);
+        assert_eq!(group_prompt("team9", &busy, 0, None, &full, PROMPT_MAX), full);
     }
 
     #[test]

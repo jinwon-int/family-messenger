@@ -1405,17 +1405,19 @@ fn offer_text(state: &mut RoomState, ev: &StoredRow, sender_device: &str, text: 
     offer_text_with(state, ev, sender_device, text, agent, policy, None, false)
 }
 
-/// What a group-room turn carries in front of its message (#989): the room
-/// transcript without `exclude_seq`, then the moderator brief if any.
+/// What a group-room turn carries in front of its message: the room note
+/// (#940 D3), the room transcript without `exclude_seq` (#989), then the
+/// moderator brief if any.
 struct GroupContext {
     exclude_seq: i64,
     brief: Option<String>,
 }
 
-/// `offer_text` plus #989: `context` (the group-room transcript, sized to
-/// what the message leaves of the prompt) goes in front of the message after
-/// any reply quote was expanded, and `via_moderator` marks a turn the bridge
-/// must run opinion-only.
+/// `offer_text` plus #989: `context` (the room note and the group-room
+/// transcript, sized to what the message leaves of the prompt) goes in front
+/// of the message after any reply quote was expanded, and `via_moderator`
+/// marks a turn the bridge must run opinion-only. A personal room passes no
+/// context and its text goes out as sent.
 #[allow(clippy::too_many_arguments)]
 fn offer_text_with(
     state: &mut RoomState, ev: &StoredRow, sender_device: &str, text: String, agent: &mut Responder,
@@ -1429,10 +1431,8 @@ fn offer_text_with(
         reply_quote::Expansion::Hit { seq, text } => (text, serde_json::json!({ "seq": seq, "outcome": "expanded" })),
     };
     // The message is never what gets cut: the transcript takes what is left.
-    let context = context
-        .and_then(|c| debate::context_for(&state.recent, c.exclude_seq, c.brief.as_deref(), text.len(), responder::PROMPT_MAX_BYTES));
     let text = match context {
-        Some(context) => format!("{context}\n\n[지금 받은 메시지]\n{text}"),
+        Some(c) => debate::group_prompt(&state.room, &state.recent, c.exclude_seq, c.brief.as_deref(), &text, responder::PROMPT_MAX_BYTES),
         None => text,
     };
     let offer = agent.offer(Inbound { room: state.room.clone(), seq: ev.seq, sender_device: sender_device.to_string(), text, peer_depth: 0, via_moderator, attachment: None })?;
@@ -3331,16 +3331,26 @@ for line in sys.stdin:
         assert!(drain(&mut agent, 2).is_empty(), "unnamed, other agent, family, bot, approval, bare /stop: no turn");
 
         send(&mut state, 11, "owner-iphone-1", "대교야 이거 봐줘", &mut agent);
-        assert_eq!(drain(&mut agent, 10), vec![Outbound::Reply { seq: 11, text: "답:대교야 이거 봐줘".into() }], "named by the owner");
+        // #940 D3: a group-room turn opens with the room note (nothing to quote yet, so no transcript).
+        let note = debate::room_note("agents");
+        assert_eq!(
+            drain(&mut agent, 10),
+            vec![Outbound::Reply { seq: 11, text: format!("답:{note}\n\n[지금 받은 메시지]\n대교야 이거 봐줘") }],
+            "named by the owner"
+        );
         send(&mut state, 12, "owner-pc", "대교, 순욱 둘 다 의견 줘", &mut agent);
-        assert_eq!(drain(&mut agent, 10), vec![Outbound::Reply { seq: 12, text: "답:대교, 순욱 둘 다 의견 줘".into() }], "named among others, any owner device");
+        assert_eq!(
+            drain(&mut agent, 10),
+            vec![Outbound::Reply { seq: 12, text: format!("답:{note}\n\n[지금 받은 메시지]\n대교, 순욱 둘 다 의견 줘") }],
+            "named among others, any owner device"
+        );
 
         send(&mut state, 13, "owner-iphone-1", "대교 /stop", &mut agent);
         assert_eq!(drain(&mut agent, 5), vec![Outbound::StopIgnored { seq: 13, reason: "idle" }], "a named /stop reaches the stop control");
 
         std::fs::remove_file(dir.join("agents.wake")).expect("rm wake");
         send(&mut state, 14, "mom-iphone-1", "이름 없이", &mut agent);
-        assert_eq!(drain(&mut agent, 10), vec![Outbound::Reply { seq: 14, text: "답:이름 없이".into() }], "no wake file: personal-room rule again");
+        assert_eq!(drain(&mut agent, 10), vec![Outbound::Reply { seq: 14, text: "답:이름 없이".into() }], "no wake file: personal-room rule again, and no room note");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -3394,8 +3404,8 @@ for line in sys.stdin:
         route_moderated(&mut state, &row(9, "seoseo-bot"), "seoseo-bot", "[mod:r1] 소교, 의견 주세요".as_bytes(), &mut agent).unwrap();
         let got = drain(&mut agent, 10);
         let Some(Outbound::Reply { seq: 9, text }) = got.first() else { panic!("one reply: {got:?}") };
-        assert!(text.starts_with("via:moderator|"), "{text}");
-        assert!(text.contains("[그룹방 최근 대화") && text.contains("#2 nosuk: 저는 A안"), "{text}");
+        assert!(text.starts_with(&format!("via:moderator|{}\n\n[그룹방 최근 대화", debate::room_note("team1"))), "note, then the transcript: {text}");
+        assert!(text.contains("#2 nosuk: 저는 A안"), "{text}");
         assert!(text.ends_with("[지금 받은 메시지]\n[사회자 질문]\n소교, 의견 주세요"), "{text}");
 
         // The owner's nameless /stop is a room stop here (a named turn is not needed).
