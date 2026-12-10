@@ -5,7 +5,8 @@
 - 앱 이름: **한데**(Hande) — Android `com.seoyoon_family.hande` · iOS `com.seoyoon-family.hande`
 - 개발·운영 주체(개인정보처리자): **rnmaru.com 을 운영하는 법인**(Apple Developer Program·Google Play 개발자 계정의 조직 명의와 동일. 법인명·주소는 스토어 등록 명의와 같게 기입: 주식회사 진원인터내셔널)
 - 문의·요청 연락처: **support@rnmaru.com**
-- 시행일(최종 수정일): **2026-12-01**
+- 시행일(최종 수정일): **2026-12-17**
+  - 이번 개정(2026-12-17 시행): **Android 새 메시지 알림**을 더했다 — 2-1 「푸시 토큰」, 2-2, 2-3 권한, 4절 Google(Firebase Cloud Messaging). Android 알림은 이 기능이 든 앱 버전부터 적용되고, 그 전 버전은 알림이 없다.
 - 적용 범위: 한데 Android·iOS 앱과, 위 운영 주체가 운영하는 한데 릴레이 서버(`relay.seoyoon-family.com`)·한데 웹(`hande.seoyoon-family.com`)
 
 ## 0. 먼저 알아 둘 것 — 서버는 운영자마다 다르다
@@ -27,7 +28,7 @@
 | 읽기 커서 · 읽음 위치 | 기기별 읽기 커서(순번), 사람별 **읽음 위치**(순번·시각) | 보관 정리 기준·안 읽음 표시를 기기 간에 공유 | 멤버인 동안(+ 제거 후 7일 유예) / 대화방이 있는 동안 |
 | 메시지·첨부 **암호문** | MLS 로 암호화된 메시지 바이트(열 수 없음)와 그 메타데이터: 발신 기기 ID, 순번, 종류(commit/welcome/application), 시각, 해시. 첨부도 암호화된 바이트(크기·발신 기기·시각만 평문)로 보관되며 파일 키는 암호화된 메시지 안에만 있다 | 다른 기기에 전달 | 일반 메시지: 모든 참여 기기가 받아간 뒤 정리, **최대 30일**. 첨부: **최대 60일**. 그룹 키 갱신 기록(commit/welcome): 최근 8 epoch(안전 상한 256 epoch) |
 | 키 패키지(공개) | 기기가 초대받기 위해 올려 두는 MLS **공개** 키 패키지 | 새 대화방 초대 | 대화방용 7일 · 로비용 30일(또는 사용 즉시) |
-| 푸시 토큰 | iOS 앱의 APNs 기기 토큰과 앱 식별자(Android 는 푸시 없음) | 새 메시지 알림(내용 없음 — 「새 글」만) | 기기가 등록을 거둘 때(「서버 바꾸기」·앱 삭제 뒤 운영자 폐기)까지 |
+| 푸시 토큰 | iOS 앱의 APNs 기기 토큰 또는 Android 앱의 FCM 등록 토큰, 그리고 앱 식별자 | 새 메시지 알림 — 서버가 보내는 것은 「어느 대화방에 몇 번째 글이 왔다」(대화방 ID·순번)뿐이고 내용·보낸 사람은 싣지 않는다 | 기기가 등록을 거둘 때(Android 「이 기기 지우기」·「서버 바꾸기」·앱 삭제 뒤 운영자 폐기)까지. Apple·Google 이 토큰이 더는 유효하지 않다고 답하면 서버가 바로 지운다 |
 | 서버 로그 | 요청 경로·상태·기기 ID·오류(토큰·메시지 내용 없음) | 장애 대응 | 최대 **30일**, 단 저널 용량 상한(1 GB)에 걸리면 그보다 짧게 자동 삭제(2026-10-29 실측: 약 3일 분) |
 | 오프호스트 백업(스냅샷) | 위 저장소의 사본(암호문·메타데이터·정책 체인) | 서버 장애 복구 | 최근 6시간 전량 + 하루 1개 × **30일**(#589) — 삭제된 데이터가 백업에는 최대 30일 더 남을 수 있다 |
 
@@ -36,12 +37,13 @@
 Cloudflare Access(로그인 창)는 Google 계정 이메일·로그인 시각을 **Cloudflare 의 Access 로그**에 남긴다(Cloudflare 개인정보처리방침 적용). 한데 서버는 그 로그에 접근하지 않는다.
 
 ### 2-2. 이 기기(앱 안)에만 저장되는 것
-- 복호화된 대화 기록(`messages.db`), MLS 그룹 상태·서명 비밀키(Android Keystore / iOS Secure Enclave·Data Protection 으로 봉인), 로그인 세션 값(봉인), 설정(서버 주소·이름·읽음 위치). 앱 전용 저장소이며 **OS 백업·기기 이전에서 제외**된다. 앱을 삭제하거나 설정의 「이 기기 지우기」를 누르면 지워진다.
+- 복호화된 대화 기록(`messages.db`), MLS 그룹 상태·서명 비밀키(Android Keystore / iOS Secure Enclave·Data Protection 으로 봉인), 로그인 세션 값(봉인), 설정(서버 주소·이름·읽음 위치·알림 권한을 물었는지), Android 는 서버에 올린 알림 등록의 지문(토큰 원문이 아닌 해시)과 시각. 앱 전용 저장소이며 **OS 백업·기기 이전에서 제외**된다. 앱을 삭제하거나 설정의 「이 기기 지우기」를 누르면 지워진다.
 
 ### 2-3. 수집하지 않는 것
 - **메시지·첨부 내용**: 운영자도 볼 수 없다(종단간 암호화). 서버에는 암호문만 있다.
-- **분석(애널리틱스)·크래시 리포팅·광고 SDK 없음**, 광고 식별자 없음, 추적(트래킹) 없음, 제3자 데이터 판매·공유 없음.
-- **연락처·마이크 접근 없음, 사진 보관함 읽기 없음**(첨부는 사용자가 고른 파일만 암호화해 전송). Android 앱 권한은 인터넷 하나다. iOS 는 알림 권한(선택), 받은 사진을 사진 앱에 저장할 때만 **사진 추가 전용** 권한(선택 — 보관함의 사진을 읽지 못한다), 단축어·Siri 「목적지 찾기」를 쓸 때만 「앱을 사용하는 동안」 **위치**(선택)를 묻는다.
+- **분석(애널리틱스)·크래시 리포팅·광고 SDK 없음**, 광고 식별자 없음, 추적(트래킹) 없음, 제3자 데이터 판매·공유 없음. Android 는 알림 전달에만 Google 의 Firebase Cloud Messaging 을 쓴다(4절) — Google 애널리틱스는 넣지 않았고, 전달 통계 내보내기도 켜지 않았다.
+- **알림에 실리는 내용**: 서버와 Apple·Google 을 거치는 알림 신호에는 대화 내용이 없다. Android 는 신호를 받은 기기가 그 글을 직접 받아 복호화한 뒤 **기기 안에서** 알림을 만든다(보낸 사람과 본문은 기기 밖으로 다시 나가지 않는다).
+- **연락처·마이크 접근 없음, 사진 보관함 읽기 없음**(첨부는 사용자가 고른 파일만 암호화해 전송). Android 앱 권한은 인터넷과 **알림**(선택 — Android 13 이상에서 한 번 묻고, 거절해도 앱은 그대로 쓸 수 있다)이며, 알림 전달 라이브러리(Firebase Cloud Messaging)가 기기를 깨우고 네트워크 상태를 보는 권한을 함께 쓴다. iOS 는 알림 권한(선택), 받은 사진을 사진 앱에 저장할 때만 **사진 추가 전용** 권한(선택 — 보관함의 사진을 읽지 못한다), 단축어·Siri 「목적지 찾기」를 쓸 때만 「앱을 사용하는 동안」 **위치**(선택)를 묻는다.
 - **「말로 입력」(iOS)**: 말소리는 **Siri**(Apple)가 받아쓰고, 한데 앱은 받아쓴 글만 받아 지금 열린 대화방(없으면 마지막으로 연 방)의 **입력칸에 넣기만** 한다. 앱은 마이크를 쓰지 않고, 보내기 전까지 글은 이 기기의 작성 중 초안에만 있다(운영자 서버로 보내지 않는다). Siri 처리는 Apple의 개인정보 처리방침을 따른다.
 - **「목적지 찾기」(iOS)**: 입력하거나 말한 목적지 이름과 검색 범위(위치를 허용하면 현재 위치 주변, 허용하지 않으면 대한민국 전체)는 장소 후보를 찾기 위해 기기에서 **Apple 지도 검색**으로 바로 보내고, 고른 장소의 이름·좌표는 길안내를 위해 기기의 **티맵 앱**으로 넘긴다. 운영자 서버로 보내지 않고 앱에 저장하지도 않는다. 그 뒤의 처리는 Apple·티맵모빌리티 정책을 따른다.
 - 연령·성별·결제 정보를 받지 않는다. 유료 기능·인앱 결제 없음.
@@ -55,6 +57,7 @@ Cloudflare Access(로그인 창)는 Google 계정 이메일·로그인 시각을
 | Cloudflare, Inc. | 서버 앞단(터널·TLS) 경유 트래픽(암호문·메타데이터), Access 로그인(Google 계정 이메일·로그인 시각) | 로그인 보호·네트워크 전달 |
 | Google LLC | Google 계정 로그인(Cloudflare Access 의 신원 제공자) — 로그인 시 Google 이 보는 정보는 Google 정책 적용 | 로그인 신원 확인 |
 | Apple Inc. | iOS 푸시 알림(APNs 토큰, 알림 내용 없음 — 대화방·순번만) | 새 메시지 알림 |
+| Google LLC (Firebase Cloud Messaging) | Android 알림 전달. **기기에서 Google 로**: 앱 설치마다 만들어지는 Firebase 설치 ID, FCM 등록 토큰, 앱 식별자·앱 버전, 접속 정보(IP 주소 등 서비스 이용 정보). **서버에서 Google 로**: 등록 토큰과 알림 신호(대화방 ID·순번 — 내용·보낸 사람 없음). 기기가 꺼져 있으면 Google 이 신호를 최대 1일 보관했다가 전달하거나 버린다. Google 은 Firebase 약관의 데이터 처리 조건에 따라 처리하며([Privacy and Security in Firebase](https://firebase.google.com/support/privacy)), 서비스 이용 정보는 Google 개인정보처리방침을 따른다 | 새 메시지 알림 |
 | Apple Inc. (지도 검색) | iOS 「목적지 찾기」의 목적지 이름·검색 범위 — 운영자를 거치지 않고 기기에서 바로 | 장소 후보 찾기 |
 | 티맵모빌리티(티맵 앱) | 고른 장소의 이름·좌표 — 기기 안에서 티맵 앱으로 넘김 | 길안내 |
 
@@ -78,11 +81,12 @@ Cloudflare Access(로그인 창)는 Google 계정 이메일·로그인 시각을
 ---
 
 ## English summary
-**Hande** (Android `com.seoyoon_family.hande`, iOS `com.seoyoon-family.hande`) is a family messenger with end-to-end encryption (IETF MLS). Developer/operator: the company operating **rnmaru.com**; contact **support@rnmaru.com**. Last updated 2026-11-30.
+**Hande** (Android `com.seoyoon_family.hande`, iOS `com.seoyoon-family.hande`) is a family messenger with end-to-end encryption (IETF MLS). Developer/operator: the company operating **rnmaru.com**; contact **support@rnmaru.com**. Last updated 2026-12-17 (adds Android new-message notifications via Firebase Cloud Messaging).
 
 - The app talks only to the server you choose on the first screen. This policy covers the server operated by us (`relay.seoyoon-family.com`); another operator's server is covered by that operator's policy.
-- **Stored on our server:** your login identity (the Cloudflare Access subject, an email address), a device record (app-generated device ID, your display name, public signing key, fingerprint, active/revoked state), pending device-approval requests (deleted after 10 minutes), room metadata (room name, members, sequence numbers, timestamps), read cursors/read positions, **ciphertext** of messages and attachments plus their metadata (sender device, sequence, time, hash), public MLS key packages, iOS APNs push tokens, and request logs (path, status, device ID; no content, no tokens).
+- **Stored on our server:** your login identity (the Cloudflare Access subject, an email address), a device record (app-generated device ID, your display name, public signing key, fingerprint, active/revoked state), pending device-approval requests (deleted after 10 minutes), room metadata (room name, members, sequence numbers, timestamps), read cursors/read positions, **ciphertext** of messages and attachments plus their metadata (sender device, sequence, time, hash), public MLS key packages, push tokens (iOS APNs device token or Android FCM registration token), and request logs (path, status, device ID; no content, no tokens).
 - **Retention:** message ciphertext up to 30 days (attachments 60 days) after all members fetched it; key packages 7/30 days; approval requests 10 minutes; logs 30 days; off-host backups up to 30 days. The device-policy chain is append-only: a revoked device stays as a tombstone (device ID, public key, fingerprint, subject).
 - **Not collected:** message or attachment plaintext (end-to-end encrypted; the operator cannot read it), analytics, crash reports, advertising identifiers, tracking, location, contacts, photos, microphone, age, payment data. On iOS the app may ask for add-only Photos access to save a received photo (it cannot read your library). The iOS Siri/Shortcuts 「목적지 찾기」 action sends the place name you enter or say, and a search area (around your current location if you allow location while the app is in use, otherwise South Korea), from your device directly to Apple Maps search, then hands the chosen place's name and coordinates to the TMAP app on your device; none of it is sent to or stored by us.
-- **Third parties:** Cloudflare (edge transport, Access login logs), Google (identity provider for the login), Apple (APNs, no content; Maps search for 「목적지 찾기」), TMAP Mobility (the TMAP app, for navigation to the place you chose).
+- **Notifications:** the wake-up signal sent through Apple or Google carries only a room ID and a sequence number — never message content or the sender. On Android the device then fetches and decrypts the message itself and builds the notification locally. The Android app asks for the notification permission once (Android 13+; optional).
+- **Third parties:** Cloudflare (edge transport, Access login logs), Google (identity provider for the login; Firebase Cloud Messaging for Android notifications — Firebase installation ID, FCM registration token, app ID and version, service usage data such as IP address, and the room-ID/sequence wake-up signal, held for at most one day if the device is offline), Apple (APNs, no content; Maps search for 「목적지 찾기」), TMAP Mobility (the TMAP app, for navigation to the place you chose).
 - **Your rights:** wipe this device in-app (Settings → "Wipe this device"); ask us at support@rnmaru.com to revoke a device, delete room data, or remove your login — handled within 7 days. See the [account and data deletion page](delete-account.md).
