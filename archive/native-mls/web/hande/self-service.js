@@ -36,6 +36,18 @@ export function recordOf(me, device) {
   return devicesOf(me).find((d) => d.device_id === device) ?? null;
 }
 
+/**
+ * #1021: 등록 화면에서 이름(actor)을 다시 고를 수 있나 — 이 기기 ID 가 체인에 오른 적이 없다고 **확인될 때만**.
+ * 릴레이가 `devices` 를 주고(체인을 아는 릴레이), 거기에 이 기기 기록이 없고(활성·폐기 어느 쪽도 아님), 등록 화면이
+ * 승인을 기다리는 모드(operator·sibling)일 때. 409(id-taken)·폐기·옛 릴레이(`devices` 없음)·`/v2/me` 실패(null)는 false —
+ * 그때는 지금처럼 「이 기기 지우기」(같은 이름, 새 ID — #290)만 남는다.
+ */
+export function canRechooseActor(me, device, mode) {
+  if (mode !== 'operator' && mode !== 'sibling') return false;
+  if (!Array.isArray(me?.devices)) return false;
+  return recordOf(me, device) === null;
+}
+
 /** 이 actor 에 활성 registrar 가 하나라도 있나(devicepolicy.HasRegistrar). */
 export function actorHasRegistrar(me, actor) {
   return devicesOf(me).some((d) => d.actor === actor && isActive(d) && isRegistrar(d));

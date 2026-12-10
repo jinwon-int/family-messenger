@@ -2,7 +2,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  canApprove, isSibling, candidatesFor, approvalArgs, approvalEvidence, rolesActions, nextRoles, rolesArgs, rolesEvidence, recordOf, actorHasRegistrar,
+  canApprove, isSibling, candidatesFor, approvalArgs, approvalEvidence, rolesActions, nextRoles, rolesArgs, rolesEvidence, recordOf, actorHasRegistrar, canRechooseActor,
   siblingInviteRooms, enrollModeFrom, readSiblingQueue, writeSiblingQueue, enqueueSiblingInvites, splitSiblingQueue, isRetryableInviteError,
   siblingQueueKey, SIBLING_INVITE_TTL_MS, ROLE_REGISTRAR,
   siblingInviteBudget, nextSiblingEntry, siblingInviteTurn, SIBLING_LOBBY_RECHECK_MS,
@@ -118,6 +118,22 @@ test('siblingInviteRooms: 참여·비정지·비대기·명단에 없는 방만'
   ];
   assert.deepEqual(siblingInviteRooms(rooms, 'mom-pc-1'), ['family', 'noroster']);
   assert.deepEqual(siblingInviteRooms(undefined, 'mom-pc-1'), []);
+});
+
+test('#1021 canRechooseActor: 체인에 오른 적 없다고 확인된 기기만 — 기록이 있거나 확인할 수 없으면 false', () => {
+  const mine = 'mother-web-111111';
+  // 같은 사람의 다른 기기만 체인에 있다(이름을 잘못 넣어 승인 카드가 뜨지 않는 경우) · 첫 기기(체인이 비어 있음)
+  assert.equal(canRechooseActor(me(dev('mom-iphone-aaaaaa')), mine, 'sibling'), true);
+  assert.equal(canRechooseActor(me(), mine, 'operator'), true);
+  // 이 기기 기록이 체인에 있으면 상태와 무관하게 안 된다
+  assert.equal(canRechooseActor(me(dev(mine)), mine, 'operator'), false);
+  assert.equal(canRechooseActor(me(dev(mine, {status: 'revoked'})), mine, 'operator'), false);
+  // 409(id-taken)·폐기 모드는 기록이 안 보여도 안 된다(다른 주체의 같은 ID 일 수 있다)
+  for (const mode of ['id-taken', 'revoked', undefined, 'other']) assert.equal(canRechooseActor(me(), mine, mode), false, String(mode));
+  // 옛 릴레이({subject} 만) · /v2/me 없음(null) · 모양이 깨진 devices — 확인할 수 없으면 닫는다
+  assert.equal(canRechooseActor({subject: 'sub-1'}, mine, 'operator'), false);
+  assert.equal(canRechooseActor(null, mine, 'operator'), false);
+  assert.equal(canRechooseActor({subject: 'sub-1', devices: 'nope'}, mine, 'sibling'), false);
 });
 
 test('enrollModeFrom: 201 sibling · 409 device_exists id-taken · 403/404/그 밖 operator', () => {

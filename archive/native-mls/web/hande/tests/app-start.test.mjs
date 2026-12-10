@@ -564,6 +564,97 @@ test('#869 409 device_exists 의 「(지문이 다름)」은 /v2/me 기록 지�
   }
 });
 
+/** #1021 시험용 릴레이: 등록 전(403) + /v2/me 의 devices 와 후보 게시 응답을 바꿔 끼운다. meFails() 가 참이면 /v2/me 가 500. */
+function unenrolledRelay({devices, candidate = {status: 201, body: {policy_revision: 7, expires_at: 1700000600}}, meFails = () => false}) {
+  const routes = relayRoutes({listed: [], events: {}, enrolled: false});
+  return fakeRelay((method, path) => {
+    if (path === '/v2/me') return meFails() ? {status: 500, body: {error: 'device_policy_unavailable'}} : {status: 200, body: {subject: 'sub-1', policy_revision: 7, devices: devices()}};
+    if (method === 'POST' && path === '/v2/devices/candidates') return candidate;
+    return routes(method, path);
+  });
+}
+const SIBLING = {device_id: 'mother-iphone-bbbbbb', actor: 'mother', fingerprint: 'cd'.repeat(32), status: 'active', roles: ['registrar']};
+const enrollModel = h => h.calls.findLast(c => c.name === 'renderEnroll')?.model;
+
+test('#1021 등록 전 「이름 다시 입력」: 체인에 오른 적 없는 기기는 신원까지 지우고 이름 화면으로 — 릴레이에는 아무것도 보내지 않는다', async t => {
+  // 이 사람의 체인 기록은 actor 가 다른 기기뿐이다 — 이름을 잘못 넣어 그 기기에 승인 카드가 뜨지 않는 상황.
+  const dev = device([]);
+  dev.storage.setItem('hande:theme', 'night');
+  const idb = resolvingIdb();
+  const net = unenrolledRelay({devices: () => [SIBLING]});
+  const h = launch(t, {dev, net, idb});
+  await until(() => typeof enrollModel(h)?.onRechoose === 'function', '등록 화면의 「이름 다시 입력」');
+  assert.equal(h.app.phase, 'enroll');
+  enrollModel(h).onRechoose();
+  const sheet = h.calls.findLast(c => c.name === 'openConfirmSheet').model;
+  assert.equal(sheet.title, '이름 다시 입력');
+  assert.match(sheet.body, /지금 이름\(mom\)/);
+  assert.equal(sheet.tone, 'danger');
+  await sheet.onConfirm();
+  assert.equal(dev.storage.getItem('hande:identity'), null, '이름·기기 ID 를 지운다(「이 기기 지우기」는 남긴다)');
+  assert.equal(dev.storage.getItem('hande:passphrase'), null);
+  assert.equal(dev.storage.getItem(`hande:rooms:${ME}`), null);
+  assert.equal(dev.storage.getItem('hande:theme'), 'night', '화면 테마는 남긴다');
+  assert.deepEqual(Object.keys(dev.storage).filter(k => k.startsWith('hande:')), ['hande:theme']);
+  for (const name of ['family-mls-synthetic-hande--identity', 'family-mls-synthetic-hande--lobby']) assert.ok(idb.deleted.includes(name), `${name} 지움`);
+  assert.ok(net.seen.every(p => !p.startsWith('DELETE ')), '릴레이에는 지우는 요청을 보내지 않는다(후보는 TTL 로 사라진다)');
+  assert.ok(h.timers.timeouts.some(x => x.ms === 1500), '다시 열기를 건다');
+
+  // 다시 열면(같은 저장소) 저장된 이름이 없으니 이름 화면이다.
+  const again = launch(t, {dev: {storage: dev.storage, stores: new Map()}, net: unenrolledRelay({devices: () => [SIBLING]}), idb: resolvingIdb()});
+  await until(() => again.calls.some(c => c.name === 'renderActorSetup'), '이름 화면');
+  assert.equal(again.app.phase, 'needsActor');
+});
+
+test('#1021 「이름 다시 입력」은 체인에 기록이 있거나(폐기·ID 충돌) 확인할 수 없으면 내지 않는다', async t => {
+  const revoked = {device_id: ME, actor: 'mom', fingerprint: 'ab'.repeat(32), status: 'revoked', roles: []};
+  const cases = [
+    ['폐기된 기기', unenrolledRelay({devices: () => [revoked]}), 'revoked'],
+    ['409 device_exists', unenrolledRelay({devices: () => [], candidate: {status: 409, body: {error: 'device_exists'}}}), 'id-taken'],
+  ];
+  for (const [what, net, mode] of cases) {
+    const h = launch(t, {dev: device([]), net, idb: resolvingIdb()});
+    await until(() => enrollModel(h)?.mode === mode, what);
+    assert.equal(enrollModel(h).onRechoose, null, what);
+    assert.equal(typeof enrollModel(h).onWipe, 'function', `${what}: 「이 기기 지우기」는 남는다`);
+  }
+  // 옛 릴레이: /v2/me 가 {subject} 만 준다(devices 없음) — 체인을 볼 수 없으니 내지 않는다.
+  const old = launch(t, {dev: device([]), net: fakeRelay(relayRoutes({listed: [], events: {}, enrolled: false})), idb: resolvingIdb()});
+  await until(() => enrollModel(old), '옛 릴레이 등록 화면');
+  await sleep(20);
+  assert.equal(enrollModel(old).onRechoose, null);
+});
+
+test('#1021 「이름 다시 입력」을 누른 순간 다시 확인한다 — 그 사이 체인에 올랐거나 /v2/me 를 받지 못하면 아무것도 지우지 않는다', async t => {
+  for (const what of ['그 사이 승인됨', '/v2/me 실패']) {
+    const dev = device([]);
+    const idb = resolvingIdb();
+    let devices = [SIBLING], fails = false;
+    const net = unenrolledRelay({devices: () => devices, meFails: () => fails});
+    const h = launch(t, {dev, net, idb});
+    await until(() => typeof enrollModel(h)?.onRechoose === 'function', `${what}: 버튼`);
+    enrollModel(h).onRechoose();
+    const sheet = h.calls.findLast(c => c.name === 'openConfirmSheet').model;
+    if (what === '그 사이 승인됨') devices = [SIBLING, {device_id: ME, actor: 'mom', fingerprint: 'ab'.repeat(32), status: 'active', roles: []}];
+    else fails = true;
+    const before = dev.storage.getItem('hande:identity');
+    await sheet.onConfirm();
+    assert.equal(dev.storage.getItem('hande:identity'), before, `${what}: 신원 그대로`);
+    assert.deepEqual(idb.deleted, [], `${what}: 저장소를 지우지 않는다`);
+    assert.ok(!h.timers.timeouts.some(x => x.ms === 1500), `${what}: 다시 열지 않는다`);
+  }
+});
+
+test('#1021 등록 화면(ui.js renderEnroll): 「이름 다시 입력」 버튼은 onRechoose 가 올 때만, 생기고 사라지면 다시 그린다', () => {
+  const source = readFileSync(new URL('../ui.js', import.meta.url), 'utf8');
+  const start = source.indexOf('export function renderEnroll(');
+  const body = source.slice(start, source.indexOf('\n}\n', start));
+  assert.match(body, /onRechoose = null/, '기본은 버튼 없음');
+  assert.match(body, /onRechoose \? el\('button', \{ type: 'button', class: 'more', 'data-testid': 'enroll-rechoose', onclick: \(\) => live\(\)\.onRechoose\?\.\(\) \}, strings\.enroll\.rechoose\) : null/);
+  assert.match(body, /const frame = JSON\.stringify\(\[[^\]]*Boolean\(onRechoose\)\]\)/, 'signature 에 들어가 /v2/me 가 뒤늦게 와도 버튼이 나타난다');
+  assert.equal(body.match(/liveProps\.set\((existing|card), \{ onCopy, onCheck, onOpenApprove, onWipe, onRechoose \}\)/g)?.length, 2, '폴링 재렌더에도 최신 콜백');
+});
+
 test('#868 예전 기기 저장소를 열 수 없으면(legacy_unlock) 전용 문구와 「한데 저장소 지우고 새 기기로 시작」 — app.dev 없이 지운다', async t => {
   const dev = device([family()]);
   const base = fakeWorker(dev.stores);
