@@ -81,6 +81,10 @@ data class RoomUi(
     val outgoing: List<OutgoingUi> = emptyList(),
     /** #942 2번 · #813 2단계: 코어가 판정한 릴레이 어긋남 사유(`MlsRoom.relayDiverged()`), 맞으면 null. 대화 위 안내는 `RoomNotice`. */
     val diverged: String? = null,
+    /** #1024: [messages] 는 방의 최근 글 창이다(`MessageWindow`) — 그 앞에 보관된 글이 더 있으면 참(대화 맨 위 「이전 글 더 보기」). */
+    val hasOlder: Boolean = false,
+    /** #1024: 방에 보관된 글 전체의 보낸 기기 ID(중복 없음) — 방 표지 종류 · 자리 점은 창 밖의 옛 글까지 센다. */
+    val senders: List<String> = emptyList(),
 )
 
 /** 우편함의 새 기기 승인 요청 카드(#574). `expiresAt`·`createdAt` ms(릴레이가 안 주면 null — 디자인 2차-A 카드의 「요청 HH:mm · HH:mm에 만료」). `message` 는 마지막 실패 사유. */
@@ -217,6 +221,8 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
         var roster: List<String>? = null
         /** #942 2번: 마지막으로 본 릴레이 어긋남 사유 — 바뀔 때만 기록을 남긴다(판정은 코어가 poll·send 마다 다시 한다, 영속하지 않음). */
         var diverged: String? = null
+        /** #1024: 이 방에서 메모리에 둘 최근 글 수(`MessageWindow`). 대화 화면의 「이전 글 더 보기」가 넓힌다(`loadOlder`). DeviceHub mutex 안에서만. */
+        var limit = MessageWindow.PAGE
         /** status-v1(#560): 이 방의 보낸이별 최신 작업 상태(메모리만). onMessage·ui() 모두 DeviceHub mutex 안에서 불린다. */
         val statuses = AgentStatusBoard()
         val store = FileRoomStore(
@@ -259,7 +265,9 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
         init { db.upsertRoom(name) }
         fun joined(): Boolean = runCatching { room.syncState().joined }.getOrDefault(false)
         fun ui(): RoomUi {
-            val messages = db.messages(name)
+            // #1024: 방의 글 전부가 아니라 최근 창만 — 방 목록은 틱 · 읽음 · 보내기마다 모든 방에 대해 다시 만들어진다.
+            val tail = db.tail(name, limit)
+            val messages = tail.rows
             // 릴레이가 아는 같은 사람(actor)의 읽음 위치(#571 B) — 재시작 뒤 첫 poll 전에는 0 이므로 로컬 값과 max 로 합친다(웹 mergeRelayRead).
             val relayRead = runCatching { room.readSeq() }.getOrDefault(0L)
             val unread = Unread.isUnread(messages, maxOf(settings.readSeq(name), relayRead))
@@ -277,7 +285,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
             }
             return RoomUi(
                 name, joined(), h, messages, unread, statuses = live, working = live.lastOrNull()?.text, outgoing = outgoing.list(name),
-                diverged = diverged,
+                diverged = diverged, hasOlder = tail.hasOlder, senders = db.senders(name),
             )
         }
     }
@@ -591,7 +599,8 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
         start()
         val deadline = SystemClock.elapsedRealtime() + timeoutMs
         while (true) {
-            val messages = withContext(Dispatchers.IO) { runCatching { db.messages(target.room) }.getOrDefault(emptyList()) }
+            // #1024: 알릴 글은 읽지 않은 가장 새 글이라 최근 창이면 된다.
+            val messages = withContext(Dispatchers.IO) { runCatching { db.tail(target.room, MessageWindow.PAGE).rows }.getOrDefault(emptyList()) }
             val readSeq = settings.readSeq(target.room)
             PushWake.decide(messages, readSeq, target)?.let { return it }
             if (SystemClock.elapsedRealtime() >= deadline) return PushWake.onTimeout(messages, readSeq, target)
@@ -1214,11 +1223,24 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
     fun markRead(scope: CoroutineScope, room: String) = scope.launch(Dispatchers.IO) {
         mutex.withLock {
             val h = rooms[room] ?: return@withLock
-            val seq = Unread.latestSeq(db.messages(room))
+            val seq = db.latestSeq(room)
             if (seq <= 0L) return@withLock
             settings.markRead(room, seq)
             // #766 B: 릴레이에 올리는 것은 세션 확인 뒤에만(이 기기의 읽음 위치는 바로 적는다) — `Ready` 가 되면 화면이 다시 부른다.
             if (live()) runCatching { h.room.markRead(seq) }.onFailure { e -> Log.w(TAG, "markRead $room seq $seq: $e") }
+            _ui.update { it.copy(rooms = roomList()) }
+        }
+    }
+
+    /**
+     * 대화 맨 위의 「이전 글 더 보기」(#1024): 이 방의 창을 한 쪽(`MessageWindow.PAGE`) 넓혀 화면에 다시 준다 — 네트워크는 쓰지 않는다(보관된 글만).
+     * 넓힌 방은 한 번에 하나만 둔다: 다른 방은 처음 크기로 되돌린다(여러 방을 차례로 거슬러 읽어도 메모리가 쌓이지 않게).
+     */
+    fun loadOlder(scope: CoroutineScope, room: String) = scope.launch(Dispatchers.IO) {
+        mutex.withLock {
+            val h = rooms[room] ?: return@withLock
+            for (other in rooms.values) if (other !== h) other.limit = MessageWindow.PAGE
+            h.limit = MessageWindow.more(h.limit)
             _ui.update { it.copy(rooms = roomList()) }
         }
     }

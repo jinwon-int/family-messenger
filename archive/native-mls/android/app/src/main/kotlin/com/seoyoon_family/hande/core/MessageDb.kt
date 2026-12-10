@@ -7,6 +7,7 @@ package com.seoyoon_family.hande.core
 
 import android.content.ContentValues
 import android.content.Context
+import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.util.Log
@@ -27,8 +28,18 @@ class MessageDb(context: Context, private val myDevice: () -> String?) : SQLiteO
     private val lock = Any()
     private val appContext: Context = context.applicationContext
 
+    /**
+     * #1024: 방별로 마지막에 읽은 창과 보낸 이 목록 — 방 목록은 틱마다 다시 만들어지므로 바뀌지 않은 방은 다시 읽지 않는다.
+     * 그 방에 글이 들어오면([insert]) 창을 버리고, 옮기기([migrateLegacy])·지우기([wipe]) 때는 모두 버린다. `lock` 안에서만 만진다.
+     */
+    private class CachedTail(val limit: Int, val me: String?, val slice: MessageWindow.Slice<MessageUi>)
+    private val tailCache = HashMap<String, CachedTail>()
+    private val senderCache = HashMap<String, List<String>>()
+
     /** 이 기기 지우기(#584): 연결을 닫고 `messages.db`(저널 포함)를 지운다. 다음 접근 때 `SQLiteOpenHelper` 가 빈 파일을 새로 만든다. */
     fun wipe(): Boolean = synchronized(lock) {
+        tailCache.clear()
+        senderCache.clear()
         close()
         appContext.deleteDatabase(DB_NAME)
     }
@@ -84,6 +95,10 @@ class MessageDb(context: Context, private val myDevice: () -> String?) : SQLiteO
                 put("body", body); put("attachment", attachment); put("received_at", receivedAt); put("decrypted_by", "app")
             }
             writableDatabase.insertWithOnConflict("messages", null, v, SQLiteDatabase.CONFLICT_IGNORE)
+            // #1024: 이 방의 창은 다시 읽고, 보낸 이 목록은 이미 읽어 둔 방이면 덧붙인다(같은 글이 다시 와 무시됐어도 해롭지 않다).
+            tailCache.remove(room)
+            val known = senderCache[room]
+            if (known != null && senderDevice !in known) senderCache[room] = known + senderDevice
             Unit
         }
 
@@ -95,22 +110,58 @@ class MessageDb(context: Context, private val myDevice: () -> String?) : SQLiteO
         ).use { c -> if (c.moveToFirst() && !c.isNull(1)) c.getString(0) to c.getBlob(1) else null }
     }
 
-    /** 방의 글 전부(seq 순). C 단계에서 페이지 단위로 바꾼다. */
-    fun messages(room: String): List<MessageUi> = synchronized(lock) {
+    /**
+     * 방의 최근 글 [limit] 개(seq 순)와 그 앞에 글이 더 있는지(#1024 — 방의 글 전부를 읽지 않는다, `MessageWindow`).
+     * 같은 방 · 같은 크기 · 같은 기기 ID 로 다시 물으면 글이 들어오기 전까지 읽어 둔 것을 그대로 돌려준다.
+     */
+    fun tail(room: String, limit: Int): MessageWindow.Slice<MessageUi> = synchronized(lock) {
         val me = myDevice()
-        readableDatabase.rawQuery("SELECT seq, sender_device, kind, body, received_at FROM messages WHERE room = ? ORDER BY seq", arrayOf(room)).use { c ->
-            val out = ArrayList<MessageUi>(c.count)
-            while (c.moveToNext()) {
-                val sender = c.getString(1)
-                val kind = c.getString(2)
-                val attachment = kind == KIND_ATTACHMENT || kind == MessageSchema.KIND_FILE_V2
-                out += MessageUi(
-                    c.getLong(0), sender, c.getString(3), mine = MessageSchema.isMine(sender, me), attachment = attachment,
-                    undecryptable = kind == MessageSchema.KIND_UNDECRYPTABLE,
-                    receivedAtMs = MessageSchema.receivedAtMs(if (c.isNull(4)) null else c.getDouble(4)),
-                )
+        val cached = tailCache[room]
+        if (cached != null && cached.limit == limit && cached.me == me) {
+            cached.slice
+        } else {
+            // 한 줄 더 읽어 「앞에 더 있음」을 안다. limit 은 Int 라 SQL 에 그대로 넣는다(바인딩은 문자열로만 된다).
+            val newestFirst = readableDatabase.rawQuery(
+                "SELECT seq, sender_device, kind, body, received_at FROM messages WHERE room = ? ORDER BY seq DESC LIMIT ${maxOf(limit, 0).toLong() + 1}",
+                arrayOf(room),
+            ).use { c ->
+                val out = ArrayList<MessageUi>(c.count)
+                while (c.moveToNext()) out += row(c, me)
+                out
             }
-            out
+            MessageWindow.slice(newestFirst, limit).also { tailCache[room] = CachedTail(limit, me, it) }
+        }
+    }
+
+    private fun row(c: Cursor, me: String?): MessageUi {
+        val sender = c.getString(1)
+        val kind = c.getString(2)
+        val attachment = kind == KIND_ATTACHMENT || kind == MessageSchema.KIND_FILE_V2
+        return MessageUi(
+            c.getLong(0), sender, c.getString(3), mine = MessageSchema.isMine(sender, me), attachment = attachment,
+            undecryptable = kind == MessageSchema.KIND_UNDECRYPTABLE,
+            receivedAtMs = MessageSchema.receivedAtMs(if (c.isNull(4)) null else c.getDouble(4)),
+        )
+    }
+
+    /** 방의 마지막(가장 큰) seq, 글이 없으면 0 — 읽음 위치용(`Unread.latestSeq` 와 같은 답을 글을 읽지 않고 얻는다). */
+    fun latestSeq(room: String): Long = synchronized(lock) {
+        readableDatabase.rawQuery("SELECT MAX(seq) FROM messages WHERE room = ?", arrayOf(room)).use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else 0L
+        }
+    }
+
+    /**
+     * 방에 보관된 글의 보낸 기기 ID 모두(중복 없음, 순서 없음) — 방 표지 종류 · 자리 점(`RoomBoard.roomKind`)이 창 밖의 옛 글까지 세도록.
+     * 방마다 프로세스에서 한 번만 훑고, 그 뒤로는 [insert] 가 덧붙인다.
+     */
+    fun senders(room: String): List<String> = synchronized(lock) {
+        senderCache.getOrPut(room) {
+            readableDatabase.rawQuery("SELECT DISTINCT sender_device FROM messages WHERE room = ?", arrayOf(room)).use { c ->
+                val out = ArrayList<String>(c.count)
+                while (c.moveToNext()) out += c.getString(0)
+                out
+            }
         }
     }
 
@@ -149,6 +200,10 @@ class MessageDb(context: Context, private val myDevice: () -> String?) : SQLiteO
                 } finally {
                     db.endTransaction()
                 }
+            }
+            synchronized(lock) {
+                tailCache.remove(room)
+                senderCache.remove(room)
             }
             f.delete()
             File(dir, f.name + ".tmp").delete()

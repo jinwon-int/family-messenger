@@ -360,6 +360,7 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
                     RoomScreen(
                         r, ui, onBack = { openRoom = null }, onSend = { text -> hub.send(r.room, text) }, onNoticeShown = hub::clearNotice,
                         onRetrySend = { id -> hub.retrySend(r.room, id) },
+                        onLoadOlder = { hub.loadOlder(scope, r.room) },
                         previews = if (live) hub.linkPreviews else null,
                         onOpenAttachment = { seq -> hub.openAttachment(r.room, seq) },
                         onAttachmentPreview = { seq -> hub.attachmentPreview(r.room, seq) },
@@ -1274,7 +1275,8 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
     // 4차 1a(#954 ⑤): 오른쪽 상태 열 한 칸 — 상태 알약 > 답변 필요 > 작업 중 > 새 글 > 대기 중(> 시각: Android 화면 모델에는 시각이 없다).
     val status = RoomBoard.statusKind(slot, r.unread)
     // 왼쪽 표지 종류(웹 app.js `kind`): 명단이 화면 모델에 없어 좌석 점처럼 보관된 글의 보낸 이로 가늠한다.
-    val kind = remember(r.messages) { RoomBoard.roomKind(r.messages.map { it.sender }) }
+    // #1024: 글 목록(`r.messages`)은 최근 창뿐이라, 보관된 글 전체의 보낸 이(`r.senders`)를 쓴다.
+    val kind = remember(r.senders) { RoomBoard.roomKind(r.senders) }
     Row(
         Modifier
             .fillMaxWidth()
@@ -1311,7 +1313,7 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
                     fontWeight = if (day && r.unread) FontWeight.ExtraBold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                SeatDots(r.messages)
+                SeatDots(r.senders)
             }
             Spacer(Modifier.height(3.dp))
             // 미리보기 자리: 꺼진 자리·참여 전 > 답변 필요(#870) > status 줄의 내용(4차 1a: `Bash: ls` · `PR #963 CI` — 상태는 상태 열이 말한다) > 마지막 글.
@@ -1522,11 +1524,11 @@ private fun TurnRooms(rooms: List<RoomUi>, current: String?, onOpen: (String) ->
  * Android 는 명단(roster)을 받지 않으므로 보관된 글의 보낸 이로 가늠한다. 아무도 없으면 그리지 않는다.
  */
 @Composable
-private fun SeatDots(messages: List<MessageUi>) {
+private fun SeatDots(senders: List<String>) {
     val people = LinkedHashSet<String>()
     val agents = LinkedHashSet<String>()
-    for (m in messages) {
-        if (AgentActors.isAgentDevice(m.sender)) agents += AgentActors.agentNode(m.sender) else people += AgentActors.actorOf(m.sender)
+    for (sender in senders) {
+        if (AgentActors.isAgentDevice(sender)) agents += AgentActors.agentNode(sender) else people += AgentActors.actorOf(sender)
     }
     val personCount = minOf(people.size, 5)
     val agentCount = minOf(agents.size, 6 - personCount)
@@ -1553,6 +1555,8 @@ fun RoomScreen(
     live: Boolean = true,
     /** #837: 「전송 안 됨」 말풍선의 「다시 보내기」(보내는 글 id). */
     onRetrySend: ((Long) -> Unit)? = null,
+    /** #1024: 대화 맨 위의 「이전 글 더 보기」 — 보관된 앞의 글을 한 쪽 더 읽어 온다(`room.hasOlder` 일 때만 보인다). */
+    onLoadOlder: (() -> Unit)? = null,
     /** #833 PageUp(-1)/PageDown(+1) — 목록 순서의 이전·다음 방으로. null 이면 키를 먹기만 한다. */
     onSwitchRoom: ((Int) -> Unit)? = null,
     /** #833 설정 「↑/↓ 키 이동」. */
@@ -1720,13 +1724,19 @@ fun RoomScreen(
     // 들어올 때는 애니메이션 없이 바로(전자잉크에서 맨 위부터 훑어 내려가지 않게).
     val total = room.messages.size + room.outgoing.size + room.statuses.size
     // 셋을 따로 본다: 에이전트 답이 작업 상태 말풍선을 대신하면(글 +1 · 상태 -1) 합계는 같아도 새 글이다.
-    var shownSizes by remember(room.room) { mutableStateOf<List<Int>?>(null) }
-    LaunchedEffect(room.room, room.messages.size, room.outgoing.size, room.statuses.size) {
-        val now = listOf(room.messages.size, room.outgoing.size, room.statuses.size)
+    // #1024: 글은 개수가 아니라 마지막 seq 로 본다 — `room.messages` 는 최근 글 창이라, 새 글이 와도 개수가 그대로일 수 있고(창이 밀린다)
+    // 「이전 글 더 보기」로 앞쪽이 늘 때는 개수만 는다(새 글이 아니다 — 바닥으로 내리면 보던 자리를 잃는다).
+    val lastSeq = room.messages.lastOrNull()?.seq ?: 0L
+    var shownSizes by remember(room.room) { mutableStateOf<List<Long>?>(null) }
+    // 들어와서 바닥으로 내린 뒤에야 참 — 그 전(목록이 잠깐 맨 위에 있는 동안)에는 「이전 글 더 보기」를 그리지 않는다.
+    var settled by remember(room.room) { mutableStateOf(false) }
+    LaunchedEffect(room.room, lastSeq, room.outgoing.size, room.statuses.size) {
+        val now = listOf(lastSeq, room.outgoing.size.toLong(), room.statuses.size.toLong())
         val before = shownSizes
         shownSizes = now
         val grew = before == null || now.indices.any { now[it] > before[it] }
         if (total > 0 && grew) listState.scrollToBottom(animated = before != null, itemCount = total)
+        settled = true
     }
     // 바닥 지키기(iOS `followLatest`): 바닥에 있던 동안 사진 썸네일·링크 카드·선택지 카드가 늦게 그려지거나 키보드로 칸이 줄어
     // 최신 글이 밀려나면 다시 바닥으로. 손가락·↑ 키로 올려서 멈추면 끈다.
@@ -2007,6 +2017,13 @@ fun RoomScreen(
         Column(Modifier.padding(pad).fillMaxSize().imePadding().onPreInterceptKeyBeforeSoftKeyboard(onRoomKeyBeforeIme).onPreviewKeyEvent(onRoomKeyAfterIme)) {
             // #942 2번 · #813 2단계: 릴레이와 어긋난 방 — 대화 위 주의 띠(웹 방 위 warn 안내와 같은 글). 토스트(`NoticeHost`)가 아니라 어긋난 동안 계속 보인다.
             RoomNotice.of(room.diverged)?.let { text -> HandeBanner(text, warn = true, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) }
+            // #1024: 방의 글은 최근 것부터 창으로만 읽는다. 맨 위까지 올라갔고 앞에 보관된 글이 더 있으면 한 쪽 더 읽어 온다.
+            // 목록 밖에 둔다(목록 항목 번호 = 글 번호 그대로). 읽어 온 뒤 보던 글은 항목 key 로 제자리에 남고, 더는 맨 위가 아니라 이 줄은 사라진다.
+            if (onLoadOlder != null && room.hasOlder && settled && !listState.canScrollBackward) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TextButton(onClick = onLoadOlder) { Text(Strings.loadOlder) }
+                }
+            }
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth().alpha(if (halted != null) 0.6f else 1f).focusRequester(timelineFocus).focusable(),
                 state = listState, contentPadding = PaddingValues(12.dp),
