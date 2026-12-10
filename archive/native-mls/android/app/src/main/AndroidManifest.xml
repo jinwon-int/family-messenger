@@ -3,6 +3,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- #904 D: 새 메시지 로컬 알림(Android 13+ 는 실행 중에 한 번 묻는다 — MainActivity). FCM 라이브러리가 병합하는 권한(WAKE_LOCK 등)은 README 「알림」. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".HandeApp"
@@ -32,6 +34,18 @@
                 <data android:scheme="hande" android:host="auth" />
             </intent-filter>
         </activity>
+
+        <!-- #904 D: FCM data 메시지({room, seq}) 수신 → 동기화·복호화 → 로컬 알림. 다른 앱이 부를 수 없다(exported=false). -->
+        <service
+            android:name=".push.HandeMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <!-- #904 D: 토큰은 기기가 릴레이에 등록돼 준비 단계가 된 뒤에만 받는다(push/PushSetup) — 설치 직후 자동 발급 끔. 분석 수집도 끔(라이브러리 없음). -->
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
 
         <!-- #366 C: 받은 첨부를 다른 앱으로 열기·공유 — cache/attachments/ 의 임시 파일만(복호화한 바이트는 이력에 저장하지 않는다, FILE-V2 §4-2). -->
         <provider

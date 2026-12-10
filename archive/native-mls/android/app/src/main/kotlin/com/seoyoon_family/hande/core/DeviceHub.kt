@@ -138,6 +138,27 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
         // 채택·이동 뒤 지금 목록을 새 순서로 다시 늘어놓는다(저장 순서에 없는 방의 기본 순서는 다음 틱의 `roomList` 가 바로잡는다).
         sync.onChange = { order -> _ui.update { ui -> ui.copy(rooms = RoomOrder.apply(ui.rooms, order) { r -> r.room }, roomOrderSynced = sync.synced) } }
     }
+    /**
+     * 알림(#904 D): 이 기기의 FCM 등록 토큰을 릴레이에 올린다 — 규칙은 `PushRegistration`. 네트워크는 허브 mutex 밖 `pushScope` 에서
+     * `pushMutex` 로 한 번에 하나씩(방 순서 동기화와 같은 방식 · 같은 인증 헤더). 토큰은 앱 계층(`push/PushSetup`)이 Firebase 에서 받아 넘긴다 —
+     * 허브는 Firebase 를 모른다. Firebase 설정이 없는 빌드에서는 토큰이 오지 않아 아무것도 하지 않는다.
+     */
+    private val pushScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val pushMutex = Mutex()
+    private val push = PushRegistration(
+        store = settings, relayUrl = { settings.relayUrl }, device = { settings.deviceId }, topic = context.packageName,
+        http = ::orderHttp, nowMs = { System.currentTimeMillis() }, log = { Log.i(TAG, it) },
+    )
+    @Volatile private var pushToken: String? = null
+    /** 준비 단계인데 토큰이 아직 없을 때 앱 계층에 「토큰을 받아 달라」고 알린다(`PushSetup` 이 건다, 없으면 푸시 꺼짐). */
+    @Volatile var onPushTokenWanted: (() -> Unit)? = null
+    /** 「이 기기 지우기」가 끝났다 — 앱 계층이 FCM 토큰도 지운다. */
+    @Volatile var onDeviceWiped: (() -> Unit)? = null
+    @Volatile private var pushTokenAskedAt = 0L
+    /** 화면이 앞에 있나(`MainActivity` onResume/onPause) — 앞에 있으면 깨움 알림을 띄우지 않는다(목록·대화에 바로 보인다). */
+    @Volatile var foreground = false
+        private set
+
     /** 앱 versionName(`min_app.android` 와 견준다, #584). 못 읽으면 "0" — 서버가 최소 버전을 적어 두면 「앱이 오래됨」으로 막힌다. */
     private val appVersion: String = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "0"
 
@@ -427,6 +448,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
         processSiblingInvites()
         _ui.update { it.copy(rooms = roomList(), connecting = connecting, roomOrderSynced = roomOrder.synced) }
         kickRoomOrder()
+        kickPush()
         // #755: 다음 대기에 쓸 방별 커서 — 잠금 안에서 찍고, 대기는 잠금 밖에서 한다(보내기·화면 조작이 막히지 않게).
         watchTargets = rooms.values.filter { it.halted == null }.mapNotNull { h ->
             runCatching { MlsWatchRoom(h.name, h.room.syncState().cursor) }.getOrNull()
@@ -532,6 +554,51 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
         }
     }
 
+    // ---- 알림(#904 D) ----
+
+    /** 앱 계층이 FCM 토큰을 받았거나 토큰이 바뀌었다(`FirebaseMessagingService.onNewToken`). 준비 단계면 바로 릴레이에 올린다. */
+    fun onPushToken(token: String?) {
+        pushToken = PushRegistration.clean(token)
+        kickPush()
+    }
+
+    /** 준비 단계에서 올릴 것이 있으면 IO 에 띄운다. 토큰이 없으면 앱 계층에 한 번 청한다(1분에 한 번). 네트워크 없이 바로 돌아온다. */
+    private fun kickPush() {
+        if (!live()) return
+        val token = pushToken
+        if (token == null) {
+            val now = SystemClock.elapsedRealtime()
+            if (pushTokenAskedAt == 0L || now - pushTokenAskedAt >= PUSH_TOKEN_ASK_MS) {
+                pushTokenAskedAt = now
+                onPushTokenWanted?.invoke()
+            }
+            return
+        }
+        if (!push.due(token)) return
+        pushScope.launch { pushMutex.withLock { if (live()) push.sync(token) } }
+    }
+
+    /** 화면이 뒤로 갔다(`MainActivity.onPause`). */
+    fun onBackground() { foreground = false }
+
+    /**
+     * FCM 깨움(`push/HandeMessagingService`): 루프를 (필요하면) 시작하고 그 방의 대화가 [target] 의 seq 까지 오기를 기다린 뒤 알릴 내용을 돌려준다.
+     * 받기·복호화는 평소 루프가 한다(차가운 시작이면 `boot` → 첫 틱의 전 방 훑기, 떠 있던 프로세스면 `watch`/다음 틱) — 여기서는 저장소만 본다.
+     * [timeoutMs] 안에 오지 않으면 `PushWake.onTimeout`(읽지 않은 글이 있으면 그것, 없으면 「새 메시지」). 설정 전 기기는 알리지 않는다.
+     */
+    suspend fun awaitPush(target: PushWake.Target, timeoutMs: Long = PUSH_WAIT_MS): PushWake.Notice {
+        if (!settings.isConfigured) return PushWake.Notice.None
+        start()
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs
+        while (true) {
+            val messages = withContext(Dispatchers.IO) { runCatching { db.messages(target.room) }.getOrDefault(emptyList()) }
+            val readSeq = settings.readSeq(target.room)
+            PushWake.decide(messages, readSeq, target)?.let { return it }
+            if (SystemClock.elapsedRealtime() >= deadline) return PushWake.onTimeout(messages, readSeq, target)
+            delay(PUSH_POLL_MS)
+        }
+    }
+
     /** 순서 동기화용 인증 요청(코어와 같은 헤더). 응답이 없으면 null — `RoomOrderSync` 가 다음 주기에 다시 한다. */
     private fun orderHttp(method: String, url: String, body: ByteArray?): RoomOrderSync.Reply? {
         val token = settings.accessToken?.trim()?.takeIf { it.isNotEmpty() }
@@ -546,6 +613,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
 
     /** 앱이 전면으로 돌아왔다(`MainActivity.onResume`) — 규칙 1 의 계기. 60초 간격은 `RoomOrderSync` 가 지킨다. */
     fun onForeground() {
+        foreground = true
         roomOrder.request()
         kickRoomOrder()
     }
@@ -1159,6 +1227,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
     fun reconfigure(scope: CoroutineScope) = scope.launch(Dispatchers.IO) {
         linkPreviews.resetSites() // 새 세션 — 사이트 목록은 준비 단계에서 다시 받는다
         roomOrder.resetSession() // 새 세션 — 방 순서도 준비 단계에서 바로 다시 묻는다(404 판정도 지운다)
+        push.forget() // #904 D: 릴레이·세션이 바뀌었을 수 있다 — 준비 단계에서 푸시 등록을 다시 올린다
         mutex.withLock { applyAccessToken(); me = null; meUnsupported = false; selfServiceUnsupported = false; nextPostAt = 0L; fullSweepAt = null; auxAt = null; _ui.update { it.copy(phase = Phase.Starting) }; probe() }
     }
 
@@ -1226,12 +1295,17 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
             dir.mkdirs()
             orderScope.coroutineContext.cancelChildren()
             roomOrder.clear()
+            // #904 D: 릴레이의 푸시 등록을 지운다 — 릴레이 주소·기기 ID·세션 값이 아직 있을 때. 실패해도 지우기는 계속한다.
+            pushScope.coroutineContext.cancelChildren()
+            runCatching { push.unregister() }.onFailure { e -> Log.w(TAG, "wipe: push unregister: $e") }
+            pushToken = null; pushTokenAskedAt = 0L
             settings.wipe()
             linkPreviews.clear()
             AttachmentThumbs.clear() // #698 C2: 메모리의 첨부 썸네일
             runCatching { sealer.forget() }.onFailure { e -> Log.w(TAG, "wipe: keystore: $e") }
             _ui.value = HubUi(phase = Phase.Setup, notice = Strings.wipeDone)
             Log.i(TAG, "wipe: done → setup")
+            runCatching { onDeviceWiped?.invoke() }.onFailure { e -> Log.w(TAG, "wipe: push token: $e") }
         }
     }
 
@@ -1265,6 +1339,11 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
         /** 엣지 인증 실패 모양: `relay status 301|302|303|307|308|401|403` · `relay error 401: …`. */
         val EDGE_AUTH = Regex("relay (status (30[12378]|401|403)\\b|error 401\\b)")
         const val POLL_MS = 4_000L
+        /** #904 D: FCM 깨움이 그 글을 기다리는 시간 — `onMessageReceived` 는 20초 안에 끝나야 한다(여유 5초). 저장소를 보는 간격. */
+        const val PUSH_WAIT_MS = 15_000L
+        const val PUSH_POLL_MS = 400L
+        /** #904 D: 토큰이 없을 때 앱 계층에 다시 청하는 간격. */
+        const val PUSH_TOKEN_ASK_MS = 60_000L
         /** #755 `watch` 대기 — `OkHttpTransport` readTimeout(15 s)보다 짧게. 릴레이 상한은 25 s. */
         const val WATCH_WAIT_MS = 12_000L
         /** 틱 사이 최소 간격(변화가 몰려도 틱은 초당 1번까지). */

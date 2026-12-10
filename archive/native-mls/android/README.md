@@ -52,7 +52,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 5. **안 읽음·읽음 위치 공유**(#571 후속, 웹 `RELAY-APP.md` 8 과 같은 규칙): 목록의 「새 글」배지 = 마지막 글이 남의 글(actor 기준)이고 `max(Settings.readSeq, MlsRoom.readSeq())` 보다 뒤(`core/Unread`). 방을 열 때·보는 중 마지막 seq 가 움직일 때 `DeviceHub.markRead` 가 로컬 값을 적고 `MlsRoom.markRead(seq)` → `POST /v2/rooms/{room}/read` 로 올린다(릴레이가 **actor 단위**로 보관 → PC 웹에서 읽으면 폰 배지도 다음 poll 에 꺼진다). 로컬 값은 `Settings`(SharedPreferences, 줄어들지 않음) — `messages.db` 는 iOS 와 동결 DDL 을 공유하므로 열을 더하지 않는다. 실패(옛 릴레이 404·410·403·전송)는 로그만.
 6. **시작 — 저장된 방·대화 먼저**(#766 B): 저장된 신원(로비 슬롯)과 방이 있으면 `boot` 가 그것을 읽은 직후, 릴레이 응답 전에 저장된 목록·대화를 보인다(`Phase.Stored` — 판정은 `core/StoredFirst`, `StoredFirstTest`). 그동안 제목 자리에 「연결 중입니다…」가 보이고, 세션이 필요한 것(보내기·첨부·선택지 답·참여 요청·읽음 올리기·링크 미리보기·file-v2 받기·방 순서 올리기·방 poll·로비 쪽 일)은 하지 않는다. `probe` 가 성공하면 `Ready`(그 뒤는 전과 같은 틱), 일시 실패면 저장된 화면을 둔 채 전처럼 3틱마다 다시, 401·403 이면 로그인·등록 화면으로 넘어간다. 처음 실행·방 없음은 전과 같이 `probe` 를 기다린다(「준비 중…」). logcat 에 `boot: first screen <ms> ms (stored|network)` 한 줄(이름과 ms 만).
 
-첨부 전송·알림(FCM, D)·정식 아이콘(E)은 범위 밖(Google 로그인·정식 저장소는 B2 에서 들어왔다 — 아래 「B2 결정」).
+정식 아이콘(E)은 범위 밖(Google 로그인·정식 저장소는 B2 에서, 알림은 D 에서 들어왔다 — 아래 「B2 결정」·「알림」).
 
 ## 하드웨어 키보드 단축키 — iOS·웹 한데와 같게(#833)
 
@@ -96,6 +96,7 @@ End 는 세 상황 모두에서 Esc 와 같다(#831). 누르고 있어 반복되
 | 항목 | 핀 | 라이선스 | 왜 |
 |---|---|---|---|
 | OkHttp | `4.12.0` | Apache-2.0 | 앱 릴레이 전송(#338 §2 RelayClient). `host/JdkHttpTransport`(HttpURLConnection)는 실기기에서 CF Access/HTTP2 엣지에 멈춤(공융 build fa4f286) → OkHttp(HTTP/2·`callTimeout`·리다이렉트 무추적). okio 는 전이 의존 |
+| `com.google.firebase:firebase-messaging` (#904 D) | `24.1.0` | Apache-2.0 | FCM data 메시지 수신·등록 토큰. BoM·`google-services` 플러그인 없이 이 한 줄 — 전이 의존: `firebase-common`·`firebase-installations`·`firebase-datatransport`·`transport-*`·`play-services-base/basement/tasks` 등(모두 Apache-2.0 또는 Android SDK 약관의 Play 서비스 클라이언트). 24.1.0 인 이유: Kotlin 핀 2.1.20 이 읽을 수 있는 계열 — 최신 26.x 는 Kotlin·AGP 핀을 올릴 때 함께 본다. Google Play 서비스가 없는 기기에서는 토큰을 받지 못해 푸시 없이 돈다 |
 | `androidx.browser:browser` | `1.8.0` | Apache-2.0 | 가족 로그인(B2) Chrome Custom Tabs — Google 은 WebView 로그인을 막고 Custom Tabs(브라우저 본체)는 허용. 제공자가 없으면 `ACTION_VIEW` 폴백 |
 | `kotlin-test-junit` (test 전용) | `2.1.20` (JUnit `4.13.2` 전이) | Apache-2.0 / EPL-1.0 | `AppLogin`·`Unread`·`FileV2`·`SelfService`·`ServerDiscovery` 순수 로직 JVM 단위 테스트(CI `:app:testDebugUnitTest`). 앱 APK 에는 들어가지 않는다 |
 | `jna` jar (test 전용, #366 3e) | `5.17.0`(앱 aar 와 같은 버전) | Apache-2.0 / LGPL-2.1 | 단위 테스트가 uniffi 바인딩을 JVM 에서 부를 때 데스크톱 `libjnidispatch` 가 필요(aar 에는 Android 용만). 호스트 cdylib 은 `<ffiOut>/host`(`ios-ffi/build-android.sh` 2b) — `jna.library.path`. 앱 APK·AAB 에는 들어가지 않는다 |
@@ -108,6 +109,22 @@ End 는 세 상황 모두에서 Esc 와 같다(#831). 누르고 있어 반복되
 | `androidx.lifecycle:lifecycle-runtime-compose` | `2.8.7` | Apache-2.0 | `collectAsStateWithLifecycle` |
 | `androidx.core:core-ktx` | `1.15.0` | Apache-2.0 | 플랫폼 확장 |
 | `kotlinx-coroutines-android` | `1.9.0` | Apache-2.0 | 허브 poll 루프·IO 디스패처 |
+
+## 알림 (FCM, #904 D)
+
+릴레이는 새 글이 오면 FCM **data-only** 메시지 `{room, seq}` 만 보낸다(#904 G3 — 본문·보낸 사람 없음). 앱이 깨어나 그 방을 받아 복호화하고 **기기에서** 알림을 만든다.
+
+| 조각 | 하는 일 |
+|---|---|
+| `push/PushSetup` | Firebase 를 `BuildConfig.FCM_*` 로 직접 초기화(`google-services.json`·Gradle 플러그인 없음). 설정이 없는 빌드는 푸시가 꺼진 채 전과 똑같이 돈다. 자동 토큰 발급은 끄고, 기기가 준비 단계(릴레이에 등록됨)가 된 뒤 허브가 청할 때만 토큰을 받는다 |
+| `core/PushRegistration` (순수) | 토큰을 `POST /v2/push/devices {"device","fcm_token","topic"}` 로 올린다 — 같은 (릴레이·기기·토큰)은 한 번, 7일마다 다시, 400 은 6시간 쉼, 일시 실패는 1분 뒤. 로컬에는 토큰 원문이 아니라 지문만 둔다. 「이 기기 지우기」 전에 `DELETE` |
+| `push/HandeMessagingService` | data 메시지 수신 → `DeviceHub.awaitPush`(루프를 시작하고 그 seq 가 저장소에 오기를 15초까지 기다림) → `PushNotifier` |
+| `core/PushWake` (순수) | `{room, seq}` 해석과 알릴 내용 판정: 읽지 않은 남의 글 중 가장 새 것(보낸 사람 + 본문) · 내 글·읽은 글이면 알리지 않음 · 받지 못했거나 복호화 실패면 「새 메시지」 |
+| `push/PushNotifier` | 채널 「새 메시지 알림」, 방마다 알림 하나. 화면이 앞에 있으면 띄우지 않고, 앞으로 나오면 떠 있던 알림을 걷는다 |
+
+- **빌드 설정**(비밀 아님 — `google-services.json` 의 값, 레포에는 두지 않는다): Gradle 속성 또는 환경 변수 `HANDE_FCM_PROJECT_ID`(project_id) · `HANDE_FCM_APP_ID`(mobilesdk_app_id) · `HANDE_FCM_API_KEY`(api_key.current_key) · `HANDE_FCM_SENDER_ID`(project_number). 넷 다 없으면 푸시 꺼짐, 일부만 있으면 설정 단계에서 멈춘다. CI 기본 빌드에는 없다.
+- **릴레이 쪽**: `-fcm-service-account`(서비스 계정 키 — 비밀, 릴레이 호스트에만)가 있어야 실제로 보낸다. `-apns-topics` 허용 목록을 쓰면 `com.seoyoon_family.hande` 를 넣는다. G3 이전 릴레이는 `fcm_token` 을 400 으로 거절한다(앱은 6시간 뒤 다시 해 본다).
+- **알려진 한계**: 알림을 눌러도 그 방이 바로 열리지는 않는다(앱이 열린다). 초대(Welcome)로 온 깨움은 방이 아직 없어 「새 메시지」로 뜬다. 방별 알림 끄기(음소거)는 릴레이가 대상에서 빼 준다. Google Play 서비스가 없는 기기(BOOX 등)는 토큰이 없어 알림이 오지 않는다(#338 비목표). 제조사 절전이 앱을 강제로 멈춘 상태면 FCM 이 깨우지 못할 수 있다 — 실기기 수용 시험(#338 §4 D)에서 확인한다.
 
 ## 디자인 토큰 — 한데 디자인 1차 (2026-10-31)
 
@@ -150,7 +167,7 @@ End 는 세 상황 모두에서 Esc 와 같다(#831). 누르고 있어 반복되
 - **edge-to-edge 강제**(35 에서 선택 해제 가능했던 것이 36 에서 불가): 화면은 전부 Material3 `Scaffold`/`TopAppBar`(인셋 처리)이고, `adjustResize` 가 더는 키보드에 맞춰 줄이지 않으므로 입력 화면(처음 설정·로그인·대화)에 `imePadding` 을 넣었다. 오류·시작 화면은 `safeDrawingPadding`.
 - **predictive back 기본 켜짐**(`enableOnBackInvokedCallback` 기본 true): `BackHandler` 로 설정 → 대화 → 내 기기 를 한 단계씩 닫는다(전에는 어느 화면에서든 뒤로가기 = 앱 종료).
 - **16 KB 페이지**(targetSdk 35+ 앱, 2025-11-01 이후 제출): 64비트 `.so` 의 LOAD 정렬 16 KB. `../ios-ffi/build-android.sh` 가 `-Wl,-z,max-page-size=16384` 를 명시하고 `llvm-readelf` 로 검증(`build-report.txt` 의 `16 KB page alignment: ok`, CI 수용 기준). JNA 의 `libjnidispatch.so`(5.17.0 aar, sha256 `4dbeffff…cf38`)도 arm64-v8a·x86_64·armeabi-v7a 모두 LOAD Align 0x4000(2026-10-29 `readelf` 확인) — CI 번들 job 이 AAB 안의 64비트 `.so` 전부를 다시 검사한다. 압축 없이 패키징(`useLegacyPackaging = false`).
-- 대형 화면 방향·크기 제한 무시(36): 이 앱은 방향을 고정하지 않아 해당 없음. 권한은 `INTERNET` 하나 — 알림 권한(FCM, D 단계) 은 아직 없다.
+- 대형 화면 방향·크기 제한 무시(36): 이 앱은 방향을 고정하지 않아 해당 없음. 권한은 `INTERNET` 과 `POST_NOTIFICATIONS`(#904 D — Android 13+ 에서 한 번 묻는다)이고, FCM 라이브러리가 매니페스트 병합으로 `WAKE_LOCK`·`ACCESS_NETWORK_STATE`·`com.google.android.c2dm.permission.RECEIVE` 를 더한다. **Play 「데이터 보안」 양식과 개인정보처리방침(`docs/hande/privacy.md`·`play-data-safety.md`)은 아직 「Android 는 푸시 없음·권한은 인터넷 하나」로 적혀 있다 — 푸시를 켠 빌드를 내기 전에 고쳐야 한다.**
 
 ### ② 릴리스 서명 — 업로드 키(Play App Signing)
 - `app/build.gradle.kts` 의 release `signingConfig` 는 네 값(Gradle 속성 `-P` 또는 환경 변수)이 **전부** 있을 때만 만들어진다: `HANDE_UPLOAD_KEYSTORE`(키스토어 경로) · `HANDE_UPLOAD_KEYSTORE_PASSWORD` · `HANDE_UPLOAD_KEY_ALIAS` · `HANDE_UPLOAD_KEY_PASSWORD`. 전부 없으면 **미서명** 번들(빌드는 성공 — Play Console 이 거부), 일부만 있으면 설정 오류로 멈춘다. 디버그 키스토어 경로를 주면 거부한다. release 는 어떤 경우에도 `app/debug.keystore` 로 서명하지 않는다.
@@ -187,4 +204,4 @@ End 는 세 상황 모두에서 Esc 와 같다(#831). 누르고 있어 반복되
 5. 내부 테스트 → (조직 계정이라 비공개 테스트 12명×14일 면제) → production 신청.
 
 ## 다음
-C(UI: 방 목록·대화 다듬기·첨부 ≤256 KiB·정지 표시) · D(FCM — 릴레이 G3 푸시 와이어 일반화 선행) · E(Play 내부 테스트 트랙 — 위 체크리스트).
+C(UI: 방 목록·대화 다듬기·첨부 ≤256 KiB·정지 표시) · D(FCM — 코드는 들어왔다(위 「알림」), 남은 것: 릴레이 배포·서비스 계정·빌드에 Firebase 설정 넣기·실기기 수용 시험) · E(Play 내부 테스트 트랙 — 위 체크리스트).
