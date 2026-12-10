@@ -3,6 +3,8 @@ name: Native MLS track — Android host
 # main 필수 체크가 아니므로 워크플로 수준 paths 필터. 운영 서버·실계정 무관. macOS 불필요.
 # 비밀값(#584 Play 출시): `android-bundle` job 만 업로드 키 secret(HANDE_UPLOAD_KEYSTORE_B64 등)을 읽는다 — 없으면(포크 PR 포함) 미서명 번들.
 # 서명 번들이면 서명자 인증서 SHA-256 을 variable `HANDE_UPLOAD_CERT_SHA256`(공개 지문)과 비교한다 — 없으면 그 job 은 실패.
+# 알림(#904 D): 저장소 variable `HANDE_FCM_PROJECT_ID`·`HANDE_FCM_APP_ID`·`HANDE_FCM_API_KEY`·`HANDE_FCM_SENDER_ID`(Firebase 앱 설정 — 비밀 아님)가
+# 넷 다 있으면 푸시가 켜진 APK·AAB, 넷 다 없으면 푸시가 꺼진 빌드(전과 같음). 일부만 있으면 Gradle 설정 단계에서 멈춘다(app/build.gradle.kts).
 on:
   workflow_dispatch:
     inputs:
@@ -154,13 +156,26 @@ jobs:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
       - name: assembleDebug — timed
         working-directory: archive/native-mls/android
+        env:
+          # 알림(#904 D): Firebase 앱 설정(비밀 아님). 넷 다 비어 있으면 푸시가 꺼진 빌드.
+          HANDE_FCM_PROJECT_ID: ${{ vars.HANDE_FCM_PROJECT_ID }}
+          HANDE_FCM_APP_ID: ${{ vars.HANDE_FCM_APP_ID }}
+          HANDE_FCM_API_KEY: ${{ vars.HANDE_FCM_API_KEY }}
+          HANDE_FCM_SENDER_ID: ${{ vars.HANDE_FCM_SENDER_ID }}
         run: |
           start=$(date +%s)
+          if [ -n "$HANDE_FCM_PROJECT_ID" ]; then echo "push: ON (HANDE_FCM_* repository variables present)"; else echo "push: off (no HANDE_FCM_* repository variables)"; fi | tee -a "$GITHUB_STEP_SUMMARY"
           test -d "$RUNNER_TEMP/ffi-out/kotlin" && test -d "$RUNNER_TEMP/ffi-out/jniLibs" && test -d "$RUNNER_TEMP/ffi-out/host"
           gradle --no-daemon --console=plain -PhandeFfiOut="$RUNNER_TEMP/ffi-out" :app:assembleDebug 2>&1 | tail -n 80
           echo "app_build_seconds=$(( $(date +%s) - start ))" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: JVM unit tests (AppLogin 순수 로직, B2 · FileV2 → 코어 ffi, #366 3e) · iOS↔Android DDL v1 동기 검사
         working-directory: archive/native-mls/android
+        env:
+          # assembleDebug 와 같은 값(BuildConfig 가 달라져 다시 컴파일하지 않게).
+          HANDE_FCM_PROJECT_ID: ${{ vars.HANDE_FCM_PROJECT_ID }}
+          HANDE_FCM_APP_ID: ${{ vars.HANDE_FCM_APP_ID }}
+          HANDE_FCM_API_KEY: ${{ vars.HANDE_FCM_API_KEY }}
+          HANDE_FCM_SENDER_ID: ${{ vars.HANDE_FCM_SENDER_ID }}
         run: |
           gradle --no-daemon --console=plain -PhandeFfiOut="$RUNNER_TEMP/ffi-out" :app:testDebugUnitTest 2>&1 | tail -n 40
           n=$(grep -ho 'tests="[0-9]*"' app/build/test-results/testDebugUnitTest/*.xml | grep -oE '[0-9]+' | paste -sd+ | bc)
@@ -240,6 +255,11 @@ jobs:
           HANDE_UPLOAD_KEY_PASSWORD: ${{ steps.keystore.outputs.present == 'true' && secrets.HANDE_UPLOAD_KEY_PASSWORD || '' }}
           HANDE_PRIVACY_URL: ${{ vars.HANDE_PRIVACY_URL }}
           HANDE_DELETE_URL: ${{ vars.HANDE_DELETE_URL }}
+          # 알림(#904 D): Firebase 앱 설정(비밀 아님). 넷 다 비어 있으면 푸시가 꺼진 번들.
+          HANDE_FCM_PROJECT_ID: ${{ vars.HANDE_FCM_PROJECT_ID }}
+          HANDE_FCM_APP_ID: ${{ vars.HANDE_FCM_APP_ID }}
+          HANDE_FCM_API_KEY: ${{ vars.HANDE_FCM_API_KEY }}
+          HANDE_FCM_SENDER_ID: ${{ vars.HANDE_FCM_SENDER_ID }}
           VERSION_NAME: ${{ inputs.version_name }}
         run: |
           start=$(date +%s)
@@ -249,6 +269,7 @@ jobs:
             :app:releaseSigningReport :app:bundleRelease 2>&1 | tail -n 80
           echo "bundle_build_seconds=$(( $(date +%s) - start ))" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "versionCode=$GITHUB_RUN_NUMBER versionName=${VERSION_NAME:-0.1.0 (default)}" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -n "$HANDE_FCM_PROJECT_ID" ]; then echo "push: ON (HANDE_FCM_* repository variables present)"; else echo "push: off (no HANDE_FCM_* repository variables)"; fi | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Acceptance — AAB exists · 3 ABI .so + JNA packaged · signature matches expectation (bundletool-free)
         working-directory: archive/native-mls/android
         env:
