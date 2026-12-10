@@ -203,6 +203,8 @@ object Strings {
     const val fileV2Invalid = "⚠ 첨부 정보가 올바르지 않아 열 수 없음"
     // alert-refs-v1: 플릿 알림의 `#번호` 를 눌렀는데 원래 알림이 이 화면에 없다(웹·iOS 와 같은 문구).
     const val alertRefMissing = "원래 알림이 이 화면에 없어요"
+    // #1024: 대화 맨 위 — 방의 글은 최근 것부터 일부만 읽어 두고, 앞의 글은 이 단추로 더 읽어 온다.
+    const val loadOlder = "이전 글 더 보기"
     // #880 말풍선 답장(iOS Strings+Copy 와 같은 문구).
     const val replyCancel = "답장 취소"
     fun replyingTo(name: String): String = if (name.isEmpty()) "답장" else "${name}에게 답장"

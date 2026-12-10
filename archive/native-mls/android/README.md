@@ -142,6 +142,7 @@ End 는 세 상황 모두에서 Esc 와 같다(#831). 누르고 있어 반복되
 - 스키마는 iOS `MessageRecord.swift` 의 DDL v1 을 **글자 그대로**(`core/MessageSchema.kt`) — 두 플랫폼의 `messages.db` 모양이 같다. CI `scripts/check-ddl-sync.sh` 가 드리프트를 막는다. Android 는 `rooms`·`messages` 만 쓴다(`outbox`·`cursors` 는 Rust 코어가 `<room>.sync` 에 가진다 — 빈 표로 둔다).
 - 보호: 앱 전용 디렉터리(Android 파일 기반 암호화) + `allowBackup=false`. 살아 있는 SQLite 파일은 통째로 봉인할 수 없다 → #338 §2 "SQLCipher 불요 — 파일 레벨 암호화", iOS `messages.db` 의 Data Protection 과 같은 수준. **MLS 상태·로비 슬롯·세션 값은 그대로 Keystore 봉인**(`FileRoomStore`/`FileLobbyStore`/`Settings`).
 - 이관: 첫 실행 때 B1 임시 저장(`<room>.messages`, 봉인 JSONL)을 `messages.db` 로 옮기고 파일을 지운다(`MessageDb.migrateLegacy`). 시각은 알 수 없어 옮긴 순간.
+- 읽기(#1024): 화면은 방마다 **최근 글 창**만 읽는다(`core/MessageWindow` — 처음 100개, 대화 맨 위 「이전 글 더 보기」로 100개씩 넓힘 · 넓힌 방은 한 번에 하나). 방 목록은 틱 · 읽음 · 보내기마다 모든 방에 대해 다시 만들어지므로, 방의 글 전부를 읽으면 글이 쌓인 기기에서 자바 힙 한도를 넘는다(OutOfMemoryError). 마지막 seq 와 보낸 이 목록(방 표지 · 자리 점)은 SQL 로 따로 구하고, 바뀌지 않은 방은 다시 읽지 않는다(`MessageDb.tail` 의 방별 캐시 — 그 방에 글이 들어올 때 버린다). 한계: 가장 최근 질문이 창 밖이면 목록의 「답변 필요」에서 빠지고, `#번호` 알림 이동 · 사진 넘기기는 읽어 온 글 안에서만 된다.
 - 내 글 판정은 읽을 때 actor 비교(`MessageSchema.isMine`) — 같은 사람의 다른 기기 글도 내 글(오너 결정 2026-10-20, iOS `isMine` 과 동일).
 - `received_at` 은 복호화한 순간이다. 코어 `RoomObserver.application` 이 릴레이 `created_at` 을 주지 않는다 — iOS #405 와 맞추려면 FFI 에 시각 필드를 더한다(C 단계 후보).
 
