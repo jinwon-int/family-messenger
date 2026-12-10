@@ -120,8 +120,11 @@ struct RoomView: View {
               VStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
-                        // #927 E2: 최근 `TimelineTail.accessibleRows` 행보다 오래된 행은 접근성 트리에서 뺀다(배치는 그대로).
-                        let a11yHidden = TimelineTail.accessibilityHidden(ids: messages.map(\.id))
+                        // #927 E3: 화면에 걸친 행만 접근성 트리에 올린다(배치는 그대로 — `OnScreenAccessibility`). iOS 17 이하는 E2 그대로
+                        // 최근 `TimelineTail.accessibleRows` 행. 아래 두 집합은 그 기본값(E2 창 · 화면 보고 전의 최근 행)이다.
+                        let timelineIds = messages.map(\.id)
+                        let a11yHidden = TimelineTail.accessibilityHidden(ids: timelineIds)
+                        let a11yUnreportedHidden = TimelineTail.accessibilityHidden(ids: timelineIds, keep: TimelineTail.unreportedAccessibleRows)
                         // #472: 맨 위 표지의 **실제** 위치 — 위로 읽으러 올라와 표지가 가까워지면 과거 글을 더 읽는다(onAppear 는 삽입 때 한 번만
                         // 불려 쓸 수 없다; 바닥 표지와 같은 preference 실측).
                         Color.clear.frame(height: 1).id(Self.topSentinelID)
@@ -135,7 +138,7 @@ struct RoomView: View {
                             ForEach(messages.prefix(tailStart)) { item in
                                 // 2차 계측: 손을 댄 직후 lazy 행이 새로 만들어지면(=새 측정 → 추정치 변동) 그 사실을 남긴다.
                                 Group { row(item, proxy) }
-                                    .accessibilityHidden(a11yHidden.contains(item.id))
+                                    .onScreenAccessibility(id: item.id, recentHidden: a11yHidden, unreportedHidden: a11yUnreportedHidden)
                                     .onAppear {
                                         let sinceDrag = Date().timeIntervalSince(tracking.lastDrag)
                                         if sinceDrag < 3 { model.noteScroll("\(room) lazy-appear \(item.id) sinceDrag=\(Int(sinceDrag * 1000))ms") }
@@ -145,7 +148,8 @@ struct RoomView: View {
                         // 꼬리는 lazy 가 아니다: 최근 행·바닥 표지가 항상 실제 높이로 존재해야 `scrollTo` 와 표지 측정이 정확하다.
                         // 새 글은 늘 여기에 붙는다(경계 고정 — `TimelineTail`).
                         ForEach(messages.dropFirst(tailStart)) { item in
-                            row(item, proxy).accessibilityHidden(a11yHidden.contains(item.id))
+                            row(item, proxy)
+                                .onScreenAccessibility(id: item.id, recentHidden: a11yHidden, unreportedHidden: a11yUnreportedHidden)
                         }
                         // 「…의 답 기다리는 중」 줄은 오너 요청(2026-11-01)으로 없앴다 — 실제 작업 신호는 아래 활동 줄이 보여 준다.
                         // 리디자인 4차 1a(#954 ⑥) 활동 줄: status-v1(#560) 줄(보낸이마다 하나 — 제자리 갱신, 답이 오면·5분 뒤 사라짐) 다음
@@ -2521,6 +2525,22 @@ struct SwipeReplyHarness: View {
     private var agentMode: Bool { ProcessInfo.processInfo.arguments.contains("-swipeReplyAgent") }
     /// `-swipeReplyLinks`(#927): 카드마다 링크 문단을 하나 더 — 접근성 순회의 링크 회전자 비용까지 재현(`A11yTraversalUITests`).
     private var linksMode: Bool { ProcessInfo.processInfo.arguments.contains("-swipeReplyLinks") }
+    /// `-swipeReplyA11y recent|onscreen`(#927): 방 화면의 접근성 창을 재현 화면에도 건다 — `recent` = E2(최근 30행만), `onscreen` = E3
+    /// (화면에 걸친 행만, 방 화면이 쓰는 `onScreenAccessibility`). 없으면 종전처럼 모든 행이 트리에 있다(기존 SwipeReply 테스트 조건 유지).
+    private var a11yMode: String {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-swipeReplyA11y"), i + 1 < args.count else { return "" }
+        return args[i + 1]
+    }
+
+    @ViewBuilder
+    private func a11yWindow<Row: View>(_ row: Row, id: Int64, recentHidden: Set<Int64>, unreportedHidden: Set<Int64>) -> some View {
+        switch a11yMode {
+        case "recent": row.accessibilityHidden(recentHidden.contains(id))
+        case "onscreen": row.onScreenAccessibility(id: id, recentHidden: recentHidden, unreportedHidden: unreportedHidden)
+        default: row
+        }
+    }
     private static let roster = AgentRoster(actors: ["sogyo"])
 
     private static func agentBody(_ n: Int, links: Bool = false) -> String {
@@ -2574,13 +2594,18 @@ struct SwipeReplyHarness: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
+                        let rowIds = (1...rows).map { Int64($0) }
+                        let recentHidden = TimelineTail.accessibilityHidden(ids: rowIds)
+                        let unreportedHidden = TimelineTail.accessibilityHidden(ids: rowIds, keep: TimelineTail.unreportedAccessibleRows)
                         ForEach(items) { item in
-                            MessageRow(item: item, mine: item.record.senderDevice == "me-phone",
-                                       // 실제 방처럼 묶음의 마지막 행만 시각(에이전트 모드) — 최신 행과 그 위 행의 모양 차이를 그대로 둔다.
-                                       time: !agentMode || item.id == Int64(rows) ? item.record.receivedAt : nil,
-                                       roster: Self.roster,
-                                       reply: { replied = String(item.id) })
-                                .id(item.id)
+                            a11yWindow(
+                                MessageRow(item: item, mine: item.record.senderDevice == "me-phone",
+                                           // 실제 방처럼 묶음의 마지막 행만 시각(에이전트 모드) — 최신 행과 그 위 행의 모양 차이를 그대로 둔다.
+                                           time: !agentMode || item.id == Int64(rows) ? item.record.receivedAt : nil,
+                                           roster: Self.roster,
+                                           reply: { replied = String(item.id) })
+                                    .id(item.id),
+                                id: item.id, recentHidden: recentHidden, unreportedHidden: unreportedHidden)
                         }
                         Color.clear.frame(height: 1).id(Int64(-2))
                     }

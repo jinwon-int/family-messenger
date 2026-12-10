@@ -159,9 +159,20 @@ enum TimelineTail {
     /// 읽을 수 없다(터치·복사·답장 등 일반 조작은 그대로).
     static let accessibleRows = 30
 
-    /// 접근성 트리에서 뺄 행 id — `ids`(화면 순서, 끝이 최신)에서 끝의 `accessibleRows` 행을 뺀 나머지.
-    static func accessibilityHidden(ids: [Int64]) -> Set<Int64> {
-        Set(ids.dropLast(accessibleRows))
+    /// #927 E3(빌드 164 재발, 2026-12-11): iOS 18+ 에서 행이 화면 보고를 하기 전에 접근성 트리에 남기는 최근 행 수.
+    ///
+    /// E2(최근 30행)는 한 번 훑는 비용을 1/5 로 줄였지만, 계속 요청하는 보조 기술(음성 명령) 앞에서는 주 스레드가 120초 중 90초 묶여
+    /// 다시 강제 종료됐다(0x8BADF00D 3건 + cpu_resource 3건). 그래서 iOS 18+ 는 **화면에 걸친 행만** 트리에 올린다
+    /// (`OnScreenAccessibility` — 행마다 `onScrollVisibilityChange`). 배치는 그대로다(#497 A6 의 실제 높이 꼬리 유지).
+    /// 이 값은 보고가 아직 없는 행의 기본값에만 쓴다: 진입 직후 최신 행들이 잠깐이라도 트리에서 빠지지 않게 하는 안전망이다.
+    static let unreportedAccessibleRows = 8
+
+    /// 행이 화면에 「걸쳤다」고 보는 보이는 넓이 비율. 화면보다 훨씬 긴 보고서 한 행(수만 pt)도 일부만 보이면 걸친 것으로 친다.
+    static let onScreenThreshold = 0.001
+
+    /// 접근성 트리에서 뺄 행 id — `ids`(화면 순서, 끝이 최신)에서 끝의 `keep` 행을 뺀 나머지.
+    static func accessibilityHidden(ids: [Int64], keep: Int = accessibleRows) -> Set<Int64> {
+        Set(ids.dropLast(max(0, keep)))
     }
 }
 
