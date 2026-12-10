@@ -342,7 +342,11 @@ public final class RoomSyncEngine {
         }
         divergence = tracked
         // ③ 상태가 저장된 뒤에만: 방 기록 → 정지 사유 → 커서(D4(c): 단조 — 다른 프로세스가 더 멀리 갔으면 되돌리지 않는다).
-        epoch = max(epoch, page.epoch); revision = max(revision, page.revision)
+        // POST 의 CAS 값은 릴레이가 방금 준 방 epoch 그대로다(#1006 2번 A — 웹 room.js `S.epoch = body.epoch`, host-core
+        // `sync.epoch = page.epoch` 와 같다). 릴레이는 POST 의 epoch 가 제 방 epoch 와 같을 때만 받는다(409 `cas_mismatch`). 종전에는
+        // 최댓값으로만 올려서, 릴레이가 옛 스냅샷으로 돌아간 방(S1)에서 이 기기만 예전 값으로 계속 409 를 받았다. 어긋남은 그대로
+        // 알린다 — 그 판정은 그룹 epoch(`groupEpoch`)와 릴레이 epoch 를 견주며 이 값과 무관하다.
+        epoch = page.epoch; revision = max(revision, page.revision)
         try persistRoom(halted: outcome.halted)
         let persisted = try cursors.cursor(room: room)
         if outcome.cursor > persisted { try cursors.setCursor(room: room, seq: outcome.cursor) }

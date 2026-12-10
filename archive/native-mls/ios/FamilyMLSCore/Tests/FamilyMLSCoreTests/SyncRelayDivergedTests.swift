@@ -127,6 +127,32 @@ final class SyncRelayDivergedTests: XCTestCase {
         XCTAssertNil(h.sync.relayDiverged)
     }
 
+    // MARK: - 어긋난 방의 송신 (#1006 2번 A)
+
+    /// 릴레이가 뒤로 간 방(S1)에서도 송신은 릴레이가 준 방 epoch 로 나간다 — 웹 room.js · host-core 와 같다. 어긋남 안내는 그대로.
+    /// 종전(본 릴레이 epoch 의 최댓값을 CAS 값으로 유지)에는 예전 값으로 계속 409 를 받아 `casRetryExhausted` 로 끝났고,
+    /// 방 기록에 남은 그 값 때문에 재시작해도 같았다.
+    func testSendInARegressedRoomUsesTheRelayEpoch() async throws {
+        let h = try joinedHarness(epoch: 3)
+        _ = try await h.sync.send(text: "복원 전")
+        h.relay.epoch = 2
+        let outcome = try await h.sync.send(text: "복원 뒤")
+        guard case .sent = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertEqual(h.relay.posts.map(\.epoch), [3, 2], "한 번에 나간다 — 409 재시도 없음")
+        XCTAssertEqual(h.sync.epoch, 2, "POST 의 CAS 값은 릴레이가 준 값")
+        XCTAssertEqual(h.sync.relayDiverged, RelayDiverged(reason: .epochRegressed, relayEpoch: 2, localEpoch: 3), "알림은 그대로")
+
+        let restarted = try h.restart()
+        XCTAssertEqual(restarted.epoch, 2, "방 기록에도 릴레이 값이 남는다")
+        _ = try await restarted.send(text: "재시작 뒤")
+        XCTAssertEqual(h.relay.posts.map(\.epoch), [3, 2, 2])
+
+        h.relay.epoch = 3   // 릴레이가 다시 따라왔다
+        _ = try await restarted.send(text: "다시 맞은 뒤")
+        XCTAssertEqual(h.relay.posts.last?.epoch, 3)
+        XCTAssertNil(restarted.relayDiverged)
+    }
+
     // MARK: - S3 not_a_member
 
     /// ack 가 403 not_a_member 로 거부됐다 → 다음 페이지에서 내 그룹이 아직 나를 멤버로 알면 어긋남.
