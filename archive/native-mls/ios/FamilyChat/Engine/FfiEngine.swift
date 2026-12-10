@@ -25,6 +25,7 @@ final class FfiEngine: MlsEngine {
     func publicKey() throws -> Data { try map { try device.publicKey() } }
     func fingerprint() throws -> String { try map { try device.fingerprint() } }
     func hasPending() throws -> Bool { try map { try device.hasPending() } }
+    func epoch() throws -> UInt64? { try map { try device.epoch() } }
 
     private func map<T>(_ body: () throws -> T) throws -> T {
         do { return try body() } catch MlsError.Rejected(let reason) {

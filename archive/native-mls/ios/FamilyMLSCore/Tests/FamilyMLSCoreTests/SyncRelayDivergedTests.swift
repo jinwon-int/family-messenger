@@ -1,6 +1,7 @@
 // 릴레이와 어긋남 판정 테스트 (#813 1단계·#942 S4) — host-core room.rs 의 `RelayDiverged` 규칙을 RoomSyncEngine 이 같게 따르는가.
 // S1 epoch_regressed(릴레이 epoch < 이 기기 그룹 epoch) · S3 not_a_member(403 뒤 다음 페이지에서 내가 아직 멤버) ·
 // S4 undecryptable_run(내 epoch 의 서로 다른 application 3건을 잇달아 못 풂). 알리기만 한다 — 정지·영속 없음.
+// 「이 기기 그룹 epoch」는 엔진이 내준 실제 값이다(#1006, `MlsEngine.epoch`) — 방 기록이나 이벤트 행에서 짐작하지 않는다.
 import XCTest
 @testable import FamilyMLSCore
 
@@ -9,12 +10,13 @@ final class SyncRelayDivergedTests: XCTestCase {
     let carol = "carol-ipad"
 
     /// 참여한 기기: 엔진 epoch = 릴레이 epoch = `epoch`, 지난 실행이 그 epoch 를 방 기록에 남긴 뒤 다시 시작했다.
-    private func joinedHarness(epoch: Int64, pending: [String]? = nil) throws -> SyncHarness {
+    /// `recorded` 를 주면 방 기록만 그 값으로 둔다(방 기록 = 본 릴레이 epoch 의 최댓값이라 그룹 epoch 와 다를 수 있다).
+    private func joinedHarness(epoch: Int64, pending: [String]? = nil, recorded: Int64? = nil) throws -> SyncHarness {
         let h = try SyncHarness()
         try h.store.seed(room: h.room, .joined([alice, h.me].sorted(), epoch: epoch, pending: pending))
         h.relay.epoch = epoch
         h.relay.members = [alice, h.me]
-        try h.messages.upsertRoom(RoomRecord(room: h.room, epoch: epoch, revision: 0, haltedReason: nil, displayOrder: 0))
+        try h.messages.upsertRoom(RoomRecord(room: h.room, epoch: recorded ?? epoch, revision: 0, haltedReason: nil, displayOrder: 0))
         try h.restart()
         return h
     }
@@ -68,6 +70,61 @@ final class SyncRelayDivergedTests: XCTestCase {
         h.relay.epoch = 1   // 릴레이가 그 commit 을 잃었다
         try await h.sync.syncOnce()
         XCTAssertEqual(h.sync.relayDiverged, RelayDiverged(reason: .epochRegressed, relayEpoch: 1, localEpoch: 2))
+    }
+
+    // MARK: - 그룹 epoch 는 엔진 값 (#1006)
+
+    /// 방 기록 epoch(본 릴레이 epoch 의 최댓값)가 그룹 epoch 보다 크게 남은 채 다시 시작했다 — 판정은 그룹 epoch(엔진)로 한다.
+    /// 종전(방 기록에서 출발하던 근사)에는 릴레이 4 < 기록 5 라 S1 이 섰고, 기록과 같은 epoch 5 의 행을 S4 로 셌다.
+    func testRoomRecordAheadOfTheGroupIsNotTheLocalEpoch() async throws {
+        let h = try joinedHarness(epoch: 3, recorded: 5)
+        h.relay.epoch = 4
+        try await h.sync.syncOnce()
+        XCTAssertNil(h.sync.relayDiverged, "릴레이 4 ≥ 그룹 3 — 방 기록 5 는 그룹 epoch 가 아니다")
+
+        appendApp(h, bytes: garbage("1"), sha256: "a1", epoch: 5)
+        appendApp(h, bytes: garbage("2"), sha256: "a2", epoch: 5)
+        appendApp(h, bytes: garbage("3"), sha256: "a3", epoch: 5)
+        let pass = try await h.sync.syncOnce()
+        XCTAssertEqual(pass.rejected.count, 3)
+        XCTAssertNil(h.sync.relayDiverged, "내 그룹 epoch(3)의 행이 아니다 — S4 는 세지 않는다")
+
+        h.relay.epoch = 2
+        try await h.sync.syncOnce()
+        XCTAssertEqual(h.sync.relayDiverged, RelayDiverged(reason: .epochRegressed, relayEpoch: 2, localEpoch: 3),
+                       "localEpoch 는 그룹 epoch 3 이다(방 기록 5 가 아니다)")
+    }
+
+    /// 다른 프로세스(NSE)가 commit 을 먼저 처리해 저장된 그룹이 앞서 있다 — 이 프로세스는 그 commit 행을 보지 못했어도
+    /// 다시 읽은 엔진의 epoch 로 판정한다. 종전에는 이 프로세스가 따라간 값(2)이 남아 릴레이 2 를 어긋남으로 보지 못했다.
+    func testEpochMovedByAnotherProcessIsSeen() async throws {
+        let h = try joinedHarness(epoch: 2)
+        try await h.sync.syncOnce()
+        XCTAssertNil(h.sync.relayDiverged)
+
+        try h.store.seed(room: h.room, .joined([alice, carol, h.me].sorted(), epoch: 3))   // NSE 가 commit(2 → 3)을 merge·저장했다
+        try await h.sync.syncOnce()
+        XCTAssertEqual(h.sync.relayDiverged, RelayDiverged(reason: .epochRegressed, relayEpoch: 2, localEpoch: 3))
+
+        h.relay.epoch = 3
+        try await h.sync.syncOnce()
+        XCTAssertNil(h.sync.relayDiverged, "릴레이가 그룹 epoch 에 닿았다")
+        appendApp(h, bytes: garbage("1"), sha256: "a1")
+        appendApp(h, bytes: garbage("2"), sha256: "a2")
+        appendApp(h, bytes: garbage("3"), sha256: "a3")
+        try await h.sync.syncOnce()
+        XCTAssertEqual(h.sync.relayDiverged, RelayDiverged(reason: .undecryptableRun, relayEpoch: 3, localEpoch: 3),
+                       "S4 도 그룹 epoch 3 의 행을 센다")
+    }
+
+    /// 참여하지 않은 기기(그룹 없음 = 엔진 epoch nil)는 방 기록이 있어도 S1 을 만들지 않는다.
+    func testNoGroupMeansNoLocalEpoch() async throws {
+        let h = try SyncHarness()
+        try h.messages.upsertRoom(RoomRecord(room: h.room, epoch: 4, revision: 0, haltedReason: nil, displayOrder: 0))
+        h.relay.epoch = 1
+        try h.restart()
+        try await h.sync.syncOnce()
+        XCTAssertNil(h.sync.relayDiverged)
     }
 
     // MARK: - S3 not_a_member

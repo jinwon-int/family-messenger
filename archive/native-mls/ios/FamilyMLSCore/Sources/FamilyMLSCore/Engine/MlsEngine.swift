@@ -51,6 +51,9 @@ public protocol MlsEngine: AnyObject {
     /// sha256(publicKey) lowercase hex — DEVICES-V4 의 지문.
     func fingerprint() throws -> String
     func hasPending() throws -> Bool
+    /// 이 기기 MLS 그룹의 epoch(ios-ffi `MlsDevice.epoch` = 파사드 `Device::epoch`). 그룹이 없으면(참여 전·퇴역) nil.
+    /// 릴레이와 어긋남 판정(#813 S1·#942 S4, `RoomSyncEngine`)의 재료 — host-core 가 `MlsGroup::epoch` 로 읽는 것과 같은 값이다(#1006).
+    func epoch() throws -> UInt64?
 }
 
 public protocol MlsEngineFactory {

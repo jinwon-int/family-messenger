@@ -95,6 +95,44 @@ fn export_import_resumes_identity_and_rejects_foreign_identity() {
     assert_eq!(got, frame_decrypt("owner-pc", "owner-pc", b"after restart"));
 }
 
+/// #1006: `epoch()` 는 이 기기 MLS 그룹의 epoch 를 그대로 내준다 — 그룹이 없으면 None, commit merge·Welcome join 이 올리고,
+/// application 암복호는 그대로 두며, export/import 를 건너도 같고, 거부된 연산 뒤에도 같다. iOS `RoomSyncEngine` 의
+/// 어긋남 판정(#813 S1·#942 S4)이 이 값을 릴레이 epoch 와 견준다.
+#[test]
+fn epoch_follows_the_group_and_survives_restart_and_rollback() {
+    let owner = ok(MlsDevice::new("owner-iphone".into()), "owner new");
+    let peer = ok(MlsDevice::new("owner-pc".into()), "peer new");
+    assert_eq!(ok(owner.epoch(), "epoch"), None, "no group yet");
+    assert_eq!(ok(peer.epoch(), "epoch"), None, "no group yet");
+
+    let peer_kp = ok(call(&peer, "key_package", &[]), "peer key package");
+    assert_eq!(ok(peer.epoch(), "epoch"), None, "a key package is not a group");
+    ok(call(&owner, "create", &[]), "create");
+    assert_eq!(ok(owner.epoch(), "epoch"), Some(0), "a new group starts at epoch 0");
+
+    let welcome = ok(call(&owner, "invite", &peer_kp), "invite");
+    assert_eq!(ok(owner.epoch(), "epoch"), Some(1), "the merged add commit moved the group");
+    ok(call(&peer, "join", &welcome), "join");
+    assert_eq!(ok(peer.epoch(), "epoch"), Some(1), "a Welcome joins at the epoch after its commit");
+
+    let ct = ok(call(&owner, "encrypt", &frame("room-a", "owner-iphone", b"hi")), "encrypt");
+    ok(call(&peer, "decrypt", &frame_room("room-a", &ct)), "decrypt");
+    assert_eq!(ok(owner.epoch(), "epoch"), Some(1), "application messages do not move the epoch");
+    assert_eq!(ok(peer.epoch(), "epoch"), Some(1), "application messages do not move the epoch");
+
+    // 프로세스 교대(App↔NSE): 살아남는 것은 export_state 바이트뿐 — epoch 는 그 안에 있다.
+    let resumed = ok(MlsDevice::import_state("owner-pc".into(), ok(peer.export_state(), "export")), "import");
+    assert_eq!(ok(resumed.epoch(), "epoch"), Some(1), "restart keeps the group epoch");
+
+    // 거부된 연산은 스냅샷으로 되돌아간다 — epoch 도 그대로다(퇴역한 기기의 None 이 새어 나오지 않는다).
+    call(&peer, "decrypt", &frame_room("room-a", b"not a ciphertext")).expect_err("garbage must be rejected");
+    assert_eq!(ok(peer.epoch(), "epoch"), Some(1), "a rejected operation leaves the epoch alone");
+    // 읽기 전용: epoch() 는 상태를 바꾸지 않는다.
+    let before = ok(peer.export_state(), "export before");
+    let _ = ok(peer.epoch(), "epoch");
+    assert_eq!(ok(peer.export_state(), "export after"), before, "epoch() is a pure read");
+}
+
 #[test]
 fn rejected_operation_rolls_back_to_the_snapshot() {
     let owner = ok(MlsDevice::new("owner-iphone".into()), "owner new");

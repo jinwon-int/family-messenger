@@ -25,6 +25,7 @@
 - 프레이밍은 `Framing` 하나로만(봇 테스트와 동일): encrypt 입력 `u32le‖room‖u32le‖client_id‖plaintext`, decrypt 입력 `u32le‖room‖ciphertext`, decrypt 출력 format **2**. 앱은 시작 시 `decrypt_format()==2` 를 확인하고 아니면 중단.
 - **L2 추가분**(§2.1 전까지 엔진은 `.invalid`): `members`, `members_after_pending`, `policy_fingerprint(signing_key_hex utf8) -> fingerprint utf8`, `sign_approval(json utf8) -> framed signature bytes` — 입력·출력 바이트 형식은 `web/durable-worker.js` 가 보내고 받는 것과 **동일**(relay-app `enroll.js` 의 `sign_approval` 인자 JSON 그대로).
 - **2026-10-29 #574 E5**: `sign_roles(json utf8) -> framed signature bytes` — 입력 `{device_id, actor, roles, base_revision}`(`roles` = 완전한 정렬 목록, 알 수 없는 키 거부), 출력은 `sign_approval` 과 같은 프레임 `u32le n ‖ canonical ‖ 64바이트 서명`(`SelfService.signatureHex` 가 서명 hex 를 꺼낸다). ios-ffi `METHODS`·파사드 `policy_wire` 와 동일(#579).
+- **2026-12-10 #1006**: `MlsEngine.epoch() throws -> UInt64?` = ios-ffi `MlsDevice.epoch()`(파사드 `Device::epoch`) — 이 기기 MLS 그룹의 epoch, 그룹이 없으면 nil. `dispatch` 메서드가 아니라 `fingerprint()`·`hasPending()` 같은 읽기 전용 접근자다(상태를 바꾸지 않는다). `RoomSyncEngine` 의 어긋남 판정(#813 S1·#942 S4)이 이 값을 쓴다 — host-core `MlsGroup::epoch` 와 같은 값이라 Rust 호스트(Android·봇)와 판정이 같다.
 
 ## 2. 릴레이 경계 — `RelayTransport` / `RelayTypes` (`Relay/`)
 

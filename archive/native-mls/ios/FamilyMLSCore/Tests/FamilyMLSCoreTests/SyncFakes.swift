@@ -171,6 +171,8 @@ final class FakeMlsEngine: MlsEngine {
     func publicKey() throws -> Data { Data(repeating: 0xAB, count: 32) }
     func fingerprint() throws -> String { "fp-\(identity)" }
     func hasPending() throws -> Bool { state.pending != nil }
+    /// 파사드 `Device::epoch` 와 같다: 그룹이 없으면 nil, 있으면 그룹 epoch(join·merge 가 올린다).
+    func epoch() throws -> UInt64? { state.members == nil ? nil : UInt64(state.epoch) }
 }
 
 final class FakeEngineFactory: MlsEngineFactory {
