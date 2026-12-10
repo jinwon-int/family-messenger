@@ -723,6 +723,8 @@ export function createRoomSession({room, device, database, worker, relay, storag
         return r.body.seq;
       }
       if (r.status === 409 && r.body && r.body.error === 'cas_mismatch' && attempt === 0) { log(strings.room.epochChanged); await sync(); continue; }
+      // #1006: 다시 맞춘 뒤에도 409 인데 이 방이 릴레이와 어긋나 있다 — 「동기화 뒤 다시 시도」로는 풀리지 않으므로 방 위 안내와 같은 원인을 말한다.
+      if (r.status === 409 && r.body?.error === 'cas_mismatch' && S.diverged) throw new Error(strings.room.relayDiverged);
       // #813 S3: 「동기화 뒤 다시 시도」는 이 경우 풀리지 않는다 — 동기화로 나를 뺀 commit 이 없는지 확인한 뒤에도 멤버면 어긋남으로 알린다.
       if (r.status === 403 && r.body?.error === 'not_a_member') {
         await sync({quiet: true});

@@ -2250,6 +2250,11 @@ final class AppModel: ObservableObject {
             phase = .needsEnrollment
         } catch SyncError.notJoined {
             updateOutgoing(id, room: room) { $0.state = .failed(Strings.notJoined) }
+        } catch SyncError.casRetryExhausted {
+            // #1006: 종전에는 마지막 `catch` 가 오류 이름(`casRetryExhausted`)을 말풍선과 화면 위에 그대로 썼다. 사유는 말풍선에만 —
+            // 어긋난 방(방금 한 동기화의 판정)이면 방 위 안내와 같은 원인을, 아니면 웹과 같은 「동기화 뒤 다시 시도」를 쓴다.
+            let diverged = syncEngines[room]?.relayDiverged != nil
+            updateOutgoing(id, room: room) { $0.state = .failed(Strings.sendCasExhausted(diverged: diverged)) }
         } catch EngineError.rejected(let reason) {
             updateOutgoing(id, room: room) { $0.state = .failed(Strings.sendRejected(reason)) }
         } catch RelayError.refused(let code, let status) where !ConnectionIssue.isTransient(status: status) {
