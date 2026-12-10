@@ -47,9 +47,9 @@ struct RoomView: View {
     @State private var attachBusy = false
     /// #405 P1: 승인 요청 seq → 상태(허락/거절 버튼을 보일지).
     @State private var approvalStates: [Int64: AgentApproval.State] = [:]
-    /// agent-choices-v1(#620): 선택지가 있는 에이전트 글 seq → 선택지 + 상태(open/answered/closed). 타임라인에서 계산(저장 안 함).
+    /// agent-choices-v1(#620): 선택지가 있는 에이전트 글 seq → 선택지 + 상태(open/answered/dismissed/closed). 타임라인에서 계산(저장 안 함).
     @State private var choiceCards: [Int64: AgentChoices.Card] = [:]
-    /// 선택지 카드에서 「보내기」를 눌러 보내는 중인 글 seq — 그동안 그 카드는 비활성.
+    /// 「내 차례」 카드(선택지 · 직접 답변)에서 「보내기」·「답변 안 함」(#1009)을 눌러 보내는 중인 질문 글 seq — 그동안 그 카드는 비활성.
     @State private var choiceSending: Set<Int64> = []
     /// 선택지 카드의 체크(글 seq → 번호). 카드가 아니라 방이 들고 있어 §3.1(#629) ⌥1~9 단축키도 같은 선택을 토글한다.
     @State private var choiceSelections: [Int64: Set<Int>] = [:]
@@ -57,7 +57,8 @@ struct RoomView: View {
     @State private var collapsedReports: Set<Int64> = []
     /// 리디자인 4차 1b(#954 ④): 방의 열린 「내 차례」(Core `AgentChoices.openTurn` — 열린 카드 먼저, 없으면 직접 답변). 타임라인에서 계산(저장 안 함).
     @State private var openTurn: AgentChoices.Turn?
-    /// 답한 글을 이 기기가 아닌 곳(내 다른 기기)에서 보낸 answered 카드 seq — 접힌 줄 「다른 기기에서 보냄」(웹 `answeredElsewhere`).
+    /// 답(또는 「답변 안 함」)을 이 기기가 아닌 곳(내 다른 기기)에서 보낸 answered·dismissed 카드 seq — 접힌 줄 「다른 기기에서 보냄」
+    /// (웹 `sentElsewhere` — #1009: 바로 다음 글이 아니라 Core 가 답으로 판정한 글 `Card.by` 의 보낸 기기).
     @State private var choicesAnsweredElsewhere: Set<Int64> = []
     /// 열린 차례 카드가 타임라인 보이는 칸 안에 있다 — 아니면 입력창 위 도크. 실측 전에는 보인다고 둔다(도크 깜빡임 방지).
     @State private var turnCardVisible = true
@@ -605,6 +606,8 @@ struct RoomView: View {
                    choiceElsewhere: choicesAnsweredElsewhere.contains(item.id),
                    askTurn: askQuestion(item.id),
                    writeAnswer: { quoteIntoDraft($0) },
+                   dismissQuestion: { Task { await dismissQuestion(item.id) } },
+                   turnHalted: haltedReason != nil,
                    turnSpan: item.id == dockTurn?.seq ? { span in turnCardMoved(item.id, span) } : nil)
             // 선택 모드: 고른 말풍선 점선 테두리(웹 캐럿 모드의 점선 테두리와 같은 표시).
             .overlay {
@@ -646,15 +649,14 @@ struct RoomView: View {
             model.noteRead(room: room, seq: last.id)
         }
         approvalStates = AgentApproval.states(messages.map(\.record), roster: model.agentRoster)
-        // 규격 §2: 「저장된」 메시지만 본다 — 보내는 중인 글(outgoing, 음수 seq)은 저장소에 오르면 그때 answered 가 된다.
-        choiceCards = AgentChoices.cards(messages.filter { $0.outgoing == nil }.map(\.record),
-                                         roster: model.agentRoster, myDevice: model.deviceId,
-                                         serviceActors: Set(Strings.serviceNames.keys))   // 플릿 알림 ok/hold(§6.1)
-        // 리디자인 4차 1b(#954 ④): 열린 「내 차례」 하나(카드·도크 공용) + 다른 기기에서 답한 카드.
+        // 규격 §2: 「저장된」 메시지만 본다 — 보내는 중인 글(outgoing, 음수 seq)은 저장소에 오르면 그때 answered·dismissed 가 된다.
         let stored = messages.filter { $0.outgoing == nil }.map(\.record)
+        let services = Set(Strings.serviceNames.keys)   // 플릿 알림 ok/hold(§6.1)
+        choiceCards = AgentChoices.cards(stored, roster: model.agentRoster, myDevice: model.deviceId, serviceActors: services)
+        // 리디자인 4차 1b(#954 ④): 열린 「내 차례」 하나(카드·도크 공용) + 다른 기기에서 답한 카드.
+        // #1009(규격 §9.4): 차례는 방의 가장 최근 **질문 글**에 생긴다 — 마지막 글이 아닐 수 있고, `turn.seq` 는 그 질문 글의 seq 다.
         choicesAnsweredElsewhere = MyTurn.answeredElsewhere(stored, cards: choiceCards, myDevice: model.deviceId)
-        let turn = AgentChoices.openTurn(stored, roster: model.agentRoster, myDevice: model.deviceId,
-                                         serviceActors: Set(Strings.serviceNames.keys))
+        let turn = AgentChoices.openTurn(stored, roster: model.agentRoster, myDevice: model.deviceId, serviceActors: services)
         if turn?.seq != openTurn?.seq {
             // 차례가 다른 글로 옮겼다 — 새 카드가 자리를 보고할 때까지 보인다고 둔다(옛 카드의 보고는 `turnCardMoved` 가 버린다).
             tracking.turnCardSpan = nil
@@ -688,6 +690,7 @@ struct RoomView: View {
     }
 
     /// 「질문으로 가기」: 그 카드로(카드는 행 아래쪽이라 행 바닥을 칸 바닥에 맞춘다). 따라가기를 끄는 이유는 `scrollToMessage` 와 같다.
+    /// `seq` = 질문 글의 seq(`AgentChoices.Turn.seq`) — #1009 부터 질문 뒤에 다른 글이 쌓여 있을 수 있다(마지막 글이 아니다).
     private func jumpToTurn(_ seq: Int64, _ proxy: ScrollViewProxy) {
         followLatest = false
         tracking.lastDrag = Date()
@@ -718,6 +721,16 @@ struct RoomView: View {
         _ = await model.send(room: room, text: text)
     }
 
+    /// #1009(규격 §9.2): 카드의 [답변 안 함] = `답변 안 함` 한 줄(`AgentChoices.dismissText`)을 내 글로 — 카드 「보내기」와 같은 전송 경로
+    /// (`model.send`, 와이어·봇 무변경). 보내는 동안 그 카드(선택지 · 직접 답변)는 비활성 — 보낸 글이 저장소에 오르면 상태 규칙으로 선택 카드는
+    /// dismissed, 직접 답변은 닫힘이 된다(실패하면 다시 누를 수 있다). 내 다른 기기에서도 같이 닫히고 에이전트도 글로 안다.
+    private func dismissQuestion(_ seq: Int64) async {
+        guard isReady, haltedReason == nil, !choiceSending.contains(seq) else { return }
+        choiceSending.insert(seq)
+        defer { choiceSending.remove(seq) }
+        _ = await model.send(room: room, text: AgentChoices.dismissText)
+    }
+
     /// #954 보고서 카드 접힘(글 seq 별) 바인딩.
     private func reportCollapse(_ seq: Int64) -> Binding<Bool> {
         Binding(get: { collapsedReports.contains(seq) },
@@ -735,7 +748,7 @@ struct RoomView: View {
         return choiceCards[seq]?.choices.mode == .one && remembered.count > 1 ? [] : remembered
     }
 
-    /// §3.1(#629): 방의 open 선택지 카드(방의 마지막 글에만 생기므로 최대 1개).
+    /// §3.1(#629): 방의 open 선택지 카드 — 방의 가장 최근 질문 글에만 생기므로 최대 1개(§9.1, #1009: 마지막 글이 아닐 수 있다).
     private var openChoiceSeq: Int64? {
         choiceCards.filter { $0.value.state == .open }.map(\.key).max()
     }
@@ -1228,12 +1241,16 @@ struct MessageRow: View {
     /// #954: 보고서 카드 접힘(방이 글 seq 별로 들고 있다) · 카드 「복사」 뒤 방의 「복사했어요」.
     var reportCollapsed: Binding<Bool> = .constant(false)
     var copied: () -> Void = {}
-    /// 리디자인 4차 1b(#954 ④): answered 카드의 답을 이 기기가 아닌 곳(내 다른 기기)에서 보냈다 — 접힌 줄 「다른 기기에서 보냄」.
+    /// 리디자인 4차 1b(#954 ④): answered·dismissed 카드의 답(또는 「답변 안 함」)을 이 기기가 아닌 곳(내 다른 기기)에서 보냈다 — 접힌 줄 「다른 기기에서 보냄」.
     var choiceElsewhere = false
     /// 이 글이 방의 열린 직접 답변 차례면 그 질문(한 줄) — 직접 답변 카드 + 본문의 「직접 답변」 줄 숨김. nil = 없음.
     var askTurn: String? = nil
     /// 「답 쓰기」: 방 화면이 질문을 작성창 맨 앞에 인용하고 커서를 넣는다.
     var writeAnswer: (String) -> Void = { _ in }
+    /// #1009(규격 §9.2) [답변 안 함]: 방 화면이 `답변 안 함` 한 줄을 카드 「보내기」와 같은 전송 경로로 보낸다(선택 카드 · 직접 답변 카드 공용).
+    var dismissQuestion: () -> Void = {}
+    /// 꺼진 자리(정지된 방) — 「내 차례」 카드의 「보내기」·「답변 안 함」을 잠근다(§3.1 단축키의 활성 조건과 같다).
+    var turnHalted = false
     /// 이 글이 방의 열린 「내 차례」면 그 카드의 세로 자리 보고(입력창 위 도크 보이기). nil = 보고 안 함.
     var turnSpan: ((TurnCardSpan?) -> Void)? = nil
     @Environment(\.hande) private var p
@@ -1266,6 +1283,10 @@ struct MessageRow: View {
     }
 
     private var isAgentRow: Bool { !mine && message.kind == .text && roster.isAgent(message) }
+
+    /// 「내 차례」 카드(선택지 · 직접 답변)의 활성 — 방이 준비됐고, 보내는 중(「보내기」·「답변 안 함」)이 아니고, 꺼진 자리가 아니다.
+    /// 「보내기」와 「답변 안 함」은 이 값 하나로 같이 잠긴다(#1009, 규격 §9.2).
+    private var turnEnabled: Bool { canAnswer && !choiceSending && !turnHalted }
 
     /// 플릿 알림 보고서(#998, ALERT-REFS-V1 §3 — 웹 `ui.js` `fleetReport`): 플릿 알림 봇 글 중 노드 알림(`[노드] #번호` 머리)은 길이와 상관없이,
     /// 릴레이가 만든 글은 긴 것(다이제스트)만 보고서 카드. 회신 확인 · 재통지와 다른 서비스 봇(카드 · 번개장터 · 인스타)은 말풍선 그대로.
@@ -1313,15 +1334,17 @@ struct MessageRow: View {
                     AgentMessageCard(name: name, text: message.body, time: time, hideAsk: askTurn != nil)
                         .messageCopyMenu(copyText, select: selectText, reply: reply)
                 }
-                // 선택지(open = 「내 차례」 카드, answered = 한 줄). closed 는 말풍선만.
+                // 선택지(open = 「내 차례」 카드, answered · dismissed = 한 줄). closed 는 말풍선만.
                 if let card = choiceCard, card.state != .closed {
-                    AgentChoicesCard(choices: card.choices, state: card.state, enabled: canAnswer && !choiceSending,
+                    AgentChoicesCard(choices: card.choices, state: card.state, enabled: turnEnabled,
                                      selected: choiceSelected, send: choose,
-                                     sending: choiceSending, asker: name, service: false, elsewhere: choiceElsewhere)
+                                     sending: choiceSending, asker: name, service: false, elsewhere: choiceElsewhere,
+                                     dismiss: dismissQuestion)
                         .reportTurnCardSpan(card.state == .open ? turnSpan : nil)
                 } else if let question = askTurn {
-                    // 리디자인 4차 1b(#954 ④): 선택 카드가 없는 마지막 에이전트 글의 「직접 답변」 → 「내 차례」 카드(답 쓰기).
-                    AgentAskCard(question: question, asker: name, enabled: canAnswer) { writeAnswer(question) }
+                    // 리디자인 4차 1b(#954 ④): 선택 카드가 없는 가장 최근 질문 글(에이전트)의 「직접 답변」 → 「내 차례」 카드(답 쓰기 · 답변 안 함).
+                    AgentAskCard(question: question, asker: name, enabled: turnEnabled, dismiss: dismissQuestion,
+                                 write: { writeAnswer(question) })
                         .reportTurnCardSpan(turnSpan)
                 }
             }
@@ -1455,14 +1478,14 @@ struct MessageRow: View {
             // 에이전트 글은 `agentRow` 가 그리므로, 여기 오는 카드는 서비스 봇 몫이다(#713 은 계산만 넓히고 이 행에 그리지 않았다).
             // 4차 1b(#954 ④): 서비스 봇 카드는 「알림 확인 · 」 머리 + 중립 선. 직접 답변 줄도 같은 「내 차례」 카드(본문 글은 평문 그대로).
             if !mine, let card = choiceCard, card.state != .closed {
-                AgentChoicesCard(choices: card.choices, state: card.state, enabled: canAnswer && !choiceSending,
+                AgentChoicesCard(choices: card.choices, state: card.state, enabled: turnEnabled,
                                  selected: choiceSelected, send: choose,
                                  sending: choiceSending, asker: AgentRosterNames.person(message.senderDevice), service: true,
-                                 elsewhere: choiceElsewhere)
+                                 elsewhere: choiceElsewhere, dismiss: dismissQuestion)
                     .reportTurnCardSpan(card.state == .open ? turnSpan : nil)
             } else if !mine, let question = askTurn {
                 AgentAskCard(question: question, asker: AgentRosterNames.person(message.senderDevice), service: true,
-                             enabled: canAnswer) { writeAnswer(question) }
+                             enabled: turnEnabled, dismiss: dismissQuestion, write: { writeAnswer(question) })
                     .reportTurnCardSpan(turnSpan)
             }
             outgoingStatus

@@ -14,9 +14,10 @@ struct RoomListView: View {
     @State private var showNotifications = false
     /// #405 P2: 방별 카드 요약(마지막 글·둘러앉은 자리). 목록 진입·새 메시지 때 다시 만든다.
     @State private var glances: [RoomID: RoomGlance] = [:]
-    /// #870(AGENT-CHOICES §7): 마지막 글의 `[답변 필요]` 카드가 열린 방 → 요약(목록 「답변 필요」 알약 + 질문 미리보기).
+    /// #870(AGENT-CHOICES §7 · §9.4): 가장 최근 질문의 `[답변 필요]` 카드가 열린 방 → 요약(목록 「답변 필요」 알약 + 질문 미리보기).
+    /// #1009: 답하거나 「답변 안 함」을 보내거나 새 질문이 올 때까지 남는다(뒤에 다른 글이 와도 사라지지 않는다).
     @State private var answers: [RoomID: AgentChoices.RoomAnswer] = [:]
-    /// §7.1(#954): 열린 카드가 없고 마지막 글이 「직접 답변」으로 묻는 방 → 첫 질문 한 줄(같은 「답변 필요」 알약 + `직접 답변 · 질문`).
+    /// §7.1(#954) · §9.3: 열린 카드가 없고 가장 최근 질문이 「직접 답변」으로 묻는 방 → 첫 질문 한 줄(같은 「답변 필요」 알약 + `직접 답변 · 질문`).
     @State private var asks: [RoomID: String] = [:]
     /// #549: 「↕ 순서」 모드(웹 한데 `orderEditing`) — 행마다 ▲▼, ≡ 끌기, 행 탭으로 방이 열리지 않음. 시스템 `편집` 대신 이 버튼이 켠다.
     @State private var editMode: EditMode = .inactive
@@ -334,13 +335,12 @@ extension RoomListView {
         for room in model.listedRooms {
             let records = model.messages(room: room.room).map(\.record)
             next[room.room] = RoomGlance.make(records, roster: model.agentRoster)
-            let answer = AgentChoices.roomAnswer(records, roster: model.agentRoster, myDevice: model.deviceId,
-                                                 serviceActors: services)
-            nextAnswers[room.room] = answer
-            // §7.1(#954): 열린 카드가 먼저 — 카드가 없을 때만 직접 답변을 본다(웹 `roomAnswerNeeded ?? roomAskNeeded`).
-            if answer == nil {
-                nextAsks[room.room] = AgentChoices.roomAsk(records, roster: model.agentRoster, myDevice: model.deviceId,
-                                                           serviceActors: services)
+            // §7.1(#954): 열린 카드가 먼저 — 카드가 없을 때만 직접 답변을 본다(웹 `roomAnswerNeeded ?? roomAskNeeded` = Core `openTurn`).
+            // #1009(§9.4): 방의 가장 최근 질문을 본다(마지막 글이 아닐 수 있다) — 타임라인은 한 번만 거슬러 훑는다.
+            switch AgentChoices.openTurn(records, roster: model.agentRoster, myDevice: model.deviceId, serviceActors: services) {
+            case .choice(_, let answer)?: nextAnswers[room.room] = answer
+            case .ask(_, let question)?: nextAsks[room.room] = question
+            case nil: break
             }
         }
         glances = next
@@ -368,7 +368,7 @@ struct CampfireCard: View {
     /// status-v1(#560) → 4차 1a(#954 ⑤): 최신 status 줄을 나눈 것(`StatusActivity.of`) — 상태 열 「작업 중」·「대기 중」 + 미리보기 자리에
     /// 내용(`Bash: ls` · `PR #963 CI`, 없으면 평소 미리보기)을 에이전트 색으로. 저장된 글이 아니다. 답이 오거나 5분 지나면 nil.
     var activity: StatusActivity? = nil
-    /// #870(AGENT-CHOICES §7): 마지막 글의 `[답변 필요]` 카드가 열려 있다 — 상태 열 「답변 필요」 알약 + 미리보기 자리에 질문 요약.
+    /// #870(AGENT-CHOICES §7 · §9.4): 가장 최근 질문의 `[답변 필요]` 카드가 열려 있다 — 상태 열 「답변 필요」 알약 + 미리보기 자리에 질문 요약.
     /// 미리보기 자리 우선순위: 답변 필요 > 작업 상태 내용 > 평소 미리보기(웹 `roomPreviewSlot` 과 같다). 꺼진 자리는 평소 미리보기.
     var answer: AgentChoices.RoomAnswer? = nil
     /// §7.1(#954): 카드 없이 「직접 답변」으로 물은 질문(한 줄) — `answer` 가 없을 때만 같은 알약 + 미리보기 자리 `직접 답변 · 질문`.
