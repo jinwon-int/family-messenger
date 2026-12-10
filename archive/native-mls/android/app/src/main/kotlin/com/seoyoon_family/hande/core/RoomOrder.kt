@@ -128,7 +128,8 @@ object RoomOrder {
     /** 응답 본문 상한 — 64개 × 64자 + 여유. */
     private const val MAX_BODY_CHARS = 16 * 1024
 
-    private fun jsonString(s: String): String {
+    /** JSON 문자열 리터럴(따옴표 포함). `PushRegistration` 도 쓴다(#904 D). */
+    internal fun jsonString(s: String): String {
         val b = StringBuilder(s.length + 2).append('"')
         for (c in s) {
             when {

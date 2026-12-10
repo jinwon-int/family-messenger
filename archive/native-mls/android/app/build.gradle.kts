@@ -56,6 +56,21 @@ fun policyUrl(name: String, default: String): String {
 val privacyUrl = policyUrl("HANDE_PRIVACY_URL", "https://jinwon-int.github.io/family-messenger/hande/privacy")
 val deleteAccountUrl = policyUrl("HANDE_DELETE_URL", "https://jinwon-int.github.io/family-messenger/hande/delete-account")
 
+// ---- 알림(#904 D): Firebase 설정 네 값(`google-services.json` 의 project_id · mobilesdk_app_id · api_key.current_key · project_number).
+//      비밀값은 아니지만 레포에 두지 않고 Gradle 속성/환경 변수로 받는다(`google-services` 플러그인·json 파일 없음 — push/PushSetup 이 직접 초기화).
+//      네 값이 전부 없으면 푸시가 꺼진 빌드(전과 같은 동작), 일부만 있으면 설정 단계에서 멈춘다. 서비스 계정 키(릴레이 쪽 비밀)는 여기와 무관하다.
+val fcmNames = listOf("HANDE_FCM_PROJECT_ID", "HANDE_FCM_APP_ID", "HANDE_FCM_API_KEY", "HANDE_FCM_SENDER_ID")
+val fcmValues: Map<String, String?> = fcmNames.associateWith { setting(it) }
+when (fcmValues.values.count { it != null }) {
+    0, 4 -> Unit
+    else -> error("FCM is half-configured: ${fcmNames.joinToString(" / ")} must be set together (all four) or not at all (push off)")
+}
+fun fcmValue(name: String): String {
+    val v = fcmValues[name] ?: return ""
+    require(v.length <= 200 && v.all { it.code in 0x21..0x7e && it != '"' && it != '\\' && it != '$' }) { "$name has an unexpected character or length" }
+    return v
+}
+
 android {
     namespace = "com.seoyoon_family.hande"
     // API 36(Android 16): Play 신규 앱 요건(#584). AGP 8.10.1 이 지원하는 최대 API(gradle/libs.versions.toml).
@@ -70,6 +85,10 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         buildConfigField("String", "PRIVACY_URL", "\"$privacyUrl\"")
         buildConfigField("String", "DELETE_ACCOUNT_URL", "\"$deleteAccountUrl\"")
+        buildConfigField("String", "FCM_PROJECT_ID", "\"${fcmValue("HANDE_FCM_PROJECT_ID")}\"")
+        buildConfigField("String", "FCM_APP_ID", "\"${fcmValue("HANDE_FCM_APP_ID")}\"")
+        buildConfigField("String", "FCM_API_KEY", "\"${fcmValue("HANDE_FCM_API_KEY")}\"")
+        buildConfigField("String", "FCM_SENDER_ID", "\"${fcmValue("HANDE_FCM_SENDER_ID")}\"")
     }
 
     // 디버그 서명키 고정(B1.4): AGP 기본은 러너마다 새 `~/.android/debug.keystore` 를 만들어 CI APK 서명이 매번 달라진다 →
@@ -158,6 +177,8 @@ dependencies {
     implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
     // 가족 로그인(#338 B2): Chrome Custom Tabs — Google 은 WebView 로그인을 막는다. 콜백은 hande://auth intent-filter.
     implementation(libs.androidx.browser)
+    // 알림(#904 D): FCM data 메시지 수신. BoM·google-services 플러그인 없이 이 한 줄(전이: firebase-common·installations·datatransport·play-services-base 등 — README 의존성 표).
+    implementation(libs.firebase.messaging)
     // JVM 단위 테스트(AppLogin 순수 로직). kotlin-test-junit 은 Kotlin 핀과 같은 버전, JUnit 4 는 전이 의존.
     testImplementation(libs.kotlin.test.junit)
     // #366 3e: 단위 테스트가 uniffi 바인딩(코어 `fileV2*` — FileV2)을 부른다. aar 의 JNA 에는 데스크톱 libjnidispatch 가 없으므로 같은 버전의

@@ -3,24 +3,34 @@
 // 테마(한데 디자인 1차): `Settings.theme` 의 밤/낮불을 `HandeTheme` 로 제공하고, edge-to-edge 시스템 바 아이콘 색도 모드를 따른다(밤 = 밝은 아이콘, 낮불 = 어두운 아이콘).
 package com.seoyoon_family.hande
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.seoyoon_family.hande.core.AppLogin
 import com.seoyoon_family.hande.core.HandeThemeMode
+import com.seoyoon_family.hande.push.PushNotifier
+import com.seoyoon_family.hande.push.PushSetup
 import com.seoyoon_family.hande.ui.HandeRoot
 import com.seoyoon_family.hande.ui.theme.HandeTheme
 
 class MainActivity : ComponentActivity() {
+    /** Android 13+ 알림 권한(#904 D) — 결과는 쓰지 않는다: 거절해도 앱은 그대로 돌고, 알림만 뜨지 않는다. */
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = application as HandeApp
@@ -36,6 +46,18 @@ class MainActivity : ComponentActivity() {
             }
         }
         handleCallback(intent)
+        maybeAskNotifications(app)
+    }
+
+    /**
+     * 알림 권한을 한 번만 묻는다(#904 D): Android 13+ · Firebase 설정이 든 빌드 · 처음 설정을 마친 기기에서만.
+     * 거절하면 다시 묻지 않는다 — 다시 켜기는 시스템 설정의 앱 알림에서.
+     */
+    private fun maybeAskNotifications(app: HandeApp) {
+        if (Build.VERSION.SDK_INT < 33 || !PushSetup.configured() || !app.settings.isConfigured || app.settings.notificationsAsked) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        app.settings.notificationsAsked = true
+        askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     /** 투명 시스템 바 + 모드별 아이콘 색. 배경은 Compose 의 `CampfireBackground` 가 화면 끝까지 그린다. */
@@ -49,6 +71,12 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         (application as HandeApp).hub.onForeground()
+        PushNotifier.clearAll(this) // #904 D: 앞으로 나오면 떠 있던 메시지 알림을 걷는다
+    }
+
+    override fun onPause() {
+        super.onPause()
+        (application as HandeApp).hub.onBackground()
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -7,7 +7,7 @@ import android.content.Context
 import android.util.Base64
 import java.security.SecureRandom
 
-class Settings(context: Context, private val sealer: KeystoreSealer) : RoomOrderSync.Store {
+class Settings(context: Context, private val sealer: KeystoreSealer) : RoomOrderSync.Store, PushRegistration.Store {
     private val prefs = context.getSharedPreferences("hande", Context.MODE_PRIVATE)
 
     var relayUrl: String?
@@ -125,6 +125,19 @@ class Settings(context: Context, private val sealer: KeystoreSealer) : RoomOrder
     override var roomOrderPending: Boolean
         get() = prefs.getBoolean("room_order_pending", false)
         set(value) { prefs.edit().putBoolean("room_order_pending", value).apply() }
+
+    // ---- 알림(#904 D) ----
+    // 공개 값만: 릴레이에 올린 FCM 등록의 지문(sha256)·시각(`PushRegistration`) — 토큰 원문은 두지 않는다. `wipe()` 로 함께 지워진다.
+
+    /** 릴레이에 마지막으로 올린 푸시 등록(`ok|<지문>|<ms>` · `refused|…`). 없으면 null. */
+    override var pushRegistered: String?
+        get() = prefs.getString("push_registered", null)?.takeIf { it.isNotBlank() }
+        set(value) { if (value.isNullOrBlank()) prefs.edit().remove("push_registered").apply() else prefs.edit().putString("push_registered", value).apply() }
+
+    /** Android 13+ 알림 권한을 한 번 물었다 — 거절한 사람에게 앱을 열 때마다 다시 묻지 않는다(다시 켜기는 시스템 설정에서). */
+    var notificationsAsked: Boolean
+        get() = prefs.getBoolean("notifications_asked", false)
+        set(value) { prefs.edit().putBoolean("notifications_asked", value).apply() }
 
     /**
      * 이 기기 지우기(#584 Play 「계정 삭제」 앱 내 경로): 설정 전부(릴레이·이름·봉인된 세션 값·로그인 state·대기열·읽음 위치·방 순서·**기기 ID 접미**)를 지운다.

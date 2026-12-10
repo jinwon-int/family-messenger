@@ -9,6 +9,14 @@ import com.seoyoon_family.hande.core.HardwareKeys
 import com.seoyoon_family.hande.core.RoomBoard
 
 object Strings {
+    // ---- 알림(#904 D): 시스템 알림 영역이라 일반어로 쓴다(iOS `newMessagesBelow` · 알림 설정 문구와 같은 말). ----
+    /** 알림 채널 이름(시스템 설정 → 앱 → 알림에 보인다). */
+    const val pushChannelName = "새 메시지 알림"
+    /** 내용을 보일 수 없을 때의 알림 본문(받지 못함·복호화 실패) — 알림 자체는 빠뜨리지 않는다. */
+    const val pushGenericBody = "새 메시지"
+    /** 내용을 보일 수 없을 때의 알림 제목 = 앱 이름. */
+    const val pushGenericTitle = "한데"
+
     const val appName = "한데"
     const val starting = "준비 중…"
     const val connecting = "연결 중입니다…"
