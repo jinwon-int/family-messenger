@@ -52,7 +52,8 @@ func main() {
 	apnsTeamID := flag.String("apns-team-id", "", "Apple Developer Team ID (10 chars), the provider-token issuer; required with -apns-key")
 	apnsKeyID := flag.String("apns-key-id", "", "APNs auth key ID (10 chars), the provider-token kid; required with -apns-key")
 	apnsHost := flag.String("apns-host", apnsDefaultHost, "APNs endpoint (https://api.sandbox.push.apple.com for development builds)")
-	apnsTopics := flag.String("apns-topics", "", "comma-separated allowed registration topics (app bundle ids); empty = any well-formed topic")
+	apnsTopics := flag.String("apns-topics", "", "comma-separated allowed registration topics (iOS bundle ids and Android application ids); empty = any well-formed topic")
+	fcmServiceAccount := flag.String("fcm-service-account", "", "Firebase service account JSON file (outside the repository, mode 0600) for FCM HTTP v1; enables the Android data-only wake-up after new application/welcome events (#904 G3). Without it, fcm registrations are stored and never sent.")
 	wellKnownURL := flag.String("well-known-public-url", "", "this relay's PUBLIC base URL (https://relay.example); enables GET /.well-known/hande so a client that only knows the domain finds the relay (#584). Empty = route off")
 	wellKnownName := flag.String("well-known-name", "", "human-readable server name shown by clients at server selection (≤64 chars); needs -well-known-public-url")
 	wellKnownMinIOS := flag.String("well-known-min-ios", "", "minimum iOS app version this relay accepts (e.g. 0.1.0), advertised in /.well-known/hande")
@@ -176,7 +177,7 @@ func main() {
 	if *apnsTopics != "" {
 		relay.pushTopics = map[string]bool{}
 		for _, t := range strings.Split(*apnsTopics, ",") {
-			if t = strings.TrimSpace(t); !validTopic(t) {
+			if t = strings.TrimSpace(t); !validTopic(t) && !validPackageTopic(t) {
 				log.Fatalf("-apns-topics: bad topic %q", t)
 			} else {
 				relay.pushTopics[t] = true
@@ -196,6 +197,18 @@ func main() {
 		log.Printf("apns push on (host %s)", *apnsHost)
 	} else if *apnsTeamID != "" || *apnsKeyID != "" {
 		log.Fatal("-apns-team-id/-apns-key-id given without -apns-key")
+	}
+	if *fcmServiceAccount != "" {
+		acct, err := loadFCMServiceAccount(*fcmServiceAccount)
+		if err != nil {
+			log.Fatal(err)
+		}
+		sender, err := newFCMSender(acct, fcmDefaultTokenURL, fcmDefaultAPIBase, nil)
+		if err != nil {
+			log.Fatal(err)
+		}
+		relay.fcm = sender
+		log.Printf("fcm push on (project %s)", acct.projectID)
 	}
 	if *staticDir != "" {
 		root, err := openStaticRoot(*staticDir)

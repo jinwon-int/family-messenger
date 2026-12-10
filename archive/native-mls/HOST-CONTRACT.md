@@ -61,7 +61,7 @@
 | `withdraw()` → 거둔 개수 | `DELETE /v2/lobby/keypackages` + 로컬 비밀 삭제(#389, 「이 기기 지우기」 직전) | — |
 | `status()` · `publishedCount()` · `slot()` · `seedState()` · `publicKey()` | 화면·등록·백업 | 영속의 정본은 `persist` |
 | `rooms()` → `[MlsRoomListing]` | `GET /v2/rooms?device=` — 참여 방 목록(공개 필드만) | 방 목록 화면의 정본은 **로컬 상태 파일**; 이 목록은 새 방 발견·닫힘 표시용 |
-| `registerPush(token, topic)` · `unregisterPush()` | `/v2/push/devices` | `topic` = 패키지 id(`com.seoyoon_family.familychat`) · 와이어 필드는 오늘 `apns_token`(FCM 일반화 = 릴레이 #338 G3, 호출 모양은 그대로) |
+| `registerPush(token, topic)` · `unregisterPush()` | `/v2/push/devices` | `topic` = 패키지 id(`com.seoyoon_family.familychat`) · 와이어 필드는 iOS `apns_token`(base64), Android `fcm_token`(문자열) 중 정확히 하나(릴레이 #904 G3 — 호출 모양은 그대로, G3 이전 릴레이는 `fcm_token`을 400 `bad_request`로 거부) |
 | `setAccessToken(token?)` | CF Access 토큰 교체 | `MlsRoom` 과 같다 |
 
 ## 3. 콜백
@@ -124,7 +124,7 @@
 - 3h-a 에서 코어로 들어간 것: **형제 초대 대기열·빠진 방 재탐색(#616) 규칙**. host-core `sibling_queue` 의 `enqueue_sibling_invites` · `split_sibling_queue` · `sibling_invite_budget` · `next_sibling_entry`, `rescan_siblings` · `rescan_due` · `rescan_turn` 과 상수(`RESCAN_INTERVAL_MS` · `RESCAN_DEFERRAL_MS` · `RESCAN_ORIGIN`), 그리고 Android 텍스트 저장 형식(`decode/encode_sibling_queue` · `decode/encode_rescan_state`). 공용 벡터 `tests/fixtures/sibling-queue-vectors.json` 을 host-core · ios-ffi · Android(`SiblingQueueVectorsTest`) · 웹(규칙만, `sibling-queue-vectors.test.mjs`)이 확인한다.
   - 아직 호스트에 있는 것: 방마다 초대를 부르는 반복(Android `siblingInviteTurn` · 웹 `siblingInviteTurn` — 로비 잔량 조회·초대 콜백을 받는다; 끝 계산은 Android 가 코어 `next_sibling_entry` 를 부른다), 저장소 읽기·쓰기(웹은 JSON), 릴레이 응답 파싱(`parseLobbyStatus` · `parseRosterFrame`). 웹 JS · iOS Swift(#271)는 같은 규칙을 각자 갖고 벡터로 맞춘다. 서명 입력 조립(웹 `approvalArgs` · `rolesArgs`)은 코어 `MlsLobby.approve` · `setRoles` 가 이미 한다.
 - 3h-b 1차(#875)에서 들어간 것: **명단에는 있는데 참여하지 못한 형제 기기 복구(경우 A)**. host-core `sibling_queue` 의 `may_repair`(등록 기기만) · `stuck_sibling_rooms`(대상이 명단에 있고 그 방 Welcome 이 30분 넘게 미소비 · 방마다 24시간 한 번) · `mark_repaired` · 복구 기록 저장 형식. ios-ffi `MlsRoom.remove`(봇 steward `remove` 와 같은 순서) · `has_pending_commit` · `MlsLobby.welcomes_for(device)`. 호스트는 Android 먼저(재탐색 주기에 `welcomesFor` → `remove` → 대기열 origin `repair` → 🔔). 경우 B(Welcome 은 지나갔는데 참여 실패)는 릴레이 API 로 보이지 않아 범위 밖. 웹·iOS 는 아직 복구하지 않는다.
-- 남은 것: 푸시 **와이어의 FCM 일반화**(릴레이 #338 G3 — 클라이언트 호출 모양은 그대로) · 로비 key package 의 **방 상태 사본에서의 정리**(`join` 이 남은 것을 모두 지우므로 방 쪽은 자동; 로비 쪽은 `replenish` 가 서버 `live` 기준으로 정리).
+- 남은 것: 푸시 와이어의 FCM 일반화는 릴레이에 들어갔다(#904 G3 — `fcm_token`, 클라이언트 호출 모양은 그대로). 호스트가 `fcm_token`으로 보내는 일과 앱의 FCM 수신(D)은 남았다 · 로비 key package 의 **방 상태 사본에서의 정리**(`join` 이 남은 것을 모두 지우므로 방 쪽은 자동; 로비 쪽은 `replenish` 가 서버 `live` 기준으로 정리).
 
 ## 7. 검증
 - Rust: `ios-ffi/tests/room_host.rs`(3a, 10 시나리오 — #574 형제 기기 `invite` · 후속의 대기 Welcome 영속·재시작 포함) · `ios-ffi/tests/lobby_host.rs`(3c, 17 시나리오: 보충·상한·게시 실패 롤백·**#616 소비분 비밀 보류**(소비와 Welcome 사이의 보충 · 대기 Welcome 여러 개 · 목록 실패/옛 릴레이 · 상한)·로비 Welcome adopt·import·회수·방 닫기·푸시 + #574 `/v2/me`·후보 게시→승인·역할·로비 `dispatch`) — 대역은 `tests/support/mod.rs`(in-memory 릴레이·관찰자·기기 정책 체인 대역).

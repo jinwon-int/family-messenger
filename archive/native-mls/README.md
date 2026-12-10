@@ -29,6 +29,7 @@ enrollment·closure), `-tags synthetic_*` UI 번들 12종. 약 8,100줄 Go + 12,
 iOS 확장(#275, CONTRACTS §2.3): `GET /v2/rooms?device=`(기기의 방 목록, 공개 필드만),
 `POST`/`DELETE /v2/push/devices` + 테이블 `push_devices`, 새 application/welcome 이벤트 뒤
 APNs 알림(`-apns-key`·`-apns-team-id`·`-apns-key-id`, 선택 `-apns-host`·`-apns-topics`),
+Android FCM data-only 깨움(`-fcm-service-account`, #904 G3 — 없으면 `fcm_token` 등록은 저장만 하고 보내지 않는다),
 Welcome 타깃 필터링, 바이트 기준 보존/프루닝, `BEGIN IMMEDIATE`(`_txlock=immediate`) 안의 CAS.
 타이핑 표시(#562 PR A, `server/typing.go`): `POST /v2/rooms/{room}/typing` 본문 `{"device","clear"}` → 204, 결과는
 같은 방 멤버의 `GET /v2/rooms/{room}/events` 응답 `typing`(요청 기기 제외, 정렬된 device 목록)에만 실린다 —

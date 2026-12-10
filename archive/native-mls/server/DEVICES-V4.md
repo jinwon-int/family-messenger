@@ -432,12 +432,27 @@ BEGIN IMMEDIATE 트랜잭션으로 기록된다(B2/B3 규율 유지). v2 릴레�
   `topic`은 번들 ID 문자집합(`[A-Za-z0-9.-]`, 빈 라벨 없음, ≤155). `-apns-topics`가 있으면 그
   목록만 허용(400 `topic_not_allowed`). 같은 device의 재등록은 덮어쓰기(토큰 회전), 204 멱등.
   `DELETE`는 행이 없어도 204.
+- **Android 등록**(#904 G3): 같은 경로에 `apns_token` 대신 `fcm_token`(문자열, 1~4096자, 공백·제어·비ASCII
+  없음)을 보낸다. 둘 중 **정확히 하나** — 둘 다 있으면 400 `push_token_conflict`, `fcm_token`이
+  형식에 안 맞으면 400 `bad_fcm_token`. 이때 `topic`은 애플리케이션 id 문자집합(`[A-Za-z0-9._]`)이고
+  허용 목록은 `-apns-topics`를 같이 쓴다. `fcm_token`이 없는 본문은 G3 이전과 똑같이 처리한다
+  (오류 코드 포함). 행에는 `platform`(`apns`|`fcm`)이 남고, G3 이전 행은 모두 `apns`다(열 추가
+  마이그레이션, 기본값 `apns`).
 - **전송**: 새(중복 아님) application·welcome 이벤트가 커밋된 뒤, `s.mu`·트랜잭션 **밖**의
   goroutine에서 보낸다(POST 응답을 막지 않음). 대상 = 등록된 기기 중 발신 기기를 뺀, 그 방의
   tracked member이거나 제거되지 않은 커서를 가진 기기 중 커서 < 새 seq. commit은 보내지 않는다
   (alert 푸시는 알림을 반드시 띄우는데 명단 변경은 새 메시지가 아니다). 페이로드는
   `{"aps":{"mutable-content":1,"alert":{"loc-key":"NEW_MESSAGE"},"thread-id":"<room>"},"room":"<room>","seq":N}`
   — 평문·암호문·발신자 없음.
+- **Android 전송**(#904 G3, `-fcm-service-account`): 대상 선정은 위와 같고 보낼 때만 플랫폼으로
+  나눈다. FCM HTTP v1 **data-only** 메시지
+  `{"message":{"token":"…","data":{"room":"<room>","seq":"N"},"android":{"priority":"HIGH","ttl":"86400s","restricted_package_name":"<topic>"}}}`
+  — APNs 페이로드와 같은 정보뿐이다(알림 문구는 앱이 직접 만든다). 인증은 서비스 계정 키로 서명한
+  RS256 JWT를 Google 토큰 엔드포인트에서 access token으로 바꿔 메모리에만 최대 55분 두고, 401이면
+  한 번 새로 받아 다시 보낸다. FCM이 `UNREGISTERED`라고 답한 토큰은 그 토큰이 아직 현재 값일 때만
+  지운다(오류 코드 없는 404·400은 지우지 않는다 — 프로젝트 id가 틀려도 등록이 사라지지 않게).
+- **자격이 없는 플랫폼**: `-apns-key`가 없으면 `apns` 행을, `-fcm-service-account`가 없으면 `fcm` 행을
+  저장만 하고 보내지 않는다. 한 플랫폼의 행을 다른 플랫폼 발송기로 넘기지 않는다.
 - **APNs 인증**: `.p8`(PKCS#8 P-256, 리포 밖, 0600 아니면 기동 거부) → ES256 provider 토큰
   (`kid`=key id, `iss`=team id), 50분 캐시(Apple: 1시간 만료·20분 미만 재발급 스로틀), 403
   `ExpiredProviderToken`/`InvalidProviderToken`이면 다음 전송에서 재발급. 표준 라이브러리만
