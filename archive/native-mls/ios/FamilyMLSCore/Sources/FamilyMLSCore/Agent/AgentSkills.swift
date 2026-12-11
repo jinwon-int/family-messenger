@@ -11,7 +11,14 @@ public enum AgentSkills {
     static let separator = " · "
 
     /// 본문(스킬 줄을 뗀 글)과 칩 이름(첫 등장 순, 중복 없음). 스킬 줄이 없으면 `(text, [])`.
+    /// #1029: 같은 글은 한 번만 나눈다(`TextMemo`).
     public static func split(_ text: String) -> (body: String, skills: [String]) {
+        splitMemo.value(for: text, compute: splitUncached)
+    }
+
+    private static let splitMemo = TextMemo<(body: String, skills: [String])>(name: "skills")
+
+    static func splitUncached(_ text: String) -> (body: String, skills: [String]) {
         let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
         var lines = normalized.components(separatedBy: "\n")
         while let last = lines.last, last.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeLast() }

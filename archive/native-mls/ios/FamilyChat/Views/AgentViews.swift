@@ -425,7 +425,16 @@ struct InlineMarkdown: View {
     static var codeBackground: Color { Color.primary.opacity(0.10) }
 
     /// 해석 결과(`attributed`)를 서식이 같은 연속 구간으로 나눈다(링크는 이미 http·https 만 남았다).
+    /// #1029: 에이전트 카드의 글(호스트 규칙 없음)은 같은 글을 한 번만 해석한다(Core `TextMemo`) — 행이 다시 만들어질 때마다
+    /// `AttributedString(markdown:)` 을 다시 돌리지 않는다. 사람 말풍선의 서식 글은 허용 호스트에 따라 결과가 달라 종전대로 계산한다.
     static func segments(_ source: String, personHosts: Set<String>? = nil) -> [Segment] {
+        guard personHosts == nil else { return segmentsUncached(source, personHosts: personHosts) }
+        return segmentsMemo.value(for: source) { segmentsUncached($0, personHosts: nil) }
+    }
+
+    private static let segmentsMemo = TextMemo<[Segment]>(name: "inline")
+
+    static func segmentsUncached(_ source: String, personHosts: Set<String>?) -> [Segment] {
         let value = attributed(source, personHosts: personHosts)
         var out: [Segment] = []
         for run in value.runs {
