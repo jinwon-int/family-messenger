@@ -1,8 +1,11 @@
-// 말풍선의 링크 — 허용한 호스트의 https 주소만 누를 수 있게 한다(웹 web/hande/service-links.js · Android core/TextLinks.kt 와 같은 규칙).
-// #690 계약 v2: 허용 호스트는 릴레이 `GET /v2/preview/sites`(`PreviewSites`, AppModel 이 세션당 한 번 받아 메모리에 둔다)의 **모든 사이트
-// hosts 합집합** — 사람 말풍선은 그 합집합(`personHosts`), 서비스 봇(알림 전용, 고정 형식 알림만)은 인스타그램 + 합집합(`serviceHosts`).
-// 받기 전·실패·404 는 내장 폴백(`PreviewSites.fallback` = v1: x.com 계열만). 사람·서비스 봇 말풍선에서 http·다른 호스트·사용자 정보·포트가
-// 붙은 주소는 글 그대로. 에이전트 카드는 호스트 제한 없는 `agentLinks`(Views/AgentViews.swift InlineMarkdown, 오너 2026-11-16).
+// 말풍선의 링크(웹 web/hande/service-links.js · Android core/TextLinks.kt 와 같은 규칙).
+// - 에이전트 · 사람(내 글 포함) 말풍선: 호스트 제한 없는 `agentLinks` — http·https 주소면 링크(에이전트 오너 2026-11-16, 사람 #1033 오너
+//   2026-12-11 「가족끼리 쓰는 채팅」). 평문은 `anyAttributed`, 서식 글은 Views/AgentViews.swift InlineMarkdown.
+// - 서비스 봇(알림 전용 — 카드 · 번개장터 알림은 문자 · 모르는 판매자 글을 옮긴다): 허용 호스트의 https 주소만(`links(in:hosts:)`).
+//   #690 계약 v2: 허용 호스트 = 인스타그램 + 릴레이 `GET /v2/preview/sites`(`PreviewSites`, AppModel 이 세션당 한 번 받아 메모리에 둔다)의
+//   **모든 사이트 hosts 합집합**(`serviceHosts`). 받기 전·실패·404 는 내장 폴백(`PreviewSites.fallback` = v1: x.com 계열만).
+//   http·다른 호스트·사용자 정보·포트가 붙은 주소는 글 그대로.
+// - 미리보기 카드 대상(`previewTarget`)은 말풍선 종류와 상관없이 사이트 목록의 호스트만 — 릴레이가 받아 오는 주소라 넓히지 않는다.
 import Foundation
 import FamilyMLSCore
 
@@ -14,8 +17,6 @@ enum ServiceLinks {
     /// 폴백 목록일 때 서비스 봇 말풍선의 호스트(인스타그램 + x.com 계열).
     static let hosts: Set<String> = serviceHosts(.fallback)
 
-    /// 사람 말풍선에서 링크로 바꿀 호스트 = 모든 사이트 hosts 의 합집합(링크만 사이트 포함).
-    static func personHosts(_ sites: PreviewSites) -> Set<String> { sites.linkHosts }
     /// 서비스 봇 말풍선에서 링크로 바꿀 호스트 = 인스타그램 + 모든 사이트 hosts.
     static func serviceHosts(_ sites: PreviewSites) -> Set<String> { instagramHosts.union(sites.linkHosts) }
 
@@ -49,7 +50,7 @@ enum ServiceLinks {
         return found
     }
 
-    // MARK: 에이전트 말풍선 링크 (오너 2026-11-16 「에이전트가 주는 url 은 어떤 주소든 링크로」)
+    // MARK: 에이전트 · 사람 말풍선 링크 (오너 2026-11-16 「에이전트가 주는 url 은 어떤 주소든 링크로」, 사람 #1033)
     // 호스트 목록 없이 http·https 주소면 모두 링크(포트 허용 — 노드 내부 주소 `http://100.x.y.z:8080` 같은 것).
     // 사용자 정보가 붙은 주소(`https://id@host`)도 링크(오너 2026-11-16 「말 그대로 어떤 주소든」). 막는 것은 다른 스킴(후보 정규식이
     // http(s) 만 잡는다)과 호스트 없는 주소뿐.
@@ -92,9 +93,21 @@ enum ServiceLinks {
         return found
     }
 
+    /// 사람 말풍선의 평문(서식 없는 글) — 글 속 http·https 주소면 호스트와 상관없이 링크 + 밑줄(#1033, 아래 `attributed` 와 같은 모양).
+    static func anyAttributed(_ text: String) -> AttributedString {
+        var value = AttributedString(text)
+        for link in agentLinks(in: text) {
+            guard let range = Range(link.range, in: value) else { continue }
+            value[range].link = link.url
+            value[range].underlineStyle = .single
+        }
+        return value
+    }
+
     // MARK: 미리보기 카드 대상 (#690 계약 v2 클라이언트 절)
 
-    /// 사람·서비스 봇 말풍선 글 속 링크(사이트 hosts 합집합, 위 링크 규칙) 중 **preview:true 사이트에 속하는 첫 링크**. 없으면 nil(카드 없음).
+    /// 사람·서비스 봇 말풍선 글 속 사이트 목록 호스트의 https 주소 중 **preview:true 사이트에 속하는 첫 링크**. 없으면 nil(카드 없음).
+    /// 사람 말풍선은 어떤 주소든 링크지만(#1033) 카드는 이 규칙대로 사이트 목록 안에서만 고른다.
     /// 경로 규칙은 릴레이가 판정한다(맞지 않으면 400 → 카드 없음, 음성 캐시). 링크만 사이트(Threads·Reuters 등)는 건너뛴다.
     /// 폴백 목록(사이트 목록을 못 받음)에서는 v1 규칙 — x.com 계열 상태 글 주소(`isStatusURL`)인 첫 링크.
     static func previewTarget(in text: String, sites: PreviewSites = .fallback) -> URL? {

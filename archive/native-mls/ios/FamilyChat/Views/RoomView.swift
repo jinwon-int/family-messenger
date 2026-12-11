@@ -1579,7 +1579,7 @@ struct MessageRow: View {
                                              alertRefs: message.senderActor == AlertRefs.fleetActor))
                     .tint(bubbleText)
             } else {
-                // 사람 말풍선: 사이트 목록 호스트 합집합만(#690, 폴백 = x.com 계열). 에이전트 글은 agentRow(링크 지움)로 가서 여기 오지 않는다.
+                // 사람 말풍선: http·https 주소면 어떤 호스트든 링크(#1033). 에이전트 글은 agentRow 로 가서 여기 오지 않는다.
                 if let parsed = ReplyQuote.parse(message.body) {
                     // 답장 글(2026-11-09): 인용 상자(원문 요약) + 내 글.
                     VStack(alignment: .leading, spacing: 6) {
@@ -1593,16 +1593,15 @@ struct MessageRow: View {
         }
     }
 
-    /// 사람 말풍선 글. 서식 글(에이전트 보고서를 전달·붙여넣은 글 등 — `AgentMarkdown.hasMarkdown`)은 에이전트 카드와 같은 블록으로 그리되
-    /// 링크는 사람 규칙(사이트 목록 호스트만, #690) 그대로. 평범한 글은 종전처럼 한 덩어리 평문.
+    /// 사람 말풍선 글. 서식 글(에이전트 보고서를 전달·붙여넣은 글 등 — `AgentMarkdown.hasMarkdown`)은 에이전트 카드와 같은 블록 · 같은 링크
+    /// 규칙으로, 평범한 글은 한 덩어리 평문으로. 링크는 둘 다 http·https 주소면 어떤 호스트든(#1033 오너 2026-12-11). 미리보기 카드는
+    /// `previewTarget`(사이트 목록 안) 그대로.
     @ViewBuilder private func personText(_ text: String) -> some View {
-        let hosts = ServiceLinks.personHosts(previewSites)
         if AgentMarkdown.hasMarkdown(text) {
             MarkdownBlocksView(blocks: AgentMarkdown.parse(text))
-                .environment(\.markdownPersonHosts, hosts)
                 .tint(bubbleText)
         } else {
-            Text(ServiceLinks.attributed(text, hosts: hosts))
+            Text(ServiceLinks.anyAttributed(text))
                 .tint(bubbleText)
         }
     }

@@ -1,10 +1,12 @@
 /**
- * 말풍선의 링크 — 허용한 호스트의 https 주소만 누를 수 있는 조각으로 나눈다.
+ * 말풍선의 링크.
  *
- * 서비스 봇(알림 전용)은 사람이 쓴 글을 옮기지 않고 고정 형식의 알림만 보내므로 `linkHosts`(인스타그램 + x.com)를,
- * 사람 말풍선은 `xHosts`(x.com·twitter.com, #683)만 링크로 바꾼다 — 릴레이가 미리보기 사이트 목록(v2, #690)을 주면
- * 두 집합 모두 그 목록의 hosts 합집합으로 넓어진다(preview-sites.js). 에이전트 말풍선은 아래 `agentLinkParts`(호스트 제한 없음).
- * 사람·서비스 봇 말풍선에서 그 밖의 주소(http, 다른 호스트, 사용자 정보·포트가 붙은 주소)는 글 그대로 둔다.
+ * - 에이전트 · 사람(내 글 포함) 말풍선: 아래 `agentLinkParts` — http·https 주소면 호스트와 상관없이 링크
+ *   (에이전트 오너 2026-11-16, 사람 #1033 오너 2026-12-11 「가족끼리 쓰는 채팅」).
+ * - 서비스 봇(알림 전용 — 카드 · 번개장터 알림은 문자 · 모르는 판매자 글을 옮긴다): `linkParts` — 허용 호스트의 https 주소만.
+ *   v1 기본은 `linkHosts`(인스타그램 + x.com), 릴레이가 미리보기 사이트 목록(v2, #690)을 주면 그 hosts 합집합 + 인스타그램
+ *   (preview-sites.js). 그 밖의 주소(http, 다른 호스트, 사용자 정보·포트가 붙은 주소)는 글 그대로 둔다.
+ * - 미리보기 카드 대상은 말풍선 종류와 상관없이 사이트 목록의 호스트만(preview-sites.js · link-preview.js).
  * iOS `ServiceLinks`·Android `TextLinks` 와 같은 규칙.
  */
 
@@ -61,7 +63,7 @@ export function linkParts(text, hosts = linkHosts) {
   return parts.length ? parts : [source];
 }
 
-// ---- 에이전트 말풍선의 링크(오너 2026-11-16 「에이전트가 주는 url 은 어떤 주소든 링크로」) ----
+// ---- 에이전트 · 사람 말풍선의 링크(에이전트 오너 2026-11-16 「에이전트가 주는 url 은 어떤 주소든 링크로」, 사람 #1033) ----
 // 호스트 목록 없이 http·https 주소면 모두 링크(포트 허용 — 노드 내부 주소 `http://100.x.y.z:8080` 같은 것).
 // 사용자 정보가 붙은 주소(`https://id@host`)도 링크(오너 2026-11-16 「말 그대로 어떤 주소든」). 막는 것은 다른 스킴
 // (javascript:·data: 등 — 후보 정규식이 http(s) 만 잡는다)과 호스트 없는 주소뿐. iOS `ServiceLinks.agentLinks`·Android `TextLinks.agentLinks` 와 같은 규칙.
@@ -82,19 +84,6 @@ export function trimTrailing(candidate) {
     end -= 1;
   }
   return end;
-}
-
-/**
- * 사람 말풍선의 마크다운 링크 `[글자](주소)`(전달·붙여넣은 에이전트 글): 주소가 허용 호스트(`hosts`)면 `{text, href}`,
- * 아니면 「글자 (주소)」 글 그대로 — 사람 말풍선의 링크 규칙(#690)은 넓히지 않고 주소도 잃지 않는다.
- * @param {{text: string, href: string}} link
- * @param {Set<string>} hosts
- * @returns {string | {text: string, href: string}}
- */
-export function personMarkdownLink(link, hosts) {
-  const href = allowedHref(link.href, hosts);
-  if (href) return { text: link.text, href };
-  return link.text === link.href ? link.href : `${link.text} (${link.href})`;
 }
 
 /** 에이전트 글의 `http(s)://…` 한 덩어리가 링크로 열 수 있는 주소면 URL 문자열, 아니면 null(호스트 제한 없음). */
