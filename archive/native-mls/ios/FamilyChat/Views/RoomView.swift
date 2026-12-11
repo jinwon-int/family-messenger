@@ -53,8 +53,12 @@ struct RoomView: View {
     @State private var choiceSending: Set<Int64> = []
     /// 선택지 카드의 체크(글 seq → 번호). 카드가 아니라 방이 들고 있어 §3.1(#629) ⌥1~9 단축키도 같은 선택을 토글한다.
     @State private var choiceSelections: [Int64: Set<Int>] = [:]
-    /// #954 보고서 카드를 접은 글 seq — 다시 그려도(lazy 행이 다시 생겨도) 접힌 채로. 이 방 화면이 열려 있는 동안만(저장 안 함, 웹 `collapsedReports`).
-    @State private var collapsedReports: Set<Int64> = []
+    /// #954 보고서 카드를 사용자가 직접 접거나(true) 펼친(false) 글 seq — 다시 그려도(lazy 행이 다시 생겨도) 그대로. 이 방 화면이 열려 있는
+    /// 동안만(저장 안 함, 웹 `collapsedReports`). 손대지 않은 카드는 아래 기본값을 따른다.
+    @State private var reportFoldChoice: [Int64: Bool] = [:]
+    /// #1029(오너 선택 2026-12-11): 이 seq 보다 오래된 보고서 카드는 기본 접힘(Core `ReportFold` — 방의 마지막 보고서 3개만 펼침).
+    /// 방에 들어올 때 한 번 정하고 고정한다(들어온 뒤 새로 온 보고서는 펼친 채 — 읽는 중에 위 카드가 접혀 화면이 밀리지 않게).
+    @State private var reportFoldBelow: Int64?
     /// 리디자인 4차 1b(#954 ④): 방의 열린 「내 차례」(Core `AgentChoices.openTurn` — 열린 카드 먼저, 없으면 직접 답변). 타임라인에서 계산(저장 안 함).
     @State private var openTurn: AgentChoices.Turn?
     /// 답(또는 「답변 안 함」)을 이 기기가 아닌 곳(내 다른 기기)에서 보낸 answered·dismissed 카드 seq — 접힌 줄 「다른 기기에서 보냄」
@@ -291,6 +295,7 @@ struct RoomView: View {
                 .onAppear {
                     guard !PhotoViewerPresence.active else { return }
                     reload()
+                    decideReportFold()   // #1029: 첫 배치 전에(같은 갱신 안에서) 지난 보고서를 접어 둔다
                     model.roomShown(room)   // #659: 보이는 방은 매 바퀴 GET(타이핑·읽음 위치 갱신).
                     model.noteScroll("\(room) appear rows=\(messages.count) tail=\(messages.count - tailStart) viewport=\(Self.pt(viewportHeight)) "
                                      + "content=\(Self.pt(contentHeight)) anchor=\(BottomAnchoredTimeline.mode)")
@@ -641,6 +646,13 @@ struct RoomView: View {
         }
     }
 
+    /// #1029: 지난 보고서 접힘 경계를 정한다(Core `ReportFold.foldBelow` — 불러온 보고서 중 뒤에서 3번째). 진입 때와, 경계가 없을 때의
+    /// 과거 글 읽기 뒤에만 부른다 — 동기화로 새 글이 올 때는 부르지 않는다(이미 보이는 카드를 접지 않게).
+    private func decideReportFold() {
+        let stored = messages.filter { $0.outgoing == nil }.map(\.record)
+        reportFoldBelow = ReportFold.foldBelow(stored, roster: model.agentRoster, myDevice: model.deviceId)
+    }
+
     private func reload() {
         messages = model.messages(room: room)
         // 꼬리 경계: 종전 첫 꼬리 행이 아직 있으면 그 자리(새 글·과거 글이 붙어도 행이 이사하지 않는다), 없으면 끝에서 `TimelineTail.rows`.
@@ -746,8 +758,8 @@ struct RoomView: View {
 
     /// #954 보고서 카드 접힘(글 seq 별) 바인딩.
     private func reportCollapse(_ seq: Int64) -> Binding<Bool> {
-        Binding(get: { collapsedReports.contains(seq) },
-                set: { if $0 { collapsedReports.insert(seq) } else { collapsedReports.remove(seq) } })
+        Binding(get: { reportFoldChoice[seq] ?? ReportFold.foldedByDefault(seq: seq, foldBelow: reportFoldBelow, openTurnSeq: openTurn?.seq) },
+                set: { reportFoldChoice[seq] = $0 })
     }
 
     /// 선택지 카드 체크(글 seq 별) 바인딩 — 탭과 ⌥1~9 단축키가 같은 선택을 쓴다.
@@ -805,6 +817,8 @@ struct RoomView: View {
         olderBusy = true
         let before = messages.count
         reload()
+        // #1029: 들어올 때 보고서가 3개 미만이라 경계가 없었으면 지금 정한다 — 새로 붙은(더 오래된) 행만 경계 아래에 놓인다.
+        if reportFoldBelow == nil { decideReportFold() }
         guard messages.count > before else { olderBusy = false; return }   // 더 읽은 것이 없다(저장소 끝) — 창은 닿았다고 기록됐다.
         DispatchQueue.main.async {
             proxy.scrollTo(anchor, anchor: .top)
@@ -1303,6 +1317,7 @@ struct MessageRow: View {
 
     /// 플릿 알림 보고서(#998, ALERT-REFS-V1 §3 — 웹 `ui.js` `fleetReport`): 플릿 알림 봇 글 중 노드 알림(`[노드] #번호` 머리)은 길이와 상관없이,
     /// 릴레이가 만든 글은 긴 것(다이제스트)만 보고서 카드. 회신 확인 · 재통지와 다른 서비스 봇(카드 · 번개장터 · 인스타)은 말풍선 그대로.
+    /// #1029: 이 판정과 `agentRow` 의 보고서 갈래를 바꾸면 Core `ReportFold.isReportCard`(지난 보고서 기본 접힘)도 같이 바꾼다.
     private var isFleetReport: Bool {
         message.kind == .text && message.senderActor == AlertRefs.fleetActor
             && (AlertRefs.isNodeAlert(message.body) || AgentMarkdown.isReport(message.body))
