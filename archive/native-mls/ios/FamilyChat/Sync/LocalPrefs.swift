@@ -49,6 +49,7 @@ final class LocalPrefs: ObservableObject {
     }
 
     func setOrder(_ ids: [RoomID]) {
+        guard ids != roomOrder else { return }   // #1029 제안 2: 같은 순서로 화면(방 목록 · 방 화면)을 다시 그리지 않는다
         roomOrder = ids
         defaults.set(ids, forKey: Self.orderKey)
     }

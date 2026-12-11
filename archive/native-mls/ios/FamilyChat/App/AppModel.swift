@@ -232,6 +232,22 @@ final class AppModel: ObservableObject {
 
     func roomRevision(_ room: RoomID) -> Int { roomRevisions[room] ?? 0 }
 
+    /// #1029 제안 2: 값이 바뀔 때만 게시한다. `@Published` 는 같은 값을 넣어도 `objectWillChange` 를 보내 이 모델을 보는 화면(방 · 목록 ·
+    /// 설정)이 모두 다시 계산된다. 동기화 바퀴처럼 같은 값을 거듭 쓰는 자리에 쓴다(`didSet` 은 값이 바뀔 때만 돈다 — 종전에도 바뀔 때만
+    /// 일을 했다: `phase` 전환 · `rooms` 공유 대상 갱신).
+    private func publish<Value: Equatable>(_ keyPath: ReferenceWritableKeyPath<AppModel, Value>, _ value: Value) {
+        if self[keyPath: keyPath] != value { self[keyPath: keyPath] = value }
+    }
+
+    /// 동기화 바퀴의 방 목록 다시 읽기: 값이 바뀔 때만 게시하고, 공유 시트 방 목록은 **매번** 다시 맞춘다. 공유 대상은 방 목록만이 아니라
+    /// 방 순서(`localPrefs.roomOrder`) · 초대 목록(`listedRooms`)에도 달려 있다 — 종전에는 매 바퀴의 `rooms` 대입이 `didSet` 으로 맞췄다
+    /// (#1029 제안 2 첫 판이 이 경로를 끊어 `testShareTargetsArePublishedInListOrderForTheExtension` 이 잡았다). 화면 게시와는 무관하다
+    /// (`publishShareTargets` 는 같은 값이면 아무것도 쓰지 않는다).
+    private func reloadRooms() throws {
+        try publish(\.rooms, deps.messageStore.rooms())
+        publishShareTargets()
+    }
+
     /// 그 방이 바뀌었다 — 방별 신호와 전역 신호를 함께 올린다.
     private func bumpRevision(_ room: RoomID) {
         roomRevisions[room, default: 0] += 1
@@ -832,7 +848,9 @@ final class AppModel: ObservableObject {
         // #836: 이 바퀴가 잡은 오류(nil = 오류 없이 끝남). 취소된 바퀴(화면 `.task` 취소·백그라운드)는 첫 바퀴로 치지 않는다 — 다음 바퀴가 다시 확인한다.
         var roundIssue: ConnectionIssue?
         defer {
-            settled = true
+            // #1029 제안 2: `@Published` 는 같은 값을 넣어도 화면에 「바뀌었다」를 알린다 — 방 화면 · 목록이 매 바퀴 통째로 다시 계산된다
+            // (빌드 166 실기기: 앱을 켜고 21초에 같은 글을 평균 12번 다시 그림). 그래서 바퀴 경로의 게시는 값이 바뀔 때만 쓴다(`publish`).
+            publish(\.settled, true)
             if roundIssue != .cancelled { endFirstRound(roundIssue) }
         }
         // #659: 이 바퀴의 방 목록이 알려 준 `last_seq`(옛 릴레이·목록 실패 = 없음). 방 루프가 엔진 힌트로 넘긴다.
@@ -904,19 +922,19 @@ final class AppModel: ObservableObject {
                 }
             }
             startup.mark("sync", at: deps.uptime())   // #836: 방 동기화·보낼 것 내보내기
-            rooms = try deps.messageStore.rooms()
-            reconnecting = false
+            try reloadRooms()
+            publish(\.reconnecting, false)
             if pending {
-                phase = .needsEnrollment
-                lastError = nil
+                publish(\.phase, .needsEnrollment)
+                publish(\.lastError, nil)
                 try await enrollTickLocked(transport)
             } else {
-                phase = haltedReasonFromRooms().map { .halted($0) } ?? .ready
+                publish(\.phase, haltedReasonFromRooms().map { .halted($0) } ?? .ready)
                 // #715: 방 목록을 막 불러왔다 — 방 순서를 물을 때면(로그인·전면 복귀·새로고침 뒤, ≥60초) 따로 묻는다(이 바퀴를 기다리게 하지 않는다).
                 syncRoomOrderIfDue()
                 try await refreshExtrasLocked(transport)
-                rooms = try deps.messageStore.rooms()
-                phase = haltedReasonFromRooms().map { .halted($0) } ?? .ready
+                try reloadRooms()
+                publish(\.phase, haltedReasonFromRooms().map { .halted($0) } ?? .ready)
             }
         } catch RelayError.unauthorized {
             expireSession()
@@ -1015,7 +1033,7 @@ final class AppModel: ObservableObject {
     private func refreshExtrasLocked(_ transport: RelayTransport) async throws {
         if yieldToSend() { return }
         try await syncPushLocked(transport)
-        lastError = nil
+        publish(\.lastError, nil)
         // #574: 체인 보기(/v2/me) — 형제 판정·서명 자격·「내 기기」. 로비 Welcome 판정보다 먼저.
         if yieldToSend() { return }
         try await refreshMeLocked(transport, force: false)
@@ -1041,10 +1059,10 @@ final class AppModel: ObservableObject {
         switch ConnectionIssue.classify(error, taskCancelled: Task.isCancelled) {
         case .cancelled: return
         case .unreachable:
-            reconnecting = true
+            publish(\.reconnecting, true)
             if !typing.isEmpty { typing = [:] }   // #562: 닿지 않는 동안 오래된 「입력중…」을 보이지 않는다
             record("relay unreachable")
-        case .other: lastError = "\(error)"; record("error: \(error)")
+        case .other: publish(\.lastError, "\(error)"); record("error: \(error)")
         }
     }
 
@@ -1322,7 +1340,7 @@ final class AppModel: ObservableObject {
             invites.append(welcome)
         }
         unadoptedWelcomes = unadopted
-        pendingInvites = invites
+        publish(\.pendingInvites, invites)
         refreshInviteStates()
     }
 
@@ -1338,7 +1356,7 @@ final class AppModel: ObservableObject {
                 states[invite.room] = .new
             }
         }
-        inviteStates = states
+        publish(\.inviteStates, states)
     }
 
     /// 실패 기록: 같은 seq 면 횟수를 올리고, 다른 seq(새 Welcome)면 1 부터. 사유가 없으면 지난 사유를 잇는다.
@@ -1394,7 +1412,7 @@ final class AppModel: ObservableObject {
         let prune = !(unknown && !adoptFailed.isEmpty)
         do {
             let report = try await keyring.replenish(target: deps.lobbyTarget, protect: Set(refs), prune: prune)
-            lobbyLive = report.live
+            publish(\.lobbyLive, report.live)
             lobbyCheckDue = false
             record("lobby replenish: live \(report.live) protect \(refs.count) prune=\(prune)")
         } catch RelayError.refused(_, let status) where status == 404 {
@@ -1502,7 +1520,7 @@ final class AppModel: ObservableObject {
             if info != me { me = info }
             meDue = false; meRoundsSince = 0
         } catch RelayError.refused(_, let status) where status == 404 {
-            me = nil; meDue = false; meRoundsSince = 0
+            publish(\.me, nil); meDue = false; meRoundsSince = 0
         } catch RelayError.unauthorized {
             throw RelayError.unauthorized
         } catch {
@@ -1566,9 +1584,9 @@ final class AppModel: ObservableObject {
         do {
             list = try await transport.listDeviceCandidates(device: deviceId)
         } catch RelayError.refused(_, let status) where status == 404 {
-            selfServiceUnsupported = true; candidates = []; return
+            selfServiceUnsupported = true; publish(\.candidates, []); return
         } catch RelayError.refused(_, let status) where status == 403 {
-            candidates = []; return
+            publish(\.candidates, []); return
         } catch RelayError.unauthorized {
             throw RelayError.unauthorized
         } catch {
@@ -1873,7 +1891,7 @@ final class AppModel: ObservableObject {
     private func syncPushLocked(_ transport: RelayTransport) async throws {
         push.activate()
         try await push.syncIfNeeded(device: deviceId, transport: transport)
-        pushStatus = push.status
+        publish(\.pushStatus, push.status)
     }
 
     private func expireSession() {
