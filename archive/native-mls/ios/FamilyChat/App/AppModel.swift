@@ -874,6 +874,8 @@ final class AppModel: ObservableObject {
                     try ensureRoomRecord(room.room)
                 }
                 for room in listing.rooms { if let seq = room.lastSeq { listedLastSeq[room.room] = seq } }
+                // #1036: 목록이 멤버로 알린 방 — 앱을 켠 뒤 첫 바퀴에도 바뀐 것 없는 방의 GET 을 건너뛸 근거(엔진 `joined` 대신).
+                listedMembers = Set(listing.rooms.filter { $0.member && !$0.closed }.map(\.room))
             } catch RelayError.refused(let code, let status) where status == 403 && code == RelayErrorCode.deviceSubjectMismatch.rawValue {
                 startup.mark("listing", at: deps.uptime())
                 phase = .needsEnrollment
@@ -903,7 +905,7 @@ final class AppModel: ObservableObject {
                 try restoreOwnPending(record.room)
                 // #659: 목록의 last_seq 를 엔진 힌트로(송신 직전 GET 생략 근거). 보이지 않는 방이 "받을 것 없음"이면 이 바퀴의
                 // GET 도 건너뛴다 — 보이는 방은 매 바퀴 GET(타이핑·읽음 위치·알림 설정은 GET 응답에 실려 온다).
-                sync.noteRelayLastSeq(listedLastSeq[record.room], at: listedAt)
+                sync.noteRelayLastSeq(listedLastSeq[record.room], at: listedAt, listedMember: listedMembers.contains(record.room))
                 let passes: [SyncPass]
                 syncStarted = deps.uptime()
                 if record.room != visibleRoom, sync.relayHasNothingNew() {
@@ -1217,6 +1219,9 @@ final class AppModel: ObservableObject {
 
     // MARK: - #659 보이는 방 · 바퀴 GET 생략 · 송신 계측
 
+    /// #1036: 마지막 방 목록이 이 기기를 멤버로 알린 방(닫힌 방 제외). 목록을 받지 못한 바퀴(옛 릴레이 404)는 비어 있다.
+    private(set) var listedMembers: Set<RoomID> = []
+
     /// 지금 화면에 떠 있는 방(`RoomView` onAppear/onDisappear). 바퀴는 이 방만 매번 GET 하고, 변화 없는 다른 방은 건너뛴다.
     private(set) var visibleRoom: RoomID?
     /// 이 세션에서 바퀴가 "변화 없음"으로 건너뛴 방 GET 수(진단·테스트).
@@ -1288,7 +1293,14 @@ final class AppModel: ObservableObject {
     func diagnosticsReport(now: Date = Date()) -> String {
         let actor = ActorName.of(deviceId: deviceId) ?? deps.actorStore.actor ?? "-"
         let roomLines = rooms.map { r -> String in
-            let joined = syncEngines[r.room]?.joined ?? ((try? lobbyKeyring()?.isMember(room: r.room)) ?? false)
+            // #1036: 첫 바퀴에 건너뛴 방은 이 실행에서 `joined` 를 아직 확인하지 않았다 — `unchecked`(목록의 멤버 표시는 로컬 참여와 다르다:
+            // 로비 초대를 아직 받지 못한 기기도 멤버로 알린다 — LobbyTests).
+            let joined: String
+            if let engine = syncEngines[r.room] {
+                joined = engine.joinedChecked ? String(engine.joined) : "unchecked"
+            } else {
+                joined = String((try? lobbyKeyring()?.isMember(room: r.room)) ?? false)
+            }
             let cursor = (try? deps.cursors.cursor(room: r.room)) ?? -1
             return "\(r.room): joined=\(joined) halted=\(r.haltedReason != nil) cursor=\(cursor) epoch=\(r.epoch)"
         }
