@@ -430,6 +430,46 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertFalse(h.sync.relayHasNothingNew(), "참여 전에는 힌트가 맞아도 동기화한다")
     }
 
+    /// #1036: 앱을 켠 뒤 첫 바퀴 — 엔진의 `joined` 는 아직 없지만(방을 한 번도 동기화하지 않음) 방 목록이 멤버로 알렸고 힌트 = 영속 커서면
+    /// 바퀴는 GET 을 건너뛸 수 있다. 송신 직전 생략은 여전히 `joined` 를 요구한다(참여 전 송신은 먼저 동기화).
+    func testListedMemberLetsTheFirstRoundSkipButNotTheSend() async throws {
+        let h = try joinedHarness()
+        try await h.sync.syncAll()                                   // 지난 실행: 커서 = 릴레이 마지막 seq
+        let cursor = try h.cursors.cursor(room: h.room)
+        try h.restart()                                              // 새 실행 — 엔진 `joined` 없음
+        XCTAssertFalse(h.sync.joined)
+        h.sync.noteRelayLastSeq(cursor)
+        XCTAssertFalse(h.sync.relayHasNothingNew(), "without the listing's member flag a fresh engine still syncs (unchanged)")
+        h.sync.noteRelayLastSeq(cursor, listedMember: true)
+        XCTAssertTrue(h.sync.relayHasNothingNew(), "listed member + hint == cursor → the round may skip the GET")
+        h.sync.noteRelayLastSeq(cursor + 1, listedMember: true)
+        XCTAssertFalse(h.sync.relayHasNothingNew(), "new events on the relay → sync")
+        h.sync.noteRelayLastSeq(nil, listedMember: true)
+        XCTAssertFalse(h.sync.relayListedMember, "no hint → no member flag either")
+        XCTAssertFalse(h.sync.relayHasNothingNew())
+
+        // 같은 상태에서 송신: 목록의 멤버 표시만으로는 생략하지 않는다 — 먼저 동기화(참여 확인)한 뒤 보낸다.
+        h.sync.noteRelayLastSeq(cursor, listedMember: true)
+        let gets = h.relay.getCalls.count
+        let outcome = try await h.sync.send(text: "first after launch")
+        guard case .sent = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertGreaterThan(h.relay.getCalls.count, gets, "the send synced first")
+        XCTAssertEqual(h.sync.lastSendTiming?.preSyncSkipped, false)
+        XCTAssertTrue(h.sync.joined)
+    }
+
+    /// #1036: 정지된 방 · 등록 대기는 목록의 멤버 표시가 있어도 건너뛰지 않는다(종전 조건 그대로).
+    func testListedMemberDoesNotSkipAHaltedRoom() async throws {
+        let h = try joinedHarness()
+        try await h.sync.syncAll()
+        let cursor = try h.cursors.cursor(room: h.room)
+        h.relay.getErrors = [RelayError.refused(code: RelayErrorCode.roomClosed.rawValue, status: 410)]
+        _ = try await h.sync.syncOnce()
+        XCTAssertNotNil(h.sync.haltedReason)
+        h.sync.noteRelayLastSeq(cursor, listedMember: true)
+        XCTAssertFalse(h.sync.relayHasNothingNew())
+    }
+
     func testSendBeforeJoinThrowsNotJoinedAndLeavesNothing() async throws {
         let h = try SyncHarness()
         do { _ = try await h.sync.send(text: "x"); XCTFail("참여 전 송신") }

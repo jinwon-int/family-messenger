@@ -224,16 +224,24 @@ public final class RoomSyncEngine {
     }
     public private(set) var lastSendTiming: SendTiming?
 
+    /// #1036: 같은 방 목록이 이 기기를 그 방의 멤버로 알렸다(`RoomListing.member` · 닫히지 않음). 앱을 켠 뒤 첫 바퀴에는 엔진의
+    /// `joined` 가 아직 없어(방을 한 번 동기화해야 켜진다) 바뀐 것 없는 방도 GET 을 건너뛰지 못했다 — 바퀴의 건너뛰기에만 그 대신 쓴다.
+    public private(set) var relayListedMember = false
+
     /// #659: 방 목록(`RoomListing.lastSeq`)을 받은 호출자가 넘긴다. nil(옛 릴레이)은 힌트를 지운다.
-    public func noteRelayLastSeq(_ seq: Int64?, at now: Date = Date()) {
+    /// #1036: `listedMember` = 그 목록이 이 기기를 멤버로 알렸다(힌트와 같은 응답의 값).
+    public func noteRelayLastSeq(_ seq: Int64?, at now: Date = Date(), listedMember: Bool = false) {
         relayLastSeqHint = seq.map { ($0, now) }
+        relayListedMember = seq != nil && listedMember
     }
 
     /// #659: 릴레이에 받을 것이 없다고 믿어도 되는가 — 참여했고, 정지·등록 대기가 아니고, 힌트가 `preSendSyncSkipMaxAge` 안이고,
     /// 힌트가 **영속 커서와 같다**(새 이벤트 없음 = epoch 도 그대로). 송신 직전 GET 과(앱) 바퀴의 방 GET 을 생략하는 근거.
     /// 그 사이 방이 움직였으면 POST 는 릴레이 409 로 알린다 — 정확성은 서버 CAS 가 보장하고, 이 판단은 왕복을 아끼는 최적화일 뿐이다.
+    /// #1036: `joined` 가 아직 없어도(앱을 켠 뒤 첫 바퀴) 방 목록이 멤버로 알렸으면 같은 판단을 한다 — GET 을 건너뛰어도 받을 이벤트가 없다
+    /// (힌트 = 영속 커서). 송신 직전 생략은 따로 `joined` 를 요구한다(`send` — 참여 전 송신은 먼저 동기화해야 한다).
     public func relayHasNothingNew(now: Date = Date()) -> Bool {
-        guard joined, haltedReason == nil, registrationPending == nil else { return false }
+        guard joined || relayListedMember, haltedReason == nil, registrationPending == nil else { return false }
         guard configuration.preSendSyncSkipMaxAge > 0, let hint = relayLastSeqHint else { return false }
         guard now.timeIntervalSince(hint.at) <= configuration.preSendSyncSkipMaxAge, now >= hint.at else { return false }
         guard let cursor = try? cursors.cursor(room: room) else { return false }
@@ -700,7 +708,7 @@ public final class RoomSyncEngine {
         // #659: 방 목록 힌트가 "받을 것이 없다"고 하면 GET 을 건너뛰고 바로 POST — 왕복 1회. 틀렸으면(그 사이 commit)
         // 릴레이 409 가 아래 재동기화 경로로 보낸다. 옛 릴레이·힌트 없음·참여 전·힌트 만료는 종전대로 먼저 동기화.
         let started = Date()
-        let skipped = relayHasNothingNew(now: started)
+        let skipped = joined && relayHasNothingNew(now: started)   // #1036: 목록의 멤버 표시만으로는 생략하지 않는다(참여 전 송신)
         if !skipped { try await syncAll() }
         let synced = Date()
         // 생략이면 동기화 시간은 정의상 0(두 Date() 사이 마이크로초를 동기화로 보고하지 않는다).
