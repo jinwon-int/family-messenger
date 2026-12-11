@@ -355,6 +355,8 @@ final class AppModelTests: XCTestCase {
         XCTAssertTrue(lines.last?.contains("startup: first sync ") == true, "\(lines)")
         XCTAssertTrue(lines.last?.hasSuffix(" ms (ready)") == true, "\(lines)")
         XCTAssertTrue(model.diagnosticsReport().contains("\nstartup: first screen "), "the copied report keeps it in the header")
+        // #1029: 글 파싱 캐시 합계 한 줄도 머리에(글 내용 없음 — 숫자와 캐시 이름뿐).
+        XCTAssertTrue(model.diagnosticsReport().contains("\ntext-cache: hit "), model.diagnosticsReport())
 
         await model.refresh()
         XCTAssertEqual(startupLines(model).count, 2, "later rounds record nothing more")

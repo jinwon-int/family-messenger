@@ -1249,6 +1249,8 @@ final class AppModel: ObservableObject {
         var lines: [String] = ["hande ios diagnostics \(stamp) device=\(deviceId) actor=\(actor) phase=\(phase)"]
         // #836: 시작 → 첫 화면 줄(웹 머리의 `startup:` 과 같은 자리) — 기록이 200줄을 넘겨 밀려나도 머리에 남는다.
         lines.append(contentsOf: startup.lines)
+        // #1029: 글 파싱 캐시 합계(몇 번 다시 불렸고 얼마를 아꼈나 — 글 내용 없음). 화면이 행을 얼마나 자주 다시 계산하는지의 실기기 근거.
+        lines.append(TextMemoRegistry.diagnosticsLine())
         // #574: 체인 보기·등록 모드·승인 대기 후보(기기 ID 만 — 키·지문 없음).
         let meLine = me.map { "revision \($0.policyRevision.map { String($0) } ?? "-") devices \($0.devices?.count ?? 0)" } ?? "-"
         lines.append("selfservice: me=\(meLine) enroll=\(enrollment.mode) candidates=\(candidates.map(\.deviceId).joined(separator: ","))")

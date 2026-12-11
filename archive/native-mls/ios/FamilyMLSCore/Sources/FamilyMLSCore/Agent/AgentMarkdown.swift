@@ -30,7 +30,16 @@ public enum AgentMarkdown {
     public static let maxColumns = 8
     public static let maxRows = 60
 
+    /// #1029: 같은 글은 한 번만 나눈다(`TextMemo`) — 화면이 행을 다시 계산할 때마다 불린다.
     public static func parse(_ source: String) -> [Block] {
+        blocksMemo.value(for: source, compute: parseUncached)
+    }
+
+    private static let blocksMemo = TextMemo<[Block]>(name: "blocks")
+    private static let reportMemo = TextMemo<Bool>(name: "report")
+    private static let markdownMemo = TextMemo<Bool>(name: "markdown")
+
+    static func parseUncached(_ source: String) -> [Block] {
         let lines = source.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
         var blocks: [Block] = []
         var paragraph: [String] = []
@@ -170,6 +179,10 @@ public enum AgentMarkdown {
     /// 문단 아닌 블록(제목·목록·표·코드·인용·구분선)이 있거나, 문단에 짝이 맞는 줄 안 서식(`코드`·굵게·취소선·기울임·`[글자](http(s)://…)`)이
     /// 있을 때만 참. 평범한 대화는 거짓 — 지금처럼 한 덩어리 평문으로 그린다. 너무 긴 글(`maxSource` 초과)도 평문.
     public static func hasMarkdown(_ source: String) -> Bool {
+        markdownMemo.value(for: source, compute: hasMarkdownUncached)
+    }
+
+    static func hasMarkdownUncached(_ source: String) -> Bool {
         guard !source.isEmpty, source.utf16.count <= maxSource else { return false }
         let blocks = parse(source)
         for block in blocks {
@@ -190,6 +203,10 @@ public enum AgentMarkdown {
     /// 제목 · 표 · 코드 블록이 하나라도 있거나, 빈 줄(스페이스·탭만)을 뺀 줄이 `reportMinLines` 를 넘으면 참.
     /// `maxSource` 를 넘는 글은 블록을 보지 않고 줄 수로만 본다.
     public static func isReport(_ source: String) -> Bool {
+        reportMemo.value(for: source, compute: isReportUncached)
+    }
+
+    static func isReportUncached(_ source: String) -> Bool {
         guard !source.isEmpty else { return false }
         let blankChars = CharacterSet(charactersIn: " \t")
         let lines = source.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")

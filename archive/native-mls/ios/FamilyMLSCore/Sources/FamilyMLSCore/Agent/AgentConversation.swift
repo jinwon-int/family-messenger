@@ -66,7 +66,15 @@ public enum AgentApproval {
 
     /// `⚠️ 승인 필요 #n: <요약>\n[대상: …\n내용: …\n영향: …\n]답장: 「승인 n」 또는 「거절 n」 (owner 만)` (native-mls-bot responder.rs,
     /// 3줄은 #619 — 방 명령만). 3줄은 첫 줄 바로 다음부터 `답장:` 줄 전까지에서만 읽고, 같은 머리말이 두 번 오면 처음 것을 쓴다.
+    /// #1029: 같은 글은 한 번만 읽는다(`TextMemo`) — 행을 다시 계산할 때마다 불린다.
     public static func request(in body: String) -> Request? {
+        requestMemo.value(for: body, compute: requestUncached)
+    }
+
+    private static let requestMemo = TextMemo<Request?>(name: "approval")
+    private static let resolutionMemo = TextMemo<(number: Int, allowed: Bool)?>(name: "resolution")
+
+    static func requestUncached(in body: String) -> Request? {
         guard let range = body.range(of: "승인 필요 #") else { return nil }
         let rest = body[range.upperBound...]
         let digits = rest.prefix(while: { $0.isASCII && $0.isNumber })
@@ -90,6 +98,10 @@ public enum AgentApproval {
 
     /// `승인 #n: 허용했습니다.` / `승인 #n: 거절했습니다.` (native-mls-bot session.rs `agent_text`).
     public static func resolution(in body: String) -> (number: Int, allowed: Bool)? {
+        resolutionMemo.value(for: body, compute: resolutionUncached)
+    }
+
+    static func resolutionUncached(in body: String) -> (number: Int, allowed: Bool)? {
         let t = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard t.hasPrefix("승인 #") else { return nil }
         let rest = t.dropFirst("승인 #".count)

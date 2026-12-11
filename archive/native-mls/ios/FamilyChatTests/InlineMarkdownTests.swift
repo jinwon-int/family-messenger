@@ -88,6 +88,21 @@ final class InlineMarkdownTests: XCTestCase {
         XCTAssertTrue(segments.allSatisfy { $0.link == nil })
     }
 
+    /// #1029: 에이전트 글의 구간은 한 번만 해석해 기억한다 — 기억해 둔 결과가 종전 계산과 같고, 사람 말풍선(허용 호스트)은 그 결과를 쓰지 않는다.
+    func testAgentSegmentsAreMemoizedAndMatchTheUncachedOnes() {
+        let sources = ["그냥 글자", "**굵게** 가 *italic* 나 `code iIl1` 다 ~~취소~~", "[링크 글자](https://example.com) 끝",
+                       "대시보드 http://100.64.0.1:8080/status 확인", "`https://example.org` 코드", "3 * 4"]
+        for round in 0..<2 {   // 두 번째 바퀴는 캐시에서 온다
+            for source in sources {
+                XCTAssertEqual(InlineMarkdown.segments(source), InlineMarkdown.segmentsUncached(source, personHosts: nil), "round \(round): \(source)")
+            }
+        }
+        // 같은 글이라도 사람 말풍선은 허용 호스트 규칙을 따른다(에이전트 결과를 돌려주지 않는다).
+        let link = "[링크 글자](https://example.com) 끝"
+        XCTAssertNotNil(InlineMarkdown.segments(link).first?.link)
+        XCTAssertTrue(InlineMarkdown.segments(link, personHosts: xOnly).allSatisfy { $0.link == nil })
+    }
+
     func testPersonBareURLOnlyAllowedHostIsLink() {
         XCTAssertEqual(InlineMarkdown.segments("**봐** https://github.com/x 와 https://x.com/a", personHosts: xOnly),
                        [S(text: "봐", bold: true), S(text: " https://github.com/x 와 "), S(text: "https://x.com/a", link: URL(string: "https://x.com/a"))])
