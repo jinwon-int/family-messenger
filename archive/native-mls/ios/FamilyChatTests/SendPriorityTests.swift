@@ -1,5 +1,8 @@
 // #599 송신 우선: 동기화 바퀴(방마다 GET 직렬 + 부가 작업)가 `serial` 을 잡고 있을 때 누른 글은, 바퀴가 다음 방·단계 앞에서
 // 양보해 곧바로 나간다. 종전에는 FIFO 라 바퀴 전체(오너 iPhone 17방 ≈ 20왕복)가 끝나야 POST 가 나갔다.
+// #1036 부터 바퀴는 GET 할 방들의 첫 페이지를 먼저 동시에(최대 `AppModel.syncFetchWidth` 개) 받는다. 글이 줄 서면 새 요청을 더
+// 시작하지 않고, 진행 중인 묶음만 끝낸 뒤 방을 하나도 더 처리하지 않고 양보한다 — 그래서 GET 의 순서는 정해져 있지 않고(동시),
+// 「줄 선 뒤 새 요청을 시작하지 않는다」는 Core `SyncEngineTests.testFetchPagesStopsStartingWhenToldTo` 가 고정한다.
 import XCTest
 import FamilyMLSCore
 @testable import FamilyChat
@@ -80,9 +83,12 @@ final class SendPriorityTests: XCTestCase {
 
         let log = Array(relay.log[before...])
         guard let post = log.firstIndex(of: "POST family") else { return XCTFail("no POST: \(log)") }
-        XCTAssertEqual(Array(log[..<post]), ["GET a", "GET b", "GET family"],
-                       "the round yields after the in-flight GET; the send syncs its own room then posts: \(log)")
-        XCTAssertFalse(log.contains("GET c"), "room c was left for the next round: \(log)")
+        let beforePost = Array(log[..<post])
+        // 바퀴의 첫 페이지 묶음(방마다 한 번, 순서는 동시라 정해져 있지 않음) → 송신이 제 방을 동기화(GET family) → POST.
+        XCTAssertEqual(beforePost.last, "GET family", "the send syncs its own room right before posting: \(log)")
+        XCTAssertEqual(beforePost.dropLast().sorted(), roomNames.map { "GET \($0)" }.sorted(),
+                       "the round fetched each room's first page once and started nothing more after the send queued: \(log)")
+        XCTAssertFalse(log[post...].contains { $0.hasPrefix("GET ") }, "no room was fetched again before the next round: \(log)")
         XCTAssertTrue(model.syncPreempted, "the round reports that it yielded (runForeground re-runs without the 4 s wait)")
         XCTAssertEqual(model.messages(room: "family").map(\.record.body), ["hi"])
     }
@@ -102,8 +108,8 @@ final class SendPriorityTests: XCTestCase {
         let before = relay.log.count
         await model.refresh()
         XCTAssertFalse(model.syncPreempted, "no send waiting: the counter came back to zero and the round ran to the end")
-        XCTAssertEqual(relay.log[before...].filter { $0.hasPrefix("GET ") }, roomNames.map { "GET \($0)" },
-                       "every room is read again — nothing starves")
+        XCTAssertEqual(relay.log[before...].filter { $0.hasPrefix("GET ") }.sorted(), roomNames.map { "GET \($0)" }.sorted(),
+                       "every room is read again — nothing starves (first pages are fetched together, so the order is not fixed)")
     }
 
     func testSendWithoutARoundInFlightDoesNotMarkAYield() async {

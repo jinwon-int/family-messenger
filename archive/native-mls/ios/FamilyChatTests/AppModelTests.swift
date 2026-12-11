@@ -128,6 +128,17 @@ final class PreviewSitesRelay: RelayTransport {
     func unregisterPush(device: DeviceID) async throws {}
 }
 
+/// #1036: 방별 GET 횟수를 센다(바퀴가 첫 페이지를 여러 작업에서 동시에 받으므로 잠근다).
+final class GetCountingRelay: InMemoryRelayWrapper {
+    private let lock = NSLock()
+    private var counts: [RoomID: Int] = [:]
+    func gets(room: RoomID) -> Int { lock.lock(); defer { lock.unlock() }; return counts[room] ?? 0 }
+    override func getEvents(room: RoomID, device: DeviceID, after: Int64, limit: Int, ack: Int64?) async throws -> EventsPage {
+        lock.lock(); counts[room, default: 0] += 1; lock.unlock()
+        return try await inner.getEvents(room: room, device: device, after: after, limit: limit, ack: ack)
+    }
+}
+
 @MainActor
 final class AppModelTests: XCTestCase {
     func makeModel(rooms: [RoomRecord] = [], format: UInt32 = 2, transport: RelayTransport? = InMemoryRelay(),
@@ -503,6 +514,31 @@ final class AppModelTests: XCTestCase {
         try await relay.start()
         await model.refresh()
         XCTAssertTrue(model.diagnosticsReport().contains("\nfirst-sync rooms: 1 "), model.diagnosticsReport())
+    }
+
+    // MARK: #1036 첫 페이지 동시 받기
+
+    /// 바퀴는 GET 할 방의 첫 페이지를 먼저 동시에 받고 방 순서대로 처리한다 — 한 바퀴에 방마다 GET 은 한 번(다시 받지 않는다),
+    /// 받은 페이지는 처리되고(이벤트 수), 계측 요약에 동시 받기의 실제 경과 시간(fetch-wall)이 붙는다.
+    func testRoundFetchesEachRoomOnceAndKeepsTheMessages() async throws {
+        let relay = GetCountingRelay()
+        let known = RoomRecord(room: "family", epoch: 0, revision: 0, haltedReason: nil, displayOrder: 0)
+        let (model, _) = makeModel(rooms: [known], transport: relay)
+        await model.bootstrap(); model.login(.bearer("t"))
+        _ = try await relay.inner.postEvent(room: "family", EventPost(device: "mom-iphone-1", clientId: "mom-iphone-1-c1", kind: .application,
+                                                                      epoch: 0, bytes: Data("hi".utf8)))
+        await model.refresh()
+        XCTAssertEqual(model.phase, .ready)
+        XCTAssertEqual(relay.gets(room: "family"), 1, "one GET for the room in the round — the prefetched page is used")
+        // 이 구성에서 기기는 그 방 그룹의 멤버가 아니어서 받은 글이 저장 글이 되지는 않는다 — 받은 이벤트 수(계측 줄)로 본다.
+        let report = model.diagnosticsReport()
+        XCTAssertTrue(report.contains(" · fetch-wall "), report)
+        XCTAssertTrue(report.contains(" first-sync family: ") && report.contains(" · events 1 · pages 1"), report)
+
+        _ = try await relay.inner.postEvent(room: "family", EventPost(device: "mom-iphone-1", clientId: "mom-iphone-1-c2", kind: .application,
+                                                                      epoch: 0, bytes: Data("again".utf8)))
+        await model.refresh()
+        XCTAssertEqual(relay.gets(room: "family"), 2, "the next round fetches the room once again")
     }
 
     // MARK: status-v1 (#560)

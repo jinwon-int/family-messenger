@@ -12,6 +12,7 @@
 //   first-sync family-acc: 1180 ms — prep 40 · get 640 · apply 420 · after 80 · events 12 · pages 1
 //   first-sync fleet-alerts: skipped (nothing new)
 //   first-sync rooms: 24 (skipped 0) · total 28778 ms — listing 410 · prep 980 · get 14210 · apply 8100 · after 2300 · events 6280 · slowest dungae 2100
+//   (첫 페이지를 동시에 받은 바퀴는 listing 뒤에 `fetch-wall N` — 실제 경과 시간. 방별 get 은 각자의 왕복이라 겹쳐서 합이 더 크다.)
 import Foundation
 
 public struct FirstSyncTiming: Equatable, Sendable {
@@ -43,6 +44,8 @@ public struct FirstSyncTiming: Equatable, Sendable {
     public var listing: TimeInterval = 0
     /// 바퀴 전체(목록 요청부터 방 루프 끝까지).
     public var total: TimeInterval = 0
+    /// #1036: 방들의 첫 페이지를 동시에 받은 실제 경과 시간(0 = 받지 않음). 방별 `get` 은 각자의 왕복이라 겹쳐 있어, 합이 이 값보다 크다.
+    public var fetchWall: TimeInterval = 0
 
     public init() {}
 
@@ -69,7 +72,8 @@ public struct FirstSyncTiming: Equatable, Sendable {
         func sum(_ key: KeyPath<Room, TimeInterval>) -> Int { Self.ms(rooms.reduce(0) { $0 + $1[keyPath: key] }) }
         let events = rooms.reduce(0) { $0 + $1.events }
         var line = "first-sync rooms: \(rooms.count) (skipped \(skipped)) · total \(Self.ms(total)) ms — listing \(Self.ms(listing))"
-            + " · prep \(sum(\.prep)) · get \(sum(\.get)) · apply \(sum(\.apply)) · after \(sum(\.after)) · events \(events)"
+        if fetchWall > 0 { line += " · fetch-wall \(Self.ms(fetchWall))" }
+        line += " · prep \(sum(\.prep)) · get \(sum(\.get)) · apply \(sum(\.apply)) · after \(sum(\.after)) · events \(events)"
         if let slowest = rooms.filter({ !$0.skipped }).max(by: { $0.total < $1.total }) {
             line += " · slowest \(slowest.name) \(Self.ms(slowest.total))"
         }
