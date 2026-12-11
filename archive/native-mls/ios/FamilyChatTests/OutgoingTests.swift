@@ -774,7 +774,7 @@ extension OutgoingTests {
     // MARK: - #1036 첫 바퀴에도 바뀐 것 없는 방 건너뛰기
 
     /// 앱을 다시 켠 첫 바퀴: 방 목록이 멤버로 알렸고 새 이벤트가 없는 방은 GET 을 건너뛴다(종전: 엔진 `joined` 가 없어 모든 방을 GET).
-    /// 진단 기록의 `joined=` 는 방 목록의 멤버 표시로 그대로 true. (새 이벤트가 있으면 건너뛰지 않는 것은 Core `SyncEngineTests` 가 고정 —
+    /// 진단 기록의 `joined=` 는 이 실행에서 아직 확인하지 않아 `unchecked`. (새 이벤트가 있으면 건너뛰지 않는 것은 Core `SyncEngineTests` 가 고정 —
     /// 여기서 첫 모델로 다시 보내면 두 모델이 같은 커서 저장소를 나눠 써 판정이 흐려진다.)
     func testFirstRoundAfterRestartSkipsAnUnchangedListedRoom() async throws {
         let stores = RestartableStores()
@@ -785,7 +785,7 @@ extension OutgoingTests {
         let second = await readyModel(over: stores)   // 재시작 — 첫 바퀴
         XCTAssertTrue(second.listedMembers.contains("family"))
         XCTAssertGreaterThanOrEqual(second.skippedRoomSyncs, 1, "the unchanged room is not fetched on the first round after a restart")
-        XCTAssertTrue(second.diagnosticsReport().contains("\nfamily: joined=true "), second.diagnosticsReport())
+        XCTAssertTrue(second.diagnosticsReport().contains("\nfamily: joined=unchecked "), "not fetched yet in this run: \(second.diagnosticsReport())")
         XCTAssertEqual(second.messages(room: "family").map(\.record.body), ["hi"], "the stored timeline is still there")
     }
 }

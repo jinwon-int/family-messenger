@@ -1254,9 +1254,14 @@ final class AppModel: ObservableObject {
     func diagnosticsReport(now: Date = Date()) -> String {
         let actor = ActorName.of(deviceId: deviceId) ?? deps.actorStore.actor ?? "-"
         let roomLines = rooms.map { r -> String in
-            // #1036: 첫 바퀴에 건너뛴 방은 엔진의 `joined` 가 아직 없다 — 방 목록의 멤버 표시로 본다.
-            let joined = syncEngines[r.room].map { $0.joined || listedMembers.contains(r.room) }
-                ?? ((try? lobbyKeyring()?.isMember(room: r.room)) ?? false)
+            // #1036: 첫 바퀴에 건너뛴 방은 이 실행에서 `joined` 를 아직 확인하지 않았다 — `unchecked`(목록의 멤버 표시는 로컬 참여와 다르다:
+            // 로비 초대를 아직 받지 못한 기기도 멤버로 알린다 — LobbyTests).
+            let joined: String
+            if let engine = syncEngines[r.room] {
+                joined = engine.joinedChecked ? String(engine.joined) : "unchecked"
+            } else {
+                joined = String((try? lobbyKeyring()?.isMember(room: r.room)) ?? false)
+            }
             let cursor = (try? deps.cursors.cursor(room: r.room)) ?? -1
             return "\(r.room): joined=\(joined) halted=\(r.haltedReason != nil) cursor=\(cursor) epoch=\(r.epoch)"
         }

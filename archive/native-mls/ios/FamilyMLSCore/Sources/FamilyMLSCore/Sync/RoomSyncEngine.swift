@@ -227,6 +227,9 @@ public final class RoomSyncEngine {
     /// #1036: 같은 방 목록이 이 기기를 그 방의 멤버로 알렸다(`RoomListing.member` · 닫히지 않음). 앱을 켠 뒤 첫 바퀴에는 엔진의
     /// `joined` 가 아직 없어(방을 한 번 동기화해야 켜진다) 바뀐 것 없는 방도 GET 을 건너뛰지 못했다 — 바퀴의 건너뛰기에만 그 대신 쓴다.
     public private(set) var relayListedMember = false
+    /// #1036: 이 실행에서 릴레이 페이지를 한 번이라도 처리해 `joined` 를 확인했다. 첫 바퀴에 건너뛴 방은 false — 진단 기록이
+    /// `joined=unchecked` 로 구분한다(목록의 멤버 표시는 「로컬 참여」와 다르다: 로비 초대를 아직 받지 못한 기기도 멤버로 알린다).
+    public private(set) var joinedChecked = false
 
     /// #659: 방 목록(`RoomListing.lastSeq`)을 받은 호출자가 넘긴다. nil(옛 릴레이)은 힌트를 지운다.
     /// #1036: `listedMember` = 그 목록이 이 기기를 멤버로 알렸다(힌트와 같은 응답의 값).
@@ -360,6 +363,7 @@ public final class RoomSyncEngine {
         if outcome.cursor > persisted { try cursors.setCursor(room: room, seq: outcome.cursor) }
         outcome.cursor = max(outcome.cursor, persisted)
         joined = outcome.joined
+        joinedChecked = true
         outcome.fetched = page.events.count
         outcome.hasMore = outcome.halted == nil && outcome.deferredSeq == nil && page.events.count >= configuration.pageLimit
         outcome.typing = page.typing ?? []
