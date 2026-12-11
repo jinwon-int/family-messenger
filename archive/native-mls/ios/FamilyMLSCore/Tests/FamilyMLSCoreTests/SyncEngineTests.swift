@@ -103,6 +103,76 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(closed.applySeconds, 0)
     }
 
+    // MARK: - #1036 첫 페이지 미리 받기
+
+    /// 여러 방의 첫 페이지를 동시에 받는다 — 최대 `width` 개까지만 겹치고, 모든 방을 받는다.
+    func testFetchPagesOverlapsUpToTheWidth() async throws {
+        let h = try joinedHarness()
+        h.relay.getDelayNanos = 60_000_000
+        let request = try XCTUnwrap(try h.sync.nextPageRequest())
+        let rooms = (1...8).map { "room-\($0)" }
+        let started = Date()
+        let pages = await RoomSyncEngine.fetchPages(rooms.map { ($0, request) }, device: h.me, transport: h.relay, width: 4)
+        let elapsed = Date().timeIntervalSince(started)
+        XCTAssertEqual(Set(pages.keys), Set(rooms))
+        XCTAssertEqual(h.relay.maxInFlightGets, 4, "never more than the width at once")
+        XCTAssertLessThan(elapsed, 0.40, "8 × 60 ms in batches of 4 ≈ 120 ms, not 480 ms (got \(elapsed))")
+        XCTAssertTrue(pages.values.allSatisfy { $0.seconds >= 0.05 }, "each page keeps its own round-trip time")
+        // 폭 1 = 종전처럼 하나씩.
+        let serial = try SyncHarness()
+        serial.relay.getDelayNanos = 1_000_000
+        _ = await RoomSyncEngine.fetchPages(rooms.prefix(3).map { ($0, request) }, device: serial.me, transport: serial.relay, width: 1)
+        XCTAssertEqual(serial.relay.maxInFlightGets, 1)
+        let none = await RoomSyncEngine.fetchPages([], device: h.me, transport: h.relay, width: 4)
+        XCTAssertTrue(none.isEmpty)
+    }
+
+    /// 미리 받은 첫 페이지로 처리한 결과는 그 자리에서 GET 한 것과 같다 — 다시 GET 하지 않고, 커서 · 저장 · ack 가 같다.
+    func testSyncAllWithAPrefetchedPageMatchesAPlainSync() async throws {
+        let plain = try joinedHarness()
+        let prefetched = try joinedHarness()
+        for h in [plain, prefetched] {
+            for text in ["하나", "둘", "셋"] {
+                h.relay.inject(device: alice, kind: .application, bytes: h.ciphertext(from: alice, clientId: alice, text: text))
+            }
+        }
+        let a = try await plain.sync.syncAll()
+
+        let request = try XCTUnwrap(try prefetched.sync.nextPageRequest())
+        let page = await RoomSyncEngine.fetch(request, room: prefetched.room, device: prefetched.me, transport: prefetched.relay)
+        let gets = prefetched.relay.getCalls.count
+        let b = try await prefetched.sync.syncAll(firstPage: page)
+
+        XCTAssertEqual(prefetched.relay.getCalls.count, gets, "the prefetched page is not fetched again")
+        XCTAssertEqual(a.map(\.inserted), b.map(\.inserted))
+        XCTAssertEqual(a.map(\.cursor), b.map(\.cursor))
+        XCTAssertEqual(a.map(\.joined), b.map(\.joined))
+        XCTAssertEqual(try plain.cursors.cursor(room: plain.room), try prefetched.cursors.cursor(room: prefetched.room))
+        XCTAssertEqual(try plain.messages.messages(room: plain.room, after: 0, limit: 50).map(\.body),
+                       try prefetched.messages.messages(room: prefetched.room, after: 0, limit: 50).map(\.body))
+        // 다음 GET 의 ack 도 같다(받아 둔 요청의 ack 는 엔진이 보낸 것으로 친다).
+        _ = try await plain.sync.syncOnce(); _ = try await prefetched.sync.syncOnce()
+        XCTAssertEqual(plain.relay.getCalls.last?.ack, prefetched.relay.getCalls.last?.ack)
+    }
+
+    /// 미리 받다 난 거절 · 망 오류는 그 방을 처리할 때 종전과 같이 다룬다 — 닫힌 방은 ⛔, 망 오류는 던진다. 정지한 방은 받지 않는다.
+    func testPrefetchedRefusalsAndErrorsBehaveLikeAPlainGet() async throws {
+        let closed = try joinedHarness()
+        closed.relay.getErrors = [RelayError.refused(code: RelayErrorCode.roomClosed.rawValue, status: 410)]
+        let request = try XCTUnwrap(try closed.sync.nextPageRequest())
+        let refused = await RoomSyncEngine.fetch(request, room: closed.room, device: closed.me, transport: closed.relay)
+        let passes = try await closed.sync.syncAll(firstPage: refused)
+        XCTAssertEqual(passes.last?.halted, SyncHaltReason.roomClosed)
+        XCTAssertNil(try closed.sync.nextPageRequest(), "a halted room is not fetched")
+
+        let offline = try joinedHarness()
+        offline.relay.getErrors = [RelayError.network("offline")]
+        let lost = await RoomSyncEngine.fetch(try XCTUnwrap(try offline.sync.nextPageRequest()), room: offline.room,
+                                              device: offline.me, transport: offline.relay)
+        do { _ = try await offline.sync.syncAll(firstPage: lost); XCTFail("a network error is thrown") }
+        catch { XCTAssertEqual(error as? RelayError, RelayError.network("offline")) }
+    }
+
     /// #571 B: 페이지의 `read_seq`(같은 사람의 어느 기기든 본 위치)는 그대로 패스에 실린다. 옛 릴레이(필드 없음)는 0.
     func testReadSeqFromPageIsCarriedOnThePass() async throws {
         let h = try joinedHarness()

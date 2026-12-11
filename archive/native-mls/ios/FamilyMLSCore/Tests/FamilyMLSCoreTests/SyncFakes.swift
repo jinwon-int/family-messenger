@@ -236,6 +236,11 @@ final class FakeRelay: RelayTransport {
     var getCalls: [(after: Int64, ack: Int64?)] = []
     /// #1036: `GET /events` 응답 전에 기다릴 시간(ns) — 왕복 계측 검사용.
     var getDelayNanos: UInt64 = 0
+    /// #1036: 동시 받기 검사용 — 받은 방 순서 · 동시에 진행 중이던 GET 수의 최댓값.
+    private let getLock = NSLock()
+    var getRooms: [RoomID] = []
+    private var inFlightGets = 0
+    private(set) var maxInFlightGets = 0
     var posts: [EventPost] = []
     var getErrors: [RelayError] = []
     var postErrors: [RelayError] = []
@@ -277,8 +282,17 @@ final class FakeRelay: RelayTransport {
 
     func getEvents(room: RoomID, device: DeviceID, after: Int64, limit: Int, ack: Int64?) async throws -> EventsPage {
         check("getEvents")
+        // #1036: 여러 방의 첫 페이지를 동시에 받는 경로(`RoomSyncEngine.fetchPages`)가 이 가짜를 여러 작업에서 부른다 — 잠그고, 동시에
+        // 진행 중인 요청 수의 최댓값을 센다.
+        getLock.lock()
         getCalls.append((after, ack))
+        getRooms.append(room)
+        inFlightGets += 1
+        maxInFlightGets = max(maxInFlightGets, inFlightGets)
+        getLock.unlock()
+        defer { getLock.lock(); inFlightGets -= 1; getLock.unlock() }
         if getDelayNanos > 0 { try await Task.sleep(nanoseconds: getDelayNanos) }
+        getLock.lock(); defer { getLock.unlock() }
         if !getErrors.isEmpty { throw getErrors.removeFirst() }
         let events = Array(rows.filter { $0.seq > after }.prefix(limit))
         return EventsPage(epoch: epoch, revision: revision, events: events, nextAfter: events.last?.seq ?? after,

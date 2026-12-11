@@ -23,6 +23,16 @@ final class FirstSyncTimingTests: XCTestCase {
         XCTAssertEqual(timing.roomLines.count, 3)
     }
 
+    /// #1036: 첫 페이지를 동시에 받았으면 실제 경과 시간(fetch-wall)을 함께 — 방별 get 합은 겹쳐 있어 이보다 크다.
+    func testSummaryShowsTheFetchWallWhenPagesWereFetchedTogether() {
+        var timing = FirstSyncTiming()
+        timing.listing = 0.6; timing.total = 3.0; timing.fetchWall = 1.0
+        timing.add(.init(name: "a", get: 0.9, apply: 0.03, events: 5, pages: 1))
+        timing.add(.init(name: "b", get: 0.8, apply: 0.02, events: 2, pages: 1))
+        XCTAssertEqual(timing.summary,
+                       "first-sync rooms: 2 (skipped 0) · total 3000 ms — listing 600 · fetch-wall 1000 · prep 0 · get 1700 · apply 50 · after 0 · events 7 · slowest a 930")
+    }
+
     func testEmptyTimingHasNoSummaryAndNegativeValuesClampToZero() {
         XCTAssertNil(FirstSyncTiming().summary)
         let odd = FirstSyncTiming.Room(name: "x", prep: -1, get: -0.5, apply: 0, after: 0, events: -3, pages: -1)

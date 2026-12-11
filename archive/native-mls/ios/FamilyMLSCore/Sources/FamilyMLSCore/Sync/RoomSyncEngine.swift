@@ -320,33 +320,112 @@ public final class RoomSyncEngine {
     // MARK: - 수신
 
     /// 남은 페이지를 끝까지(최대 `maxPages`) 따라간다. 정지하면 거기서 멈춘다.
+    /// #1036: `firstPage` = 미리 받아 둔 첫 페이지(`nextPageRequest` → `RoomSyncEngine.fetchPages`). 처리는 종전과 같은 자리에서 한다.
     @discardableResult
-    public func syncAll() async throws -> [SyncPass] {
+    public func syncAll(firstPage: FetchedPage? = nil) async throws -> [SyncPass] {
         var passes: [SyncPass] = []
+        var prefetched = firstPage
         for _ in 0..<max(configuration.maxPages, 1) {
-            let pass = try await syncOnce()
+            let pass: SyncPass
+            if let page = prefetched {
+                prefetched = nil
+                pass = try await syncOnce(prefetched: page)
+            } else {
+                pass = try await syncOnce()
+            }
             passes.append(pass)
             if pass.halted != nil || pass.deferredSeq != nil || !pass.hasMore { break }
         }
         return passes
     }
 
-    /// GET 1페이지를 처리한다(위 파일 머리말 ①~③).
-    @discardableResult
-    public func syncOnce() async throws -> SyncPass {
-        if let haltedReason { return SyncPass(cursor: try cursors.cursor(room: room), joined: joined, halted: haltedReason) }
+    // MARK: - #1036 첫 페이지 미리 받기(여러 방의 GET 을 동시에)
+
+    /// GET 1페이지 요청 — 어디부터(영속 커서) · ack. 엔진 상태는 바꾸지 않는다. 정지한 방은 nil(GET 하지 않는다).
+    public struct PageRequest: Equatable, Sendable {
+        public let after: Int64
+        public let ack: Int64?
+        public let limit: Int
+    }
+
+    /// 받아 둔 페이지(또는 받다 난 오류)와 그 왕복 초.
+    public struct FetchedPage {
+        public let request: PageRequest
+        public let result: Result<EventsPage, Error>
+        public let seconds: TimeInterval
+    }
+
+    /// 다음 페이지 요청을 만든다(`syncOnce` 가 쓰는 것과 같다). 정지한 방은 nil.
+    public func nextPageRequest() throws -> PageRequest? {
+        if haltedReason != nil { return nil }
         let cursor = try cursors.cursor(room: room)
         // ack 는 영속된 커서만, 참여한 기기만(아니면 403 not_a_member), 같은 값은 다시 보내지 않는다(봇 B-H4).
         let ack: Int64? = (joined && !ackDisabled && cursor > ackSent) ? cursor : nil
-        let page: EventsPage
-        let getStarted = ProcessInfo.processInfo.systemUptime   // #1036 계측(단조 시계)
+        return PageRequest(after: cursor, ack: ack, limit: configuration.pageLimit)
+    }
+
+    /// 요청 하나를 보낸다 — 엔진 상태를 건드리지 않으므로 여러 방을 동시에 불러도 된다(`fetchPages`).
+    public static func fetch(_ request: PageRequest, room: RoomID, device: DeviceID, transport: RelayTransport) async -> FetchedPage {
+        let started = ProcessInfo.processInfo.systemUptime
         do {
-            page = try await transport.getEvents(room: room, device: identity, after: cursor, limit: configuration.pageLimit, ack: ack)
-        } catch let RelayError.refused(code, status) {
-            return try handleReadRefusal(code: code, status: status, ack: ack, cursor: cursor)
+            let page = try await transport.getEvents(room: room, device: device, after: request.after, limit: request.limit, ack: request.ack)
+            return FetchedPage(request: request, result: .success(page), seconds: ProcessInfo.processInfo.systemUptime - started)
+        } catch {
+            return FetchedPage(request: request, result: .failure(error), seconds: ProcessInfo.processInfo.systemUptime - started)
+        }
+    }
+
+    /// 여러 방의 첫 페이지를 동시에 최대 `width` 개씩 받는다(앱을 켠 뒤 방마다 0.3~1 s 인 서버 왕복을 겹친다 — #1036 빌드 169).
+    /// 처리 · 저장은 호출자가 방 순서대로 `syncAll(firstPage:)` 로 한다. 결과는 방 → 받은 페이지(오류 포함).
+    public static func fetchPages(_ requests: [(room: RoomID, request: PageRequest)], device: DeviceID, transport: RelayTransport,
+                                  width: Int) async -> [RoomID: FetchedPage] {
+        guard !requests.isEmpty else { return [:] }
+        let width = max(1, width)
+        return await withTaskGroup(of: (RoomID, FetchedPage).self) { group in
+            var out: [RoomID: FetchedPage] = [:]
+            var next = 0
+            while next < min(width, requests.count) {
+                let item = requests[next]; next += 1
+                group.addTask { (item.room, await fetch(item.request, room: item.room, device: device, transport: transport)) }
+            }
+            while let (room, page) = await group.next() {
+                out[room] = page
+                if next < requests.count {
+                    let item = requests[next]; next += 1
+                    group.addTask { (item.room, await fetch(item.request, room: item.room, device: device, transport: transport)) }
+                }
+            }
+            return out
+        }
+    }
+
+    /// GET 1페이지를 처리한다(위 파일 머리말 ①~③).
+    @discardableResult
+    public func syncOnce() async throws -> SyncPass {
+        guard let request = try nextPageRequest() else {
+            return SyncPass(cursor: try cursors.cursor(room: room), joined: joined, halted: haltedReason)
+        }
+        return try await syncOnce(prefetched: await Self.fetch(request, room: room, device: identity, transport: transport))
+    }
+
+    /// #1036: 받아 둔 페이지를 처리한다. 받은 뒤 방이 정지됐으면 버린다. 받은 사이 다른 프로세스(NSE)가 처리 · 영속한 seq 는
+    /// 아래 D4(a) 가 다시 보지 않는다(받기와 처리 사이가 벌어져도 종전 GET 과 같은 보호).
+    @discardableResult
+    public func syncOnce(prefetched fetched: FetchedPage) async throws -> SyncPass {
+        if let haltedReason { return SyncPass(cursor: try cursors.cursor(room: room), joined: joined, halted: haltedReason) }
+        let cursor = fetched.request.after
+        let ack = fetched.request.ack
+        let page: EventsPage
+        switch fetched.result {
+        case .success(let value): page = value
+        case .failure(let error):
+            if case let RelayError.refused(code, status) = error {
+                return try handleReadRefusal(code: code, status: status, ack: ack, cursor: cursor)
+            }
+            throw error
         }
         let applyStarted = ProcessInfo.processInfo.systemUptime
-        if let ack { ackSent = ack }
+        if let ack { ackSent = max(ackSent, ack) }
         registrationPending = nil   // 릴레이가 받았다 = 등록됨
 
         // #813·#942: 어긋남 판정은 사본으로 — 트랜잭션이 실패(throw)하면 이 페이지의 판정도 버린다.
@@ -374,7 +453,7 @@ public final class RoomSyncEngine {
         outcome.typing = page.typing ?? []
         outcome.readSeq = page.readSeq ?? 0
         outcome.muted = page.muted
-        outcome.getSeconds = applyStarted - getStarted
+        outcome.getSeconds = fetched.seconds
         outcome.applySeconds = ProcessInfo.processInfo.systemUptime - applyStarted
         return outcome
     }

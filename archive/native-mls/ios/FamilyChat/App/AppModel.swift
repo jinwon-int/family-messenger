@@ -886,7 +886,25 @@ final class AppModel: ObservableObject {
             }
             var pending = false
             lastFlush = [:]
-            for record in try deps.messageStore.rooms() {
+            let roomRecords = try deps.messageStore.rooms()
+            // #1036: 이 바퀴에 GET 할 방의 첫 페이지를 먼저 동시에 받는다(최대 `syncFetchWidth` 개씩). 방마다 0.3~1 s 인 서버 왕복을
+            // 겹치는 것뿐 — 페이지 처리 · 저장 · 보내기는 아래 루프가 종전처럼 방 순서대로 하나씩 한다(`syncAll(firstPage:)`).
+            // 건너뛸 방(보이지 않고 받을 것 없음)과 정지한 방은 받지 않는다. 받은 뒤 루프가 다르게 판단하면(그 사이 방을 열었다 등)
+            // 받은 페이지를 쓰지 않거나 종전처럼 그 자리에서 GET 한다.
+            var prefetched: [RoomID: RoomSyncEngine.FetchedPage] = [:]
+            if !yieldToSend() {
+                var requests: [(room: RoomID, request: RoomSyncEngine.PageRequest)] = []
+                for record in roomRecords {
+                    let sync = try syncEngine(record.room)
+                    sync.noteRelayLastSeq(listedLastSeq[record.room], at: listedAt, listedMember: listedMembers.contains(record.room))
+                    if record.room != visibleRoom, sync.relayHasNothingNew() { continue }
+                    if let request = try sync.nextPageRequest() { requests.append((record.room, request)) }
+                }
+                let fetchStarted = deps.uptime()
+                prefetched = await RoomSyncEngine.fetchPages(requests, device: deviceId, transport: transport, width: Self.syncFetchWidth)
+                if !requests.isEmpty { timing?.fetchWall = deps.uptime() - fetchStarted }
+            }
+            for record in roomRecords {
                 if yieldToSend() { break }   // #599: 남은 방은 송신 뒤 곧바로 도는 다음 바퀴가
                 let roomStarted = deps.uptime()
                 var syncStarted = roomStarted, syncEnded = roomStarted
@@ -913,7 +931,7 @@ final class AppModel: ObservableObject {
                     skippedRoomSyncs += 1
                     roomSkipped = true
                 } else {
-                    passes = try await sync.syncAll()
+                    passes = try await sync.syncAll(firstPage: prefetched.removeValue(forKey: record.room))
                 }
                 syncEnded = deps.uptime()
                 roomPasses = passes
@@ -1204,6 +1222,9 @@ final class AppModel: ObservableObject {
     }
 
     // MARK: - #1036 첫 동기화 방별 시간
+
+    /// 한 바퀴에서 방들의 첫 페이지 GET 을 동시에 몇 개까지 보내나(`RoomSyncEngine.fetchPages`). 릴레이 · 망에 한꺼번에 몰리지 않게 작게.
+    static let syncFetchWidth = 4
 
     /// 첫 바퀴를 재어 남겼다(실행당 한 번 — 다음 바퀴부터는 재지 않는다).
     private(set) var firstSyncTimed = false
