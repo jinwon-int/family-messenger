@@ -820,6 +820,10 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// #1036: 첫 페이지 동시 받기(`RoomSyncEngine.fetchPages`)가 다음 요청을 시작하기 전마다 묻는다 — 줄 선 송신 · 백그라운드 전환.
+    /// `yieldToSend` 와 달리 양보 표시(`syncPreempted`)를 세우지 않는다(표시는 아래 방 루프가 양보할 때 세운다).
+    private var sendIsWaiting: Bool { suspended || sendsWaiting > 0 }
+
     /// #599: 줄 선 송신이 있으면 이 바퀴의 남은 일을 건너뛰고 `serial` 을 넘긴다. 진행 중인 요청 하나는 끝까지 간다(취소하지 않음 —
     /// 트랜잭션·커서 저장 순서는 그대로). 건너뛴 일은 송신 직후 `runForeground` 의 다음 바퀴가 한다.
     private func yieldToSend() -> Bool {
@@ -901,7 +905,9 @@ final class AppModel: ObservableObject {
                     if let request = try sync.nextPageRequest() { requests.append((record.room, request)) }
                 }
                 let fetchStarted = deps.uptime()
-                prefetched = await RoomSyncEngine.fetchPages(requests, device: deviceId, transport: transport, width: Self.syncFetchWidth)
+                // #599: 받는 도중 글이 줄 서면 새 요청을 더 시작하지 않는다 — 진행 중인 것(최대 폭만큼)만 끝내고 아래 루프가 양보한다.
+                prefetched = await RoomSyncEngine.fetchPages(requests, device: deviceId, transport: transport, width: Self.syncFetchWidth,
+                                                             shouldStop: { [weak self] in await self?.sendIsWaiting ?? true })
                 if !requests.isEmpty { timing?.fetchWall = deps.uptime() - fetchStarted }
             }
             for record in roomRecords {

@@ -127,6 +127,18 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertTrue(none.isEmpty)
     }
 
+    /// #599 송신 우선: `shouldStop` 이 참이면 새 요청을 더 시작하지 않는다 — 진행 중인 첫 묶음만 끝내고, 받지 못한 방은 결과에 없다.
+    func testFetchPagesStopsStartingWhenToldTo() async throws {
+        let h = try joinedHarness()
+        h.relay.getDelayNanos = 10_000_000
+        let request = try XCTUnwrap(try h.sync.nextPageRequest())
+        let rooms = (1...6).map { "room-\($0)" }
+        let pages = await RoomSyncEngine.fetchPages(rooms.map { ($0, request) }, device: h.me, transport: h.relay, width: 2,
+                                                    shouldStop: { true })
+        XCTAssertEqual(Set(pages.keys), ["room-1", "room-2"], "only the first batch (already in flight) completes")
+        XCTAssertEqual(h.relay.getRooms.sorted(), ["room-1", "room-2"], "nothing new starts once told to stop")
+    }
+
     /// 미리 받은 첫 페이지로 처리한 결과는 그 자리에서 GET 한 것과 같다 — 다시 GET 하지 않고, 커서 · 저장 · ack 가 같다.
     func testSyncAllWithAPrefetchedPageMatchesAPlainSync() async throws {
         let plain = try joinedHarness()

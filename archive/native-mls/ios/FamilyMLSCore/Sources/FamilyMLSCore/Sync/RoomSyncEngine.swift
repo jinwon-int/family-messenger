@@ -377,8 +377,10 @@ public final class RoomSyncEngine {
 
     /// 여러 방의 첫 페이지를 동시에 최대 `width` 개씩 받는다(앱을 켠 뒤 방마다 0.3~1 s 인 서버 왕복을 겹친다 — #1036 빌드 169).
     /// 처리 · 저장은 호출자가 방 순서대로 `syncAll(firstPage:)` 로 한다. 결과는 방 → 받은 페이지(오류 포함).
+    /// `shouldStop`: 다음 요청을 시작하기 전마다 묻는다 — 참이면 더 시작하지 않고 진행 중인 것만 끝낸다(#599 송신 우선: 줄 선 글이
+    /// 남은 방들의 왕복을 기다리지 않게). 받지 못한 방은 결과에 없다(호출자가 그 자리에서 받거나 다음 바퀴가 받는다).
     public static func fetchPages(_ requests: [(room: RoomID, request: PageRequest)], device: DeviceID, transport: RelayTransport,
-                                  width: Int) async -> [RoomID: FetchedPage] {
+                                  width: Int, shouldStop: @escaping () async -> Bool = { false }) async -> [RoomID: FetchedPage] {
         guard !requests.isEmpty else { return [:] }
         let width = max(1, width)
         return await withTaskGroup(of: (RoomID, FetchedPage).self) { group in
@@ -390,7 +392,7 @@ public final class RoomSyncEngine {
             }
             while let (room, page) = await group.next() {
                 out[room] = page
-                if next < requests.count {
+                if next < requests.count, await !shouldStop() {
                     let item = requests[next]; next += 1
                     group.addTask { (item.room, await fetch(item.request, room: item.room, device: device, transport: transport)) }
                 }
