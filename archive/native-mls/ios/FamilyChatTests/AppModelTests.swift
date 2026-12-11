@@ -475,6 +475,36 @@ final class AppModelTests: XCTestCase {
         return model
     }
 
+    // MARK: #1036 첫 동기화 방별 시간
+
+    /// 앱을 켠 뒤 첫 성공 바퀴에만 방별 줄과 요약이 진단 기록에 남는다(다음 바퀴는 다시 재지 않는다).
+    func testFirstSyncTimingIsRecordedOnceForTheFirstRound() async throws {
+        let relay = InMemoryRelay()
+        let model = try await readyModel(relay: relay)
+        var report = model.diagnosticsReport()
+        XCTAssertTrue(report.contains("\nfirst-sync rooms: 1 (skipped 0) · total "), report)
+        XCTAssertTrue(report.contains(" first-sync family: "), "the room line is in the log: \(report)")
+        XCTAssertTrue(report.contains(" ms — prep ") && report.contains(" · get ") && report.contains(" · apply "), report)
+        await model.refresh()
+        report = model.diagnosticsReport()
+        XCTAssertEqual(report.components(separatedBy: " first-sync family: ").count - 1, 1, "later rounds are not timed")
+    }
+
+    /// 닿지 않은 첫 바퀴는 재지 않는다 — 다시 닿은 첫 성공 바퀴가 잰다.
+    func testFirstSyncTimingWaitsForASuccessfulRound() async throws {
+        let relay = InMemoryRelay()
+        let known = RoomRecord(room: "family", epoch: 0, revision: 0, haltedReason: nil, displayOrder: 0)
+        let (model, _) = makeModel(rooms: [known], transport: relay)
+        try await relay.stop()
+        await model.bootstrap(); model.login(.bearer("t"))
+        await model.refresh()
+        XCTAssertTrue(model.reconnecting)
+        XCTAssertFalse(model.diagnosticsReport().contains("first-sync"), "an unreachable round records nothing")
+        try await relay.start()
+        await model.refresh()
+        XCTAssertTrue(model.diagnosticsReport().contains("\nfirst-sync rooms: 1 "), model.diagnosticsReport())
+    }
+
     // MARK: status-v1 (#560)
 
     /// 작업 상태 임시 말풍선: 보낸이별 최신 1개, 그 보낸이의 다음 **저장된** 글(답)이 오면 사라지고, 5분 뒤 사라진다. 저장소에는 아무것도 쓰지 않는다.

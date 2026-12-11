@@ -105,6 +105,9 @@ public struct SyncPass: Equatable {
     public var muted: Bool? = nil
     /// status-v1(#560): 이 패스에서 해독한 에이전트 작업 상태 줄(seq 순). MessageStore 에는 넣지 않는다 — 커서·ack 는 그대로 전진.
     public var statuses: [AgentStatusLine] = []
+    /// #1036: 이 페이지의 `GET /events` 왕복 초 · 받은 페이지 처리(MLS 상태 불러오기 · 복호화 · 저장) 초. 진단 계측용 — 판정에 쓰지 않는다.
+    public var getSeconds: TimeInterval = 0
+    public var applySeconds: TimeInterval = 0
 }
 
 public enum SendOutcome: Equatable {
@@ -325,11 +328,13 @@ public final class RoomSyncEngine {
         // ack 는 영속된 커서만, 참여한 기기만(아니면 403 not_a_member), 같은 값은 다시 보내지 않는다(봇 B-H4).
         let ack: Int64? = (joined && !ackDisabled && cursor > ackSent) ? cursor : nil
         let page: EventsPage
+        let getStarted = ProcessInfo.processInfo.systemUptime   // #1036 계측(단조 시계)
         do {
             page = try await transport.getEvents(room: room, device: identity, after: cursor, limit: configuration.pageLimit, ack: ack)
         } catch let RelayError.refused(code, status) {
             return try handleReadRefusal(code: code, status: status, ack: ack, cursor: cursor)
         }
+        let applyStarted = ProcessInfo.processInfo.systemUptime
         if let ack { ackSent = ack }
         registrationPending = nil   // 릴레이가 받았다 = 등록됨
 
@@ -357,6 +362,8 @@ public final class RoomSyncEngine {
         outcome.typing = page.typing ?? []
         outcome.readSeq = page.readSeq ?? 0
         outcome.muted = page.muted
+        outcome.getSeconds = applyStarted - getStarted
+        outcome.applySeconds = ProcessInfo.processInfo.systemUptime - applyStarted
         return outcome
     }
 

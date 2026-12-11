@@ -234,6 +234,8 @@ final class FakeRelay: RelayTransport {
     var readSeq: Int64?
     var readPosts: [(room: RoomID, device: DeviceID, seq: Int64)] = []
     var getCalls: [(after: Int64, ack: Int64?)] = []
+    /// #1036: `GET /events` 응답 전에 기다릴 시간(ns) — 왕복 계측 검사용.
+    var getDelayNanos: UInt64 = 0
     var posts: [EventPost] = []
     var getErrors: [RelayError] = []
     var postErrors: [RelayError] = []
@@ -276,6 +278,7 @@ final class FakeRelay: RelayTransport {
     func getEvents(room: RoomID, device: DeviceID, after: Int64, limit: Int, ack: Int64?) async throws -> EventsPage {
         check("getEvents")
         getCalls.append((after, ack))
+        if getDelayNanos > 0 { try await Task.sleep(nanoseconds: getDelayNanos) }
         if !getErrors.isEmpty { throw getErrors.removeFirst() }
         let events = Array(rows.filter { $0.seq > after }.prefix(limit))
         return EventsPage(epoch: epoch, revision: revision, events: events, nextAfter: events.last?.seq ?? after,

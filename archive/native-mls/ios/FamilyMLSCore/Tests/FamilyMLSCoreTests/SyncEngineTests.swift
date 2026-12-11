@@ -84,6 +84,25 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(legacy.typing, [], "a relay from before #562 omits typing")
     }
 
+    /// #1036: 패스는 이 페이지의 `GET` 왕복 초와 페이지 처리 초를 싣는다(진단 계측) — 왕복이 느리면 get 이 그만큼 크다.
+    func testPassCarriesGetAndApplySeconds() async throws {
+        let h = try joinedHarness()
+        h.relay.inject(device: alice, kind: .application, bytes: h.ciphertext(from: alice, clientId: alice, text: "hi"))
+        h.relay.getDelayNanos = 40_000_000
+        let pass = try await h.sync.syncOnce()
+        XCTAssertGreaterThanOrEqual(pass.getSeconds, 0.035, "the GET wait is counted as get")
+        XCTAssertLessThan(pass.getSeconds, 5)
+        XCTAssertGreaterThanOrEqual(pass.applySeconds, 0)
+        XCTAssertLessThan(pass.applySeconds, pass.getSeconds, "processing one fake event is faster than the 40 ms wait")
+        // 정지된 방은 GET 을 하지 않는다 — 계측도 0.
+        h.relay.getDelayNanos = 0
+        let refused = try SyncHarness()
+        refused.relay.getErrors = [RelayError.refused(code: RelayErrorCode.roomClosed.rawValue, status: 410)]
+        let closed = try await refused.sync.syncOnce()
+        XCTAssertEqual(closed.getSeconds, 0)
+        XCTAssertEqual(closed.applySeconds, 0)
+    }
+
     /// #571 B: 페이지의 `read_seq`(같은 사람의 어느 기기든 본 위치)는 그대로 패스에 실린다. 옛 릴레이(필드 없음)는 0.
     func testReadSeqFromPageIsCarriedOnThePass() async throws {
         let h = try joinedHarness()

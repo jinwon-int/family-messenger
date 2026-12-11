@@ -847,7 +847,15 @@ final class AppModel: ObservableObject {
         switch phase { case .starting, .needsActor, .needsLogin, .fatal: return; default: break }
         // #836: 이 바퀴가 잡은 오류(nil = 오류 없이 끝남). 취소된 바퀴(화면 `.task` 취소·백그라운드)는 첫 바퀴로 치지 않는다 — 다음 바퀴가 다시 확인한다.
         var roundIssue: ConnectionIssue?
+        // #1036: 앱을 켠 뒤 첫 바퀴만 방별 시간을 잰다(진단 기록 — 숫자 · 방 이름만). 오류 없이 방을 하나 이상 돈 바퀴만 남긴다 —
+        // 취소 · 닿지 않음 · 등록 대기로 끝난 바퀴는 다음 바퀴가 다시 잰다.
+        var timing: FirstSyncTiming? = firstSyncTimed ? nil : FirstSyncTiming()
+        let roundStarted = deps.uptime()
         defer {
+            if var measured = timing, roundIssue == nil, !measured.rooms.isEmpty {
+                measured.total = deps.uptime() - roundStarted
+                noteFirstSyncTiming(measured)
+            }
             // #1029 제안 2: `@Published` 는 같은 값을 넣어도 화면에 「바뀌었다」를 알린다 — 방 화면 · 목록이 매 바퀴 통째로 다시 계산된다
             // (빌드 166 실기기: 앱을 켜고 21초에 같은 글을 평균 12번 다시 그림). 그래서 바퀴 경로의 게시는 값이 바뀔 때만 쓴다(`publish`).
             publish(\.settled, true)
@@ -859,6 +867,7 @@ final class AppModel: ObservableObject {
         do {
             do {
                 let listing = try await transport.listRooms(device: deviceId)
+                timing?.listing = deps.uptime() - roundStarted
                 listedAt = Date()
                 startup.mark("listing", at: deps.uptime())   // #836: 첫 화면 전일 때만 남는다(그 뒤는 무시)
                 for room in listing.rooms where !room.closed && (room.member || room.keypackagesOutstanding > 0) {
@@ -877,6 +886,18 @@ final class AppModel: ObservableObject {
             lastFlush = [:]
             for record in try deps.messageStore.rooms() {
                 if yieldToSend() { break }   // #599: 남은 방은 송신 뒤 곧바로 도는 다음 바퀴가
+                let roomStarted = deps.uptime()
+                var syncStarted = roomStarted, syncEnded = roomStarted
+                var roomPasses: [SyncPass] = []
+                var roomSkipped = false
+                defer {   // #1036: `continue`(등록 대기)로 빠져도 그 방까지 잰다
+                    if timing != nil {
+                        timing?.add(FirstSyncTiming.Room(
+                            name: record.room, skipped: roomSkipped, prep: syncStarted - roomStarted,
+                            get: roomPasses.reduce(0) { $0 + $1.getSeconds }, apply: roomPasses.reduce(0) { $0 + $1.applySeconds },
+                            after: deps.uptime() - syncEnded, events: roomPasses.reduce(0) { $0 + $1.fetched }, pages: roomPasses.count))
+                    }
+                }
                 let sync = try syncEngine(record.room)
                 // #665: 지난 실행이 outbox 에 남긴 내 글을 말풍선으로 먼저 — 동기화 전이라 릴레이에 닿지 않아도(오프라인으로 앱을 열어도) 보인다.
                 try restoreOwnPending(record.room)
@@ -884,12 +905,16 @@ final class AppModel: ObservableObject {
                 // GET 도 건너뛴다 — 보이는 방은 매 바퀴 GET(타이핑·읽음 위치·알림 설정은 GET 응답에 실려 온다).
                 sync.noteRelayLastSeq(listedLastSeq[record.room], at: listedAt)
                 let passes: [SyncPass]
+                syncStarted = deps.uptime()
                 if record.room != visibleRoom, sync.relayHasNothingNew() {
                     passes = []
                     skippedRoomSyncs += 1
+                    roomSkipped = true
                 } else {
                     passes = try await sync.syncAll()
                 }
+                syncEnded = deps.uptime()
+                roomPasses = passes
                 noteSyncPasses(record.room, passes)
                 // #562: 이 방에서 지금 글을 쓰는 다른 기기 — 마지막 페이지 값. 같으면 화면을 다시 그리지 않는다.
                 let typingNow = passes.last?.typing ?? []
@@ -1176,6 +1201,20 @@ final class AppModel: ObservableObject {
         if diagnostics.count > Self.diagnosticsKeep { diagnostics.removeFirst(diagnostics.count - Self.diagnosticsKeep) }
     }
 
+    // MARK: - #1036 첫 동기화 방별 시간
+
+    /// 첫 바퀴를 재어 남겼다(실행당 한 번 — 다음 바퀴부터는 재지 않는다).
+    private(set) var firstSyncTimed = false
+    /// 첫 바퀴 요약 한 줄 — 「진단 기록 복사」 머리(`startup:` 줄 아래). 방별 줄은 기록(log)에.
+    private(set) var firstSyncSummary: String?
+
+    private func noteFirstSyncTiming(_ timing: FirstSyncTiming) {
+        firstSyncTimed = true
+        for line in timing.roomLines { record(line) }
+        firstSyncSummary = timing.summary
+        if let summary = timing.summary { record(summary) }
+    }
+
     // MARK: - #659 보이는 방 · 바퀴 GET 생략 · 송신 계측
 
     /// 지금 화면에 떠 있는 방(`RoomView` onAppear/onDisappear). 바퀴는 이 방만 매번 GET 하고, 변화 없는 다른 방은 건너뛴다.
@@ -1267,6 +1306,8 @@ final class AppModel: ObservableObject {
         var lines: [String] = ["hande ios diagnostics \(stamp) device=\(deviceId) actor=\(actor) phase=\(phase)"]
         // #836: 시작 → 첫 화면 줄(웹 머리의 `startup:` 과 같은 자리) — 기록이 200줄을 넘겨 밀려나도 머리에 남는다.
         lines.append(contentsOf: startup.lines)
+        // #1036: 첫 동기화 방별 시간의 요약(방별 줄은 아래 log 에).
+        if let firstSyncSummary { lines.append(firstSyncSummary) }
         // #1029: 글 파싱 캐시 합계(몇 번 다시 불렸고 얼마를 아꼈나 — 글 내용 없음). 화면이 행을 얼마나 자주 다시 계산하는지의 실기기 근거.
         lines.append(TextMemoRegistry.diagnosticsLine())
         // #574: 체인 보기·등록 모드·승인 대기 후보(기기 ID 만 — 키·지문 없음).
