@@ -239,6 +239,15 @@ final class AppModel: ObservableObject {
         if self[keyPath: keyPath] != value { self[keyPath: keyPath] = value }
     }
 
+    /// 동기화 바퀴의 방 목록 다시 읽기: 값이 바뀔 때만 게시하고, 공유 시트 방 목록은 **매번** 다시 맞춘다. 공유 대상은 방 목록만이 아니라
+    /// 방 순서(`localPrefs.roomOrder`) · 초대 목록(`listedRooms`)에도 달려 있다 — 종전에는 매 바퀴의 `rooms` 대입이 `didSet` 으로 맞췄다
+    /// (#1029 제안 2 첫 판이 이 경로를 끊어 `testShareTargetsArePublishedInListOrderForTheExtension` 이 잡았다). 화면 게시와는 무관하다
+    /// (`publishShareTargets` 는 같은 값이면 아무것도 쓰지 않는다).
+    private func reloadRooms() throws {
+        try publish(\.rooms, deps.messageStore.rooms())
+        publishShareTargets()
+    }
+
     /// 그 방이 바뀌었다 — 방별 신호와 전역 신호를 함께 올린다.
     private func bumpRevision(_ room: RoomID) {
         roomRevisions[room, default: 0] += 1
@@ -913,7 +922,7 @@ final class AppModel: ObservableObject {
                 }
             }
             startup.mark("sync", at: deps.uptime())   // #836: 방 동기화·보낼 것 내보내기
-            try publish(\.rooms, deps.messageStore.rooms())
+            try reloadRooms()
             publish(\.reconnecting, false)
             if pending {
                 publish(\.phase, .needsEnrollment)
@@ -924,7 +933,7 @@ final class AppModel: ObservableObject {
                 // #715: 방 목록을 막 불러왔다 — 방 순서를 물을 때면(로그인·전면 복귀·새로고침 뒤, ≥60초) 따로 묻는다(이 바퀴를 기다리게 하지 않는다).
                 syncRoomOrderIfDue()
                 try await refreshExtrasLocked(transport)
-                try publish(\.rooms, deps.messageStore.rooms())
+                try reloadRooms()
                 publish(\.phase, haltedReasonFromRooms().map { .halted($0) } ?? .ready)
             }
         } catch RelayError.unauthorized {
