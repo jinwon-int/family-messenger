@@ -2401,8 +2401,10 @@ private fun MessageRow(
             agent -> Modifier.background(colors.agent.copy(alpha = 0.10f)).border(1.dp, colors.agent.copy(alpha = 0.35f), shape)
             else -> Modifier.background(colors.surface).border(colors.lineWidth, colors.stroke, shape)
         }
-        // #683 · #690 v2: 사람 말풍선의 허용 호스트(사이트 목록 hosts 합집합, 폴백 = x.com 계열) https 주소만 누를 수 있게(웹·iOS 와 같은 규칙).
-        // 에이전트 말풍선은 http·https 주소면 어떤 호스트든 링크(오너 2026-11-16, `TextLinks.agentLinks`).
+        // 에이전트 · 사람(내 글 포함) 말풍선은 http·https 주소면 어떤 호스트든 링크(`TextLinks.agentLinks` — 에이전트 오너 2026-11-16,
+        // 사람 #1033 오너 2026-12-11 「가족끼리 쓰는 채팅」). 서비스 봇(카드 · 번개장터 알림은 문자 · 모르는 판매자 글을 옮긴다)만
+        // 허용 호스트(사이트 목록 hosts 합집합, 폴백 = x.com 계열 — #683 · #690 v2)의 https 주소. 웹·iOS 와 같은 규칙.
+        // 미리보기 카드는 이와 상관없이 사이트 목록 안에서만 고른다.
         // 말풍선 글은 remember 로 캐시된다 — 그 안 클릭은 늘 최신 콜백(최신 목록·index)을 부르게.
         val latestOnAlertRef by rememberUpdatedState(onAlertRef)
         val body = remember(shown, m.text, agent, sites, opening, onAttachment != null, markdown != null) {
@@ -2412,7 +2414,7 @@ private fun MessageRow(
             else if (m.attachment) AnnotatedString(if (onAttachment == null) m.text else m.text + "\n" + (if (opening) Strings.attachmentOpening else Strings.attachmentTapHint))
             else buildAnnotatedString {
                 append(shown)
-                val found = if (agent) TextLinks.agentLinks(shown) else sites.links(shown)
+                val found = if (AgentActors.isServiceDevice(m.sender)) sites.links(shown) else TextLinks.agentLinks(shown)
                 for (link in found) {
                     addLink(LinkAnnotation.Url(link.url, TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))), link.start, link.end)
                 }

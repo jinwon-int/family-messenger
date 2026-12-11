@@ -67,44 +67,26 @@ final class InlineMarkdownTests: XCTestCase {
         XCTAssertEqual(InlineMarkdown.segments(source).map(\.text).joined(), "굵게 일반 기울임 코드")
     }
 
-    // MARK: 사람 말풍선의 서식 글(전달·붙여넣은 에이전트 보고서) — 링크는 사람 규칙(#690) 그대로
+    // MARK: 사람 말풍선의 서식 글(전달·붙여넣은 에이전트 보고서) — 에이전트 글과 같은 링크 규칙(#1033)
 
-    private let xOnly: Set<String> = ["x.com"]
-
-    func testPersonMarkdownLinkToAllowedHostStaysLink() {
-        XCTAssertEqual(InlineMarkdown.segments("[글](https://x.com/a/status/1)", personHosts: xOnly),
-                       [S(text: "글", link: URL(string: "https://x.com/a/status/1"))])
+    /// #1033: 사람 말풍선도 에이전트 규칙 — `[글자](주소)` · 글 속 주소는 호스트와 상관없이 http·https 면 링크, 다른 스킴은 글자만.
+    func testPersonMarkdownUsesTheAgentLinkRule() {
+        XCTAssertEqual(InlineMarkdown.segments("[PR](https://github.com/o/r/pull/1) 끝"),
+                       [S(text: "PR", link: URL(string: "https://github.com/o/r/pull/1")), S(text: " 끝")])
+        let bare = InlineMarkdown.segments("**봐** https://github.com/x 와 http://192.168.0.10:8123/a")
+        XCTAssertEqual(bare.compactMap(\.link), [URL(string: "https://github.com/x")!, URL(string: "http://192.168.0.10:8123/a")!])
+        XCTAssertEqual(bare.map(\.text).joined(), "봐 https://github.com/x 와 http://192.168.0.10:8123/a")
+        XCTAssertTrue(InlineMarkdown.segments("[누르지 마](javascript:alert(1))").allSatisfy { $0.link == nil })
     }
 
-    func testPersonMarkdownLinkToOtherHostBecomesTextWithAddress() {
-        XCTAssertEqual(InlineMarkdown.segments("[PR](https://github.com/o/r/pull/1) 끝", personHosts: xOnly),
-                       [S(text: "PR (https://github.com/o/r/pull/1) 끝")])
-    }
-
-    /// 링크 글자 안 서식은 Apple 파서 몫(iOS 시뮬레이터에선 링크 안 `**` 가 굵게로 오지 않았다) — 여기서는 주소가 한 번만 붙고 링크가 풀리는지만 본다.
-    func testPersonStyledLinkAddsAddressOnce() {
-        let segments = InlineMarkdown.segments("[**굵게** 글](https://example.com/)", personHosts: xOnly)
-        XCTAssertEqual(segments.map(\.text).joined(), "굵게 글 (https://example.com/)")
-        XCTAssertTrue(segments.allSatisfy { $0.link == nil })
-    }
-
-    /// #1029: 에이전트 글의 구간은 한 번만 해석해 기억한다 — 기억해 둔 결과가 종전 계산과 같고, 사람 말풍선(허용 호스트)은 그 결과를 쓰지 않는다.
-    func testAgentSegmentsAreMemoizedAndMatchTheUncachedOnes() {
+    /// #1029: 구간은 한 번만 해석해 기억한다 — 기억해 둔 결과가 종전 계산과 같다(에이전트 · 사람 서식 글 공용, #1033).
+    func testSegmentsAreMemoizedAndMatchTheUncachedOnes() {
         let sources = ["그냥 글자", "**굵게** 가 *italic* 나 `code iIl1` 다 ~~취소~~", "[링크 글자](https://example.com) 끝",
                        "대시보드 http://100.64.0.1:8080/status 확인", "`https://example.org` 코드", "3 * 4"]
         for round in 0..<2 {   // 두 번째 바퀴는 캐시에서 온다
             for source in sources {
-                XCTAssertEqual(InlineMarkdown.segments(source), InlineMarkdown.segmentsUncached(source, personHosts: nil), "round \(round): \(source)")
+                XCTAssertEqual(InlineMarkdown.segments(source), InlineMarkdown.segmentsUncached(source), "round \(round): \(source)")
             }
         }
-        // 같은 글이라도 사람 말풍선은 허용 호스트 규칙을 따른다(에이전트 결과를 돌려주지 않는다).
-        let link = "[링크 글자](https://example.com) 끝"
-        XCTAssertNotNil(InlineMarkdown.segments(link).first?.link)
-        XCTAssertTrue(InlineMarkdown.segments(link, personHosts: xOnly).allSatisfy { $0.link == nil })
-    }
-
-    func testPersonBareURLOnlyAllowedHostIsLink() {
-        XCTAssertEqual(InlineMarkdown.segments("**봐** https://github.com/x 와 https://x.com/a", personHosts: xOnly),
-                       [S(text: "봐", bold: true), S(text: " https://github.com/x 와 "), S(text: "https://x.com/a", link: URL(string: "https://x.com/a"))])
     }
 }

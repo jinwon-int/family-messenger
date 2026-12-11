@@ -103,24 +103,41 @@ final class ServiceLinksTests: XCTestCase {
         XCTAssertNotNil(ServiceLinks.allowedURL("https://x.com/a/status/1"))  // 기본(서비스 봇) 집합에도 포함
     }
 
+    // MARK: 사람 말풍선 평문 (#1033)
+
+    /// 사람 말풍선은 에이전트 규칙 — 사이트 목록 밖 호스트 · http · 포트도 링크(밑줄), 다른 스킴은 글자 그대로. 글자는 원문 그대로.
+    func testPersonPlainTextLinksAnyHttpURL() {
+        let text = "이거 봐 https://www.coupang.com/vp/products/123?itemId=4. 그리고 http://192.168.0.10:8123/lovelace 도"
+        let value = ServiceLinks.anyAttributed(text)
+        XCTAssertEqual(String(value.characters), text)
+        let linked = value.runs.compactMap { $0.link }.map { $0.absoluteString }
+        XCTAssertEqual(linked, ["https://www.coupang.com/vp/products/123?itemId=4", "http://192.168.0.10:8123/lovelace"])
+        for run in value.runs where run.link != nil { XCTAssertEqual(run.underlineStyle, .single) }
+        for bad in ["javascript:alert(1)", "data:text/html,hi", "file:///etc/passwd"] {
+            XCTAssertTrue(ServiceLinks.anyAttributed("a \(bad) b").runs.allSatisfy { $0.link == nil }, bad)
+        }
+        // 서비스 봇 규칙(`attributed(_:hosts:)`)은 그대로 — 사이트 목록 밖 호스트는 글.
+        XCTAssertTrue(ServiceLinks.attributed("https://www.coupang.com/vp/products/123").runs.allSatisfy { $0.link == nil })
+    }
+
     // MARK: 사이트 목록 v2 (#690)
 
     func testFallbackHostsAreV1() {
-        XCTAssertEqual(ServiceLinks.personHosts(.fallback), ServiceLinks.xHosts)
+        XCTAssertEqual(PreviewSites.fallback.linkHosts, ServiceLinks.xHosts)
         XCTAssertEqual(ServiceLinks.serviceHosts(.fallback), ServiceLinks.hosts)
         XCTAssertEqual(ServiceLinks.hosts, ServiceLinks.instagramHosts.union(ServiceLinks.xHosts))
-        XCTAssertTrue(ServiceLinks.links(in: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", hosts: ServiceLinks.personHosts(.fallback)).isEmpty,
+        XCTAssertTrue(ServiceLinks.links(in: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", hosts: PreviewSites.fallback.linkHosts).isEmpty,
                       "목록을 받기 전엔 v1 그대로 — YouTube 는 글")
     }
 
     func testPersonHostsAreUnionOfAllSitesIncludingLinkOnly() {
         let text = "스레드 https://www.threads.net/t/AbC 로이터 https://www.reuters.com/world/asia/ 영상 https://youtu.be/dQw4w9WgXcQ "
             + "기사 https://n.news.naver.com/article/001/0012345678 인스타 https://www.instagram.com/p/A/ 위키 https://ko.wikipedia.org/wiki/A"
-        let person = ServiceLinks.personHosts(.contractV2)
+        let person = PreviewSites.contractV2.linkHosts
         XCTAssertEqual(ServiceLinks.links(in: text, hosts: person).map { $0.url.absoluteString },
                        ["https://www.threads.net/t/AbC", "https://www.reuters.com/world/asia/", "https://youtu.be/dQw4w9WgXcQ",
                         "https://n.news.naver.com/article/001/0012345678", "https://ko.wikipedia.org/wiki/A"],
-                       "링크만 사이트(Threads·Reuters)도 링크, 인스타그램은 사람 말풍선에서 글")
+                       "링크만 사이트(Threads·Reuters)도 목록에 든다, 인스타그램은 목록 밖")
         XCTAssertEqual(String(ServiceLinks.attributed(text, hosts: person).characters), text)
         for host in ["threads.com", "www.threads.com", "threads.net", "reuters.com", "github.com", "www.bbc.co.uk", "en.m.wikipedia.org", "x.com"] {
             XCTAssertNotNil(ServiceLinks.allowedURL("https://\(host)/a", hosts: person), host)
@@ -134,7 +151,7 @@ final class ServiceLinksTests: XCTestCase {
     }
 
     func testV2HostsStillRejectHttpUserInfoPortsAndLookalikes() {
-        let person = ServiceLinks.personHosts(.contractV2)
+        let person = PreviewSites.contractV2.linkHosts
         for bad in [
             "http://www.youtube.com/watch?v=dQw4w9WgXcQ",
             "https://youtube.com.evil.example/watch",

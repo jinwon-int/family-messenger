@@ -1,7 +1,7 @@
 // 말풍선의 링크(#683) — 웹 web/hande/service-links.js · iOS App/ServiceLinks.swift 와 같은 규칙.
-// https · 사용자 정보/포트 없음 · 호스트 정확히 일치(소문자) · 주소 끝 문장부호는 뺀다. 사람 말풍선은 허용 호스트만 링크로 바꾸고
-// (v2 #690: 릴레이 사이트 목록의 hosts 합집합 — `PreviewSites.Registry.linkHosts`, 못 받으면 폴백 = `xHosts`),
-// 에이전트 말풍선은 호스트 제한 없는 `agentLinks`(오너 2026-11-16). android.* 없음 → JVM 테스트(`TextLinksTest`).
+// 서비스 봇 말풍선(`links`): https · 사용자 정보/포트 없음 · 호스트 정확히 일치(소문자) · 주소 끝 문장부호는 뺀다 — 허용 호스트만
+// (v2 #690: 릴레이 사이트 목록의 hosts 합집합 — `PreviewSites.Registry.linkHosts`, 못 받으면 폴백 = `xHosts`). 미리보기 카드 대상도 이 규칙.
+// 에이전트 · 사람 말풍선은 호스트 제한 없는 `agentLinks`(에이전트 오너 2026-11-16, 사람 #1033 2026-12-11). android.* 없음 → JVM 테스트(`TextLinksTest`).
 package com.seoyoon_family.hande.core
 
 import java.net.URI
@@ -40,7 +40,7 @@ object TextLinks {
         return found
     }
 
-    // ---- 에이전트 말풍선(오너 2026-11-16 「에이전트가 주는 url 은 어떤 주소든 링크로」) ----
+    // ---- 에이전트 · 사람 말풍선(오너 2026-11-16 「에이전트가 주는 url 은 어떤 주소든 링크로」, 사람 #1033) ----
     // 호스트 목록 없이 http·https 주소면 모두 링크(포트 허용 — 노드 내부 주소 `http://100.x.y.z:8080` 같은 것).
     // 사용자 정보가 붙은 주소(`https://id@host`)도 링크(오너 2026-11-16 「말 그대로 어떤 주소든」). 막는 것은 다른 스킴(후보 정규식이
     // http(s) 만 잡는다)과 호스트 없는 주소뿐.

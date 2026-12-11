@@ -158,8 +158,8 @@ PageUp/PageDown·Esc 를 먼저 써 버려 SwiftUI 단축키만으로는 Home �
 Core `Agent/TextMemo.swift` 가 글 → 결과를 기억한다(순수 함수만: 글이 같으면 결과가 같다). 화면 구조·스크롤 로직은 그대로다.
 
 - 적용: `AgentMarkdown.parse`(`blocks`) · `isReport`(`report`) · `hasMarkdown`(`markdown`) · `AgentSkills.split`(`skills`) ·
-  `AgentApproval.request`(`approval`) · `resolution`(`resolution`) · 화면의 `InlineMarkdown.segments`(`inline` — 에이전트 글만.
-  사람 말풍선의 서식 글은 허용 호스트에 따라 결과가 달라 종전대로 계산).
+  `AgentApproval.request`(`approval`) · `resolution`(`resolution`) · 화면의 `InlineMarkdown.segments`(`inline` — 에이전트 글과
+  사람 말풍선의 서식 글 공용. 둘이 같은 링크 규칙이 된 #1033 부터).
 - 열쇠 = 글의 UTF-8 바이트(정준 등가 NFC/NFD 를 같은 글로 보지 않는다 — 결과가 바이트를 따른다).
 - 한도: 캐시마다 두 세대, 세대당 1,024건 또는 열쇠 1 MiB. 넘으면 오래 안 쓴 세대를 버린다(최근에 쓴 글은 남는다).
 - 계측: 「진단 기록 복사」 머리에 한 줄. 숫자와 캐시 이름만(글 내용 없음).
