@@ -262,4 +262,20 @@ final class AgentStringsTests: XCTestCase {
         XCTAssertEqual(Strings.senderLabel(device: "insta-bot"), "📷 인스타 알림")
         XCTAssertEqual(Strings.roomLabel("insta-news"), "📷 인스타 새 글")
     }
+
+    /// #1039(§10.1 · §10.6): 관리번호 · 「답변 필요 N」 · 「오래됨」 — 웹 strings.choices.qLabel · rooms.answerBadgeCount · choices.stale 와 같은 말.
+    func testQuestionNumberStrings() {
+        XCTAssertEqual(Strings.questionNumber(4821), "Q4821")
+        XCTAssertEqual(Strings.answerNeededPill(count: 1), "답변 필요")
+        XCTAssertEqual(Strings.answerNeededPill(count: 3), "답변 필요 3")
+        XCTAssertEqual(Strings.turnStale, "오래됨")
+    }
+
+    /// #1039(§10.3): 직접 답변 「답 쓰기」의 답장은 요약이 `[직접 답변] 질문` 인 번호 인용이고, 보통 답장 띠와 같은 꼴로 읽힌다.
+    func testAskReplyComposesNumberedQuote() {
+        let body = AgentChoices.composeQuoted(name: "에이전트", seq: 4822, question: .ask("처리 상태를 알려 주세요."), body: "접수 완료")
+        XCTAssertEqual(body, "> 에이전트 #4822: [직접 답변] 처리 상태를 알려 주세요.\n\n접수 완료")
+        XCTAssertEqual(ReplyQuote.parse(body)?.seq, 4822)
+        XCTAssertEqual(ReplyQuote.visibleText(body), "접수 완료")
+    }
 }

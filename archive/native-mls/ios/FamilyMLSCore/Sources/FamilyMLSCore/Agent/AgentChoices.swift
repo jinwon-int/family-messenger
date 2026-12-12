@@ -439,10 +439,16 @@ public struct AgentChoices: Equatable {
             let choices = parse(record.body)
             return (choices, maybeQuestion(record.body) && (choices != nil || askLine(record.body) != nil))
         }
+        // §10(#1039): 시작 시점 이후 에이전트 질문·알림 봇 질문은 방 전체를 한 번 훑어 정한다(여러 질문 열림 · 번호로 답 묶기).
+        let multi = simulate(records, askers: askers)
         var result: [Int64: Card] = [:]
         for (index, record) in records.enumerated() {
             guard let choices = scanned[index].choices else { continue }
-            result[record.seq] = card(choices, at: index, in: records, myDevice: myDevice, isQuestion: { scanned[$0].question })
+            if inMulti(record, askers: askers) {
+                result[record.seq] = multiCard(choices, multi[index], in: records)
+            } else {
+                result[record.seq] = card(choices, at: index, in: records, myDevice: myDevice, isQuestion: { scanned[$0].question })
+            }
         }
         return result
     }
@@ -537,18 +543,25 @@ public struct AgentChoices: Equatable {
     /// 방의 **가장 최근 질문** 글(글·첨부만 본다 — 시스템 줄·복호화 실패 제외)의 카드가 `open`(§9.1)이면 그 요약, 아니면 nil.
     /// 마지막 글이 아니어도 된다(#1009) — 오너가 답하거나(카드·손으로 친 번호) 「답변 안 함」을 보내거나 새 질문이 오면 nil 이 된다.
     /// 시작 시점(§9.5) 전의 질문은 옛 §7: 마지막 저장 글일 때만.
+    /// §10(#1039): 열린 질문이 여럿이면 **가장 오래된** 것(`openTurns` 의 첫째)이 선택 카드일 때의 요약.
     public static func roomAnswer(_ records: [MessageRecord], roster: AgentRoster, myDevice: DeviceID,
                                   serviceActors: Set<String> = []) -> RoomAnswer? {
-        latestOpen(records, askers: Askers(roster: roster, myDevice: myDevice, serviceActors: serviceActors))?.answer
+        guard case .choice(_, let answer)? = openTurns(records, roster: roster, myDevice: myDevice,
+                                                       serviceActors: serviceActors).first?.turn else { return nil }
+        return answer
     }
 
     /// 방 목록 「답변 필요」 — 직접 답변(§7.1 · §9.3, 리디자인 4차-3 결정 4 · #954, 공유 벡터 `stickyRoomListAsk`, 웹 `roomAskNeeded` 와 같은 답).
     /// 방의 가장 최근 질문 글(에이전트·알림 전용 서비스 봇의 글, 내 글 아님)에 「직접 답변」 블록(`AgentMarkdown.Block.ask`, #913)이 있고
     /// 아직 열려 있으면 첫 블록의 질문 — 스킬 줄(#834)을 떼고 연속 공백(스페이스·탭·줄바꿈)을 한 칸으로 줄인 한 줄. 아니면 nil.
     /// 열린 카드(§7 `roomAnswer`)가 앞선다 — 호출 쪽이 카드를 먼저 본다. 내 글(텍스트·첨부 — 「답변 안 함」 포함)이나 새 질문이 오면 nil 이 된다.
+    /// §10(#1039): 가장 오래된 열린 차례가 직접 답변이면 그 질문. §9 질문은 같은 글의 카드와 따로 본다(카드가 먼저인 것은 호출 쪽 순서).
     public static func roomAsk(_ records: [MessageRecord], roster: AgentRoster, myDevice: DeviceID,
                                serviceActors: Set<String> = []) -> String? {
-        latestOpen(records, askers: Askers(roster: roster, myDevice: myDevice, serviceActors: serviceActors))?.ask
+        guard let first = openTurns(records, roster: roster, myDevice: myDevice, serviceActors: serviceActors).first else { return nil }
+        if case .ask(_, let question) = first.turn { return question }
+        guard !first.multi else { return nil }
+        return latestOpen(records, askers: Askers(roster: roster, myDevice: myDevice, serviceActors: serviceActors))?.ask
     }
 
     /// 방의 열린 「내 차례」 하나(리디자인 4차 1b · #954 조각 ④ — 웹 `openTurn` 과 같은 답). 카드·도크가 함께 쓴다.
@@ -569,13 +582,10 @@ public struct AgentChoices: Equatable {
 
     /// 새 판정은 없다: 열린 카드(§7 `roomAnswer`)가 먼저, 없으면 직접 답변(§7.1 `roomAsk`). 둘 다 방의 가장 최근 질문 글에만
     /// 생기므로 방당 많아야 하나다(§9.1). 없으면 nil.
+    /// §10(#1039): 열린 차례가 여럿이면 가장 오래된 것. 목록 전체는 `openTurns`.
     public static func openTurn(_ records: [MessageRecord], roster: AgentRoster, myDevice: DeviceID,
                                 serviceActors: Set<String> = []) -> Turn? {
-        guard let latest = latestOpen(records, askers: Askers(roster: roster, myDevice: myDevice, serviceActors: serviceActors))
-        else { return nil }
-        if let answer = latest.answer { return .choice(seq: latest.seq, answer: answer) }
-        if let question = latest.ask { return .ask(seq: latest.seq, question: question) }
-        return nil
+        openTurns(records, roster: roster, myDevice: myDevice, serviceActors: serviceActors).first?.turn
     }
 
     /// 선택지 글 seq → 상태(`cards` 의 상태만).

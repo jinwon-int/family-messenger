@@ -19,6 +19,8 @@ struct RoomListView: View {
     @State private var answers: [RoomID: AgentChoices.RoomAnswer] = [:]
     /// §7.1(#954) · §9.3: 열린 카드가 없고 가장 최근 질문이 「직접 답변」으로 묻는 방 → 첫 질문 한 줄(같은 「답변 필요」 알약 + `직접 답변 · 질문`).
     @State private var asks: [RoomID: String] = [:]
+    /// #1039(§10.6): 방마다 열린 질문 수 — 2 이상이면 「답변 필요 N」.
+    @State private var answerCounts: [RoomID: Int] = [:]
     /// #549: 「↕ 순서」 모드(웹 한데 `orderEditing`) — 행마다 ▲▼, ≡ 끌기, 행 탭으로 방이 열리지 않음. 시스템 `편집` 대신 이 버튼이 켠다.
     @State private var editMode: EditMode = .inactive
     @Environment(\.hande) private var p
@@ -176,6 +178,7 @@ struct RoomListView: View {
                                         answer: answers[room.room],
                                         // §7.1(#954): 카드가 없을 때만 — 직접 답변도 같은 자리·같은 우선순위.
                                         ask: asks[room.room],
+                                        answerCount: answerCounts[room.room] ?? 1,
                                         // 4차 1a(#954 ⑤): 왼쪽 표지 = 누구 방인지(에이전트 1:1 · 사람 · 서비스 봇).
                                         kind: RoomBoard.kind(glance, serviceActors: Set(Strings.serviceNames.keys)))
                 Group {
@@ -331,21 +334,26 @@ extension RoomListView {
         var next: [RoomID: RoomGlance] = [:]
         var nextAnswers: [RoomID: AgentChoices.RoomAnswer] = [:]
         var nextAsks: [RoomID: String] = [:]
+        var nextCounts: [RoomID: Int] = [:]
         let services = Set(Strings.serviceNames.keys)   // 플릿 알림 ok/hold 도 답할 카드다(§6.1)
         for room in model.listedRooms {
             let records = model.messages(room: room.room).map(\.record)
             next[room.room] = RoomGlance.make(records, roster: model.agentRoster)
             // §7.1(#954): 열린 카드가 먼저 — 카드가 없을 때만 직접 답변을 본다(웹 `roomAnswerNeeded ?? roomAskNeeded` = Core `openTurn`).
             // #1009(§9.4): 방의 가장 최근 질문을 본다(마지막 글이 아닐 수 있다) — 타임라인은 한 번만 거슬러 훑는다.
-            switch AgentChoices.openTurn(records, roster: model.agentRoster, myDevice: model.deviceId, serviceActors: services) {
+            // #1039(§10.6): 열린 질문이 여럿이면 미리보기는 **가장 오래된** 것(묻힌 것이 먼저 보이게), 알약은 「답변 필요 N」.
+            let turns = AgentChoices.openTurns(records, roster: model.agentRoster, myDevice: model.deviceId, serviceActors: services)
+            switch turns.first?.turn {
             case .choice(_, let answer)?: nextAnswers[room.room] = answer
             case .ask(_, let question)?: nextAsks[room.room] = question
             case nil: break
             }
+            if !turns.isEmpty { nextCounts[room.room] = turns.count }
         }
         glances = next
         answers = nextAnswers
         asks = nextAsks
+        answerCounts = nextCounts
     }
 }
 
@@ -373,6 +381,8 @@ struct CampfireCard: View {
     var answer: AgentChoices.RoomAnswer? = nil
     /// §7.1(#954): 카드 없이 「직접 답변」으로 물은 질문(한 줄) — `answer` 가 없을 때만 같은 알약 + 미리보기 자리 `직접 답변 · 질문`.
     var ask: String? = nil
+    /// #1039(§10.6): 열린 질문 수 — 2 이상이면 알약이 「답변 필요 N」.
+    var answerCount = 1
     /// 4차 1a(#954 ⑤): 왼쪽 표지 종류(`RoomBoard.kind`).
     var kind: RoomBoard.Kind = .person
     @Environment(\.hande) private var p
@@ -397,7 +407,8 @@ struct CampfireCard: View {
                 previewText
             }
             Spacer(minLength: 0)
-            RoomStatusCell(status: status, closed: room.haltedReason == SyncHaltReason.roomClosed, last: glance.last?.receivedAt)
+            RoomStatusCell(status: status, closed: room.haltedReason == SyncHaltReason.roomClosed, last: glance.last?.receivedAt,
+                           answerCount: answerCount)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
@@ -522,6 +533,8 @@ struct RoomStatusCell: View {
     var closed = false
     /// 마지막 글 시각. 없으면 시각 칸이 없다.
     var last: Date? = nil
+    /// #1039(§10.6): 열린 질문 수 — 2 이상이면 「답변 필요 N」.
+    var answerCount = 1
     @Environment(\.hande) private var p
 
     var body: some View {
@@ -562,7 +575,7 @@ struct RoomStatusCell: View {
 
     /// 「답변 필요」 — 불 채움 알약(`TurnPill` 과 같은 면 · 글자색, 12/700 · 높이 20), 밤·낮불 공통.
     private var answerPill: some View {
-        Text(Strings.answerNeededPill)
+        Text(Strings.answerNeededPill(count: answerCount))
             .font(.system(size: 12, weight: .bold))
             .foregroundStyle(p.onEmber)
             .padding(.horizontal, 8)

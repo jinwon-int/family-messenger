@@ -492,7 +492,9 @@ v2 는 에이전트가 머리줄로 표시한 블록을 그대로 카드로 만�
 
 - **웹**(#1039 첫 구현): `agent-choices.js` `quoteRef` · `composeQuoted` · `supersedeOf` · `questionStates` · `roomQuestions` · `openTurns`(화면용 — §9 질문 포함, key·`multi`) ·
   `choiceStatesOf`(방 전체를 한 번 훑는 카드 상태), `ui.js` 카드 머리 `Q<seq>` · 여러 줄 도크 · 「답변 필요 N」. 웹 배포는 별도 승인.
-- iOS(TestFlight 별도 승인) → Android(고7 설치 별도 승인)가 같은 벡터로 뒤따른다. 그 전까지 두 앱은 §9 다(§10.9).
+- **iOS**(#1039): Core `AgentChoices.multiStates` · `openTurns` · `quoteRef` · `composeQuoted` · `supersede`(`AgentChoicesMulti.swift`, 같은 벡터 5묶음) — `cards` · `roomAnswer` · `roomAsk` · `openTurn` 은 그 위에.
+  화면: 카드 머리 `Q<seq>`, [보내기]·[답변 안 함] 번호 인용, 직접 답변 「답 쓰기」는 앱 답장 띠(`ReplyTarget.askQuestion`), 도크 여러 줄(카드마다 화면 위치), 목록 「답변 필요 N」. TestFlight 는 별도 승인.
+- Android(고7 설치 별도 승인)가 같은 벡터로 뒤따른다. 그 전까지 Android 는 §9 다(§10.9).
 - 공유 벡터 `quoteCompose` 사례의 입력은 `{sender, seq, question, body}` — `name` 은 사례 이름이다(처음 판은 입력 이름이 `name` 을 덮어써 사례 이름이 없었다).
 - 에이전트 쪽(ccc-node#3120): 번호로 답 읽기 · `[답장 대상 …]` 블록 안은 선택·승인이 아님 · 「대체」 쓰기 · 미답 질문 대장 · 브리지 메뉴(`answer_menu.py`)가 글 앞 인용 줄을
   떼고 읽기. 에이전트 규칙은 번호 없는 답도 받으므로 앱보다 먼저 들어가도 된다.
