@@ -595,6 +595,8 @@ struct AgentChoicesCard: View {
     var elsewhere = false
     /// [답변 안 함](#1009, 규격 §9.2): 방 화면이 `답변 안 함` 한 줄을 [보내기]와 같은 전송 경로로 보낸다.
     var dismiss: () -> Void = {}
+    /// #1039(§10.6): §10 질문의 관리번호 — 머리에 `Q<seq>`. nil = §9 질문.
+    var number: Int64? = nil
     @Environment(\.hande) private var p
 
     var body: some View {
@@ -649,7 +651,7 @@ struct AgentChoicesCard: View {
     private var openCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             TurnHead(kind: Strings.turnKind(choices.mode, service: service),
-                     who: asker.map { service ? Strings.turnConfirmWho($0) : Strings.turnChooseWho($0) })
+                     who: asker.map { service ? Strings.turnConfirmWho($0) : Strings.turnChooseWho($0) }, number: number)
             VStack(spacing: 0) {
                 ForEach(Array(choices.items.enumerated()), id: \.element.number) { index, item in
                     if index > 0 {
@@ -754,12 +756,21 @@ struct TurnPill: View {
 struct TurnHead: View {
     let kind: String
     var who: String? = nil
+    /// #1039(§10.6): §10 질문의 관리번호(질문 글의 릴레이 seq) — 머리에 `Q<seq>`. nil = 표시 없음(§9 질문).
+    var number: Int64? = nil
     @Environment(\.hande) private var p
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 TurnPill()
                 Text(kind).font(.subheadline.weight(.semibold)).foregroundStyle(p.ink).lineLimit(1)
+                if let number {
+                    Text(Strings.questionNumber(number))
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(p.inkDim)
+                        .lineLimit(1)
+                        .accessibilityIdentifier("turn-q")
+                }
             }
             if let who {
                 Text(who).font(.caption).foregroundStyle(p.inkDim)
@@ -856,11 +867,13 @@ struct AgentAskCard: View {
     /// [답변 안 함](#1009, 규격 §9.2): 방 화면이 `답변 안 함` 한 줄을 평소 전송 경로로 보낸다.
     var dismiss: () -> Void = {}
     let write: () -> Void
+    /// #1039(§10.6): §10 질문의 관리번호 — 머리에 `Q<seq>`. nil = §9 질문.
+    var number: Int64? = nil
     @Environment(\.hande) private var p
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            TurnHead(kind: Strings.turnAskKind, who: asker.map { Strings.turnAskWho($0) })
+            TurnHead(kind: Strings.turnAskKind, who: asker.map { Strings.turnAskWho($0) }, number: number)
             Text(question).bold().underline()
                 .foregroundStyle(p.ink)
                 .fixedSize(horizontal: false, vertical: true)
@@ -885,27 +898,61 @@ struct AgentAskCard: View {
 
 /// 입력창 위 「내 차례」 도크: 열린 카드가 타임라인 보이는 칸 밖일 때만(방 화면이 `TurnCardSpan` 으로 판정). 표지 + 한 줄 요약 +
 /// 「질문으로 가기」(그 카드로 스크롤).
-struct TurnDock: View {
+/// 도크 한 줄(#1039 §10.6): 그 질문의 seq · 요약 · 관리번호(§10 질문만) · 7일 넘음.
+struct TurnDockRow: Equatable, Identifiable {
+    let seq: Int64
     let summary: String
-    let jump: () -> Void
+    var number: Int64? = nil
+    var stale = false
+    var id: Int64 { seq }
+}
+
+struct TurnDock: View {
+    /// 화면 밖에 있는 열린 차례들 — 오래된 것 먼저(#1039 §10.6: 열린 질문이 여럿이면 쌓는다).
+    let rows: [TurnDockRow]
+    /// 「질문으로 가기」: 그 질문 글의 seq.
+    let jump: (Int64) -> Void
     @Environment(\.hande) private var p
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(alignment: .top, spacing: 8) {
             TurnPill()
-            Text(summary)
-                .font(.footnote)
-                .foregroundStyle(p.ink)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Button(Strings.turnDockJump, action: jump)
-                .buttonStyle(.borderless)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(p.agentText)
-                .frame(minHeight: 32)
-                .fixedSize()
-                .accessibilityIdentifier("turn-dock-jump")
+                .padding(.top, 6)
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(rows) { row in
+                    HStack(spacing: 6) {
+                        if let number = row.number {
+                            Text(Strings.questionNumber(number))
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(p.inkDim)
+                                .fixedSize()
+                                .accessibilityIdentifier("turn-dock-q")
+                        }
+                        Text(row.summary)
+                            .font(.footnote)
+                            .foregroundStyle(p.ink)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if row.stale {
+                            Text(Strings.turnStale)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(p.inkDim)
+                                .padding(.horizontal, 6)
+                                .overlay(Capsule().stroke(p.inkDim, lineWidth: p.lineWidth))
+                                .fixedSize()
+                                .accessibilityIdentifier("turn-stale")
+                        }
+                        Button(Strings.turnDockJump) { jump(row.seq) }
+                            .buttonStyle(.borderless)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(p.agentText)
+                            .frame(minHeight: 32)
+                            .fixedSize()
+                            .accessibilityIdentifier("turn-dock-jump")
+                    }
+                }
+            }
         }
         .padding(.leading, 10)
         .padding(.trailing, 6)

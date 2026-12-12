@@ -71,6 +71,12 @@ extension Strings {
     /// 번호 목록 표시(오름차순·중복 없음): [3, 1] → 「1, 3」.
     // #870(AGENT-CHOICES §7): 방 목록 「답변 필요」 — 웹 strings.rooms.answerBadge / answerPreview 와 같은 문구.
     static let answerNeededPill = "답변 필요"
+    /// #1039(§10.6): 열린 질문이 여럿이면 「답변 필요 N」(웹 strings.rooms.answerBadgeCount).
+    static func answerNeededPill(count: Int) -> String { count >= 2 ? "\(answerNeededPill) \(count)" : answerNeededPill }
+    /// #1039(§10.1): 질문 관리번호 — 질문 글의 릴레이 seq(웹 strings.choices.qLabel).
+    static func questionNumber(_ seq: Int64) -> String { "Q\(seq)" }
+    /// #1039(§10.6): 7일 넘게 열린 질문 — 도크에 표시만 한다(자동으로 닫지 않는다).
+    static let turnStale = "오래됨"
     /// 한 줄 말줄임이라 짧은 머리(모드·개수)를 앞에 둔다: 「하나만 선택 · 3개 · 1. (권장) A안」.
     static func answerNeededPreview(_ a: AgentChoices.RoomAnswer) -> String {
         "\(a.mode == .many ? "여러 개 선택" : "하나만 선택") · \(a.count)개 · \(a.number). \(a.label)"

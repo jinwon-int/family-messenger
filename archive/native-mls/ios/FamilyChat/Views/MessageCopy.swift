@@ -63,6 +63,8 @@ struct ReplyTarget: Equatable {
     var seq: Int64? = nil
     /// 답할 글(보이는 본문 — 인용 머리 뺀 것).
     let original: String
+    /// #1039(§10.3): §10 직접 답변 질문의 「답 쓰기」 — 보낼 때 요약을 `[직접 답변] <질문>` 으로 싣는다(`AgentChoices.composeQuoted`). nil = 보통 답장.
+    var askQuestion: String? = nil
     var snippet: String { ReplyQuote.snippet(of: original) }
 }
 

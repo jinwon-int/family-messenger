@@ -657,3 +657,156 @@ final class AgentChoicesTests: XCTestCase {
         XCTAssertNil(AgentChoices.roomAnswer([], roster: roster, myDevice: me))
     }
 }
+
+// MARK: - §10 질문 관리번호 · 여러 질문 열림(#1039) — 공유 벡터 multiState · multiRoomList · quoteRef · quoteCompose · supersede
+
+extension AgentChoicesTests {
+    /// §10 벡터의 글 → 기록. seq 는 벡터의 `seq`(질문 번호로 쓰인다), 없으면 겹치지 않는 임시 번호. 보낸 기기는 `sender`/`isAgent`/`isService`/`isMe` 로
+    /// 정한다 — 에이전트 두 대(`agent-a`·`agent-b`)는 같은 actor(`bot`)의 다른 기기라 「대체」의 같은 보낸 사람(기기) 판정을 가른다.
+    private func multiRecord(_ index: Int, _ raw: [String: Any]) throws -> MessageRecord {
+        let seq = (raw["seq"] as? NSNumber).map { $0.int64Value } ?? Int64(1_000_000 + index)
+        let device: DeviceID
+        if raw["isMe"] as? Bool == true { device = me }
+        else if raw["isService"] as? Bool == true { device = "fleet-bot" }
+        else if raw["isAgent"] as? Bool == true { device = (raw["sender"] as? String) == "agent-b" ? "bot-beta" : "bot-alpha" }
+        else { device = other }
+        let kind: MessageRecord.Kind
+        switch raw["kind"] as? String {
+        case "text": kind = .text
+        case "attachment": kind = .attachment
+        case "system": kind = .system
+        default: throw fixtureError("unknown vector entry kind \(String(describing: raw["kind"]))")
+        }
+        let millis = (raw["ts"] as? NSNumber)?.doubleValue
+        return MessageRecord(room: "family-acc", seq: seq, senderDevice: device, clientId: "c\(seq)", kind: kind,
+                             body: (raw["body"] as? String) ?? "", attachment: nil,
+                             receivedAt: Date(timeIntervalSince1970: millis.map { $0 / 1000 } ?? 0), decryptedBy: .app)
+    }
+
+    func testMultiConstantsMatchVectors() throws {
+        let root = try loadRoot()
+        XCTAssertEqual((root["multiSince"] as? NSNumber)?.int64Value, AgentChoices.multiSinceMs)
+        XCTAssertEqual(AgentChoices.multiSince.timeIntervalSince1970 * 1000, Double(AgentChoices.multiSinceMs))
+        XCTAssertEqual((root["multiStaleMs"] as? NSNumber)?.doubleValue, AgentChoices.staleInterval * 1000)
+    }
+
+    func testMultiStateVectors() throws {
+        let root = try loadRoot()
+        let vectors = try XCTUnwrap(root["multiState"] as? [[String: Any]], "fixture must have a multiState array")
+        XCTAssertGreaterThanOrEqual(vectors.count, 40)
+        for raw in vectors {
+            let name = (raw["name"] as? String) ?? "?"
+            let entries = try XCTUnwrap(raw["entries"] as? [[String: Any]], "[\(name)] entries")
+            let records = try entries.enumerated().map { try multiRecord($0.offset, $0.element) }
+            let indexOf = Dictionary(uniqueKeysWithValues: records.enumerated().map { ($0.element.seq, $0.offset) })
+            let got = AgentChoices.multiStates(records, roster: roster, myDevice: me, serviceActors: ["fleet"])
+            let expected = try XCTUnwrap(raw["expected"] as? [[String: Any]], "[\(name)] expected")
+            XCTAssertEqual(got.count, expected.count, "[\(name)] number of §10 questions")
+            let cards = AgentChoices.cards(records, roster: roster, myDevice: me, serviceActors: ["fleet"])
+            for want in expected {
+                let index = try XCTUnwrap(int(want["index"]), "[\(name)] index")
+                let seq = records[index].seq
+                guard let result = got[seq] else { XCTFail("[\(name)] no state for index \(index)"); continue }
+                let state = (want["state"] as? String) ?? ""
+                switch (state, result.state) {
+                case ("open", .open), ("dismissed", .dismissed), ("superseded", .superseded), ("closed", .closed): break
+                case ("answered", .answered(let numbers)):
+                    let wantNumbers = (want["numbers"] as? [NSNumber])?.map(\.intValue)
+                    XCTAssertEqual(numbers, wantNumbers, "[\(name)] numbers at \(index)")
+                default: XCTFail("[\(name)] index \(index): expected \(state), got \(result.state)")
+                }
+                let wantBy = int(want["by"])
+                XCTAssertEqual(result.by.flatMap { indexOf[$0] }, wantBy, "[\(name)] by at \(index)")
+                // 같은 판정이 카드(선택 카드만)로도 나온다 — superseded·closed 는 .closed.
+                if let card = cards[seq] {
+                    switch (state, card.state) {
+                    case ("open", .open), ("dismissed", .dismissed), ("superseded", .closed), ("closed", .closed), ("answered", .answered): break
+                    default: XCTFail("[\(name)] card at \(index): expected \(state), got \(card.state)")
+                    }
+                }
+            }
+        }
+    }
+
+    func testMultiRoomListVectors() throws {
+        let root = try loadRoot()
+        let vectors = try XCTUnwrap(root["multiRoomList"] as? [[String: Any]], "fixture must have a multiRoomList array")
+        XCTAssertGreaterThanOrEqual(vectors.count, 8)
+        for raw in vectors {
+            let name = (raw["name"] as? String) ?? "?"
+            let entries = try XCTUnwrap(raw["entries"] as? [[String: Any]], "[\(name)] entries")
+            let records = try entries.enumerated().map { try multiRecord($0.offset, $0.element) }
+            let now = Date(timeIntervalSince1970: ((raw["now"] as? NSNumber)?.doubleValue ?? 0) / 1000)
+            let turns = AgentChoices.openTurns(records, roster: roster, myDevice: me, serviceActors: ["fleet"], now: now).filter(\.multi)
+            let expected = try XCTUnwrap(raw["expected"] as? [[String: Any]], "[\(name)] expected")
+            XCTAssertEqual(turns.count, expected.count, "[\(name)] count")
+            for (turn, want) in zip(turns, expected) {
+                let wantSeq = (want["seq"] as? NSNumber)?.int64Value
+                if let wantSeq { XCTAssertEqual(turn.turn.seq, wantSeq, "[\(name)] seq") }
+                XCTAssertEqual(turn.stale, want["stale"] as? Bool, "[\(name)] stale")
+                switch (want["kind"] as? String, turn.turn) {
+                case ("choice", .choice(_, let answer)):
+                    XCTAssertEqual(answer.mode == .one ? "one" : "many", want["mode"] as? String, "[\(name)] mode")
+                    XCTAssertEqual(answer.count, int(want["count"]), "[\(name)] count")
+                    XCTAssertEqual(answer.number, int(want["number"]), "[\(name)] number")
+                    XCTAssertEqual(answer.label, want["label"] as? String, "[\(name)] label")
+                case ("ask", .ask(_, let question)):
+                    XCTAssertEqual(question, want["ask"] as? String, "[\(name)] ask")
+                default: XCTFail("[\(name)] kind mismatch: \(String(describing: want["kind"])) vs \(turn.turn)")
+                }
+            }
+        }
+    }
+
+    func testQuoteRefVectors() throws {
+        let root = try loadRoot()
+        let vectors = try XCTUnwrap(root["quoteRef"] as? [[String: Any]], "fixture must have a quoteRef array")
+        XCTAssertGreaterThanOrEqual(vectors.count, 15)
+        for raw in vectors {
+            let text = try XCTUnwrap(raw["text"] as? String)
+            let want = try XCTUnwrap(raw["expected"] as? [String: Any])
+            let got = AgentChoices.quoteRef(text)
+            XCTAssertEqual(got.seq, (want["seq"] as? NSNumber)?.int64Value, "quoteRef seq: \(text.debugDescription)")
+            XCTAssertEqual(got.body, want["body"] as? String, "quoteRef body: \(text.debugDescription)")
+        }
+    }
+
+    func testQuoteComposeVectors() throws {
+        let root = try loadRoot()
+        let vectors = try XCTUnwrap(root["quoteCompose"] as? [[String: Any]], "fixture must have a quoteCompose array")
+        XCTAssertGreaterThanOrEqual(vectors.count, 10)
+        for raw in vectors {
+            let name = (raw["name"] as? String) ?? "?"
+            let question = try XCTUnwrap(raw["question"] as? [String: Any], "[\(name)] question")
+            let quoted: AgentChoices.QuotedQuestion
+            if question["kind"] as? String == "ask" {
+                quoted = .ask((question["ask"] as? String) ?? "")
+            } else {
+                quoted = .choice(mode: question["mode"] as? String == "many" ? .many : .one, count: int(question["count"]) ?? 0)
+            }
+            let seq = (raw["seq"] as? NSNumber)?.int64Value
+            let body = (raw["body"] as? String) ?? ""
+            let got = AgentChoices.composeQuoted(name: (raw["sender"] as? String) ?? "", seq: seq, question: quoted, body: body)
+            XCTAssertEqual(got, raw["expected"] as? String, "[\(name)]")
+            if let seq {   // 왕복(§10.3): 보낸 글의 번호·본문이 그대로 읽힌다
+                XCTAssertEqual(AgentChoices.quoteRef(got), AgentChoices.QuoteRef(seq: seq, body: body), "[\(name)] roundtrip")
+            }
+        }
+    }
+
+    func testSupersedeVectors() throws {
+        let root = try loadRoot()
+        let vectors = try XCTUnwrap(root["supersede"] as? [[String: Any]], "fixture must have a supersede array")
+        XCTAssertGreaterThanOrEqual(vectors.count, 20)
+        for raw in vectors {
+            let text = try XCTUnwrap(raw["text"] as? String)
+            let got = AgentChoices.supersede(text)
+            if let want = raw["expected"] as? [String: Any] {
+                let seqs = ((want["seqs"] as? [NSNumber]) ?? []).map(\.int64Value)
+                XCTAssertEqual(got, AgentChoices.Supersede(seqs: seqs, previous: want["previous"] as? Bool ?? false), "supersede: \(text.debugDescription)")
+            } else {
+                XCTAssertNil(got, "supersede: \(text.debugDescription)")
+            }
+        }
+    }
+}
