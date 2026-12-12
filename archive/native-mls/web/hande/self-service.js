@@ -48,6 +48,20 @@ export function canRechooseActor(me, device, mode) {
   return recordOf(me, device) === null;
 }
 
+/**
+ * #1031(#1021 제안 3): 등록 대기 중인데 같은 subject 의 활성 기기가 **모두** 다른 이름(actor)이면 그 이름들(중복 없이 정렬).
+ * 승인은 같은 actor 사이에서만 되므로(devicepolicy · candidatesFor) 그 기기들로는 이 기기를 승인할 수 없다 — 이름을 잘못
+ * 넣었을 수 있다는 안내에 쓴다. 「이름 다시 입력」과 같은 조건(canRechooseActor)일 때만 보고, 활성 기기가 없거나(첫 기기)
+ * 하나라도 같은 이름이면 null. 이름은 같은 subject 의 /v2/me 가 이미 주는 값이다(새로 드러나는 정보 없음).
+ */
+export function enrollActorMismatch(me, device, actor, mode) {
+  if (typeof actor !== 'string' || !actor || !canRechooseActor(me, device, mode)) return null;
+  const active = devicesOf(me).filter(isActive);
+  if (active.some((d) => d.actor === actor)) return null;
+  const names = [...new Set(active.map((d) => d.actor).filter((a) => typeof a === 'string' && a))].sort();
+  return names.length ? names : null;
+}
+
 /** 이 actor 에 활성 registrar 가 하나라도 있나(devicepolicy.HasRegistrar). */
 export function actorHasRegistrar(me, actor) {
   return devicesOf(me).some((d) => d.actor === actor && isActive(d) && isRegistrar(d));

@@ -32,7 +32,7 @@ import {openRoomsLimited, currentFirst} from './room-open-pool.js';
 import {createStartupTiming, startupLine, readStartupNetwork, startupNetworkLine} from './startup-timing.js';
 import {createWatchLoop, DEFAULT_POLL_MS, SAFETY_POLL_MS} from './watch-loop.js';
 import {
-  canApprove, isSibling, candidatesFor, approvalArgs, approvalEvidence, rolesActions, nextRoles, rolesArgs, rolesEvidence, recordOf, canRechooseActor,
+  canApprove, isSibling, candidatesFor, approvalArgs, approvalEvidence, rolesActions, nextRoles, rolesArgs, rolesEvidence, recordOf, canRechooseActor, enrollActorMismatch,
   siblingInviteRooms, enrollModeFrom, readSiblingQueue, writeSiblingQueue, enqueueSiblingInvites, splitSiblingQueue, isRetryableInviteError,
   siblingInviteTurn, SIBLING_INVITE_TTL_MS,
   siblingDevices, siblingRescanTurn, rescanDue, readRescanState, writeRescanState, rescanOff, setRescanOff,
@@ -215,7 +215,8 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
         onCopy: () => copy(JSON.stringify(reg, null, 1)), onCheck: () => refresh().then(render),
         onOpenApprove: null, onWipe: confirmWipe, error: app.error,
         // #1021: 체인에 오른 적 없는 기기만 — 잘못 넣은 이름을 등록 전에 고친다.
-        onRechoose: canRechooseActor(app.me, app.device, app.enroll.mode) ? confirmRechoose : null});
+        onRechoose: canRechooseActor(app.me, app.device, app.enroll.mode) ? confirmRechoose : null,
+        actorMismatch: enrollActorMismatch(app.me, app.device, app.actor, app.enroll.mode)});
       return;
     }
     // 닫힌 방(room_closed)은 목록에서 뺀다(2026-12-07 오너) — 열려 있으면 방 화면은 그대로.
