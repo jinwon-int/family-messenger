@@ -233,9 +233,10 @@ export function renderFatal(root, { title = strings.fatal.title, detail = '', on
  * - 'revoked'(#869): /v2/me 가 이 기기를 폐기(revoked)로 알린다 — 다시 승인될 수 없으니 승인 대기·주기 확인 없이 지우기 안내만.
  * statusText 가 오면 상태 줄 문구를 그것으로(없으면 waiting 에 따라 기존 문구).
  * onRechoose(#1021)가 오면 「이름 다시 입력」 버튼을 낸다 — 체인에 오른 적 없는 기기일 때만 app.js 가 넘긴다.
+ * actorMismatch(#1031)가 오면(같은 로그인의 활성 기기 이름들) 「이름이 다르다」 안내 줄을 낸다 — onRechoose 와 같은 조건에서만 app.js 가 넘긴다.
  */
-export function renderEnroll(root, { deviceId, actor, fingerprint, subject = null, registrationJson = '', waiting = false, lastCheckedAt = null, onCopy, onCheck, onOpenApprove = null, onWipe, onRechoose = null, error = null, mode = 'operator', statusText = null, expiresAt = null, takenReason = null }) {
-  const frame = JSON.stringify([deviceId, actor, fingerprint, subject, registrationJson, error, Boolean(onOpenApprove), mode, takenReason, Boolean(onRechoose)]);
+export function renderEnroll(root, { deviceId, actor, fingerprint, subject = null, registrationJson = '', waiting = false, lastCheckedAt = null, onCopy, onCheck, onOpenApprove = null, onWipe, onRechoose = null, actorMismatch = null, error = null, mode = 'operator', statusText = null, expiresAt = null, takenReason = null }) {
+  const frame = JSON.stringify([deviceId, actor, fingerprint, subject, registrationJson, error, Boolean(onOpenApprove), mode, takenReason, actorMismatch?.join(',') ?? null, Boolean(onRechoose)]);
   const t = strings.onboarding;
   const sibling = mode === 'sibling';
   const taken = mode === 'id-taken';
@@ -282,6 +283,8 @@ export function renderEnroll(root, { deviceId, actor, fingerprint, subject = nul
       el('p', { class: 'meta device-caption' }, el('span', { class: 'label' }, strings.enroll.deviceIdLabel, ' '), el('code', { class: 'mono' }, deviceId))),
     taken ? statusLine(takenReason === 'fingerprint' ? strings.enroll.idTakenFingerprint : strings.enroll.idTaken, 'danger', { 'data-testid': 'enroll-id-taken' }) : null,
     revoked ? statusLine(strings.enroll.revoked, 'danger', { 'data-testid': 'enroll-revoked' }) : null,
+    // #1031: 같은 로그인의 활성 기기가 모두 다른 이름 — 그 기기들로는 승인할 수 없으니 이름을 확인하게 한다(「이름 다시 입력」과 함께).
+    actorMismatch?.length ? statusLine(strings.enroll.actorMismatch(actor, actorMismatch), 'warn', { 'data-testid': 'enroll-actor-mismatch' }) : null,
     el('p', { class: `status enroll-status ${tone}`, role: 'status' }, statusChildren()),
     statusLine(error, 'danger'),
     el('div', { class: 'onboarding-footer column' },

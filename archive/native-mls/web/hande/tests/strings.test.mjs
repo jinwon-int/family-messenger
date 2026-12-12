@@ -97,6 +97,10 @@ test('디자인 2차-A 문구: iOS Strings+Onboarding·Strings+Agent 와 같은 
     assert.doesNotMatch(line, /지우고 새 기기로 다시 등록/);
   }
   assert.equal(strings.enroll.rechoose, strings.rechoose.title);
+  // #1031: 이름 불일치 안내는 화면의 「이름 다시 입력」 버튼을 같은 글자로 가리키고, 두 이름을 모두 보여 준다.
+  const mismatch = strings.enroll.actorMismatch('mom', ['dad', 'mother']);
+  assert.ok(mismatch.includes(`「${strings.enroll.rechoose}」`));
+  assert.match(mismatch, /지금 이름\(mom\)이 이미 쓰는 기기의 이름\(dad, mother\)과 다릅니다/);
   assert.equal(o.actorInvalid, '영문 소문자·숫자 2~16자로 써 주세요');
   assert.equal(o.enrollTitle, '이 기기 등록');
   assert.equal(o.enrollWaitingOperator, '운영자 승인을 기다리는 중');

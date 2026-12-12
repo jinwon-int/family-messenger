@@ -2,7 +2,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  canApprove, isSibling, candidatesFor, approvalArgs, approvalEvidence, rolesActions, nextRoles, rolesArgs, rolesEvidence, recordOf, actorHasRegistrar, canRechooseActor,
+  canApprove, isSibling, candidatesFor, approvalArgs, approvalEvidence, rolesActions, nextRoles, rolesArgs, rolesEvidence, recordOf, actorHasRegistrar, canRechooseActor, enrollActorMismatch,
   siblingInviteRooms, enrollModeFrom, readSiblingQueue, writeSiblingQueue, enqueueSiblingInvites, splitSiblingQueue, isRetryableInviteError,
   siblingQueueKey, SIBLING_INVITE_TTL_MS, ROLE_REGISTRAR,
   siblingInviteBudget, nextSiblingEntry, siblingInviteTurn, SIBLING_LOBBY_RECHECK_MS,
@@ -134,6 +134,26 @@ test('#1021 canRechooseActor: 체인에 오른 적 없다고 확인된 기기만
   assert.equal(canRechooseActor({subject: 'sub-1'}, mine, 'operator'), false);
   assert.equal(canRechooseActor(null, mine, 'operator'), false);
   assert.equal(canRechooseActor({subject: 'sub-1', devices: 'nope'}, mine, 'sibling'), false);
+});
+
+test('#1031 enrollActorMismatch: 같은 로그인의 활성 기기가 모두 다른 이름일 때만 그 이름들(정렬·중복 없이)', () => {
+  const mine = 'mom-web-111111';
+  // 이름을 잘못 넣었다(mother 를 mom 으로) — 그 기기들로는 승인할 수 없다
+  assert.deepEqual(enrollActorMismatch(me(dev('mother-iphone-aaaaaa')), mine, 'mom', 'sibling'), ['mother']);
+  assert.deepEqual(enrollActorMismatch(me(dev('mother-pc-bbbbbb'), dev('dad-iphone-cccccc'), dev('mother-iphone-aaaaaa')), mine, 'mom', 'operator'), ['dad', 'mother']);
+  // 폐기된 기기의 이름은 세지 않는다 · 같은 이름의 활성 기기가 하나라도 있으면 안내하지 않는다
+  assert.deepEqual(enrollActorMismatch(me(dev('mother-iphone-aaaaaa'), dev('father-pc-dddddd', {status: 'revoked'})), mine, 'mom', 'sibling'), ['mother']);
+  assert.equal(enrollActorMismatch(me(dev('mother-iphone-aaaaaa'), dev('mom-iphone-eeeeee')), mine, 'mom', 'sibling'), null);
+  assert.equal(enrollActorMismatch(me(dev('mother-iphone-aaaaaa', {status: 'revoked'})), mine, 'mom', 'sibling'), null, '활성 기기 없음');
+  assert.equal(enrollActorMismatch(me(), mine, 'mom', 'operator'), null, '첫 기기(체인이 비어 있음)');
+  // 「이름 다시 입력」을 낼 수 없는 경우(이 기기 기록이 체인에 있음 · 409/폐기 모드 · 확인할 수 없음)는 안내하지 않는다
+  assert.equal(enrollActorMismatch(me(dev('mother-iphone-aaaaaa'), dev(mine)), mine, 'mom', 'operator'), null);
+  for (const mode of ['id-taken', 'revoked', undefined]) assert.equal(enrollActorMismatch(me(dev('mother-iphone-aaaaaa')), mine, 'mom', mode), null, String(mode));
+  assert.equal(enrollActorMismatch({subject: 'sub-1'}, mine, 'mom', 'sibling'), null);
+  assert.equal(enrollActorMismatch(null, mine, 'mom', 'sibling'), null);
+  // 이름이 없거나 이름이 빠진 기록뿐이면 안내하지 않는다
+  assert.equal(enrollActorMismatch(me(dev('mother-iphone-aaaaaa')), mine, '', 'sibling'), null);
+  assert.equal(enrollActorMismatch(me(dev('x-iphone-aaaaaa', {actor: null})), mine, 'mom', 'sibling'), null);
 });
 
 test('enrollModeFrom: 201 sibling · 409 device_exists id-taken · 403/404/그 밖 operator', () => {

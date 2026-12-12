@@ -645,6 +645,46 @@ test('#1021 「이름 다시 입력」을 누른 순간 다시 확인한다 — 
   }
 });
 
+test('#1031 등록 대기 중 같은 로그인의 활성 기기가 모두 다른 이름이면 그 이름들을 안내로 넘기고, 같은 이름 기기가 있으면 넘기지 않는다', async t => {
+  // 이 기기 이름은 mom, 체인에는 mother 의 기기뿐 — 「이름 다시 입력」과 안내가 함께 온다.
+  const h = launch(t, {dev: device([]), net: unenrolledRelay({devices: () => [SIBLING]}), idb: resolvingIdb()});
+  await until(() => enrollModel(h)?.actorMismatch, '이름 불일치 안내');
+  assert.deepEqual(enrollModel(h).actorMismatch, ['mother']);
+  assert.equal(typeof enrollModel(h).onRechoose, 'function', '안내는 「이름 다시 입력」과 함께');
+  assert.equal(enrollModel(h).actor, 'mom');
+
+  // 같은 이름(mom)의 활성 기기가 있으면 그 기기에 승인 카드가 뜬다 — 안내하지 않는다.
+  const same = {...SIBLING, device_id: 'mom-iphone-cccccc', actor: 'mom'};
+  const ok = launch(t, {dev: device([]), net: unenrolledRelay({devices: () => [SIBLING, same]}), idb: resolvingIdb()});
+  await until(() => typeof enrollModel(ok)?.onRechoose === 'function', '같은 이름 기기: 등록 화면');
+  assert.equal(enrollModel(ok).actorMismatch, null);
+
+  // 폐기·409·옛 릴레이(「이름 다시 입력」이 없는 경우)에도 안내하지 않는다.
+  const revoked = {device_id: ME, actor: 'mom', fingerprint: 'ab'.repeat(32), status: 'revoked', roles: []};
+  const cases = [
+    ['폐기된 기기', unenrolledRelay({devices: () => [SIBLING, revoked]}), 'revoked'],
+    ['409 device_exists', unenrolledRelay({devices: () => [SIBLING], candidate: {status: 409, body: {error: 'device_exists'}}}), 'id-taken'],
+  ];
+  for (const [what, net, mode] of cases) {
+    const x = launch(t, {dev: device([]), net, idb: resolvingIdb()});
+    await until(() => enrollModel(x)?.mode === mode, what);
+    assert.equal(enrollModel(x).actorMismatch, null, what);
+  }
+  const old = launch(t, {dev: device([]), net: fakeRelay(relayRoutes({listed: [], events: {}, enrolled: false})), idb: resolvingIdb()});
+  await until(() => enrollModel(old), '옛 릴레이 등록 화면');
+  await sleep(20);
+  assert.equal(enrollModel(old).actorMismatch, null);
+});
+
+test('#1031 등록 화면(ui.js renderEnroll): 이름 불일치 안내는 actorMismatch 가 올 때만 warn 줄로, 바뀌면 다시 그린다', () => {
+  const source = readFileSync(new URL('../ui.js', import.meta.url), 'utf8');
+  const start = source.indexOf('export function renderEnroll(');
+  const body = source.slice(start, source.indexOf('\n}\n', start));
+  assert.match(body, /actorMismatch = null/, '기본은 안내 없음');
+  assert.match(body, /actorMismatch\?\.length \? statusLine\(strings\.enroll\.actorMismatch\(actor, actorMismatch\), 'warn', \{ 'data-testid': 'enroll-actor-mismatch' \}\) : null/);
+  assert.match(body, /const frame = JSON\.stringify\(\[[^\]]*actorMismatch\?\.join\(','\) \?\? null, Boolean\(onRechoose\)\]\)/, 'signature 에 들어가 /v2/me 가 뒤늦게 와도 안내가 나타난다');
+});
+
 test('#1021 등록 화면(ui.js renderEnroll): 「이름 다시 입력」 버튼은 onRechoose 가 올 때만, 생기고 사라지면 다시 그린다', () => {
   const source = readFileSync(new URL('../ui.js', import.meta.url), 'utf8');
   const start = source.indexOf('export function renderEnroll(');
