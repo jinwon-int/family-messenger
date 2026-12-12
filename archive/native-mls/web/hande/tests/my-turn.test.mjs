@@ -59,7 +59,11 @@ const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 
 test('도크는 입력창 바로 위 part — 꺼진 방에는 없다', () => {
   assert.match(ui, /const PART_ORDER = \[[^\]]*'closed', 'dock', 'composer'\];/);
-  assert.match(ui, /dock: closed \? null : turnDock\(room\.turn \?\? null\)/);
+  assert.match(ui, /dock: closed \? null : turnDock\(room\.turns \?\? \[\]\)/);
+  // #1039(§10.6): 열린 질문마다 한 줄 — 카드가 보이는 줄은 숨기고, 보이는 줄이 없으면 도크를 숨긴다.
+  assert.match(ui, /'data-testid': 'turn-dock-row', 'data-turn-key': turn\.key, hidden: true/);
+  assert.match(ui, /if \(dock\.hidden !== !any\) dock\.hidden = !any;/);
+  assert.match(css, /\.turn-dock \.turn-dock-row\[hidden\] \{ display: none; \}/);
   assert.match(css, /\.turn-dock\[hidden\] \{ display: none; \}/);
 });
 
@@ -72,9 +76,11 @@ test('도크 보이기는 스크롤·방 열기·같은 방 재렌더마다 다�
 });
 
 test('app.js: 도크 차례·직접 답변 카드·인용·다른 기기 표시를 넘긴다', () => {
-  assert.match(app, /turn: S\.halted \? null : openTurn\(R\.entries\),/);
+  assert.match(app, /turns: S\.halted \? \[\] : openTurns\(R\.entries\),/);
   assert.match(app, /onQuote: quoteIntoDraft,/);
   assert.match(app, /out\.set\(turn\.key, \{state: 'ask', ask: turn\.ask,/);
+  // #1039(§10.3): §10 질문의 「답 쓰기」는 번호 붙은 답장 인용 v2 — §9 질문은 `> 질문` 한 줄 그대로.
+  assert.match(app, /composeQuoted\(\{name: q\.name, seq: q\.seq, question: \{kind: 'ask', ask: q\.ask\}, body: ''\}\)/);
   assert.match(app, /const next = draft\.startsWith\(quote\) \? draft : `\$\{quote\}\$\{draft\}`;/, '같은 인용을 두 번 넣지 않는다');
   // #1009: 답은 바로 다음 글이 아닐 수 있다 — choiceState 가 준 위치(by)의 글로 「다른 기기에서 보냄」을 정한다.
   assert.match(app, /sentElsewhere\(R\.entries\[st\.by\]\)/);
@@ -86,9 +92,12 @@ test('#1009 「답변 안 함」: 카드·직접 답변 카드의 둘째 버튼�
   assert.equal(strings.choices.dismissed, '— 답변 안 함');
   assert.ok(strings.choices.dismissLabel.length > 0);
   // 어느 질문을 닫는지 인용 줄로 싣는다(§9.2 보낼 글) — 인용 없이 나가면 에이전트가 지금 하던 일에 대한 말로 읽었다.
-  assert.match(app, /onDismiss: \(question\) => sendText\(composeDismiss\(question\)\),/);
-  assert.match(ui, /\{ kind: 'choice', mode: one \? 'one' : 'many', count: items\.length \}/, '선택 카드: 종류·개수만 넘긴다(라벨 없음)');
-  assert.match(ui, /\{ kind: 'ask', ask: choice\.ask \}/, '직접 답변 카드: 질문 한 줄');
+  // #1039(§10.3): §10 질문이면 번호 붙은 인용(`> 이름 #seq: …` + 빈 줄), §9 질문이면 옛 인용 줄(seq 없음 → composeDismiss).
+  assert.match(app, /onDismiss: \(question\) => sendText\(composeQuoted\(\{name: question\?\.name, seq: question\?\.multi \? question\.seq : null, question, body: DISMISS_TEXT\}\)\),/);
+  assert.match(app, /onChoose: \(numbers, labels, question\) => sendText\(composeQuoted\(/);
+  assert.match(ui, /questionOf\(choice, entry, \{ kind: 'choice', mode: one \? 'one' : 'many', count: items\.length \}\)/, '선택 카드: 종류·개수만 넘긴다(라벨 없음)');
+  assert.match(ui, /questionOf\(choice, entry, \{ kind: 'ask', ask: choice\.ask \}\)/, '직접 답변 카드: 질문 한 줄');
+  assert.match(ui, /onChoose\(picked\(\), items\.map\(\(item\) => item\.label\), question\)/);
   assert.match(ui, /onDismiss\(question\)/);
   assert.match(ui, /'data-testid': 'turn-dismiss'/);
   assert.match(ui, /class: 'choice-actions turn-actions' \}, send, skip\)/, '선택 카드: [보내기] 옆');
@@ -109,4 +118,17 @@ test('#1009 열린 차례는 마지막 글이 아니어도 남는다 — 도크�
 test('직접 답변 카드가 열린 동안 본문의 같은 줄은 숨긴다(복사 글은 그대로)', () => {
   assert.match(css, /\.bubble\.turn-ask-open \.body\.md \.md-ask \{ display: none; \}/);
   assert.match(ui, /if \(askOpen && entry\.isAgent && !preview && askOnly\(agentText\)\) body = null;/);
+});
+
+
+test('#1039 관리번호: 카드 머리·도크의 Q<seq>, 목록 「답변 필요 N」, 7일 「오래됨」', () => {
+  const t = strings.choices;
+  assert.equal(t.qLabel(4821), 'Q4821');
+  assert.equal(t.stale, '오래됨');
+  assert.equal(strings.rooms.answerBadgeCount(1), '답변 필요');
+  assert.equal(strings.rooms.answerBadgeCount(2), '답변 필요 2');
+  assert.match(ui, /'data-testid': 'turn-q'/);
+  assert.match(ui, /r\.answerBadgeCount\(room\.answer\?\.total \?\? 1\)/);
+  assert.match(ui, /room\.answer\?\.total \?\? null, room\.time/, '개수가 바뀌면 행을 다시 그린다');
+  assert.match(app, /const answer = turns\.length > 0 \? \{\.\.\.turns\[0\], total: turns\.length\} : null;/, '미리보기는 가장 오래된 열린 질문');
 });

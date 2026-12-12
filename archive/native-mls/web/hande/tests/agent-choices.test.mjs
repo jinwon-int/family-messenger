@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseChoices, choiceReply, composeChoice, composeDismiss, choiceState, choiceKeyAction, choiceKeyInput, choiceToggle, choiceAnswer, roomAnswerNeeded, roomAskNeeded, openTurn, isDismissReply, DISMISS_TEXT, STICKY_SINCE_MS } from '../agent-choices.js';
+import { parseChoices, choiceReply, composeChoice, composeDismiss, choiceState, choiceKeyAction, choiceKeyInput, choiceToggle, choiceAnswer, roomAnswerNeeded, roomAskNeeded, openTurn, openTurns, choiceStatesOf, isDismissReply, DISMISS_TEXT, STICKY_SINCE_MS } from '../agent-choices.js';
 import { installShortcuts } from '../shortcuts.js';
 
 const vectors = JSON.parse(readFileSync(new URL('../../../tests/fixtures/agent-choices-vectors.json', import.meta.url), 'utf8'));
@@ -213,12 +213,31 @@ test('state: 「답변 안 함」은 dismissed — 답과 가운데 먼저 온 �
   assert.equal(isDismissReply(undefined), false);
 });
 
-test('state: 새 질문이 오면 앞 질문은 닫힌다 — 방에 열린 질문은 많아야 하나(§9.1)', () => {
-  const entries = [agent('a'), agent('p', '중간 보고'), agent('b', '**[답변 필요]** 하나만 선택\n1. 가\n2. 나')];
+// §10 시작 시점 전(§9 시기)의 글 — 시각을 모르는 글은 §10 이다(§10.7).
+const NINE = (e) => ({ ...e, ts: STICKY_SINCE_MS + 24 * 60 * 60 * 1000 });
+
+test('state: 새 질문이 오면 앞 질문은 닫힌다 — 방에 열린 질문은 많아야 하나(§9.1, §10 시작 시점 전)', () => {
+  const entries = [agent('a'), agent('p', '중간 보고'), agent('b', '**[답변 필요]** 하나만 선택\n1. 가\n2. 나')].map(NINE);
   assert.equal(choiceState(entries, 0), null);
   assert.equal(choiceState(entries, 2).state, 'open');
   assert.equal(openTurn(entries).key, 'b');
-  assert.equal(choiceState([agent('a'), agent('q', '**[직접 답변]** 주소?')], 0), null);   // 직접 답변도 새 질문
+  assert.equal(choiceState([agent('a'), agent('q', '**[직접 답변]** 주소?')].map(NINE), 0), null);   // 직접 답변도 새 질문
+});
+
+test('state: §10 — 새 질문이 와도 앞 질문은 열려 있고, 도크·목록은 가장 오래된 것(§10.4 · §10.6)', () => {
+  const entries = [agent('a'), agent('p', '중간 보고'), agent('b', '**[답변 필요]** 하나만 선택\n1. 가\n2. 나')];
+  assert.equal(choiceState(entries, 0).state, 'open');
+  assert.equal(choiceState(entries, 2).state, 'open');
+  assert.equal(openTurn(entries).key, 'a');
+  assert.deepEqual(openTurns(entries, 0).map((t) => t.key), ['a', 'b']);
+  // 번호 없는 답은 가장 최근에 열린 질문(b)에 붙는다
+  const answered = [...entries, mine('c', '2')];
+  assert.equal(choiceState(answered, 0).state, 'open');
+  assert.deepEqual(choiceState(answered, 2).numbers, [2]);
+  const states = choiceStatesOf(answered);
+  assert.equal(states.get(0).state, 'open');
+  assert.equal(states.get(2).state, 'answered');
+  assert.equal(states.has(1), false);
 });
 
 test('state: 시작 시점 전의 글은 옛 §2 그대로 — 바로 다음 글만 본다(§9.5)', () => {
@@ -534,7 +553,67 @@ test('roomAskNeeded: 배열이 아니면 null, 같은 글은 다시 훑지 않�
 });
 
 test('열린 카드가 있으면 카드가 앞선다(호출 쪽 순서 — app.js roomRow)', () => {
-  const entries = [{kind: 'text', body: '**[직접 답변]** 주소?\n\n**[답변 필요]** 하나만 선택\n1. A\n2. B', isAgent: true, isService: false, isMe: false}];
+  const entries = [{kind: 'text', body: '**[직접 답변]** 주소?\n\n**[답변 필요]** 하나만 선택\n1. A\n2. B', isAgent: true, isService: false, isMe: false, ts: STICKY_SINCE_MS + 1}];
   assert.equal(roomAnswerNeeded(entries)?.label, 'A');
   assert.deepEqual(roomAskNeeded(entries), {ask: '주소?'});
 });
+
+// ---- #1039 질문 관리번호 · 여러 질문 열림(규격 §10) — 공유 벡터 multiState · multiRoomList · quoteRef · quoteCompose · supersede ----
+import { questionStates, roomQuestions, quoteRef, composeQuoted, supersedeOf, MULTI_SINCE_MS, STALE_MS } from '../agent-choices.js';
+
+test('공유 벡터 §10 묶음이 실렸고 상수가 같다', () => {
+  assert.equal(vectors.multiSince, MULTI_SINCE_MS);
+  assert.equal(vectors.multiStaleMs, STALE_MS);
+  assert.ok(vectors.multiState.length >= 40);
+  assert.ok(vectors.multiRoomList.length >= 8);
+  assert.ok(vectors.quoteRef.length >= 15);
+  assert.ok(vectors.quoteCompose.length >= 10);
+  assert.ok(vectors.supersede.length >= 20);
+  for (const state of ['open', 'answered', 'dismissed', 'superseded', 'closed']) {
+    assert.ok(vectors.multiState.some((v) => v.expected.some((s) => s.state === state)), state);
+  }
+  // §9 묶음은 §10 시작 시점 전의 글이어야 §9 기대값으로 남는다(§10.7)
+  for (const group of ['stickyState', 'stickyRoomList', 'stickyRoomListAsk']) {
+    for (const v of vectors[group]) for (const e of v.entries) assert.ok(typeof e.ts === 'number' && e.ts < MULTI_SINCE_MS, `${group}: ${v.name}`);
+  }
+});
+
+for (const v of vectors.multiState) {
+  test(`multiState: ${v.name}`, () => {
+    assert.deepEqual(questionStates(v.entries), v.expected);
+    // choiceState 도 같은 답(선택 카드만 — closed·superseded 는 null)
+    for (const s of v.expected) {
+      const st = choiceState(v.entries, s.index);
+      if (st === null) { assert.ok(s.state === 'closed' || s.state === 'superseded' || !parseChoices(v.entries[s.index].body), `${s.index} ${s.state}`); continue; }
+      assert.equal(st.state, s.state);
+      if (s.numbers) assert.deepEqual(st.numbers, s.numbers);
+      if ('by' in s) assert.equal(st.by, s.by);
+    }
+  });
+}
+
+for (const v of vectors.multiRoomList) {
+  test(`multiRoomList: ${v.name}`, () => {
+    assert.deepEqual(roomQuestions(v.entries, v.now), v.expected);
+  });
+}
+
+for (const v of vectors.quoteRef) {
+  test(`quoteRef: ${JSON.stringify(v.text)}`, () => {
+    assert.deepEqual(quoteRef(v.text), v.expected);
+  });
+}
+
+for (const v of vectors.quoteCompose) {
+  test(`quoteCompose: ${v.name}`, () => {
+    const got = composeQuoted({ name: v.sender, seq: v.seq, question: v.question, body: v.body });
+    assert.equal(got, v.expected);
+    if (v.seq != null) assert.deepEqual(quoteRef(got), { seq: v.seq, body: v.body });   // 왕복(§10.3)
+  });
+}
+
+for (const v of vectors.supersede) {
+  test(`supersede: ${JSON.stringify(v.text)}`, () => {
+    assert.deepEqual(supersedeOf(v.text), v.expected);
+  });
+}

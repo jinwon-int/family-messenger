@@ -388,7 +388,7 @@ function roomStatusCell(status, room) {
   const cell = (child, extra = {}) => el('span', { class: `room-status status-${status}`, 'data-testid': 'room-status', 'data-status': status, ...extra }, child);
   switch (status) {
     case 'state': return cell(el('span', { class: `pill state-${room.state}` }, STATE_LABEL[room.state]));
-    case 'answer': return cell([el('span', { class: 'answer-pill', 'data-testid': 'room-answer', 'aria-hidden': 'true' }, r.answerBadge),
+    case 'answer': return cell([el('span', { class: 'answer-pill', 'data-testid': 'room-answer', 'aria-hidden': 'true' }, r.answerBadgeCount(room.answer?.total ?? 1)),
       el('span', { class: 'visually-hidden' }, r.answerLabel)], { title: r.answerLabel });
     case 'unread': return cell([
       el('span', { class: 'unread-badge' },
@@ -425,7 +425,7 @@ function roomListItem(room, onSelect, active, order = null) {
   const answer = slot.kind === 'answer';
   const working = slot.kind === 'working' || slot.kind === 'waiting';
   const status = roomStatusKind({ ...room, unread }, slot);
-  const signature = JSON.stringify([room.roomId, room.name, kind, slot.kind, slot.text, status, room.time, unread, muted, room.state, Boolean(room.hasAgent), room.members ?? 0, active, order ? [order.index, order.count] : null]);
+  const signature = JSON.stringify([room.roomId, room.name, kind, slot.kind, slot.text, status, room.answer?.total ?? null, room.time, unread, muted, room.state, Boolean(room.hasAgent), room.members ?? 0, active, order ? [order.index, order.count] : null]);
   const classes = ['room-item', `state-${room.state}`, unread ? 'unread' : '', room.hasAgent && !out ? 'bright' : '', working ? 'working' : '', answer ? 'answer-needed' : ''].filter(Boolean).join(' ');
   const name = room.name || room.roomId;
   const content = [
@@ -1002,20 +1002,26 @@ const finePointer = () => typeof window !== 'undefined' && typeof window.matchMe
 const choiceSignature = (choice) => (choice
   ? [choice.state, choice.numbers ?? null, choice.labels ?? null, choice.choices?.items ?? null, choice.choices?.recommended ?? null, choice.choices?.recommendedNumbers ?? null, choice.choices?.mode ?? 'many',
     choice.state === 'open' ? Boolean(choice.sending) : null, choice.state === 'open' || choice.state === 'ask' ? Boolean(choice.disabled) : null,
-    Boolean(choice.elsewhere), choice.ask ?? null]
+    Boolean(choice.elsewhere), choice.ask ?? null, Boolean(choice.multi), choice.seq ?? null]
   : null);
 
 /**
  * 「내 차례」 머리(리디자인 4차 1b · #954 ④): 차례 표지(불 알약) · 종류 → 아래 줄 「누가 무엇을 기다립니다」.
  * 묻는 쪽이 서비스 봇(플릿 알림)이면 종류 앞에 「알림 확인」, 카드 선은 중립(styles.css [data-asker=service]).
  */
-function turnHead(kind, who) {
+function turnHead(kind, who, choice = null) {
+  // #1039(§10.6): §10 질문은 머리에 관리번호 `Q<seq>`(릴레이 seq — 세 앱이 같다). §9 질문·번호를 모르면 없다.
+  const q = choice?.multi && Number.isSafeInteger(choice.seq) && choice.seq > 0 ? strings.choices.qLabel(choice.seq) : null;
   return el('div', { class: 'turn-head' },
     el('div', { class: 'turn-title' },
       el('span', { class: 'turn-pill', 'data-testid': 'turn-pill' }, strings.choices.turn),
-      el('span', { class: 'turn-kind' }, kind)),
+      el('span', { class: 'turn-kind' }, kind),
+      q ? el('span', { class: 'turn-q', 'data-testid': 'turn-q' }, q) : null),
     who ? el('p', { class: 'turn-who' }, who) : null);
 }
+
+/** 카드가 보낼 글에 실을 질문 정보(#1039 §10.3): 종류·개수(또는 질문 한 줄) + 번호·이름. 선택지 라벨은 싣지 않는다(§9.2). */
+const questionOf = (choice, entry, kindFields) => ({ ...kindFields, seq: choice.seq ?? null, name: entry?.senderName || displayName(entry?.sender ?? ''), multi: Boolean(choice.multi) });
 
 /**
  * [답변 안 함] 버튼(#1009, 규격 §9.2): 평소 전송 경로(app.js onDismiss → sendText)로 질문 인용 줄 + `답변 안 함` 을 보낸다. 보낸 글이 타임라인에 오면
@@ -1045,16 +1051,16 @@ function askCard(choice, entry) {
     const props = screen ? liveProps.get(screen) : null;
     const textarea = screen?.querySelector('.composer textarea[name=body]');
     if (!textarea || textarea.disabled || typeof props?.onQuote !== 'function') return;
-    textarea.value = props.onQuote(choice.ask);
+    textarea.value = props.onQuote(questionOf(choice, entry, { ask: choice.ask }));
     autosize(textarea);
     textarea.focus();
     textarea.setSelectionRange(textarea.value.length, textarea.value.length);
   } }, t.askWrite);
   let busy = false;   // [답변 안 함]을 누른 뒤 app 의 결과가 올 때까지
   const skip = dismissButton((on) => { busy = on; if (card.isConnected !== false) paint(); }, () => busy || Boolean(choice.disabled),
-    { kind: 'ask', ask: choice.ask });
+    questionOf(choice, entry, { kind: 'ask', ask: choice.ask }));
   const card = el('div', { class: 'turn-card', 'data-testid': 'ask-card', 'data-turn': 'open', 'data-asker': entry?.isService ? 'service' : 'agent', role: 'group', 'aria-label': t.askKind },
-    turnHead(t.askKind, name ? t.askWho(name) : null),
+    turnHead(t.askKind, name ? t.askWho(name) : null, choice),
     el('p', { class: 'turn-question' }, choice.ask),
     el('p', { class: 'turn-hint' }, t.askHint),
     el('div', { class: 'turn-actions' }, write, skip));
@@ -1105,15 +1111,15 @@ function choiceCard(choice, entry = null) {
   const send = el('button', { type: 'button', class: 'primary choice-send turn-action', 'data-testid': 'choice-send', onclick: () => submit() }, t.sendIdle);
   const isLocked = () => busy || Boolean(choice.sending) || Boolean(choice.disabled);
   // #1009: 고르지 않고 닫는 길 — [보내기] 옆 [답변 안 함]. 보내는 동안은 카드 전체가 잠긴다.
-  const skip = dismissButton((on) => { busy = on; if (card.isConnected !== false) paint(); }, isLocked,
-    { kind: 'choice', mode: one ? 'one' : 'many', count: items.length });
+  const question = questionOf(choice, entry, { kind: 'choice', mode: one ? 'one' : 'many', count: items.length });
+  const skip = dismissButton((on) => { busy = on; if (card.isConnected !== false) paint(); }, isLocked, question);
   // 4차 1b: 「내 차례」 머리 — 종류(하나만·여러 개, 알림 봇은 「알림 확인 · 」) + 「누가 기다립니다」. 묻는 쪽 선 색은 data-asker 로.
   const service = Boolean(entry?.isService);
   const name = entry?.senderName || displayName(entry?.sender ?? '');
   const kind = `${service ? `${t.alertKind} · ` : ''}${one ? t.kindOne : t.kindMany}`;
   const card = el('div', { class: 'choices turn-card', role: one ? 'radiogroup' : 'group', 'aria-label': t.region, 'data-testid': 'agent-choices', 'data-mode': one ? 'one' : 'many',
     'data-turn': 'open', 'data-asker': service ? 'service' : 'agent' },
-    turnHead(kind, name ? (service ? t.confirmWho(name) : t.chooseWho(name)) : null),
+    turnHead(kind, name ? (service ? t.confirmWho(name) : t.chooseWho(name)) : null, choice),
     el('div', { class: 'choice-list' }, rows), el('div', { class: 'choice-actions turn-actions' }, send, skip),
     finePointer() ? el('p', { class: 'choice-hint', 'data-testid': 'choice-hint' }, t.keysHint) : null);
   const paint = () => {
@@ -1144,7 +1150,7 @@ function choiceCard(choice, entry = null) {
     if (typeof onChoose !== 'function') return;
     busy = true; paint();
     const unlock = () => { busy = false; if (card.isConnected) paint(); };
-    Promise.resolve(onChoose(picked(), items.map((item) => item.label))).then((ok) => { if (ok === false) unlock(); }, unlock);
+    Promise.resolve(onChoose(picked(), items.map((item) => item.label), question)).then((ok) => { if (ok === false) unlock(); }, unlock);
   };
   paint();
   choiceControls.set(card, {
@@ -1501,23 +1507,33 @@ export function jumpToBubble(list, key) {
   return true;
 }
 /**
- * 입력창 위 「내 차례」 도크(리디자인 4차 1b · #954 ④): 방에 열린 차례(app.js openTurn)가 있을 때만 만든다. 처음엔 숨기고, 카드가
- * 타임라인 화면 밖일 때만 syncTurnDock 이 보인다. 「질문으로 가기」는 그 카드로 스크롤하고 첫 조작(행·답 쓰기)에 포커스를 둔다.
+ * 입력창 위 「내 차례」 도크(리디자인 4차 1b · #954 ④ · #1039 §10.6): 방에 열린 차례(app.js openTurns — 오래된 것 먼저)가 있을 때만 만든다.
+ * 차례마다 한 줄(`Q<seq>` · 요약 · 7일이 지나면 「오래됨」 · 「질문으로 가기」). 처음엔 숨기고, syncTurnDock 이 그 카드가 타임라인 화면 밖인 줄만 보인다.
+ * 「질문으로 가기」는 그 카드로 스크롤하고 첫 조작(행·답 쓰기)에 포커스를 둔다.
  */
-function turnDock(turn) {
-  if (!turn) return null;
+function turnDock(turns) {
+  const list = Array.isArray(turns) ? turns.filter(Boolean) : [];
+  if (list.length === 0) return null;
   const t = strings.choices;
-  const summary = turn.kind === 'ask' ? strings.rooms.askPreview(turn.ask) : t.dockChoice(turn);
-  const dock = el('div', { class: 'turn-dock', 'data-part': 'dock', 'data-testid': 'turn-dock', 'data-turn-key': turn.key, role: 'region', 'aria-label': t.turn, hidden: true },
+  const rows = list.map((turn) => {
+    const summary = turn.kind === 'ask' ? strings.rooms.askPreview(turn.ask) : t.dockChoice(turn);
+    const q = turn.multi && Number.isSafeInteger(turn.seq) && turn.seq > 0 ? t.qLabel(turn.seq) : null;
+    const row = el('div', { class: 'turn-dock-row', 'data-testid': 'turn-dock-row', 'data-turn-key': turn.key, hidden: true },
+      q ? el('span', { class: 'turn-q', 'data-testid': 'turn-dock-q' }, q) : null,
+      el('span', { class: 'turn-dock-text', title: summary }, summary),
+      turn.stale ? el('span', { class: 'turn-stale', 'data-testid': 'turn-stale' }, t.stale) : null,
+      el('button', { type: 'button', class: 'ghost small turn-dock-jump', 'data-testid': 'turn-dock-jump', onclick: () => {
+        const card = turnCardOf(row.closest('.room-screen'), turn.key);
+        if (!card) return;
+        card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        card.querySelector('button:not([disabled])')?.focus({ preventScroll: true });
+      } }, t.dockJump));
+    return row;
+  });
+  const dock = el('div', { class: 'turn-dock', 'data-part': 'dock', 'data-testid': 'turn-dock', 'data-turn-key': list[0].key, role: 'region', 'aria-label': t.turn, hidden: true },
     el('span', { class: 'turn-pill' }, t.turn),
-    el('span', { class: 'turn-dock-text', title: summary }, summary),
-    el('button', { type: 'button', class: 'ghost small turn-dock-jump', 'data-testid': 'turn-dock-jump', onclick: () => {
-      const card = turnCardOf(dock.closest('.room-screen'), turn.key);
-      if (!card) return;
-      card.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      card.querySelector('button:not([disabled])')?.focus({ preventScroll: true });
-    } }, t.dockJump));
-  return signed(dock, JSON.stringify(['dock', turn]));
+    el('div', { class: 'turn-dock-rows' }, rows));
+  return signed(dock, JSON.stringify(['dock', list]));
 }
 
 /** 방 화면에서 그 글(key)의 열린 「내 차례」 카드 노드 — 아직 안 그려졌으면 null. */
@@ -1526,19 +1542,24 @@ function turnCardOf(screen, key) {
   return row?.querySelector('.turn-card[data-turn="open"]') ?? null;
 }
 
-/** 도크 보이기: 카드가 타임라인 보이는 칸과 겹치면(8px 여유) 숨긴다. 카드가 없으면(다른 날 목록·안 그려짐) 숨긴다. */
+/** 도크 보이기: 줄마다 그 카드가 타임라인 보이는 칸과 겹치면(8px 여유)·카드가 없으면(다른 날 목록·안 그려짐) 숨긴다. 보이는 줄이 없으면 도크를 숨긴다. */
 function syncTurnDock(screen) {
   const dock = screen?.querySelector(':scope > [data-part="dock"]');
   if (!dock) return;
   const list = screen.querySelector('.timeline');
-  const card = turnCardOf(screen, dock.dataset.turnKey);
-  let hide = true;
-  if (card && list) {
-    const r = card.getBoundingClientRect();
-    const l = list.getBoundingClientRect();
-    hide = r.bottom > l.top + 8 && r.top < l.bottom - 8;
+  const l = list ? list.getBoundingClientRect() : null;
+  let any = false;
+  for (const row of dock.querySelectorAll('.turn-dock-row')) {
+    const card = turnCardOf(screen, row.dataset.turnKey);
+    let hide = true;
+    if (card && l) {
+      const r = card.getBoundingClientRect();
+      hide = r.bottom > l.top + 8 && r.top < l.bottom - 8;
+    }
+    if (row.hidden !== hide) row.hidden = hide;
+    any ||= !hide;
   }
-  if (dock.hidden !== hide) dock.hidden = hide;
+  if (dock.hidden !== !any) dock.hidden = !any;
 }
 
 function lastSentBar(room) {
@@ -1629,7 +1650,7 @@ function buildRoom(room) {
   const banner = room.offline
     ? signed(el('div', { class: 'relay-banner warn', role: 'status', 'data-part': 'banner' }, seatDots(['p', 'p', 'p'], 'thinking'), el('span', {}, strings.closed.relayUnreachable)), 'offline')
     : null;
-  const parts = { header, banner, notice, lastSent: lastSentBar(room), gate: haltBanner(room, () => liveProps.get(screen)), timeline: timelineWrap, resend: resendBar(room.attachmentPending), closed, dock: closed ? null : turnDock(room.turn ?? null), composer: composerWrap };
+  const parts = { header, banner, notice, lastSent: lastSentBar(room), gate: haltBanner(room, () => liveProps.get(screen)), timeline: timelineWrap, resend: resendBar(room.attachmentPending), closed, dock: closed ? null : turnDock(room.turns ?? []), composer: composerWrap };
   const screen = el('section', { class: 'room-screen', 'data-room-id': room.roomId, 'data-halted': room.halted ? 'true' : null, 'data-closed': closed ? 'true' : null,
     // 방 화면 어디에나 파일을 끌어다 놓으면 첨부로 보낸다(#480 B). 글자 선택을 끌 때는 표시도 켜지 않는다.
     ondragenter: (event) => { if (transferHasFiles(event.dataTransfer)) { event.preventDefault(); screen.dataset.drop = 'over'; } },
