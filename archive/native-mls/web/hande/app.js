@@ -15,7 +15,7 @@ import {readReadSeq, writeReadSeq, latestSeq, isUnread} from './read-seq.js';
 import {readConsent, writeConsent, agentsIn, needsConsent} from './agent-consent.js';
 import {isLocalOnlyRoom, forgetRoomKeys, welcomeReplacesRoom, canCloseRoom, isClosedRoom, listedRoomIds} from './local-room.js';
 import {createStatusBoard, applyStatus, clearStatusOnMessage, visibleStatuses} from './status-v1.js';
-import {choiceState, composeChoice, composeDismiss, openTurn, roomAnswerNeeded, roomAskNeeded} from './agent-choices.js';
+import {choiceStatesOf, composeChoice, composeQuoted, DISMISS_TEXT, openTurns} from './agent-choices.js';
 import {createWorkerBridge} from './worker-bridge.js';
 import {createRelay} from './relay.js';
 import {createPreviewSites} from './preview-sites.js';
@@ -157,9 +157,10 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     // status-v1(#560): 에이전트가 일하는 중이면 그 최신 「⏳ Working …」 줄 — 목록에서 미리보기 자리에 보인다(오너 2026-10-30).
     // 안 읽음·정렬·미리보기 원본(entries)은 그대로다.
     const working = halted ? null : (visibleStatuses(R.statuses).at(-1)?.text ?? null);
-    // #870: 마지막 글의 [답변 필요] 카드가 open 이면 목록에 「답변 필요」 — Waiting/Working 줄보다 앞선다(AGENT-CHOICES §7).
-    // 4차-3 결정 4(#954): 카드가 없으면 마지막 에이전트 글의 「직접 답변」 줄도 「답변 필요」(§7.1).
-    const answer = halted ? null : (roomAnswerNeeded(R.entries) ?? roomAskNeeded(R.entries));
+    // #870: 열린 [답변 필요] 카드·「직접 답변」(§7 · §7.1)이 있으면 목록에 「답변 필요」 — Waiting/Working 줄보다 앞선다.
+    // #1039(§10.6): 열린 질문이 여럿이면 「답변 필요 N」, 미리보기는 가장 오래된 것(묻힌 것이 먼저 보이게).
+    const turns = halted ? [] : openTurns(R.entries);
+    const answer = turns.length > 0 ? {...turns[0], total: turns.length} : null;
     // 오늘의 불 세기(디자인 2차-B): 최근 24시간 글 수 → 불꽃 1~3갈래(iOS RoomGlance.fireLevel 과 같은 문턱). 꺼진 자리는 장작.
     return {roomId, name: roomLabel(roomId), fire: halted ? 0 : fireLevel(recentMessageCount(R.entries, Date.now())), working, answer,
       // 1:1 방은 상대가 한 명뿐이라 「이름: 」 접두를 빼고 내용만(2026-10-26 오너).
@@ -255,16 +256,20 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
         // (보내는 중이거나 AI 동의 전이면 false — 카드는 선택을 지킨 채 다시 열린다).
         choices: choiceStates(app.current, R, {sending: S.transferring, disabled: !S.joined || Boolean(S.halted) || !S.live}),
         // 「내 차례」 도크(4차 1b · #954 ④): 열린 카드·직접 답변이 화면 밖일 때 입력창 위 한 줄. 정지된 방은 없다(목록 「답변 필요」와 같다).
-        turn: S.halted ? null : openTurn(R.entries),
+        // #1039(§10.6): 열린 질문이 여럿이면 도크에 오래된 것부터 쌓는다.
+        turns: S.halted ? [] : openTurns(R.entries),
         onQuote: quoteIntoDraft,
         // 보고서 「공유」(오너 2026-12-07): 시스템 공유 시트 대신 내 한데 방 중 하나에 보고서를 내 글로 보낸다. 지금 방과 보낼 수 없는 방은 뺀다.
         shareTargets: shareTargets(rows, roomId), onShareReport: shareReport,
         // 링크·미리보기 카드 대상(#690): 사이트 목록이 오면 링크 집합이 바뀌고(key), 링크가 있는 말풍선만 다시 그려진다.
         links: previewSites.current,
-        onChoose: (numbers, labels) => sendText(composeChoice(numbers, labels)),
+        // #1039(§10.3): §10 질문의 답은 답장 인용 v2(`> 이름 #seq: [답변 필요] …` + 빈 줄)로 어느 질문의 것인지 싣는다. §9 질문은 지금 글 그대로.
+        onChoose: (numbers, labels, question) => sendText(composeQuoted({name: question?.name, seq: question?.multi ? question.seq : null,
+          question: {kind: 'choice', mode: question?.mode, count: question?.count}, body: composeChoice(numbers, labels)})),
         // #1009(규격 §9.2): 카드의 [답변 안 함] — 질문 인용 줄 + `답변 안 함` 을 내 글로 보낸다(내 다른 기기에서도 같이 닫히고,
         // 에이전트는 어느 질문을 닫는지 글만으로 안다 — 인용 없이 나가면 지금 하던 일에 대한 말로 읽혔다).
-        onDismiss: (question) => sendText(composeDismiss(question)),
+        // #1039(§10.3): §10 질문이면 번호 붙은 인용, §9 질문이면 옛 인용 줄(composeDismiss — seq 가 없을 때 composeQuoted 가 대신 부른다).
+        onDismiss: (question) => sendText(composeQuoted({name: question?.name, seq: question?.multi ? question.seq : null, question, body: DISMISS_TEXT})),
         // 연결 배너(디자인 2차-A §A4): 릴레이에 닿지 않는 동안 머리 아래 「릴레이에 닿지 않아요 — 연결되면 보낼게요」.
         offline: Boolean(relay.offline || app.offlineAt),
         attachmentPending: R.session.attachmentPending ? {size: 0, onRetry: () => sendAttachment(null)} : null};
@@ -290,26 +295,40 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
   /** entry 키 → 선택지 상태(agent-choices.js §2). 저장하지 않고 매 paint 타임라인에서 다시 센다. closed 는 넣지 않는다. */
   function choiceStates(roomId, R, {sending, disabled}) {
     const out = new Map();
+    // #1039: 방 전체를 한 번 훑는다(§10.4) — 글마다 따로 부르면 훑기가 글 수만큼 돈다. §10 질문(multi)은 카드 머리에 `Q<seq>`, 답에 번호 인용.
+    const states = choiceStatesOf(R.entries);
+    const turns = openTurns(R.entries);
+    const multi = new Set(turns.filter(t => t.multi).map(t => t.key));
     R.entries.forEach((e, i) => {
       if (!(e.isAgent || e.isService) || e.kind !== 'text') return;   // 서비스 봇(플릿 알림 ok/hold)도 명시 블록 카드(§6.1)
-      const st = choiceState(R.entries, i);
+      const st = states.get(i) ?? null;
       // 4차 1b(#954 ④): 답(또는 「답변 안 함」)이 이 기기가 아닌 내 다른 기기에서 왔으면 접힌 줄에 「다른 기기에서 보냄」.
       // #1009: 답은 바로 다음 글이 아닐 수 있다 — choiceState 가 준 그 글의 위치(by)를 본다.
       const elsewhere = st?.state === 'answered' || st?.state === 'dismissed' ? sentElsewhere(R.entries[st.by]) : false;
-      if (st) out.set(e.key, {...st, id: `${roomId}\u0000${e.key}`, sending, disabled, elsewhere});
+      if (st) out.set(e.key, {...st, id: `${roomId}\u0000${e.key}`, sending, disabled, elsewhere, multi: multi.has(e.key), seq: e.seq ?? null});
     });
-    // 직접 답변(§7.1): 선택 카드가 없는 마지막 에이전트·알림 봇 글의 「직접 답변」 줄 → 「내 차례」 카드(답 쓰기).
-    const turn = R.session.state.halted ? null : openTurn(R.entries);
-    if (turn?.kind === 'ask' && !out.has(turn.key)) out.set(turn.key, {state: 'ask', ask: turn.ask, id: `${roomId}\u0000${turn.key}`, disabled});
+    // 직접 답변(§7.1 · §10): 선택 카드가 없는 에이전트·알림 봇 글의 열린 「직접 답변」 줄 → 「내 차례」 카드(답 쓰기). §10 에서는 여럿일 수 있다.
+    if (!R.session.state.halted) {
+      for (const turn of turns) {
+        if (turn.kind === 'ask' && !out.has(turn.key)) out.set(turn.key, {state: 'ask', ask: turn.ask, id: `${roomId}\u0000${turn.key}`, disabled, multi: turn.multi, seq: turn.seq});
+      }
+    }
     return out;
   }
   /** 답으로 판정된 글(choiceState 의 by)을 이 기기가 아닌 곳에서 보냈는가. */
   function sentElsewhere(entry) {
     return Boolean(entry?.sender) && entry.sender !== app.device;
   }
-  /** 「답 쓰기」(4차 1b): 질문을 `> 질문` 한 줄로 작성창 맨 앞에 인용한다 — 이미 있으면 두 번 넣지 않는다. 결과 글을 돌려준다. */
+  /**
+   * 「답 쓰기」(4차 1b): 질문을 작성창 맨 앞에 인용한다 — 이미 있으면 두 번 넣지 않는다. 결과 글을 돌려준다.
+   * #1039(§10.3 · §10.6): §10 질문이면 답장 인용 v2 `> 이름 #seq: [직접 답변] 질문` + 빈 줄(어느 질문의 답인지 번호가 따라간다), §9 질문이면 `> 질문` 한 줄.
+   * @param {string | {ask: string, seq?: number|null, name?: string, multi?: boolean}} question
+   */
   function quoteIntoDraft(question) {
-    const quote = `> ${String(question ?? '').replace(/[ \t\n]+/g, ' ').trim()}\n`;
+    const q = typeof question === 'string' ? {ask: question} : (question ?? {});
+    const quote = q.multi && q.seq
+      ? composeQuoted({name: q.name, seq: q.seq, question: {kind: 'ask', ask: q.ask}, body: ''})
+      : `> ${String(q.ask ?? '').replace(/[ \t\n]+/g, ' ').trim()}\n`;
     const draft = app.draft.get(app.current) ?? '';
     const next = draft.startsWith(quote) ? draft : `${quote}${draft}`;
     app.draft.set(app.current, next);

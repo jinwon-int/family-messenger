@@ -424,6 +424,8 @@ export const strings = {
     mutedLabel: '알림 꺼짐',
     // #870(AGENT-CHOICES §7): 마지막 글의 [답변 필요] 카드가 열린 방 — 이름 옆 알약 + 미리보기 자리에 질문 요약.
     answerBadge: '답변 필요',
+    // #1039(§10.6): 열린 질문이 여럿이면 「답변 필요 N」.
+    answerBadgeCount: (n) => (n >= 2 ? `답변 필요 ${n}` : '답변 필요'),
     answerLabel: '답변이 필요한 질문이 있음',
     // 한 줄 말줄임이라 짧은 머리(모드·개수)를 앞에 둔다: 「하나만 선택 · 3개 · 1. (권장) A안」.
     answerPreview: ({mode, count, number, label}) => `${mode === 'many' ? '여러 개 선택' : '하나만 선택'} · ${count}개 · ${number}. ${label}`,
@@ -786,6 +788,9 @@ export const strings = {
     // 도크 한 줄: 「하나만 선택 · 1. (권장) 웹부터 구현」(방향안 1b) — 개수는 카드에 있으니 뺀다.
     dockChoice: ({mode, number, label}) => `${mode === 'many' ? '여러 개 선택' : '하나만 선택'} · ${number}. ${label}`,
     dockJump: '질문으로 가기',
+    // #1039(§10.1 · §10.6): 질문 관리번호(릴레이 seq) · 7일 넘게 열린 질문 표시(자동으로 닫지 않는다).
+    qLabel: (seq) => `Q${seq}`,
+    stale: '오래됨',
   },
   // 🔔 알림(#521): 받은 초대와 그 처리 상태 — 오너 기기의 자동 참여가 실패해도 로그가 아니라 여기 남는다.
   notify: {
