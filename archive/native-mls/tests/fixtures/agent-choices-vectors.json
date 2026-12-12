@@ -2132,7 +2132,8 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2148,14 +2149,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "진행 상황을 한 줄 더 남깁니다.",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2171,14 +2174,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "잠깐, 그 전에 로그부터 봐 줘",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2194,14 +2199,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "저도 보고 있어요",
      "isAgent": false,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2217,14 +2224,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "attachment",
      "body": "",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2240,14 +2249,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "attachment",
      "body": "",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2263,14 +2274,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "system",
      "body": "입장",
      "isAgent": false,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2286,14 +2299,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "2",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2313,21 +2328,24 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "참고로 CI는 통과했습니다.",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "2",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2347,28 +2365,32 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "잠깐만요",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "네, 기다리겠습니다.",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "1. (권장) A안으로 진행",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2388,21 +2410,24 @@
      "body": "어떻게 할까요?\n**[답변 필요]** 여러 개 선택 가능\n1. 유지\n2. (권장) 롤백\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "음",
      "isAgent": false,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "3, 1",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2423,14 +2448,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "1, 2",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2446,14 +2473,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "4",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2469,14 +2498,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "2번으로 하되 내일 해 줘",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2492,14 +2523,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "답변 안 함",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2516,28 +2549,32 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "추가 보고입니다.",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "그건 됐고",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "답변안함.",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2554,14 +2591,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "No answer",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2578,21 +2617,24 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "답변 안 함",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "1",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2609,21 +2651,24 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "3",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "답변 안 함",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2643,14 +2688,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "답변 안 함 — 나중에 볼게요",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2666,14 +2713,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "답변 안 함",
      "isAgent": false,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2689,14 +2738,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "다시 묻습니다.\n\n**[답변 필요]** 하나만 선택\n1. 지금 배포\n2. 내일 배포",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2710,14 +2761,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "다시 묻습니다.\n\n**[답변 필요]** 하나만 선택\n1. 지금 배포\n2. 내일 배포",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "index": 1,
@@ -2733,14 +2786,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2754,21 +2809,24 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "다시 묻습니다.\n\n**[답변 필요]** 하나만 선택\n1. 지금 배포\n2. 내일 배포",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "1",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2782,21 +2840,24 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "다시 묻습니다.\n\n**[답변 필요]** 하나만 선택\n1. 지금 배포\n2. 내일 배포",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "1",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "index": 1,
@@ -2816,14 +2877,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "**[답변 필요]** 하나만 선택\n1. 가\n2. 나",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2839,14 +2902,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "**[직접 답변]** 저녁 뭐 먹어요?",
      "isAgent": false,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2862,14 +2927,16 @@
      "body": "#6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
      "isAgent": false,
      "isService": true,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "#8e2def 참고: 백업 완료 (info)",
      "isAgent": false,
      "isService": true,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2885,14 +2952,16 @@
      "body": "#6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
      "isAgent": false,
      "isService": true,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "#7d1abc 인증서 만료 3일 전 (action)\n\n[답변 필요] 하나만 선택\n1. ok 7d1abc\n2. hold 7d1abc",
      "isAgent": false,
      "isService": true,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2906,21 +2975,24 @@
      "body": "#6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
      "isAgent": false,
      "isService": true,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "#8e2def 참고 (info)",
      "isAgent": false,
      "isService": true,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "1. ok 6c9kzj",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2940,7 +3012,8 @@
      "body": "1. 하나\n2. 둘\n\n골라 주세요",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2954,7 +3027,8 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": false,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "index": 0,
@@ -2968,14 +3042,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "2",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "index": 1,
@@ -3173,14 +3249,16 @@
      "body": "확인해 줘",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "expected": {
@@ -3198,7 +3276,8 @@
      "body": "다시 묻습니다.\n\n**[답변 필요]** 하나만 선택\n1. 지금 배포\n2. 내일 배포",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "expected": {
@@ -3216,7 +3295,8 @@
      "body": "어떻게 할까요?\n**[답변 필요]** 여러 개 선택 가능\n1. 유지\n2. (권장) 롤백\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "expected": {
@@ -3234,14 +3314,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "1. (권장) A안으로 진행",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "expected": null
@@ -3254,14 +3336,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "2",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "expected": null
@@ -3274,14 +3358,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "잠깐, 로그부터 봐 줘",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "expected": {
@@ -3299,14 +3385,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "작업을 마쳤습니다.",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "expected": {
@@ -3324,14 +3412,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "attachment",
      "body": "",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "expected": {
@@ -3349,14 +3439,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "저도 봤어요",
      "isAgent": false,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "expected": {
@@ -3374,42 +3466,48 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "1/3",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "응",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "2/3",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "ㅎㅎ",
      "isAgent": false,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "3/3",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "expected": {
@@ -3427,14 +3525,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "system",
      "body": "입장",
      "isAgent": false,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "expected": {
@@ -3452,21 +3552,24 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "한 줄 더",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "3",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "expected": null
@@ -3479,21 +3582,24 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "한 줄 더",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "답변 안 함",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "expected": null
@@ -3506,21 +3612,24 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "중간 보고",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "다시 묻습니다.\n\n**[답변 필요]** 하나만 선택\n1. 지금 배포\n2. 내일 배포",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "expected": {
@@ -3538,21 +3647,24 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "다시 묻습니다.\n\n**[답변 필요]** 하나만 선택\n1. 지금 배포\n2. 내일 배포",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "2",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "expected": null
@@ -3565,21 +3677,24 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "다시 묻습니다.\n\n**[답변 필요]** 하나만 선택\n1. 지금 배포\n2. 내일 배포",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "답변 안 함",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "expected": null
@@ -3592,14 +3707,16 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "expected": null
@@ -3612,7 +3729,8 @@
      "body": "#6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
      "isAgent": false,
      "isService": true,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "expected": {
@@ -3630,21 +3748,24 @@
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "#6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
      "isAgent": false,
      "isService": true,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "참고입니다.",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "expected": {
@@ -3662,7 +3783,8 @@
      "body": "1. 하나\n2. 둘\n\n골라 주세요",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "expected": null
@@ -3675,14 +3797,16 @@
      "body": "작업을 마쳤습니다.",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "고마워",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "expected": null
@@ -3751,14 +3875,16 @@
      "body": "확인해 줘",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "expected": {
@@ -3773,7 +3899,8 @@
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "isAgent": false,
      "isService": true,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "expected": {
@@ -3788,14 +3915,16 @@
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "system",
      "body": "입장",
      "isAgent": false,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "expected": {
@@ -3810,14 +3939,16 @@
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "기다리는 동안 다른 일을 했습니다.",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "expected": {
@@ -3832,14 +3963,16 @@
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "attachment",
      "body": "",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "expected": {
@@ -3854,14 +3987,16 @@
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "제가 알아볼게요",
      "isAgent": false,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "expected": {
@@ -3876,14 +4011,16 @@
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "처리 중이에요",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "expected": null
@@ -3896,21 +4033,24 @@
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "한 줄 더",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "처리 완료",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "expected": null
@@ -3923,14 +4063,16 @@
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "attachment",
      "body": "",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "expected": null
@@ -3943,21 +4085,24 @@
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "한 줄 더",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "답변 안 함",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "expected": null
@@ -3970,21 +4115,24 @@
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "중간 보고",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "하나 더 여쭙니다.\n\n**[직접 답변]** 서버 주소를 알려 주세요.",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "expected": {
@@ -3999,14 +4147,16 @@
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "expected": null
@@ -4019,21 +4169,24 @@
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "처리 중",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     },
     {
      "kind": "text",
      "body": "알겠습니다.",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "expected": null
@@ -4046,7 +4199,8 @@
      "body": "**[직접 답변]** 저녁 뭐 먹어요?",
      "isAgent": false,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "expected": null
@@ -4059,7 +4213,8 @@
      "body": "**[직접 답변]** 메모",
      "isAgent": false,
      "isService": false,
-     "isMe": true
+     "isMe": true,
+     "ts": 1796914800000
     }
    ],
    "expected": null
@@ -4072,7 +4227,8 @@
      "body": "작업을 마쳤습니다.",
      "isAgent": true,
      "isService": false,
-     "isMe": false
+     "isMe": false,
+     "ts": 1796914800000
     }
    ],
    "expected": null
@@ -4186,6 +4342,2688 @@
    "name": "unknown question -> the bare line",
    "question": null,
    "expected": "답변 안 함"
+  }
+ ],
+ "multiSince": 1797260400000,
+ "multiStaleMs": 604800000,
+ "multiState": [
+  {
+   "name": "two different questions -> both open",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "hand-typed number answers the latest open question only",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "2",
+     "seq": 4823,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    },
+    {
+     "index": 1,
+     "state": "answered",
+     "numbers": [
+      2
+     ],
+     "by": 2
+    }
+   ]
+  },
+  {
+   "name": "hand-typed number after the latest was answered goes to the older one",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "1",
+     "seq": 4823,
+     "sender": "owner-phone"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "3",
+     "seq": 4824,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "answered",
+     "numbers": [
+      3
+     ],
+     "by": 3
+    },
+    {
+     "index": 1,
+     "state": "answered",
+     "numbers": [
+      1
+     ],
+     "by": 2
+    }
+   ]
+  },
+  {
+   "name": "numbered card answer to the older question",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "> 순욱 #4821: [답변 필요] 하나만 선택 · 3개\n\n2. B안으로 진행",
+     "seq": 4823,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "answered",
+     "numbers": [
+      2
+     ],
+     "by": 2
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "numbered answer without a name",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "> #4821: [답변 필요] 하나만 선택 · 3개\n\n3. 보류",
+     "seq": 4823,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "answered",
+     "numbers": [
+      3
+     ],
+     "by": 2
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "numbered dismiss to the older question",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "> 순욱 #4821: [답변 필요] 하나만 선택 · 3개\n\n답변 안 함",
+     "seq": 4823,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "dismissed",
+     "by": 2
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "old-form dismiss (no number) closes the latest open question",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "> [답변 필요] 하나만 선택 · 2개\n답변 안 함",
+     "seq": 4823,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    },
+    {
+     "index": 1,
+     "state": "dismissed",
+     "by": 2
+    }
+   ]
+  },
+  {
+   "name": "hand-typed dismiss closes the latest open question",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "답변 안 함",
+     "seq": 4823,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    },
+    {
+     "index": 1,
+     "state": "dismissed",
+     "by": 2
+    }
+   ]
+  },
+  {
+   "name": "number pointing to an already answered question does nothing",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "1",
+     "seq": 4822,
+     "sender": "owner-phone"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4823,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "> 순욱 #4821: [답변 필요] 하나만 선택 · 3개\n\n2. B안으로 진행",
+     "seq": 4824,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "answered",
+     "numbers": [
+      1
+     ],
+     "by": 1
+    },
+    {
+     "index": 2,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "number pointing to an unknown seq does nothing",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "> 순욱 #9999: [답변 필요] 하나만 선택 · 3개\n\n1. (권장) A안으로 진행",
+     "seq": 4822,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "numbered prose to a choice card is not an answer and does not fall to another question",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "> 순욱 #4821: [답변 필요] 하나만 선택 · 3개\n\n이건 왜 그래요?",
+     "seq": 4823,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "plain reply (#728 full snippet) to the question message answers it",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "> 순욱 #4821: 결과를 정리했습니다. [답변 필요] 하나만 선택 1. (권장) A안으로 진행 2. B안으로 진행 3. 보류\n\n2",
+     "seq": 4823,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "answered",
+     "numbers": [
+      2
+     ],
+     "by": 2
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "reply to a non-question message with a number does nothing",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "보고드립니다. CI 통과.",
+     "seq": 4820,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "> 순욱 #4820: 보고드립니다. CI 통과.\n\n1",
+     "seq": 4822,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "v1 reply quote (no number) goes to the latest open question",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "> 순욱: 배포 시점을 정해 주세요.\n\n2",
+     "seq": 4823,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    },
+    {
+     "index": 1,
+     "state": "answered",
+     "numbers": [
+      2
+     ],
+     "by": 2
+    }
+   ]
+  },
+  {
+   "name": "one-mode: two numbers with a number are not an answer",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "> 순욱 #4821: [답변 필요] 하나만 선택 · 3개\n\n1. (권장) A안으로 진행\n2. B안으로 진행",
+     "seq": 4823,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "many-mode numbered answer with several lines",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "반영할 곳을 골라 주세요.\n\n**[답변 필요]** 여러 개 선택 가능\n1. (권장) 웹 반영\n2. (권장) iOS 반영\n3. Android 반영",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "> 순욱 #4821: [답변 필요] 여러 개 선택 · 3개\n\n1. (권장) 웹 반영\n3. Android 반영",
+     "seq": 4823,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "answered",
+     "numbers": [
+      1,
+      3
+     ],
+     "by": 2
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "first one wins: answer then a numbered dismiss",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "> 순욱 #4821: [답변 필요] 하나만 선택 · 3개\n\n1. (권장) A안으로 진행",
+     "seq": 4823,
+     "sender": "owner-phone"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "> 순욱 #4821: [답변 필요] 하나만 선택 · 3개\n\n답변 안 함",
+     "seq": 4824,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "answered",
+     "numbers": [
+      1
+     ],
+     "by": 2
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "another person's number does nothing",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": false,
+     "body": "1",
+     "seq": 4823,
+     "sender": "mom-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "agent plain message, attachment and system line are skipped",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "참고로 CI는 통과했습니다.",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "attachment",
+     "body": "",
+     "seq": 4823,
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "system",
+     "body": "순욱 님이 들어왔습니다",
+     "isAgent": false,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "2",
+     "seq": 4824,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "answered",
+     "numbers": [
+      2
+     ],
+     "by": 4
+    }
+   ]
+  },
+  {
+   "name": "my own header block is not a question",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "**[답변 필요]** 하나만 선택\n1. 이것\n2. 저것",
+     "seq": 4822,
+     "sender": "owner-phone"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "1",
+     "seq": 4823,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "answered",
+     "numbers": [
+      1
+     ],
+     "by": 2
+    }
+   ]
+  },
+  {
+   "name": "ask after a card: free text answers the latest (ask) only",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "접수 완료로 나옵니다",
+     "seq": 4823,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    },
+    {
+     "index": 1,
+     "state": "answered",
+     "by": 2
+    }
+   ]
+  },
+  {
+   "name": "card after an ask: free text is not an answer to the latest card, ask stays open",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "접수 완료로 나옵니다",
+     "seq": 4823,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "numbered free text answers the older ask",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "> 순욱 #4821: [직접 답변] 정부24 신청내역의 처리 상태를 알려 주세요.\n\n접수 완료로 나옵니다",
+     "seq": 4823,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "answered",
+     "by": 2
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "numbered dismiss of an ask",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "> 순욱 #4821: [직접 답변] 정부24 신청내역의 처리 상태를 알려 주세요.\n\n답변 안 함",
+     "seq": 4823,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "dismissed",
+     "by": 2
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "my attachment answers the latest open ask",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "attachment",
+     "body": "",
+     "seq": 4823,
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    },
+    {
+     "index": 1,
+     "state": "answered",
+     "by": 2
+    }
+   ]
+  },
+  {
+   "name": "my attachment does not answer the latest open card",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "attachment",
+     "body": "",
+     "seq": 4823,
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "supersede by number: the older question closes, the new one opens",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "대체: Q4821\n\n배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "superseded",
+     "by": 1
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "supersede \"직전\" closes the latest open question of the same sender",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "대체: 직전\n\n배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4823,
+     "sender": "agent-soonwook"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    },
+    {
+     "index": 1,
+     "state": "superseded",
+     "by": 2
+    },
+    {
+     "index": 2,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "supersede \"직전\" skips questions that are already answered",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "1",
+     "seq": 4823,
+     "sender": "owner-phone"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "대체: 직전\n\n반영할 곳을 골라 주세요.\n\n**[답변 필요]** 여러 개 선택 가능\n1. (권장) 웹 반영\n2. (권장) iOS 반영\n3. Android 반영",
+     "seq": 4824,
+     "sender": "agent-soonwook"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "superseded",
+     "by": 3
+    },
+    {
+     "index": 1,
+     "state": "answered",
+     "numbers": [
+      1
+     ],
+     "by": 2
+    },
+    {
+     "index": 3,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "supersede from another agent is ignored",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "대체: Q4821\n\n배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-daegyo"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "supersede \"직전\" from another agent only sees its own questions",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "seq": 4822,
+     "sender": "agent-daegyo"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "대체: 직전\n\n배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4823,
+     "sender": "agent-daegyo"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    },
+    {
+     "index": 1,
+     "state": "superseded",
+     "by": 2
+    },
+    {
+     "index": 2,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "supersede in a plain agent message withdraws the question",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "이 질문은 더 필요 없습니다.\n대체: Q4821",
+     "seq": 4823,
+     "sender": "agent-soonwook"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "superseded",
+     "by": 2
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "supersede several numbers at once",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "대체: Q4821, Q4822\n\n배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4823,
+     "sender": "agent-soonwook"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "superseded",
+     "by": 2
+    },
+    {
+     "index": 1,
+     "state": "superseded",
+     "by": 2
+    },
+    {
+     "index": 2,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "supersede inside a code fence is ignored",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "예시:\n```\n대체: Q4821\n```",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "supersede of an answered question changes nothing",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "1",
+     "seq": 4822,
+     "sender": "owner-phone"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "대체: Q4821\n\n배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4823,
+     "sender": "agent-soonwook"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "answered",
+     "numbers": [
+      1
+     ],
+     "by": 1
+    },
+    {
+     "index": 2,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "my message with a supersede line is ignored",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "대체: Q4821",
+     "seq": 4822,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "service bot: a newer alert closes the older one",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "#6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 5001,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "#7d1abc 메모리 92% (critical)\n\n[답변 필요] 하나만 선택\n1. ok 7d1abc\n2. hold 7d1abc",
+     "seq": 5002,
+     "sender": "fleet-bot"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "closed",
+     "by": 1
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "service bot alert does not close an open agent question",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "#6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 4822,
+     "sender": "fleet-bot"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "agent question closes an open service bot alert",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "#6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 4821,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "closed",
+     "by": 1
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "service bot alert answered with a number while an agent question is open",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "#6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 4822,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "> fleet #4822: [답변 필요] 하나만 선택 · 2개\n\n1. ok 6c9kzj",
+     "seq": 4823,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    },
+    {
+     "index": 1,
+     "state": "answered",
+     "numbers": [
+      1
+     ],
+     "by": 2
+    }
+   ]
+  },
+  {
+   "name": "service bot plain message after its card keeps it open",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "#6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 5001,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "#8e2def 참고: 백업 완료 (info)",
+     "seq": 5002,
+     "sender": "fleet-bot"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "question without seq: hand-typed number still answers it",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": null,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "2",
+     "seq": null,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "answered",
+     "numbers": [
+      2
+     ],
+     "by": 1
+    }
+   ]
+  },
+  {
+   "name": "question without seq cannot be targeted by number",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": null,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "> 순욱 #4821: [답변 필요] 하나만 선택 · 3개\n\n2. B안으로 진행",
+     "seq": 4823,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "before the start time: the agent question is left to section 9",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook",
+     "ts": 1797260399000
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook",
+     "ts": 1797260401000
+    }
+   ],
+   "expected": [
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "exactly at the start time -> section 10",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook",
+     "ts": 1797260400000
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook",
+     "ts": 1797260401000
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "service bot questions before the start time follow the same rule",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "#6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 5001,
+     "sender": "fleet-bot",
+     "ts": 1797260399000
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "1",
+     "seq": 5002,
+     "sender": "owner-phone",
+     "ts": 1797260399500
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "answered",
+     "numbers": [
+      1
+     ],
+     "by": 1
+    }
+   ]
+  }
+ ],
+ "multiRoomList": [
+  {
+   "name": "no question -> empty",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "보고드립니다.",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "고마워",
+     "seq": 4822,
+     "sender": "owner-phone"
+    }
+   ],
+   "now": 1800414000000,
+   "expected": []
+  },
+  {
+   "name": "two open questions, oldest first",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    }
+   ],
+   "now": 1800414000000,
+   "expected": [
+    {
+     "seq": 4821,
+     "kind": "choice",
+     "mode": "one",
+     "count": 3,
+     "number": 1,
+     "label": "(권장) A안으로 진행",
+     "stale": false
+    },
+    {
+     "seq": 4822,
+     "kind": "choice",
+     "mode": "one",
+     "count": 2,
+     "number": 1,
+     "label": "(권장) 지금 배포",
+     "stale": false
+    }
+   ]
+  },
+  {
+   "name": "ask and card mixed, in timeline order",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "반영할 곳을 골라 주세요.\n\n**[답변 필요]** 여러 개 선택 가능\n1. (권장) 웹 반영\n2. (권장) iOS 반영\n3. Android 반영",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    }
+   ],
+   "now": 1800414000000,
+   "expected": [
+    {
+     "seq": 4821,
+     "kind": "ask",
+     "ask": "정부24 신청내역의 처리 상태를 알려 주세요.",
+     "stale": false
+    },
+    {
+     "seq": 4822,
+     "kind": "choice",
+     "mode": "many",
+     "count": 3,
+     "number": 1,
+     "label": "(권장) 웹 반영",
+     "stale": false
+    }
+   ]
+  },
+  {
+   "name": "answered newer question drops out, older stays",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "2",
+     "seq": 4823,
+     "sender": "owner-phone"
+    }
+   ],
+   "now": 1800414000000,
+   "expected": [
+    {
+     "seq": 4821,
+     "kind": "choice",
+     "mode": "one",
+     "count": 3,
+     "number": 1,
+     "label": "(권장) A안으로 진행",
+     "stale": false
+    }
+   ]
+  },
+  {
+   "name": "seven days old -> stale",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook",
+     "ts": 1799809200000
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook",
+     "ts": 1799809200001
+    }
+   ],
+   "now": 1800414000000,
+   "expected": [
+    {
+     "seq": 4821,
+     "kind": "choice",
+     "mode": "one",
+     "count": 3,
+     "number": 1,
+     "label": "(권장) A안으로 진행",
+     "stale": true
+    },
+    {
+     "seq": 4822,
+     "kind": "choice",
+     "mode": "one",
+     "count": 2,
+     "number": 1,
+     "label": "(권장) 지금 배포",
+     "stale": false
+    }
+   ]
+  },
+  {
+   "name": "unknown time is never stale",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    }
+   ],
+   "now": 1800414000000,
+   "expected": [
+    {
+     "seq": 4821,
+     "kind": "choice",
+     "mode": "one",
+     "count": 3,
+     "number": 1,
+     "label": "(권장) A안으로 진행",
+     "stale": false
+    }
+   ]
+  },
+  {
+   "name": "superseded question drops out",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "seq": 4821,
+     "sender": "agent-soonwook"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "대체: Q4821\n\n배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
+     "seq": 4822,
+     "sender": "agent-soonwook"
+    }
+   ],
+   "now": 1800414000000,
+   "expected": [
+    {
+     "seq": 4822,
+     "kind": "choice",
+     "mode": "one",
+     "count": 2,
+     "number": 1,
+     "label": "(권장) 지금 배포",
+     "stale": false
+    }
+   ]
+  },
+  {
+   "name": "service bot: only the latest alert",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "#6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 5001,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "#7d1abc 메모리 92% (critical)\n\n[답변 필요] 하나만 선택\n1. ok 7d1abc\n2. hold 7d1abc",
+     "seq": 5002,
+     "sender": "fleet-bot"
+    }
+   ],
+   "now": 1800414000000,
+   "expected": [
+    {
+     "seq": 5002,
+     "kind": "choice",
+     "mode": "one",
+     "count": 2,
+     "number": 1,
+     "label": "ok 7d1abc",
+     "stale": false
+    }
+   ]
+  },
+  {
+   "name": "question without seq has seq null",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
+     "seq": null,
+     "sender": "agent-soonwook"
+    }
+   ],
+   "now": 1800414000000,
+   "expected": [
+    {
+     "seq": null,
+     "kind": "ask",
+     "ask": "정부24 신청내역의 처리 상태를 알려 주세요.",
+     "stale": false
+    }
+   ]
+  }
+ ],
+ "quoteRef": [
+  {
+   "text": "> 순욱 #4821: [답변 필요] 하나만 선택 · 3개\n\n2. B안으로 진행",
+   "expected": {
+    "seq": 4821,
+    "body": "2. B안으로 진행"
+   }
+  },
+  {
+   "text": "> #4821: [답변 필요] 하나만 선택 · 3개\n\n1",
+   "expected": {
+    "seq": 4821,
+    "body": "1"
+   }
+  },
+  {
+   "text": ">  #12: 요약\n\n1",
+   "expected": {
+    "seq": 12,
+    "body": "1"
+   }
+  },
+  {
+   "text": "> 아빠 #5: a: b #6\n\nc",
+   "expected": {
+    "seq": 5,
+    "body": "c"
+   }
+  },
+  {
+   "text": "> 공명 ✴️ #1253: x\n\n답변 안 함",
+   "expected": {
+    "seq": 1253,
+    "body": "답변 안 함"
+   }
+  },
+  {
+   "text": "> 순욱: 배포 시점을 정해 주세요.\n\n2",
+   "expected": {
+    "seq": null,
+    "body": "2"
+   }
+  },
+  {
+   "text": "> [답변 필요] 하나만 선택 · 3개\n답변 안 함",
+   "expected": {
+    "seq": null,
+    "body": "답변 안 함"
+   }
+  },
+  {
+   "text": "2",
+   "expected": {
+    "seq": null,
+    "body": "2"
+   }
+  },
+  {
+   "text": "> 순욱 #0: x\n\n1",
+   "expected": {
+    "seq": null,
+    "body": "1"
+   }
+  },
+  {
+   "text": "> 순욱#12: x\n\n1",
+   "expected": {
+    "seq": null,
+    "body": "1"
+   }
+  },
+  {
+   "text": "> 순욱 #1234567890123456789: x\n\n1",
+   "expected": {
+    "seq": null,
+    "body": "1"
+   }
+  },
+  {
+   "text": "> 순욱 #12a: x\n\n1",
+   "expected": {
+    "seq": null,
+    "body": "1"
+   }
+  },
+  {
+   "text": "> 순욱 #１２: x\n\n1",
+   "expected": {
+    "seq": null,
+    "body": "1"
+   }
+  },
+  {
+   "text": "> 순욱 #12: x\n> y\n\n1",
+   "expected": {
+    "seq": null,
+    "body": "1"
+   }
+  },
+  {
+   "text": "> 순욱 #12: x\n1",
+   "expected": {
+    "seq": null,
+    "body": "1"
+   }
+  },
+  {
+   "text": "> 순욱 #12: x\n\n   ",
+   "expected": {
+    "seq": null,
+    "body": ""
+   }
+  },
+  {
+   "text": "  > 순욱 #12: x\n\n1",
+   "expected": {
+    "seq": null,
+    "body": "1"
+   }
+  },
+  {
+   "text": "> 순욱 #12: x\n\n1\n\n> 뒤 인용",
+   "expected": {
+    "seq": 12,
+    "body": "1\n\n> 뒤 인용"
+   }
+  },
+  {
+   "text": "> 순욱 #12 x\n\n1",
+   "expected": {
+    "seq": null,
+    "body": "1"
+   }
+  }
+ ],
+ "quoteCompose": [
+  {
+   "name": "순욱",
+   "seq": 4821,
+   "question": {
+    "kind": "choice",
+    "mode": "one",
+    "count": 3
+   },
+   "body": "2. B안으로 진행",
+   "expected": "> 순욱 #4821: [답변 필요] 하나만 선택 · 3개\n\n2. B안으로 진행"
+  },
+  {
+   "name": "순욱",
+   "seq": 4821,
+   "question": {
+    "kind": "choice",
+    "mode": "many",
+    "count": 9
+   },
+   "body": "1. A\n3. C",
+   "expected": "> 순욱 #4821: [답변 필요] 여러 개 선택 · 9개\n\n1. A\n3. C"
+  },
+  {
+   "name": "순욱",
+   "seq": 4821,
+   "question": {
+    "kind": "choice",
+    "mode": "one",
+    "count": 3
+   },
+   "body": "답변 안 함",
+   "expected": "> 순욱 #4821: [답변 필요] 하나만 선택 · 3개\n\n답변 안 함"
+  },
+  {
+   "name": "순욱",
+   "seq": 4822,
+   "question": {
+    "kind": "ask",
+    "ask": "정부24 신청내역의 처리 상태를 알려 주세요."
+   },
+   "body": "접수 완료로 나옵니다",
+   "expected": "> 순욱 #4822: [직접 답변] 정부24 신청내역의 처리 상태를 알려 주세요.\n\n접수 완료로 나옵니다"
+  },
+  {
+   "name": "순욱",
+   "seq": 4822,
+   "question": {
+    "kind": "ask",
+    "ask": "정부24 신청내역의 처리 상태를 알려 주세요."
+   },
+   "body": "답변 안 함",
+   "expected": "> 순욱 #4822: [직접 답변] 정부24 신청내역의 처리 상태를 알려 주세요.\n\n답변 안 함"
+  },
+  {
+   "name": "순욱",
+   "seq": 7,
+   "question": {
+    "kind": "ask",
+    "ask": "  서버\n주소를\t 알려 주세요.  "
+   },
+   "body": "a",
+   "expected": "> 순욱 #7: [직접 답변] 서버 주소를 알려 주세요.\n\na"
+  },
+  {
+   "name": "순욱",
+   "seq": 7,
+   "question": {
+    "kind": "ask",
+    "ask": "가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가"
+   },
+   "body": "a",
+   "expected": "> 순욱 #7: [직접 답변] 가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가…\n\na"
+  },
+  {
+   "name": "",
+   "seq": 4821,
+   "question": {
+    "kind": "choice",
+    "mode": "one",
+    "count": 3
+   },
+   "body": "1. (권장) A안으로 진행",
+   "expected": "> #4821: [답변 필요] 하나만 선택 · 3개\n\n1. (권장) A안으로 진행"
+  },
+  {
+   "name": "봇: 순욱",
+   "seq": 4821,
+   "question": {
+    "kind": "choice",
+    "mode": "one",
+    "count": 3
+   },
+   "body": "1. (권장) A안으로 진행",
+   "expected": "> #4821: [답변 필요] 하나만 선택 · 3개\n\n1. (권장) A안으로 진행"
+  },
+  {
+   "name": "공명 ✴️",
+   "seq": 1253,
+   "question": {
+    "kind": "choice",
+    "mode": "one",
+    "count": 3
+   },
+   "body": "3. 보류",
+   "expected": "> 공명 ✴️ #1253: [답변 필요] 하나만 선택 · 3개\n\n3. 보류"
+  },
+  {
+   "name": "순욱",
+   "seq": null,
+   "question": {
+    "kind": "choice",
+    "mode": "one",
+    "count": 3
+   },
+   "body": "2. B안으로 진행",
+   "expected": "2. B안으로 진행"
+  },
+  {
+   "name": "순욱",
+   "seq": null,
+   "question": {
+    "kind": "choice",
+    "mode": "one",
+    "count": 3
+   },
+   "body": "답변 안 함",
+   "expected": "> [답변 필요] 하나만 선택 · 3개\n답변 안 함"
+  },
+  {
+   "name": "순욱",
+   "seq": null,
+   "question": {
+    "kind": "ask",
+    "ask": "정부24 신청내역의 처리 상태를 알려 주세요."
+   },
+   "body": "답변 안 함",
+   "expected": "> [직접 답변] 정부24 신청내역의 처리 상태를 알려 주세요.\n답변 안 함"
+  }
+ ],
+ "supersede": [
+  {
+   "text": "대체: Q4821",
+   "expected": {
+    "seqs": [
+     4821
+    ],
+    "previous": false
+   }
+  },
+  {
+   "text": "대체: 직전",
+   "expected": {
+    "seqs": [],
+    "previous": true
+   }
+  },
+  {
+   "text": "대체: Q12, Q7",
+   "expected": {
+    "seqs": [
+     7,
+     12
+    ],
+    "previous": false
+   }
+  },
+  {
+   "text": "대체: Q12,직전",
+   "expected": {
+    "seqs": [
+     12
+    ],
+    "previous": true
+   }
+  },
+  {
+   "text": "대체: Q12, Q12",
+   "expected": {
+    "seqs": [
+     12
+    ],
+    "previous": false
+   }
+  },
+  {
+   "text": "**대체:** Q12",
+   "expected": {
+    "seqs": [
+     12
+    ],
+    "previous": false
+   }
+  },
+  {
+   "text": "__대체__: Q12",
+   "expected": {
+    "seqs": [
+     12
+    ],
+    "previous": false
+   }
+  },
+  {
+   "text": "대체 : Q12",
+   "expected": {
+    "seqs": [
+     12
+    ],
+    "previous": false
+   }
+  },
+  {
+   "text": "   대체: Q12   ",
+   "expected": {
+    "seqs": [
+     12
+    ],
+    "previous": false
+   }
+  },
+  {
+   "text": "다시 묻습니다.\n대체: Q12\n\n**[답변 필요]** 하나만 선택\n1. A\n2. B",
+   "expected": {
+    "seqs": [
+     12
+    ],
+    "previous": false
+   }
+  },
+  {
+   "text": "대체: Q12\n대체: 직전",
+   "expected": {
+    "seqs": [
+     12
+    ],
+    "previous": true
+   }
+  },
+  {
+   "text": "대체: Q12\n대체: Q13 그리고",
+   "expected": {
+    "seqs": [
+     12
+    ],
+    "previous": false
+   }
+  },
+  {
+   "text": "대체: Q12 그리고",
+   "expected": null
+  },
+  {
+   "text": "대체: q12",
+   "expected": null
+  },
+  {
+   "text": "대체: Q0",
+   "expected": null
+  },
+  {
+   "text": "대체: Q1234567890123456789",
+   "expected": null
+  },
+  {
+   "text": "대체: #12",
+   "expected": null
+  },
+  {
+   "text": "대체:",
+   "expected": null
+  },
+  {
+   "text": "대체: Q12,",
+   "expected": null
+  },
+  {
+   "text": "대체：Q12",
+   "expected": null
+  },
+  {
+   "text": "앞 질문 대체: Q12",
+   "expected": null
+  },
+  {
+   "text": "- 대체: Q12",
+   "expected": null
+  },
+  {
+   "text": "```\n대체: Q12\n```",
+   "expected": null
+  },
+  {
+   "text": "보통 글입니다.",
+   "expected": null
   }
  ]
 }
