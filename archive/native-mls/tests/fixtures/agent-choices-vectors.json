@@ -4344,7 +4344,7 @@
    "expected": "답변 안 함"
   }
  ],
- "multiSince": 1797087600000,
+ "multiSince": 1797260400000,
  "multiStaleMs": 604800000,
  "multiState": [
   {
@@ -4357,7 +4357,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -4366,7 +4366,7 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     }
    ],
    "expected": [
@@ -4390,7 +4390,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -4399,7 +4399,7 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -4436,7 +4436,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -4445,7 +4445,7 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -4495,7 +4495,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -4504,14 +4504,14 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
      "isAgent": false,
      "isService": false,
      "isMe": true,
-     "body": "> 순욱 #4821: [답변 필요] 하나만 선택 · 3개\n\n2. B안으로 진행",
+     "body": "> 에이전트 #4821: [답변 필요] 하나만 선택 · 3개\n\n2. B안으로 진행",
      "seq": 4823,
      "sender": "owner-phone"
     }
@@ -4541,7 +4541,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -4550,7 +4550,7 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -4587,7 +4587,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -4596,14 +4596,14 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
      "isAgent": false,
      "isService": false,
      "isMe": true,
-     "body": "> 순욱 #4821: [답변 필요] 하나만 선택 · 3개\n\n답변 안 함",
+     "body": "> 에이전트 #4821: [답변 필요] 하나만 선택 · 3개\n\n답변 안 함",
      "seq": 4823,
      "sender": "owner-phone"
     }
@@ -4630,7 +4630,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -4639,7 +4639,7 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -4673,7 +4673,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -4682,7 +4682,7 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -4716,7 +4716,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -4734,14 +4734,14 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4823,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
      "isAgent": false,
      "isService": false,
      "isMe": true,
-     "body": "> 순욱 #4821: [답변 필요] 하나만 선택 · 3개\n\n2. B안으로 진행",
+     "body": "> 에이전트 #4821: [답변 필요] 하나만 선택 · 3개\n\n2. B안으로 진행",
      "seq": 4824,
      "sender": "owner-phone"
     }
@@ -4771,14 +4771,14 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
      "isAgent": false,
      "isService": false,
      "isMe": true,
-     "body": "> 순욱 #9999: [답변 필요] 하나만 선택 · 3개\n\n1. (권장) A안으로 진행",
+     "body": "> 에이전트 #9999: [답변 필요] 하나만 선택 · 3개\n\n1. (권장) A안으로 진행",
      "seq": 4822,
      "sender": "owner-phone"
     }
@@ -4800,7 +4800,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -4809,14 +4809,14 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
      "isAgent": false,
      "isService": false,
      "isMe": true,
-     "body": "> 순욱 #4821: [답변 필요] 하나만 선택 · 3개\n\n이건 왜 그래요?",
+     "body": "> 에이전트 #4821: [답변 필요] 하나만 선택 · 3개\n\n이건 왜 그래요?",
      "seq": 4823,
      "sender": "owner-phone"
     }
@@ -4842,7 +4842,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -4851,14 +4851,14 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
      "isAgent": false,
      "isService": false,
      "isMe": true,
-     "body": "> 순욱 #4821: 결과를 정리했습니다. [답변 필요] 하나만 선택 1. (권장) A안으로 진행 2. B안으로 진행 3. 보류\n\n2",
+     "body": "> 에이전트 #4821: 결과를 정리했습니다. [답변 필요] 하나만 선택 1. (권장) A안으로 진행 2. B안으로 진행 3. 보류\n\n2",
      "seq": 4823,
      "sender": "owner-phone"
     }
@@ -4888,7 +4888,7 @@
      "isMe": false,
      "body": "보고드립니다. CI 통과.",
      "seq": 4820,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -4897,14 +4897,14 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
      "isAgent": false,
      "isService": false,
      "isMe": true,
-     "body": "> 순욱 #4820: 보고드립니다. CI 통과.\n\n1",
+     "body": "> 에이전트 #4820: 보고드립니다. CI 통과.\n\n1",
      "seq": 4822,
      "sender": "owner-phone"
     }
@@ -4926,7 +4926,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -4935,14 +4935,14 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
      "isAgent": false,
      "isService": false,
      "isMe": true,
-     "body": "> 순욱: 배포 시점을 정해 주세요.\n\n2",
+     "body": "> 에이전트: 배포 시점을 정해 주세요.\n\n2",
      "seq": 4823,
      "sender": "owner-phone"
     }
@@ -4972,7 +4972,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -4981,14 +4981,14 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
      "isAgent": false,
      "isService": false,
      "isMe": true,
-     "body": "> 순욱 #4821: [답변 필요] 하나만 선택 · 3개\n\n1. (권장) A안으로 진행\n2. B안으로 진행",
+     "body": "> 에이전트 #4821: [답변 필요] 하나만 선택 · 3개\n\n1. (권장) A안으로 진행\n2. B안으로 진행",
      "seq": 4823,
      "sender": "owner-phone"
     }
@@ -5014,7 +5014,7 @@
      "isMe": false,
      "body": "반영할 곳을 골라 주세요.\n\n**[답변 필요]** 여러 개 선택 가능\n1. (권장) 웹 반영\n2. (권장) iOS 반영\n3. Android 반영",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5023,14 +5023,14 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
      "isAgent": false,
      "isService": false,
      "isMe": true,
-     "body": "> 순욱 #4821: [답변 필요] 여러 개 선택 · 3개\n\n1. (권장) 웹 반영\n3. Android 반영",
+     "body": "> 에이전트 #4821: [답변 필요] 여러 개 선택 · 3개\n\n1. (권장) 웹 반영\n3. Android 반영",
      "seq": 4823,
      "sender": "owner-phone"
     }
@@ -5061,7 +5061,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5070,14 +5070,14 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
      "isAgent": false,
      "isService": false,
      "isMe": true,
-     "body": "> 순욱 #4821: [답변 필요] 하나만 선택 · 3개\n\n1. (권장) A안으로 진행",
+     "body": "> 에이전트 #4821: [답변 필요] 하나만 선택 · 3개\n\n1. (권장) A안으로 진행",
      "seq": 4823,
      "sender": "owner-phone"
     },
@@ -5086,7 +5086,7 @@
      "isAgent": false,
      "isService": false,
      "isMe": true,
-     "body": "> 순욱 #4821: [답변 필요] 하나만 선택 · 3개\n\n답변 안 함",
+     "body": "> 에이전트 #4821: [답변 필요] 하나만 선택 · 3개\n\n답변 안 함",
      "seq": 4824,
      "sender": "owner-phone"
     }
@@ -5116,7 +5116,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5125,7 +5125,7 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5158,7 +5158,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5167,7 +5167,7 @@
      "isMe": false,
      "body": "참고로 CI는 통과했습니다.",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "attachment",
@@ -5176,11 +5176,11 @@
      "isAgent": true,
      "isService": false,
      "isMe": false,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "system",
-     "body": "순욱 님이 들어왔습니다",
+     "body": "에이전트 님이 들어왔습니다",
      "isAgent": false,
      "isService": false,
      "isMe": false
@@ -5216,7 +5216,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5258,7 +5258,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5267,7 +5267,7 @@
      "isMe": false,
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5301,7 +5301,7 @@
      "isMe": false,
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5310,7 +5310,7 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5343,7 +5343,7 @@
      "isMe": false,
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5352,14 +5352,14 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
      "isAgent": false,
      "isService": false,
      "isMe": true,
-     "body": "> 순욱 #4821: [직접 답변] 정부24 신청내역의 처리 상태를 알려 주세요.\n\n접수 완료로 나옵니다",
+     "body": "> 에이전트 #4821: [직접 답변] 정부24 신청내역의 처리 상태를 알려 주세요.\n\n접수 완료로 나옵니다",
      "seq": 4823,
      "sender": "owner-phone"
     }
@@ -5386,7 +5386,7 @@
      "isMe": false,
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5395,14 +5395,14 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
      "isAgent": false,
      "isService": false,
      "isMe": true,
-     "body": "> 순욱 #4821: [직접 답변] 정부24 신청내역의 처리 상태를 알려 주세요.\n\n답변 안 함",
+     "body": "> 에이전트 #4821: [직접 답변] 정부24 신청내역의 처리 상태를 알려 주세요.\n\n답변 안 함",
      "seq": 4823,
      "sender": "owner-phone"
     }
@@ -5429,7 +5429,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5438,7 +5438,7 @@
      "isMe": false,
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "attachment",
@@ -5472,7 +5472,7 @@
      "isMe": false,
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5481,7 +5481,7 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "attachment",
@@ -5514,7 +5514,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5523,7 +5523,7 @@
      "isMe": false,
      "body": "대체: Q4821\n\n배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     }
    ],
    "expected": [
@@ -5548,7 +5548,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5557,7 +5557,7 @@
      "isMe": false,
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5566,7 +5566,7 @@
      "isMe": false,
      "body": "대체: 직전\n\n배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4823,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     }
    ],
    "expected": [
@@ -5595,7 +5595,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5604,7 +5604,7 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5622,7 +5622,7 @@
      "isMe": false,
      "body": "대체: 직전\n\n반영할 곳을 골라 주세요.\n\n**[답변 필요]** 여러 개 선택 가능\n1. (권장) 웹 반영\n2. (권장) iOS 반영\n3. Android 반영",
      "seq": 4824,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     }
    ],
    "expected": [
@@ -5655,7 +5655,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5664,7 +5664,7 @@
      "isMe": false,
      "body": "대체: Q4821\n\n배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-daegyo"
+     "sender": "agent-b"
     }
    ],
    "expected": [
@@ -5688,7 +5688,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5697,7 +5697,7 @@
      "isMe": false,
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "seq": 4822,
-     "sender": "agent-daegyo"
+     "sender": "agent-b"
     },
     {
      "kind": "text",
@@ -5706,7 +5706,7 @@
      "isMe": false,
      "body": "대체: 직전\n\n배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4823,
-     "sender": "agent-daegyo"
+     "sender": "agent-b"
     }
    ],
    "expected": [
@@ -5735,7 +5735,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5744,7 +5744,7 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5753,7 +5753,7 @@
      "isMe": false,
      "body": "이 질문은 더 필요 없습니다.\n대체: Q4821",
      "seq": 4823,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     }
    ],
    "expected": [
@@ -5778,7 +5778,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5787,7 +5787,7 @@
      "isMe": false,
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5796,7 +5796,7 @@
      "isMe": false,
      "body": "대체: Q4821, Q4822\n\n배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4823,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     }
    ],
    "expected": [
@@ -5826,7 +5826,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5835,7 +5835,7 @@
      "isMe": false,
      "body": "예시:\n```\n대체: Q4821\n```",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     }
    ],
    "expected": [
@@ -5855,7 +5855,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5873,7 +5873,7 @@
      "isMe": false,
      "body": "대체: Q4821\n\n배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4823,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     }
    ],
    "expected": [
@@ -5901,7 +5901,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -5964,7 +5964,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -6006,7 +6006,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     }
    ],
    "expected": [
@@ -6031,7 +6031,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -6106,7 +6106,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": null,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -6139,7 +6139,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": null,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -6148,14 +6148,14 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
      "isAgent": false,
      "isService": false,
      "isMe": true,
-     "body": "> 순욱 #4821: [답변 필요] 하나만 선택 · 3개\n\n2. B안으로 진행",
+     "body": "> 에이전트 #4821: [답변 필요] 하나만 선택 · 3개\n\n2. B안으로 진행",
      "seq": 4823,
      "sender": "owner-phone"
     }
@@ -6181,8 +6181,8 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook",
-     "ts": 1797087599000
+     "sender": "agent-a",
+     "ts": 1797260399000
     },
     {
      "kind": "text",
@@ -6191,8 +6191,8 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook",
-     "ts": 1797087601000
+     "sender": "agent-a",
+     "ts": 1797260401000
     }
    ],
    "expected": [
@@ -6212,8 +6212,8 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook",
-     "ts": 1797087600000
+     "sender": "agent-a",
+     "ts": 1797260400000
     },
     {
      "kind": "text",
@@ -6222,8 +6222,8 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook",
-     "ts": 1797087601000
+     "sender": "agent-a",
+     "ts": 1797260401000
     }
    ],
    "expected": [
@@ -6248,7 +6248,7 @@
      "body": "#6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
      "seq": 5001,
      "sender": "fleet-bot",
-     "ts": 1797087599000
+     "ts": 1797260399000
     },
     {
      "kind": "text",
@@ -6258,7 +6258,7 @@
      "body": "1",
      "seq": 5002,
      "sender": "owner-phone",
-     "ts": 1797087599500
+     "ts": 1797260399500
     }
    ],
    "expected": [
@@ -6284,7 +6284,7 @@
      "isMe": false,
      "body": "보고드립니다.",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -6309,7 +6309,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -6318,7 +6318,7 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     }
    ],
    "now": 1800414000000,
@@ -6353,7 +6353,7 @@
      "isMe": false,
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -6362,7 +6362,7 @@
      "isMe": false,
      "body": "반영할 곳을 골라 주세요.\n\n**[답변 필요]** 여러 개 선택 가능\n1. (권장) 웹 반영\n2. (권장) iOS 반영\n3. Android 반영",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     }
    ],
    "now": 1800414000000,
@@ -6394,7 +6394,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -6403,7 +6403,7 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -6438,7 +6438,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook",
+     "sender": "agent-a",
      "ts": 1799809200000
     },
     {
@@ -6448,7 +6448,7 @@
      "isMe": false,
      "body": "배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook",
+     "sender": "agent-a",
      "ts": 1799809200001
     }
    ],
@@ -6484,7 +6484,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     }
    ],
    "now": 1800414000000,
@@ -6510,7 +6510,7 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4821,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     },
     {
      "kind": "text",
@@ -6519,7 +6519,7 @@
      "isMe": false,
      "body": "대체: Q4821\n\n배포 시점을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 지금 배포\n2. 내일 배포",
      "seq": 4822,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     }
    ],
    "now": 1800414000000,
@@ -6580,7 +6580,7 @@
      "isMe": false,
      "body": "조사했습니다.\n\n**[직접 답변]** 정부24 신청내역의 처리 상태를 알려 주세요.",
      "seq": null,
-     "sender": "agent-soonwook"
+     "sender": "agent-a"
     }
    ],
    "now": 1800414000000,
@@ -6596,7 +6596,7 @@
  ],
  "quoteRef": [
   {
-   "text": "> 순욱 #4821: [답변 필요] 하나만 선택 · 3개\n\n2. B안으로 진행",
+   "text": "> 에이전트 #4821: [답변 필요] 하나만 선택 · 3개\n\n2. B안으로 진행",
    "expected": {
     "seq": 4821,
     "body": "2. B안으로 진행"
@@ -6624,14 +6624,14 @@
    }
   },
   {
-   "text": "> 공명 ✴️ #1253: x\n\n답변 안 함",
+   "text": "> 불지기 ✴️ #1253: x\n\n답변 안 함",
    "expected": {
     "seq": 1253,
     "body": "답변 안 함"
    }
   },
   {
-   "text": "> 순욱: 배포 시점을 정해 주세요.\n\n2",
+   "text": "> 에이전트: 배포 시점을 정해 주세요.\n\n2",
    "expected": {
     "seq": null,
     "body": "2"
@@ -6652,77 +6652,77 @@
    }
   },
   {
-   "text": "> 순욱 #0: x\n\n1",
+   "text": "> 에이전트 #0: x\n\n1",
    "expected": {
     "seq": null,
     "body": "1"
    }
   },
   {
-   "text": "> 순욱#12: x\n\n1",
+   "text": "> 에이전트#12: x\n\n1",
    "expected": {
     "seq": null,
     "body": "1"
    }
   },
   {
-   "text": "> 순욱 #1234567890123456789: x\n\n1",
+   "text": "> 에이전트 #1234567890123456789: x\n\n1",
    "expected": {
     "seq": null,
     "body": "1"
    }
   },
   {
-   "text": "> 순욱 #12a: x\n\n1",
+   "text": "> 에이전트 #12a: x\n\n1",
    "expected": {
     "seq": null,
     "body": "1"
    }
   },
   {
-   "text": "> 순욱 #１２: x\n\n1",
+   "text": "> 에이전트 #１２: x\n\n1",
    "expected": {
     "seq": null,
     "body": "1"
    }
   },
   {
-   "text": "> 순욱 #12: x\n> y\n\n1",
+   "text": "> 에이전트 #12: x\n> y\n\n1",
    "expected": {
     "seq": null,
     "body": "1"
    }
   },
   {
-   "text": "> 순욱 #12: x\n1",
+   "text": "> 에이전트 #12: x\n1",
    "expected": {
     "seq": null,
     "body": "1"
    }
   },
   {
-   "text": "> 순욱 #12: x\n\n   ",
+   "text": "> 에이전트 #12: x\n\n   ",
    "expected": {
     "seq": null,
     "body": ""
    }
   },
   {
-   "text": "  > 순욱 #12: x\n\n1",
+   "text": "  > 에이전트 #12: x\n\n1",
    "expected": {
     "seq": null,
     "body": "1"
    }
   },
   {
-   "text": "> 순욱 #12: x\n\n1\n\n> 뒤 인용",
+   "text": "> 에이전트 #12: x\n\n1\n\n> 뒤 인용",
    "expected": {
     "seq": 12,
     "body": "1\n\n> 뒤 인용"
    }
   },
   {
-   "text": "> 순욱 #12 x\n\n1",
+   "text": "> 에이전트 #12 x\n\n1",
    "expected": {
     "seq": null,
     "body": "1"
@@ -6732,7 +6732,7 @@
  "quoteCompose": [
   {
    "name": "card answer",
-   "sender": "순욱",
+   "sender": "에이전트",
    "seq": 4821,
    "question": {
     "kind": "choice",
@@ -6740,11 +6740,11 @@
     "count": 3
    },
    "body": "2. B안으로 진행",
-   "expected": "> 순욱 #4821: [답변 필요] 하나만 선택 · 3개\n\n2. B안으로 진행"
+   "expected": "> 에이전트 #4821: [답변 필요] 하나만 선택 · 3개\n\n2. B안으로 진행"
   },
   {
    "name": "many card, several lines",
-   "sender": "순욱",
+   "sender": "에이전트",
    "seq": 4821,
    "question": {
     "kind": "choice",
@@ -6752,11 +6752,11 @@
     "count": 9
    },
    "body": "1. A\n3. C",
-   "expected": "> 순욱 #4821: [답변 필요] 여러 개 선택 · 9개\n\n1. A\n3. C"
+   "expected": "> 에이전트 #4821: [답변 필요] 여러 개 선택 · 9개\n\n1. A\n3. C"
   },
   {
    "name": "card dismiss",
-   "sender": "순욱",
+   "sender": "에이전트",
    "seq": 4821,
    "question": {
     "kind": "choice",
@@ -6764,51 +6764,51 @@
     "count": 3
    },
    "body": "답변 안 함",
-   "expected": "> 순욱 #4821: [답변 필요] 하나만 선택 · 3개\n\n답변 안 함"
+   "expected": "> 에이전트 #4821: [답변 필요] 하나만 선택 · 3개\n\n답변 안 함"
   },
   {
    "name": "ask answer",
-   "sender": "순욱",
+   "sender": "에이전트",
    "seq": 4822,
    "question": {
     "kind": "ask",
     "ask": "정부24 신청내역의 처리 상태를 알려 주세요."
    },
    "body": "접수 완료로 나옵니다",
-   "expected": "> 순욱 #4822: [직접 답변] 정부24 신청내역의 처리 상태를 알려 주세요.\n\n접수 완료로 나옵니다"
+   "expected": "> 에이전트 #4822: [직접 답변] 정부24 신청내역의 처리 상태를 알려 주세요.\n\n접수 완료로 나옵니다"
   },
   {
    "name": "ask dismiss",
-   "sender": "순욱",
+   "sender": "에이전트",
    "seq": 4822,
    "question": {
     "kind": "ask",
     "ask": "정부24 신청내역의 처리 상태를 알려 주세요."
    },
    "body": "답변 안 함",
-   "expected": "> 순욱 #4822: [직접 답변] 정부24 신청내역의 처리 상태를 알려 주세요.\n\n답변 안 함"
+   "expected": "> 에이전트 #4822: [직접 답변] 정부24 신청내역의 처리 상태를 알려 주세요.\n\n답변 안 함"
   },
   {
    "name": "ask spaces and newlines collapse",
-   "sender": "순욱",
+   "sender": "에이전트",
    "seq": 7,
    "question": {
     "kind": "ask",
     "ask": "  서버\n주소를\t 알려 주세요.  "
    },
    "body": "a",
-   "expected": "> 순욱 #7: [직접 답변] 서버 주소를 알려 주세요.\n\na"
+   "expected": "> 에이전트 #7: [직접 답변] 서버 주소를 알려 주세요.\n\na"
   },
   {
    "name": "long ask is cut at 200 characters",
-   "sender": "순욱",
+   "sender": "에이전트",
    "seq": 7,
    "question": {
     "kind": "ask",
     "ask": "가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가"
    },
    "body": "a",
-   "expected": "> 순욱 #7: [직접 답변] 가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가…\n\na"
+   "expected": "> 에이전트 #7: [직접 답변] 가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가…\n\na"
   },
   {
    "name": "empty name -> number only",
@@ -6824,7 +6824,7 @@
   },
   {
    "name": "name with \": \" is dropped",
-   "sender": "봇: 순욱",
+   "sender": "봇: 에이전트",
    "seq": 4821,
    "question": {
     "kind": "choice",
@@ -6836,7 +6836,7 @@
   },
   {
    "name": "emoji name kept",
-   "sender": "공명 ✴️",
+   "sender": "불지기 ✴️",
    "seq": 1253,
    "question": {
     "kind": "choice",
@@ -6844,11 +6844,11 @@
     "count": 3
    },
    "body": "3. 보류",
-   "expected": "> 공명 ✴️ #1253: [답변 필요] 하나만 선택 · 3개\n\n3. 보류"
+   "expected": "> 불지기 ✴️ #1253: [답변 필요] 하나만 선택 · 3개\n\n3. 보류"
   },
   {
    "name": "no seq: card answer is the plain compose text",
-   "sender": "순욱",
+   "sender": "에이전트",
    "seq": null,
    "question": {
     "kind": "choice",
@@ -6860,7 +6860,7 @@
   },
   {
    "name": "no seq: dismiss is the old section 9.2 form",
-   "sender": "순욱",
+   "sender": "에이전트",
    "seq": null,
    "question": {
     "kind": "choice",
@@ -6872,7 +6872,7 @@
   },
   {
    "name": "no seq: ask dismiss is the old form",
-   "sender": "순욱",
+   "sender": "에이전트",
    "seq": null,
    "question": {
     "kind": "ask",

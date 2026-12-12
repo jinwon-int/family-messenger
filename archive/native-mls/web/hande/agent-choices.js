@@ -477,8 +477,11 @@ export function openTurn(entries) {
 
 // ---- §10 질문 관리번호 · 여러 질문 열림(#1039) — 공유 벡터 `multiState`·`multiRoomList`·`quoteRef`·`quoteCompose`·`supersede` ----
 
-/** §10.7 시작 시점: 에이전트 질문 글의 시각이 이 값 이상이면 §10. 웹 첫 배포일 2026-12-13 00:00 KST. 시각을 모르는 글은 §10. */
-export const MULTI_SINCE_MS = Date.UTC(2026, 11, 12, 15, 0, 0);
+/**
+ * §10.7 시작 시점: 에이전트 질문 글의 시각이 이 값 이상이면 §10. 시각을 모르는 글은 §10.
+ * 임시값 2026-12-15 00:00 KST — 웹 배포 승인 때 배포일 00:00 KST 로 확정한다(규격·벡터 `multiSince` 와 함께).
+ */
+export const MULTI_SINCE_MS = Date.UTC(2026, 11, 14, 15, 0, 0);
 /** §10.6 「오래됨」 문턱 — 7일. 자동으로 닫지 않는다. */
 export const STALE_MS = 7 * 24 * 60 * 60 * 1000;
 /** §10.3 요약 상한 — 답장 인용(#728) 요약과 같다. 글자(코드 포인트) 단위. */
