@@ -530,7 +530,6 @@ final class AppModel: ObservableObject {
             self.credential = nil      // didSet → 이 스코프의 Keychain 항목 삭제
             self.transport = nil
             self.discardRuntimeState()
-            self.outgoing = [:]
             self.deps.shareSuggestions.deleteAll()   // #666: 옛 서버의 방 추천은 전부 내린다
             self.publishedShareTargets = nil
             self.lobbyCheckDue = true; self.lobbyUnsupported = false
@@ -565,7 +564,10 @@ final class AppModel: ObservableObject {
         syncEngines = [:]; unconfirmed = [:]; seenCursors = [:]; lastFlush = [:]
         typing = [:]; typingSentAt = [:]
         agentStatuses = [:]; statusBoards = [:]
-        relayReadSeq = [:]; readSentSeq = [:]; relayMuted = [:]
+        relayReadSeq = [:]; readSentSeq = [:]; relayMuted = [:]; relayDiverged = [:]
+        // #1047 A-2: 보내던 말풍선도 버린다 — 남기면 다음 첫 동기화의 `resendUnsent` 가 지우기 전 평문을 새로 암호화해 보낸다
+        // (「서버 바꾸기」는 원래 따로 비웠고, 「이 기기 지우기」만 남겼다).
+        outgoing = [:]
         pendingInvites = []; inviteStates = [:]; notice = nil; lobbyLive = nil
         adoptFailed = [:]; accepting = []; unadoptedWelcomes = []; dismissedInvites = []; diagnostics = []
         me = nil; candidates = []; candidateRevision = nil; dismissedCandidates = []; siblingNotes = []
