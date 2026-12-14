@@ -360,6 +360,20 @@ v2 smoke는 required 모드로 돈다(ES256 키를 만들어 JWKS 파일로 넘�
   멤버가 아닌 방 ID도 저장한다(목록은 클라이언트가 자기 방만 거른다 — 릴레이는 남의 정보를 내주지 않는다). 라우트는 인증 +
   기기 저장소가 둘 다 있을 때만 있고(없으면 404 = 옛 릴레이 → 클라이언트는 로컬 순서만), 테이블은 같은 sqlite 파일이라
   스냅샷·복원에 그대로 포함된다. `-reset-room` 은 이 행을 건드리지 않는다(없어진 방 ID 는 클라이언트가 무시).
+- **사람 닉네임은 actor 단위**(#1077 nickname v1, `nickname.go`): `PUT /v2/me/nickname` `{device, nickname}` → 200
+  `{actor, nickname, updated_at}` — 그 기기의 **정책 체인 기록 actor**(`policyActor`) 행에 저장하고(마지막 저장이 이긴다, revision 없음),
+  `nickname: ""` 이면 지운다(클라이언트는 기본 이름 표 → actor 로 되돌아간다). `GET /v2/nicknames?device=<id>` → 200
+  `{"nicknames":{<actor>:<닉네임>…},"updated_at":<최근 변경 unix>}`(아무것도 저장된 적 없으면 `{"nicknames":{},"updated_at":0}`) —
+  **릴레이의 모든 actor**(가족 전체, 지운·설정 안 한 actor 는 빠짐). 기기가 모두 폐기된 actor 의 닉네임도 남는다(지난 글의 이름).
+  앞단은 room-order 와 같다: JWT(401 `unauthorized`) → `device`(400 `device_required`/`bad_identifier`) → `bindDevice`(403
+  `device_subject_mismatch`; 경합 폐기 403 `device_not_allowed`; 체인 불가 500 `device_policy_unavailable`) — 그래서 **남의 닉네임은
+  바꿀 수 없다**. 본문은 엄격 JSON, `nickname` 필수(400 `nickname_required`, `null`·문자열 아님은 400 `bad_request`). 닉네임 규칙(클라이언트도
+  같은 규칙): 앞뒤 Unicode 공백 없음, **1~20 코드포인트**, C0/C1 제어문자 · bidi 제어문자(FILE-V2 저장 이름 규칙과 같은 U+061C·U+200E·U+200F·
+  U+202A–202E·U+2066–2069) · U+2028·U+2029 · 보이지 않는 문자 U+200B·U+2060·U+FEFF 금지, 글자·숫자·기호·문장부호가 하나 이상
+  (변형 선택자·결합 기호만은 안 됨); ZWJ·변형 선택자를 쓰는 이모지는 허용. 위반은 400 `bad_nickname`(`detail` 에 이유).
+  테이블 `actor_nickname(actor PK, nickname, updated_at)` — 지우기는 빈 `nickname` 으로 행을 남겨 `updated_at` 이 계속 앞으로 간다.
+  클라이언트는 **사람에게만** 이 값을 쓴다(에이전트·알림 봇 actor 는 고정 이름 표 그대로). 메시지 보낸이는 여전히 MLS 자격 증명이고
+  닉네임은 표시 이름만 바꾼다. 라우트 조건은 room-order 와 같다(인증 + 기기 저장소, 없으면 404 → 클라이언트는 기본 표만).
 
 ### 리뷰 2차 Low 묶음 (#231 배치 f)
 

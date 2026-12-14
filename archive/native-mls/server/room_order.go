@@ -96,7 +96,7 @@ func (s *relay) handleGetRoomOrder(w http.ResponseWriter, req *http.Request) {
 	}
 	order, err := s.readRoomOrder(device)
 	if err != nil {
-		s.failRoomOrder(w, "get", device, err)
+		s.failActorRow(w, "room order", "get", device, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, order)
@@ -162,22 +162,23 @@ func (s *relay) handlePutRoomOrder(w http.ResponseWriter, req *http.Request) {
 	case errors.As(err, &conflict):
 		writeJSON(w, http.StatusConflict, roomOrderConflict{Error: "revision_conflict", roomOrder: conflict.current})
 	default:
-		s.failRoomOrder(w, "put", put.Device, err)
+		s.failActorRow(w, "room order", "put", put.Device, err)
 	}
 }
 
-// failRoomOrder maps the store errors shared by GET and PUT.
-func (s *relay) failRoomOrder(w http.ResponseWriter, op, device string, err error) {
+// failActorRow maps the store errors shared by the actor-keyed routes
+// (room-order GET/PUT, nickname.go); what names the route in the log line.
+func (s *relay) failActorRow(w http.ResponseWriter, what, op, device string, err error) {
 	switch {
 	case errors.As(err, new(policyUnavailable)):
-		log.Printf("room order %s device=%s: %v", op, device, err)
+		log.Printf("%s %s device=%s: %v", what, op, device, err)
 		s.fail(w, http.StatusInternalServerError, apiError{Error: "device_policy_unavailable", Detail: "device policy chain unreadable; writes fail closed"})
 	case errors.As(err, new(deviceNotAllowed)):
 		var na deviceNotAllowed
 		errors.As(err, &na)
 		s.fail(w, http.StatusForbidden, apiError{Error: "device_not_allowed", Detail: na.Error()})
 	default:
-		log.Printf("room order %s device=%s: %v", op, device, err)
+		log.Printf("%s %s device=%s: %v", what, op, device, err)
 		s.fail(w, http.StatusInternalServerError, apiError{Error: "internal"})
 	}
 }
