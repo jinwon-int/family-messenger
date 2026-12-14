@@ -1011,6 +1011,11 @@ export const strings = {
     starting: '준비 중…',
     deriving: '저장소를 여는 중입니다 — 처음에는 몇 초 걸릴 수 있습니다.',
     identityUnlock: by => `신원 열기: ${by === 'cache' ? '빠른 길(저장된 키)' : by === 'fresh' ? '새 금고' : '비밀번호 계산(scrypt)'}`,
+    // #1060: 브라우저가 옛 워커 스크립트를 캐시에서 띄웠을 때(페이지와 워커 판이 다름) — 앱 기록 한 줄과 진단 요약 한 줄.
+    workerBuildMismatch: (running, expected) =>
+      `워커 판이 이 페이지와 다릅니다(실행 중 ${running ?? '표시 없음(옛 워커)'} · 이 페이지 ${expected}) — 강력 새로고침(Ctrl+Shift+R, Mac은 Cmd+Shift+R)이 필요할 수 있습니다`,
+    workerBuildLine: (running, expected) =>
+      `worker: build=${running === undefined ? '-' : running ?? 'none'} expected=${expected}${running !== undefined && running !== expected ? ' MISMATCH' : ''}`,
     fatalTitle: '앱을 시작할 수 없습니다',
     storageUnavailable: (detail) => `기기 저장소를 열 수 없습니다: ${detail}`,
     workerUnavailable: '이 브라우저에서 암호화 워커를 시작하지 못했습니다(Web Worker · WebAssembly · IndexedDB 필요). PC 크롬에서 열어 주세요.',
