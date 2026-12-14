@@ -17,11 +17,11 @@ import {isLocalOnlyRoom, forgetRoomKeys, welcomeReplacesRoom, canCloseRoom, isCl
 import {createStatusBoard, applyStatus, clearStatusOnMessage, visibleStatuses} from './status-v1.js';
 import {choiceStatesOf, composeChoice, composeQuoted, DISMISS_TEXT, openTurns} from './agent-choices.js';
 import {approvalStatesOf, composeApprovalReply} from './agent-approval.js';
-import {createWorkerBridge} from './worker-bridge.js';
+import {createWorkerBridge, EXPECTED_WORKER_BUILD} from './worker-bridge.js';
 import {createRelay} from './relay.js';
 import {createPreviewSites} from './preview-sites.js';
 import {createIdentityStore, databaseFor, ROOM, IDENTITY_DATABASE, LOBBY_DATABASE, IDENTITY_UNLOCK_DATABASE, PASSPHRASE_IS_GENERATED} from './identity.js';
-import {createRoomSession, nextDeviceId, clock} from './room.js';
+import {createRoomSession, nextDeviceId, clock, WORKER} from './room.js';
 import {createDevice, LOBBY_TARGET} from './device.js';
 import {createPreviewLoader} from './preview-loader.js';
 import {mediaDims} from './attachment-view.js';
@@ -548,6 +548,10 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
       if (opened.migrated) logLine(`신원 이전: ${legacy.database} → ${IDENTITY_DATABASE}`);
       // #766 C1: 금고를 어떻게 열었는지 — 값이 아니라 경로 이름만 남긴다.
       if (opened.unlock) logLine(strings.app.identityUnlock(opened.unlock));
+      // #1060: 브라우저가 옛 워커 스크립트를 캐시에서 띄웠으면(페이지와 판이 다름) 한 줄 남긴다. 판을 알리지 않는
+      // 대역(테스트)은 undefined 라 건너뛴다. 진단 요약의 worker: 줄은 복사 때의 값을 다시 읽는다.
+      const workerBuild = worker.buildOf?.(WORKER);
+      if (workerBuild !== undefined && workerBuild !== EXPECTED_WORKER_BUILD) logLine(strings.app.workerBuildMismatch(workerBuild, EXPECTED_WORKER_BUILD));
       app.roomOpen = false;
       // Known rooms open first (their own 4 s polling); the default room is always known.
       const known = new Set(readKnown()); if (opened.migrated || known.size === 0) known.add(app.defaultRoom);
@@ -1028,6 +1032,8 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     const lines = [`hande web diagnostics ${clock(true)} device=${app.device} actor=${app.actor} enroll=${app.enroll.mode}`, me, startup, 'rooms:', ...rooms, 'invites:', ...invites, 'candidates:', ...candidates, 'log:', ...app.logs.slice(-200)];
     // 「시작 네트워크」 줄은 startup: 바로 아래에 둔다(같은 이유 — 기록에서 밀려나도 요약에 남는다).
     lines.splice(lines.indexOf('rooms:'), 0, app.startupNet ? `startup-net: ${app.startupNet}` : 'startup-net: -');
+    // #1060: 지금 도는 워커 판과 이 페이지가 기대하는 판 — 다르면 MISMATCH(강력 새로고침이 필요할 수 있다).
+    lines.splice(lines.indexOf('rooms:'), 0, strings.app.workerBuildLine(worker.buildOf?.(WORKER), EXPECTED_WORKER_BUILD));
     return copy(lines.join('\n'));
   }
   function openNotify() { ui.openNotifySheet(root, {invites: inviteRows(), candidates: candidateRows(), notes: noteRows(), onCopyLogs: copyDiagnostics, onClose: () => {}}); }

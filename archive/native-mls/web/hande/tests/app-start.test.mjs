@@ -6,6 +6,7 @@ import {readFileSync} from 'node:fs';
 import {startApp} from '../app.js';
 import {REQUEST_TIMEOUT_MS} from '../relay.js';
 import {b64} from '../room.js';
+import {EXPECTED_WORKER_BUILD} from '../worker-bridge.js';
 
 const ME = 'mom-web-aaaaaa';
 const utf8 = new TextEncoder();
@@ -342,7 +343,9 @@ test('시작 네트워크 줄: 첫 화면 줄 바로 뒤에 한 번 남고 진�
   const i = lines.findIndex(l => l.startsWith('startup: '));
   assert.match(lines[i], /^startup: 첫 화면까지 \d+ ms \(대화 화면 · 저장분\) — /);
   assert.equal(lines[i + 1], `startup-net: ${expected}`);
-  assert.equal(lines[i + 2], 'rooms:');
+  // #1060: 그 아래 워커 판 줄 — 이 대역 워커는 판을 알리지 않는다(-), 그래서 MISMATCH 도 아니다.
+  assert.equal(lines[i + 2], `worker: build=- expected=${EXPECTED_WORKER_BUILD}`);
+  assert.equal(lines[i + 3], 'rooms:');
   assert.doesNotMatch(lines[i + 1], /https?|example|[/?=]|v2|login|config|mom-web/);
 });
 
@@ -736,4 +739,32 @@ test('#868 init_multi 와 상관없는 시작 실패에는 저장소 지우기 �
   const h = launch(t, {dev, net, worker, idb: resolvingIdb()});
   await until(() => h.calls.at(-1)?.name === 'renderFatal', '시작 실패 화면');
   assert.equal(h.calls.at(-1).model.onWipe, null);
+});
+
+// #1060: 브라우저가 옛 워커 스크립트를 캐시에서 띄웠으면(판이 다름) 앱 기록에 한 줄, 진단 요약 worker: 줄에 MISMATCH.
+test('#1060 a worker whose build differs from the page is logged once and marked in the diagnostics', async t => {
+  for (const [reported, mismatch] of [['2026-01-01.1', true], [null, true], [EXPECTED_WORKER_BUILD, false]]) {
+    await t.test(String(reported), async t2 => {
+      const dev = device([family()]);
+      const worker = {...fakeWorker(dev.stores), buildOf: () => reported};
+      const net = fakeRelay(relayRoutes({listed: ['family'], events: {family: []}}));
+      const h = launch(t2, {dev, net, worker});
+      await until(() => h.shell() && h.app.tick !== null, '첫 화면');
+      const lines = h.app.logs.filter(l => l.includes('워커 판이 이 페이지와 다릅니다'));
+      assert.equal(lines.length, mismatch ? 1 : 0, h.app.logs.join('\n'));
+      if (mismatch) {
+        assert.ok(lines[0].includes(`이 페이지 ${EXPECTED_WORKER_BUILD}`), lines[0]);
+        assert.ok(lines[0].includes(reported ?? '표시 없음(옛 워커)'), lines[0]);
+        assert.ok(lines[0].includes('Ctrl+Shift+R'), lines[0]);
+      }
+      let copied = null;
+      const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+      Object.defineProperty(globalThis, 'navigator', {value: {clipboard: {writeText: async text => { copied = text; }}}, configurable: true, writable: true});
+      t2.after(() => { if (nav) Object.defineProperty(globalThis, 'navigator', nav); else delete globalThis.navigator; });
+      h.shell().list.onOpenNotify();
+      assert.equal(await h.calls.findLast(c => c.name === 'openNotifySheet').model.onCopyLogs(), true);
+      const line = copied.split('\n').find(l => l.startsWith('worker: '));
+      assert.equal(line, `worker: build=${reported ?? 'none'} expected=${EXPECTED_WORKER_BUILD}${mismatch ? ' MISMATCH' : ''}`);
+    });
+  }
 });

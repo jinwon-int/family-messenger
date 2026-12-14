@@ -407,4 +407,8 @@ self.onmessage = ({data}) => {
     }
   });
 };
-self.postMessage({boot: true});
+// #1060: 이 워커 판. 브라우저가 옛 워커 스크립트를 캐시에서 띄웠는지 페이지가 알 수 있게 boot 에 싣는다.
+// 워커 쪽 파일(이 파일 · session-store.js · history-store.js)을 바꾸면 이 값과 한데 worker-bridge.js 의
+// EXPECTED_WORKER_BUILD 를 함께 올린다(한데 tests/worker-build.test.mjs 가 강제).
+const WORKER_BUILD = '2026-12-14.1';
+self.postMessage({boot: true, build: WORKER_BUILD});
