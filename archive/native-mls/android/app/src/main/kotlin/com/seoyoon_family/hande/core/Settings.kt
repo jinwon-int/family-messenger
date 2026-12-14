@@ -7,7 +7,7 @@ import android.content.Context
 import android.util.Base64
 import java.security.SecureRandom
 
-class Settings(context: Context, private val sealer: KeystoreSealer) : RoomOrderSync.Store, PushRegistration.Store {
+class Settings(context: Context, private val sealer: KeystoreSealer) : RoomOrderSync.Store, PushRegistration.Store, NicknameSync.Store {
     private val prefs = context.getSharedPreferences("hande", Context.MODE_PRIVATE)
 
     var relayUrl: String?
@@ -126,6 +126,15 @@ class Settings(context: Context, private val sealer: KeystoreSealer) : RoomOrder
         get() = prefs.getBoolean("room_order_pending", false)
         set(value) { prefs.edit().putBoolean("room_order_pending", value).apply() }
 
+    // ---- 사람 닉네임(#1077 nickname v1, 웹 localStorage `hande:nicknames` 와 같은 뜻) ----
+    // 공개 값(릴레이가 가족 모두에게 내주는 표 — actor → 닉네임). 릴레이 전체 공통이라 기기별 키가 아니다. 오프라인 시작·알림 제목이 이 표로 먼저 그린다.
+    // 동기화 규칙은 `NicknameSync`. `wipe()` 로 함께 지워진다.
+
+    /** 마지막으로 받은 닉네임 표(`Nicknames.encode` 형식 JSON 객체). 비면 지운다(= 기본 이름 표). */
+    override var nicknames: Map<String, String>
+        get() = Nicknames.decode(prefs.getString("nicknames", null))
+        set(value) { if (value.isEmpty()) prefs.edit().remove("nicknames").apply() else prefs.edit().putString("nicknames", Nicknames.encode(value)).apply() }
+
     // ---- 알림(#904 D) ----
     // 공개 값만: 릴레이에 올린 FCM 등록의 지문(sha256)·시각(`PushRegistration`) — 토큰 원문은 두지 않는다. `wipe()` 로 함께 지워진다.
 
@@ -140,7 +149,7 @@ class Settings(context: Context, private val sealer: KeystoreSealer) : RoomOrder
         set(value) { prefs.edit().putBoolean("notifications_asked", value).apply() }
 
     /**
-     * 이 기기 지우기(#584 Play 「계정 삭제」 앱 내 경로): 설정 전부(릴레이·이름·봉인된 세션 값·로그인 state·대기열·읽음 위치·방 순서·**기기 ID 접미**)를 지운다.
+     * 이 기기 지우기(#584 Play 「계정 삭제」 앱 내 경로): 설정 전부(릴레이·이름·봉인된 세션 값·로그인 state·대기열·읽음 위치·방 순서·닉네임 표·**기기 ID 접미**)를 지운다.
      * `commit()` — 지운 뒤 바로 처음 설정으로 가므로 디스크 반영을 기다린다. 다음 `deviceSuffix` 는 새 난수 = 새 기기.
      */
     fun wipe() { prefs.edit().clear().commit() }

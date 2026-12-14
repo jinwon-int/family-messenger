@@ -108,7 +108,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
@@ -267,6 +269,12 @@ import java.util.Date
 import java.util.Locale
 
 /**
+ * 사람 닉네임 표(#1077 nickname v1, `HubUi.nicknames`) — 보낸 이 이름을 그리는 곳(`AgentActors.displayName(device, LocalNicknames.current)`)이
+ * 표가 바뀌면(다른 기기에서 바꿈·내가 저장) 다시 그려지게 Compose 상태로 내려 준다. 화면 밖(알림 제목)은 같은 표를 `AgentActors.nicknames` 에서 읽는다.
+ */
+val LocalNicknames = compositionLocalOf<Map<String, String>> { AgentActors.nicknames }
+
+/**
  * 뿌리: 모닥불 배경(`CampfireBackground`) 위에 화면 하나. `themeMode`/`onThemeMode` 는 설정의 「화면」(밤/낮불) —
  * `MainActivity` 가 `HandeTheme` 모드를 바꾸고 `Settings.theme` 에 적는다(기본값은 다른 호출처가 그대로 컴파일되게 둔 것).
  * `approveId`(2차-A): 목록 카드의 「지문 비교」가 고른 후보 — 전체 화면 `ApproveScreen` 으로 연다(Ready 단계에서만).
@@ -306,14 +314,22 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
     // 「이 기기 지우기」: 설정 화면과 등록 대기(409 `device_exists`, #574 후속)의 버튼이 같은 동작 — 열린 화면을 닫고 허브가 지운 뒤 처음 설정으로.
     val wipe: () -> Unit = { showSettings = false; openRoom = null; showDevices = false; approveId = null; hub.wipeDevice(scope) }
 
+    // #1077: 사람 닉네임 표를 화면 전체에 — 보낸 이 이름이 표가 바뀌면 다시 그려진다(`LocalNicknames`).
+    CompositionLocalProvider(LocalNicknames provides ui.nicknames) {
     CampfireBackground {
         if (settingsOpen) {
             val onDevices: (() -> Unit)? = if (ui.phase is Phase.Ready) ({ showSettings = false; openRoom = null; showDevices = true }) else null
+            // #1077 「내 이름」: 이름(actor)이 정해진 기기만. 저장·되돌리기는 세션이 확인된 뒤(Ready)에만 — 그 전에는 「바꾸기」 없음.
+            val myActor = hub.settings.actor
+            val myName = myActor?.let { MyNameUi(AgentActors.personName(it, ui.nicknames), custom = it in ui.nicknames, supported = ui.nicknameSupported) }
+            val onSaveNickname: (suspend (String) -> String?)? = if (ui.phase is Phase.Ready) hub::changeNickname else null
+            val onResetNickname: (suspend () -> String?)? = if (ui.phase is Phase.Ready) hub::resetNickname else null
             SettingsScreen(
                 ui, onBack = { showSettings = false }, onWipe = wipe, onNoticeShown = hub::clearNotice, themeMode = themeMode, onThemeMode = onThemeMode,
                 relayHost = hub.settings.relayUrl?.substringAfter("://")?.substringBefore('/'), onDevices = onDevices,
                 onSiblingRescan = if (ui.phase is Phase.Ready) hub::setSiblingRescan else null,
                 arrowStep = arrowStep, onArrowStep = { arrowStep = it; hub.settings.arrowScrollStep = it.raw },
+                myName = myName, onSaveNickname = onSaveNickname, onResetNickname = onResetNickname,
             )
             return@CampfireBackground
         }
@@ -387,6 +403,7 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
                 }
             }
         }
+    }
     }
 }
 
@@ -2324,7 +2341,7 @@ private fun MessageRow(
     var reportCollapsed by rememberSaveable(m.seq) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalAlignment = if (m.mine) Alignment.End else Alignment.Start) {
         if (!m.mine) {
-            val name = AgentActors.displayName(m.sender)
+            val name = AgentActors.displayName(m.sender, LocalNicknames.current) // #1077: 사람은 릴레이 닉네임 → 기본 표 → actor
             Row(Modifier.padding(start = 4.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 SeatDot(agent, 7.dp)
                 Spacer(Modifier.width(4.dp))
@@ -2819,7 +2836,7 @@ private fun AgentChoicesCard(
     val one = mode == AgentChoices.Mode.ONE
     val active = enabled
     val service = AgentActors.isServiceDevice(m.sender)
-    val name = AgentActors.displayName(m.sender)
+    val name = AgentActors.displayName(m.sender, LocalNicknames.current)
     val group = RoundedCornerShape(14.dp)
     Column(
         Modifier
@@ -3012,7 +3029,7 @@ private fun AskTurnCard(m: MessageUi, question: String, enabled: Boolean, onWrit
             .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TurnHead(Strings.choiceAskKind, Strings.choiceAskWho(AgentActors.displayName(m.sender)))
+        TurnHead(Strings.choiceAskKind, Strings.choiceAskWho(AgentActors.displayName(m.sender, LocalNicknames.current)))
         Text(
             question, color = colors.ink, fontWeight = FontWeight.Bold, textDecoration = TextDecoration.Underline,
             style = MaterialTheme.typography.bodyLarge,

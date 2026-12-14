@@ -16,8 +16,22 @@ object AgentActors {
     /** 에이전트(봇) actor — 기기 ID 첫 마디. 옛 `bot-<node>` 와 새 `<node>-<suffix>`(#422) 둘 다(웹 `AGENT_ACTORS` 와 같은 목록). */
     val ACTORS: Set<String> = setOf("bot") + NAMES.keys
 
-    /** 사람 actor → 보여 줄 이름(웹 `peopleNames`). 오너는 「진원」(오너 결정 2026-10-21). 그 밖은 actor 그대로. */
-    private val PEOPLE: Map<String, String> = mapOf("owner" to "진원", "jungin" to "쩡이🍎")
+    /**
+     * 사람 actor → 기본 이름(웹 `peopleNames`). 오너는 「진원」(오너 결정 2026-10-21). 그 밖은 actor 그대로.
+     * 릴레이 닉네임(#1077)이 있으면 그것이 먼저다 — 우선순위는 [personName].
+     */
+    val PEOPLE: Map<String, String> = mapOf("owner" to "진원", "jungin" to "쩡이🍎")
+
+    /**
+     * 릴레이 닉네임 표(#1077 nickname v1): 사람 actor → 그 사람이 앱에서 정한 이름. 허브(`DeviceHub`)가 `NicknameSync` 의 표를 넣는다 —
+     * 시작 때 이 기기에 둔 마지막 표, 그 뒤 GET 채택·내 저장. 프로세스 전역이라 FCM 깨움의 알림 제목(`PushNotifier`)도 같은 표를 본다.
+     * 사람에게만 쓴다 — 에이전트·알림 봇 actor 는 값이 있어도 고정 이름 그대로(웹 `strings.js` `nicknames` 와 같은 뜻).
+     */
+    @Volatile var nicknames: Map<String, String> = emptyMap()
+        private set
+
+    /** 표를 바꾼다(복사해 둔다). */
+    fun useNicknames(table: Map<String, String>) { nicknames = table.toMap() }
 
     /** 기기 ID 의 첫 마디(첫 `-` 앞). `-` 가 없으면 전체. */
     fun actorOf(device: String): String = device.substringBefore('-')
@@ -32,8 +46,8 @@ object AgentActors {
 
     fun isServiceDevice(device: String): Boolean = actorOf(device) in SERVICE_ACTORS
 
-    /** 알림 전용 서비스 봇 actor → 보여 줄 이름(웹 `serviceNames`·iOS `Strings.serviceNames` 와 같은 표). */
-    private val SERVICE_NAMES: Map<String, String> = mapOf(
+    /** 알림 전용 서비스 봇 actor → 보여 줄 이름(웹 `serviceNames`·iOS `Strings.serviceNames` 와 같은 표). 닉네임 겹침 검사도 이 표를 본다. */
+    val SERVICE_NAMES: Map<String, String> = mapOf(
         "card" to "💳 카드 알림", "fleet" to "🔔 플릿 알림", "bunjang" to "⚡ 번개장터 알림", "insta" to "📷 인스타 알림",
     )
 
@@ -61,17 +75,22 @@ object AgentActors {
     }
 
     /**
-     * 보낸 이 라벨(기기 종류 없이 — 웹 `participantName`): 에이전트는 노드 닉네임(모르면 노드 이름, 노드도 모르면 「봇」),
-     * 사람은 닉네임(모르면 actor). 빈 기기 ID 는 "".
+     * 사람(또는 알림 봇) actor → 보여 줄 이름(웹 `personName`) — 사람 이름은 모두 여기를 지난다: 알림 봇은 고정 이름,
+     * 사람은 릴레이 닉네임 → 기본 표([PEOPLE]) → actor. [table] 은 화면이 Compose 상태로 넘길 때만 준다(기본 = 지금 [nicknames]).
      */
-    fun displayName(device: String): String {
+    fun personName(actor: String, table: Map<String, String> = nicknames): String =
+        SERVICE_NAMES[actor] ?: table[actor] ?: PEOPLE[actor] ?: actor
+
+    /**
+     * 보낸 이 라벨(기기 종류 없이 — 웹 `participantName`): 에이전트는 노드 닉네임(모르면 노드 이름, 노드도 모르면 「봇」) — 릴레이 닉네임을
+     * 쓰지 않는다. 그 밖은 [personName](알림 봇 고정 이름 · 사람 닉네임 → 기본 표 → actor). 빈 기기 ID 는 "".
+     */
+    fun displayName(device: String, table: Map<String, String> = nicknames): String {
         if (device.isEmpty()) return ""
         if (isAgentDevice(device)) {
             val node = agentNode(device)
             return if (node.isEmpty()) "봇" else NAMES[node] ?: node
         }
-        val actor = actorOf(device)
-        SERVICE_NAMES[actor]?.let { return it }
-        return PEOPLE[actor] ?: actor
+        return personName(actorOf(device), table)
     }
 }
