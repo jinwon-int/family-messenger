@@ -26,6 +26,10 @@ extension Strings {
     }
     static let attachFileUnreadable = "파일을 읽지 못했습니다."
     static let attachmentImage = "사진"
+    /// 사진 묶음 말풍선(오너 요청 2026-12-14, `PhotoAlbumBubble`): 접근성 이름 · 전체 보기 창 제목 · 넷째 칸의 남은 장 수 · 누르면.
+    static func photoAlbumLabel(_ count: Int) -> String { "사진 \(count)장" }
+    static func photoAlbumMore(_ count: Int) -> String { "+\(count)" }
+    static let photoAlbumHint = "눌러서 모두 보기"
     /// 분리 첨부 file-v2(#499)를 받거나 열지 못했다(만료·권한·변조·네트워크) — 웹 `fileV2Failed` 와 같은 뜻.
     static func fileV2Failed(_ bytes: Int) -> String {
         "📎 첨부를 열 수 없음 · \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)) — 눌러서 다시 받기"
