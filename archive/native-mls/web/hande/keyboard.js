@@ -3,6 +3,17 @@
 // ui.js/shortcuts.js 의 이벤트 핸들러는 여기 판정만 받아 쓴다.
 
 /**
+ * 보낼 글(#1047, iOS `HardwareKeys.outgoingText` 와 같은 규칙): 끝의 공백·줄바꿈만 걷는다 — 앞 들여쓰기·앞 줄바꿈·가운데 빈 줄은
+ * 그대로. 걷고 나서 비면 null(보내지 않는다). 세 앱 공유 벡터 `tests/fixtures/outgoing-text-vectors.json`.
+ * @param {string} draft
+ * @returns {string|null}
+ */
+export function outgoingText(draft) {
+  const text = String(draft ?? '').trimEnd();
+  return text.trim().length === 0 ? null : text;
+}
+
+/**
  * 작성창(textarea) keydown 판정.
  * Enter=전송, Shift+Enter=줄바꿈. 한글 등 IME 조합을 확정하는 Enter는 무시한다
  * (조합 중 전송은 글자가 잘리는 오전송이 된다).

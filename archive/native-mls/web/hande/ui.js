@@ -17,6 +17,7 @@ import {parseAlertRefs, isFleetDevice, isNodeAlert, alertShareText} from './aler
 import {previewTarget, createLinkPreviews} from './link-preview.js';
 import {FALLBACK_LINKS} from './preview-sites.js';
 import {isCaretMode} from './timeline-caret.js';
+import {outgoingText} from './keyboard.js';
 import {icon} from './icons.js';
 import {choiceToggle} from './agent-choices.js';
 import {activityOf, activityLineOf} from './status-v1.js';
@@ -1482,8 +1483,9 @@ function buildComposer(room) {
   });
   const form = el('form', { class: 'composer', onsubmit: (event) => {
     event.preventDefault();
-    const text = textarea.value;
-    if (textarea.disabled || text.trim().length === 0) { textarea.focus(); return; }
+    // #1047: iOS · Android 와 같은 규칙 — 끝 공백·줄바꿈만 걷고 앞 들여쓰기는 남긴다(예전에는 그대로 보냈다). 비면 보내지 않는다.
+    const text = outgoingText(textarea.value);
+    if (textarea.disabled || text == null) { textarea.focus(); return; }
     // 보내는 중의 Enter 는 글을 그대로 둔다 — 예전에는 먼저 비운 뒤 app 의 sending 가드에 걸려 글이 사라졌다(#478).
     if (form.dataset.sending === 'true') { textarea.focus(); return; }
     // 먼저 비우고 보낸다 — onSend 가 동기 재렌더를 일으켜도 초안이 되살아나지 않게(패밀리챗 2026-09-17).

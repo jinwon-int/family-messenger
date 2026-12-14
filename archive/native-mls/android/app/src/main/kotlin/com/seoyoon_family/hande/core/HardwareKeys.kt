@@ -249,6 +249,15 @@ object HardwareKeys {
         return sinceKeyFocus >= 0 && sinceKeyFocus < SEND_GUARD_AFTER_KEY_FOCUS_SECONDS
     }
 
+    /**
+     * 보낼 글(#1047, iOS `HardwareKeys.outgoingText` 와 같은 규칙): 끝의 공백·줄바꿈만 걷는다 — 앞 들여쓰기·앞 줄바꿈·가운데 빈 줄은
+     * 그대로. 걷고 나서 비면 null(보내지 않는다). 세 앱 공유 벡터 `tests/fixtures/outgoing-text-vectors.json`.
+     */
+    fun outgoingText(draft: String): String? {
+        val text = draft.trimEnd()
+        return if (text.isBlank()) null else text
+    }
+
     // ---- 대화 목록 ----
 
     sealed interface ListAction {

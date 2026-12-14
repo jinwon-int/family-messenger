@@ -1785,10 +1785,12 @@ fun RoomScreen(
     // #880 말풍선 답장(iOS `ReplyQuote`): 고른 글을 보낼 때 본문 맨 앞 인용 한 줄로 붙인다(형식 무변경). ✕ 는 답장만 취소(쓰던 글은 그대로).
     var replying by remember(room.room) { mutableStateOf<ReplyTarget?>(null) }
     val sendDraft: () -> Unit = {
-        val text = draft.trim()
-        onSend(replying?.let { ReplyQuote.compose(it.name, it.seq, it.original, text) } ?: text)
-        replying = null
-        draft = ""
+        // #1047: iOS 와 같은 규칙 — 끝 공백·줄바꿈만 걷고 앞 들여쓰기는 남긴다(예전에는 trim() 으로 앞까지 지웠다). 비면 보내지 않는다.
+        HardwareKeys.outgoingText(draft)?.let { text ->
+            onSend(replying?.let { ReplyQuote.compose(it.name, it.seq, it.original, text) } ?: text)
+            replying = null
+            draft = ""
+        }
     }
     // 선택지 카드의 체크·보내는 중(글 seq 별) — 카드가 화면 밖(LazyColumn 이 내림)이어도 Alt+숫자·Alt+Enter 가 같은 값을 쓰게 방에 둔다.
     val choicePicks = remember(room.room) { mutableStateMapOf<Long, List<Int>>() }

@@ -11,11 +11,13 @@ import com.seoyoon_family.hande.core.HardwareKeys.Press
 import com.seoyoon_family.hande.core.HardwareKeys.RoomAction
 import com.seoyoon_family.hande.core.HardwareKeys.RoomMode
 import com.seoyoon_family.hande.core.HardwareKeys.ScrollTarget
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 class HardwareKeysTest {
     private fun room(key: Key, mode: RoomMode, mods: Modifiers = Modifiers.NONE) = HardwareKeys.roomAction(Press(key, mods), mode)
@@ -228,5 +230,22 @@ class HardwareKeysTest {
         assertFalse(HardwareKeys.suppressSend(0.8))
         assertFalse(HardwareKeys.suppressSend(5.0))
         assertFalse(HardwareKeys.suppressSend(-1.0), "시계 역행은 막지 않는다")
+    }
+
+    // #1047: 보낼 글 정리 — 세 앱 공유 벡터(iOS HardwareKeysTests · 웹 outgoing-text.test.mjs 와 같은 답).
+    @Test fun outgoingTextSharedVectors() {
+        var dir: File? = File(".").absoluteFile
+        var root: Map<*, *>? = null
+        while (dir != null && root == null) {
+            val f = File(dir, "archive/native-mls/tests/fixtures/outgoing-text-vectors.json")
+            if (f.isFile) root = MiniJson(f.readText(Charsets.UTF_8)).parse() as Map<*, *>
+            dir = dir.parentFile
+        }
+        val cases = (root ?: fail("outgoing-text-vectors.json not found above ${File(".").absolutePath}"))["cases"] as List<*>
+        assertTrue(cases.size >= 10)
+        for (c in cases) {
+            c as Map<*, *>
+            assertEquals(c["out"] as String?, HardwareKeys.outgoingText(c["draft"] as String), c["name"] as String)
+        }
     }
 }

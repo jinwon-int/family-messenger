@@ -93,6 +93,28 @@ final class HardwareKeysTests: XCTestCase {
         XCTAssertNil(K.outgoingText(""))
     }
 
+    /// #1047: 보낼 글 정리 — 세 앱 공유 벡터(Android `HardwareKeysTest` · 웹 `outgoing-text.test.mjs` 와 같은 답).
+    func testOutgoingTextSharedVectors() throws {
+        let relative = "archive/native-mls/tests/fixtures/outgoing-text-vectors.json"
+        var dir = URL(fileURLWithPath: #filePath)
+        var cases: [[String: Any]] = []
+        for _ in 0..<10 {
+            dir.deleteLastPathComponent()
+            let candidate = dir.appendingPathComponent(relative)
+            if FileManager.default.fileExists(atPath: candidate.path) {
+                let root = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: candidate)) as? [String: Any])
+                cases = try XCTUnwrap(root["cases"] as? [[String: Any]])
+                break
+            }
+        }
+        XCTAssertGreaterThanOrEqual(cases.count, 10, "outgoing-text-vectors.json not found or too small")
+        for raw in cases {
+            let name = raw["name"] as? String ?? "?"
+            let draft = try XCTUnwrap(raw["draft"] as? String, name)
+            XCTAssertEqual(K.outgoingText(draft), raw["out"] as? String, name)
+        }
+    }
+
     func testPageMoveMatchesWebListPageMove() {
         // 웹 keyboard.test: 출발점 없음 → PageDown 첫 행 · PageUp 마지막 행, 끝에서는 제자리, 빈 목록은 nil.
         XCTAssertEqual(K.pageMove(down: true, count: 3, current: nil), 0)
