@@ -51,7 +51,7 @@ class ActivityLineTest {
         )
         assertEquals(listOf("Bash: ls", "PR #947 CI", "", ""), lines.map { it.detail })
         assertEquals(listOf(true, true, false, true), lines.map { it.agent })
-        assertEquals("등애✳️", lines[0].name, "status 줄 이름은 보낸 이 라벨")
+        assertEquals("등애🎭", lines[0].name, "status 줄 이름은 보낸 이 라벨")
         assertEquals("쩡이🍎", lines[2].name, "입력 중은 1:1 방에서도 이름을 쓴다")
     }
 

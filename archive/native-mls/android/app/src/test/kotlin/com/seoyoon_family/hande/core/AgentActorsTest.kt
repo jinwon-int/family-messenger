@@ -56,7 +56,7 @@ class AgentActorsTest {
     @Test fun displayNameUsesNicknames() {
         assertEquals("공명✴️", AgentActors.displayName("gongmyoung-a1b2c3"))
         assertEquals("서서✴️", AgentActors.displayName("seoseo-iphone"))
-        assertEquals("등애✳️", AgentActors.displayName("bot-dungae"), "옛 bot-<node> 는 둘째 마디가 노드")
+        assertEquals("등애🎭", AgentActors.displayName("bot-dungae"), "옛 bot-<node> 는 둘째 마디가 노드")
         assertEquals("봇", AgentActors.displayName("bot"), "노드를 모르는 봇")
         assertEquals("진원", AgentActors.displayName("owner-android-bbbbbb"))
         assertEquals("mom", AgentActors.displayName("mom-iphone-aaaaaa"), "모르는 사람은 actor 그대로")
@@ -73,7 +73,7 @@ class AgentActorsTest {
         assertEquals("📷 인스타 새 글", AgentActors.roomLabel("insta-news"))
         // 노드 개인방(ID = 노드 이름)은 그 노드 닉네임
         assertEquals("순욱✴️", AgentActors.roomLabel("soonwook"))
-        assertEquals("등애✳️", AgentActors.roomLabel("dungae"))
+        assertEquals("등애🎭", AgentActors.roomLabel("dungae"))
         // 모르는 방은 ID 그대로
         assertEquals("lobby-test", AgentActors.roomLabel("lobby-test"))
     }

@@ -169,7 +169,7 @@ test('displayName: 사람은 Matrix 닉네임 · 기기 종류, 봇은 Matrix �
   assert.equal(displayName('bot-luna'), 'luna');
   assert.equal(displayName('bot'), '봇');
   // 새 봇 기기 <node>-<suffix>(#422) — actor 가 노드 이름
-  assert.equal(displayName('dungae-bot'), '등애✳️');
+  assert.equal(displayName('dungae-bot'), '등애🎭');
   assert.equal(displayName('soonwook-bot'), '순욱✴️');
   assert.equal(displayName('gongmyoung-bot-1a2b'), '공명✴️');
   assert.equal(displayName(''), '');
@@ -216,7 +216,8 @@ test('AGENT_ACTORS: 옛 bot + 12노드 + 상향(iOS FC_AGENT_ACTORS 와 같은 �
   assert.deepEqual([...AGENT_ACTORS].sort(), ['bot', ...nodes].sort());
   for (const node of nodes) {
     assert.ok(isAgentDevice(`${node}-bot`), node);
-    assert.match(agentNames[node], /^[가-힣]+(✳️|✴️)$/, node);
+    // 표식: ✳️·✴️ = Claude 플릿 계정, 🎭 = Venice AI(등애, 2026-12-15 오너)
+    assert.match(agentNames[node], /^[가-힣]+(✳️|✴️|🎭)$/, node);
   }
   assert.ok(!isAgentDevice('owner-web-87576b'));
 });
@@ -233,7 +234,7 @@ test('AGENT_ACTORS: 공유 벡터 tests/fixtures/agent-actors-vectors.json(봇·
 test('roomLabel: Matrix 방 이름과 동일, 모르는 방은 ID', () => {
   assert.equal(roomLabel('family'), '🏠 가족');
   assert.equal(roomLabel('family-acc'), '공명✴️');
-  assert.equal(roomLabel('dungae'), '등애✳️');
+  assert.equal(roomLabel('dungae'), '등애🎭');
   assert.equal(roomLabel('nosuk'), '노숙✳️');
   assert.equal(roomLabel('test-rs2'), 'test-rs2');
   assert.equal(roomLabel(''), '');

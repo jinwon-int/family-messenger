@@ -8,7 +8,7 @@ object AgentActors {
      * 정본은 Matrix profile displayname. 바뀌면 웹 `agentNames`·iOS `Strings.agentNames` 와 함께 고친다.
      */
     val NAMES: Map<String, String> = mapOf(
-        "bangtong" to "방통✳️", "daegyo" to "대교✴️", "dungae" to "등애✳️", "gongmyoung" to "공명✴️", "gongyung" to "공융✴️", "gwakga" to "곽가✳️",
+        "bangtong" to "방통✳️", "daegyo" to "대교✴️", "dungae" to "등애🎭", "gongmyoung" to "공명✴️", "gongyung" to "공융✴️", "gwakga" to "곽가✳️",
         "jingun" to "진군✳️", "nosuk" to "노숙✳️", "seoseo" to "서서✴️", "sogyo" to "소교✴️", "soonwook" to "순욱✴️", "yukson" to "육손✳️",
         "sanghyang" to "상향✴️", // 정인 전용 에이전트(플릿 밖 가족 노드, 2026-12-05)
     )
