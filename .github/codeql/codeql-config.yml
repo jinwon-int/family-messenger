@@ -1,6 +1,10 @@
 name: family-messenger
-# archive/ is the parallel native-E2EE tree (decision E). It is not compiled
-# into server/ or default CI. Exclude it so GHAS does not fail PRs that only
-# restore historical experiments.
+# archive/native-mls/ (Hande relay, bot, web, mobile hosts) and
+# archive/experiments/openmls-browser/ (the MLS facade linked into iOS, Android
+# and the Hande web client) are production code built and tested by the
+# native-mls* workflows, so they are scanned (#1047 A-3). The original
+# `archive/**` exclusion (#169) predates decision E bringing that tree back
+# into active development.
+# Only the retired Sygnal push package stays out of the scan.
 paths-ignore:
-  - archive/**
+  - archive/sygnal/**
