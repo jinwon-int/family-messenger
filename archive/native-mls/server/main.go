@@ -58,6 +58,7 @@ func main() {
 	wellKnownName := flag.String("well-known-name", "", "human-readable server name shown by clients at server selection (≤64 chars); needs -well-known-public-url")
 	wellKnownMinIOS := flag.String("well-known-min-ios", "", "minimum iOS app version this relay accepts (e.g. 0.1.0), advertised in /.well-known/hande")
 	wellKnownMinAndroid := flag.String("well-known-min-android", "", "minimum Android app version this relay accepts, advertised in /.well-known/hande")
+	actorOwnersFile := flag.String("actor-owners", "", "operator file {\"version\":1,\"owners\":{<bot actor>:<owner actor>}} (#1077 v1.1): enables PUT /v2/actors/{actor}/nickname for the owner, refuses a bot's own PUT /v2/me/nickname and adds \"owners\" to GET /v2/nicknames. Re-read when its size or mtime changes (replace it by rename). Needs caller authentication and -device-state")
 	linkPreview := flag.Bool("link-preview", false, "enable the link preview proxy GET /v2/preview/sites, /v2/preview and /v2/preview/image (#683, #690 v2): the relay fetches og: tags only from the canonical pages of the registry's preview sites (X, YouTube, Naver News, Wikipedia ko/en, GitHub, BBC) and images only from their image hosts, behind caller authentication. Off = routes absent (404). The relay then sees which pages are previewed (never logged)")
 	fileV1RetireAtFlag := flag.String("file-v1-retire-at", fileV1RetireAt.Format(time.RFC3339), "from this RFC 3339 instant, new kind=application events whose client_id starts with file-v1- are refused 410 file_v1_retired (#499 decision 6); stored v1 rows stay readable. \"off\" = never (legacy relay-app acceptance smoke only)")
 	accessMaxLifetimeSeconds := flag.Int64("access-max-lifetime-seconds", 0, "override (tighten) the maximum accepted JWT lifetime in seconds (exp-now and exp-iat; default 31 days = the longest CF Access session; the account's apps use 730h)")
@@ -253,6 +254,15 @@ func main() {
 	if wellKnown != nil {
 		relay.wellKnown = wellKnown
 		log.Printf("server discovery on: GET %s advertises relay %s (name %q)", wellKnownPath, wellKnown.Relay.BaseURL, wellKnown.Name)
+	}
+	if *actorOwnersFile != "" {
+		if access == nil || devices == nil {
+			log.Fatal("-actor-owners needs caller authentication and -device-state (the owner is the caller device's chain actor)")
+		}
+		relay.owners = newActorOwners(*actorOwnersFile)
+		if _, err := relay.owners.snapshot(); err != nil {
+			log.Printf("WARNING: %v — the owner nickname route fails closed until the file is fixed", err)
+		}
 	}
 	if *linkPreview {
 		relay.preview = newLinkPreviewer(nil)

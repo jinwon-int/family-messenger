@@ -374,6 +374,19 @@ v2 smoke는 required 모드로 돈다(ES256 키를 만들어 JWKS 파일로 넘�
   테이블 `actor_nickname(actor PK, nickname, updated_at)` — 지우기는 빈 `nickname` 으로 행을 남겨 `updated_at` 이 계속 앞으로 간다.
   클라이언트는 **사람에게만** 이 값을 쓴다(에이전트·알림 봇 actor 는 고정 이름 표 그대로). 메시지 보낸이는 여전히 MLS 자격 증명이고
   닉네임은 표시 이름만 바꾼다. 라우트 조건은 room-order 와 같다(인증 + 기기 저장소, 없으면 404 → 클라이언트는 기본 표만).
+- **봇 닉네임은 봇 소유자가**(#1077 v1.1, `actor_owners.go`): 정책 체인으로는 봇 주인을 알 수 없다(봇 기기는 운영자 지문 확인
+  `out-of-band-fingerprint` 로 등록돼 `approved_by` 가 없고, 봇의 `--owner-actor` 는 봇 로컬 설정). 그래서 주인은 **운영자 파일**
+  `-actor-owners` 로 둔다: `{"version":1,"owners":{"<봇 actor>":"<주인 actor>"…}}` — 양쪽 actor 식별자, 자기 소유 금지, 주인이 다시
+  소유되는 사슬 금지, 엄격 JSON, 64 KiB 이하(어기면 파일 전체 거부). 릴레이는 파일 크기·수정 시각이 바뀌면 다시 읽는다(재기동 없음).
+  파일이 있으면: `PUT /v2/actors/{actor}/nickname` `{device, nickname}` → 200 `{actor:<봇>, nickname, updated_at}` — 그 기기의
+  체인 actor 가 `owners[actor]` 일 때만, 아니면(다른 사람·목록에 없는 actor·봇 자신) 403 `not_owner`. 규칙·400·인증 코드는
+  `PUT /v2/me/nickname` 과 같고 `actor` 경로 값이 식별자가 아니면 400 `bad_identifier`(`detail: actor`). 소유된 actor 기기의
+  `PUT /v2/me/nickname` 은 403 `owned_actor`(봇은 자기 이름을 못 바꾼다). `GET /v2/nicknames` 에 `"owners":{<봇>:<주인>}` 이 붙고,
+  소유된 actor 의 닉네임은 **지금 주인이 쓴 값만** 나온다(`actor_nickname.set_by`: 사람 자신 또는 봇 주인 — 봇이 목록에 오르기 전
+  스스로 쓴 값·이전 주인의 값은 저장은 남고 안 나온다). 파일을 못 읽거나 규칙 위반이면 주인 경로는 500 `actor_owners_unavailable`
+  (fail closed, 로그), GET 은 `owners` 를 빼고, 사람 닉네임은 그대로 동작한다. `-actor-owners` 없이 띄우면 주인 경로는 404, GET 에
+  `owners` 없음. 클라이언트는 **`owners` 에 있는 actor 의 값만** 에이전트·알림 봇 이름으로 쓴다(`owners` 없는 v1 릴레이에서는 봇이
+  스스로 넣은 값일 수 있으니 고정 이름 표 그대로).
 
 ### 리뷰 2차 Low 묶음 (#231 배치 f)
 

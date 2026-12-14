@@ -158,6 +158,10 @@ type relay struct {
 	// preview is the link preview proxy (#683 phase 2, #690 v2, preview.go);
 	// nil = -link-preview off, routes absent (404).
 	preview *linkPreviewer
+	// owners is the -actor-owners operator file (#1077 v1.1,
+	// actor_owners.go): bot actor -> owner actor. nil = off, the owner
+	// nickname route is absent (404) and GET /v2/nicknames has no "owners".
+	owners *actorOwners
 	// now is the clock for time-gated contract rules (file_v1.go); nil =
 	// time.Now. Tests pin it.
 	now func() time.Time
@@ -709,6 +713,11 @@ func (s *relay) routes() http.Handler {
 			// an older relay is 404 and clients keep their built-in names.
 			mux.HandleFunc("PUT "+nicknamePath, s.handlePutNickname)
 			mux.HandleFunc("GET "+nicknamesPath, s.handleGetNicknames)
+			// Bot nicknames by the bot's owner (#1077 v1.1,
+			// actor_owners.go): only with the -actor-owners operator file.
+			if s.owners != nil {
+				mux.HandleFunc(actorNicknamePattern, s.handlePutActorNickname)
+			}
 		}
 	}
 	if s.staticRoot != nil {
