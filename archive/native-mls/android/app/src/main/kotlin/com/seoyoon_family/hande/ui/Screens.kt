@@ -103,12 +103,8 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -140,9 +136,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -191,7 +184,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -250,8 +242,6 @@ import com.seoyoon_family.hande.ui.theme.HandeCard
 import com.seoyoon_family.hande.ui.theme.HandeColors
 import com.seoyoon_family.hande.ui.theme.HandeIcons
 import com.seoyoon_family.hande.ui.theme.HandeOutlinedField
-import com.seoyoon_family.hande.ui.theme.HandeSegmented
-import com.seoyoon_family.hande.ui.theme.HandeToast
 import com.seoyoon_family.hande.ui.theme.HandeWordmark
 import com.seoyoon_family.hande.ui.theme.LinkButton
 import com.seoyoon_family.hande.ui.theme.LocalHandeColors
@@ -260,8 +250,6 @@ import com.seoyoon_family.hande.ui.theme.OnboardingTitle
 import com.seoyoon_family.hande.ui.theme.PrimaryButton
 import com.seoyoon_family.hande.ui.theme.SeatDot
 import com.seoyoon_family.hande.ui.theme.SecondaryButton
-import com.seoyoon_family.hande.ui.theme.SectionCard
-import com.seoyoon_family.hande.ui.theme.SectionHeader
 import com.seoyoon_family.hande.ui.theme.SectionRow
 import com.seoyoon_family.hande.ui.theme.StepBar
 import com.seoyoon_family.hande.ui.theme.WarnBox
@@ -447,7 +435,7 @@ private fun MessageScreen(title: String, body: String, action: (@Composable () -
 }
 
 /** 정책 링크(#584 Play): 브라우저(Custom Tabs, 없으면 ACTION_VIEW)로 연다. 브라우저가 아예 없으면 `onFailed`. */
-private fun openPolicy(context: Context, url: String, onFailed: () -> Unit) {
+internal fun openPolicy(context: Context, url: String, onFailed: () -> Unit) {
     try {
         LoginLauncher.open(context, url)
     } catch (_: AppLogin.Failure) {
@@ -465,35 +453,12 @@ private fun shareText(context: Context, text: String, onFailed: () -> Unit) {
     }
 }
 
-/** 투명 앱바 — 모닥불 배경이 비치게(한데 디자인 1차). 제목·버튼 색은 테마(onSurface = ink · primary = ember). */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun HandeTopBar(title: @Composable () -> Unit, navigationIcon: @Composable () -> Unit = {}, actions: @Composable RowScope.() -> Unit = {}) {
-    TopAppBar(
-        title = title, navigationIcon = navigationIcon, actions = actions,
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),
-    )
-}
-
-/** 앱바 왼쪽 아이콘 버튼(뒤로 arrow_back / 닫기 close) 48dp — 글리프는 `HandeIcons`(아이콘 라이브러리 의존 없음). */
-@Composable
-private fun BackButton(onClick: () -> Unit) {
-    val colors = LocalHandeColors.current
-    IconButton(onClick = onClick) { Icon(HandeIcons.back(colors.ink), contentDescription = Strings.back, tint = Color.Unspecified) }
-}
-
-@Composable
-private fun CloseButton(onClick: () -> Unit) {
-    val colors = LocalHandeColors.current
-    IconButton(onClick = onClick) { Icon(HandeIcons.close(colors.ink), contentDescription = Strings.close, tint = Color.Unspecified) }
-}
-
 /**
  * 「이 기기 지우기」 확인 — 설정 화면과 등록 대기(ID 사용 불가)에서 같은 문구·같은 동작(#574 후속). 3차-A: 바텀시트 대신 M3 `AlertDialog`(안정 API) —
  * 반경 28(`shapes.extraLarge`) · 면 surfaceContainerHigh #1C2136(낮불 흰 면) · 제목 24/500 · 본문 15 · TextButton 「취소」/「지우기」(위험 쪽은 주의 글자색). 「지우기」가 기본 포커스를 받지 않는다.
  */
 @Composable
-private fun WipeConfirmDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun WipeConfirmDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val colors = LocalHandeColors.current
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -510,15 +475,6 @@ private fun WipeConfirmDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
             TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = if (colors.isDay) colors.ink else colors.ember)) { Text(Strings.cancel) }
         },
     )
-}
-
-/** 허브의 한 줄 알림(3초 뒤 지움). `SnackbarHostState` 큐 대신 상태 하나 — 알림은 최신 것 하나면 된다. 모양은 2차-A 토스트(`HandeToast`). */
-@Composable
-private fun NoticeHost(notice: String?, onShown: () -> Unit) {
-    if (notice != null) {
-        LaunchedEffect(notice) { delay(3_000); onShown() }
-        HandeToast(notice)
-    }
 }
 
 // ---- 온보딩 4단계(2차-A §A2) ----
@@ -561,13 +517,6 @@ private fun OnboardingFrame(
         }
         Box(Modifier.align(Alignment.BottomCenter)) { NoticeHost(notice, onNoticeShown) }
     }
-}
-
-/** 오류 카드(2차-A): 카드 자리에 warn 선 1.5 + 1줄. */
-@Composable
-private fun ErrorCard(text: String) {
-    val colors = LocalHandeColors.current
-    HandeCard(stroke = colors.warn, lineWidth = 1.5.dp) { Text(text, color = colors.ink, fontSize = 14.sp, lineHeight = 20.sp) }
 }
 
 /**
@@ -933,31 +882,6 @@ private fun ResultColumn(pad: PaddingValues, footer: @Composable ColumnScope.() 
         )
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = footer)
     }
-}
-
-/** 작은 표지(이 기기 · 등록 기기 · 폐기). */
-@Composable
-private fun Pill(text: String, color: Color, fill: Color) {
-    Text(text, Modifier.clip(CircleShape).background(fill).padding(horizontal = 8.dp, vertical = 3.dp), color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-}
-
-/**
- * 대화 목록 행의 알약(「새 글」·「답변 필요」): 면 색 + 12 굵은 글자 한 줄.
- * 높이를 20dp 로 고정하면 시스템 글자 크기를 키운 기기(예: 1.3배)에서 글자가 20dp 를 넘어 아래가 잘린다 —
- * 20dp 는 **최소** 높이로만 두고 글자에 맞춰 자라게 한다. 모서리는 높이의 절반(`CircleShape`)이라 자라도 알약 모양이다.
- */
-@Composable
-private fun ListPill(label: String, fill: Color, text: Color, line: Color? = null) {
-    Box(
-        Modifier
-            .heightIn(min = 20.dp)
-            .clip(CircleShape)
-            .background(fill)
-            // 낮불 1d(#954 ⑦): 「새 글」 = 먹 선 알약 — 선 1.5(e-ink 1px 끊김 방지).
-            .then(if (line != null) Modifier.border(1.5.dp, line, CircleShape) else Modifier)
-            .padding(horizontal = 7.dp, vertical = 1.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, color = text, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
 }
 
 /** 「내 기기」(#574 E5): 체인의 내 기기 전부(이 기기 먼저) — 상태·등록 기기 표시·지문, 허용될 때만 부여/해제 링크. 폐기(revoke)는 Android 에 API 가 없어 없다. */
@@ -3114,18 +3038,6 @@ private fun TurnDock(summary: String, onJump: () -> Unit) {
     }
 }
 
-/** 낮불 에이전트 말풍선의 파랑 점선(그라데이션·반투명 없이 색과 모양으로 구분). 선은 안쪽으로 그린다(앞의 clip 에 반이 잘리지 않게). */
-private fun Modifier.dashedBorder(width: Dp, color: Color, shape: Shape): Modifier = drawBehind {
-    val w = width.toPx()
-    inset(w / 2f) {
-        drawOutline(
-            shape.createOutline(size, layoutDirection, this),
-            color,
-            style = Stroke(width = w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))),
-        )
-    }
-}
-
 /**
  * 활동 줄 한 줄(리디자인 4차 1a · #954 ⑥, 웹 `activityRow`): 타임라인 맨 아래, 보낸이마다 하나 — 점(에이전트 파랑 · 사람 크림, 대기 중은 빈 점) ·
  * 이름 · 상태(「입력 중」·「생각하는 중」·「작업 중」·「대기 중」) · 내용(고정폭, 한 줄 말줄임). 말풍선 상자 없이 첫 줄 위에만 점선.
@@ -3176,181 +3088,4 @@ private fun ActivityRow(line: ActivityLine.Line, first: Boolean) {
             )
         }
     }
-}
-
-// ---- 설정(2차-A §A5: 순서 = 자주 → 드물게 → 위험) ----
-
-/**
- * 설정(#584 Play 출시 → 2차-A 재배치): 서버(이름 · 모노 호스트; 「바꾸기」는 Android 에 서버 변경 동작이 없어 표시만) → 화면(밤/낮불 칩 + 힌트) →
- * 이 기기(기기 ID + 「복사」 · 「운영자용 정보」 접힘: 지문·로비 키·키 보관·릴레이) → 기기 관리(「내 기기」, Ready 일 때만) → 위험 구역(「이 기기 지우기」 하나만, 확인 대화상자 →
- * `DeviceHub.wipeDevice`) → 정보(개인정보처리방침 · 데이터 삭제 안내 — `BuildConfig` 링크 · 버전 모노). 계정(로그아웃)·알림은 Android 에 없어 두지 않는다.
- * 계정 = CF Access 신원 + 릴레이 체인의 기기 기록이라 서버 쪽 폐기는 웹 안내로 요청한다(「자세히」에 정직하게 적는다).
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun SettingsScreen(
-    ui: HubUi, onBack: () -> Unit, onWipe: () -> Unit, onNoticeShown: () -> Unit,
-    themeMode: HandeThemeMode = HandeThemeMode.NIGHT, onThemeMode: (HandeThemeMode) -> Unit = {},
-    relayHost: String? = null, onDevices: (() -> Unit)? = null, onSiblingRescan: ((Boolean) -> Unit)? = null,
-    /** #833 「↑/↓ 키 이동」(하드웨어 키보드 대화 읽기). */
-    arrowStep: HardwareKeys.ArrowScrollStep = HardwareKeys.ArrowScrollStep.STANDARD, onArrowStep: (HardwareKeys.ArrowScrollStep) -> Unit = {},
-) {
-    val colors = LocalHandeColors.current
-    val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
-    var confirmWipe by rememberSaveable { mutableStateOf(false) }
-    var opsOpen by rememberSaveable { mutableStateOf(false) }
-    var linkError by remember { mutableStateOf<String?>(null) }
-    var toast by remember { mutableStateOf<String?>(null) }
-    val isDay = themeMode == HandeThemeMode.DAY
-    Scaffold(
-        containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground,
-        topBar = { HandeTopBar(title = { Text(Strings.settingsTitle) }, navigationIcon = { BackButton(onBack) }) },
-        snackbarHost = { NoticeHost(ui.notice ?: linkError ?: toast) { linkError = null; toast = null; onNoticeShown() } },
-    ) { pad ->
-        Column(
-            Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 40.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp),
-        ) {
-            // 서버
-            Column {
-                SectionHeader(Strings.settingsServer)
-                SectionCard {
-                    SectionRow(divider = false) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(ui.server ?: "-", color = colors.ink, fontSize = 17.sp)
-                            if (relayHost != null && relayHost != ui.server) {
-                                Text(relayHost, color = colors.inkDim, fontSize = 13.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                }
-            }
-            // 화면(한데 디자인 1차): 밤이 기본·고정(시스템 라이트 모드를 따르지 않는다), 낮불은 e-ink·밝은 곳용. 고르면 바로 바뀌고 `Settings.theme` 에 남는다.
-            // 3차-A: SingleChoiceSegmentedButtonRow(40dp, 선택 = ✓ + 불 22% / 낮불 먹 면 + 종이 글자) — 카드 없이 칸 머리 아래 바로.
-            Column {
-                SectionHeader(Strings.themeSection)
-                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HandeSegmented(listOf(Strings.themeChipNight, Strings.themeChipDay), selected = if (isDay) 1 else 0) { i ->
-                        onThemeMode(if (i == 1) HandeThemeMode.DAY else HandeThemeMode.NIGHT)
-                    }
-                    Text(if (isDay) Strings.themeDayHint else Strings.themeNightHint, Modifier.padding(horizontal = 4.dp), color = colors.inkDim, fontSize = 13.sp, lineHeight = 19.sp)
-                    // #833 · iOS #768: 하드웨어 키보드로 대화를 읽을 때 ↑/↓ 한 번의 이동(기본 보통 = 보이는 칸의 1/3, 말풍선 = 예전 방식).
-                    Text(Strings.arrowStepLabel, Modifier.padding(start = 4.dp, top = 8.dp), color = colors.ink, fontSize = 17.sp)
-                    val steps = HardwareKeys.ArrowScrollStep.entries
-                    HandeSegmented(steps.map { Strings.arrowStepChip(it) }, selected = steps.indexOf(arrowStep)) { i -> onArrowStep(steps[i]) }
-                    Text(Strings.arrowStepHint(arrowStep), Modifier.padding(horizontal = 4.dp), color = colors.inkDim, fontSize = 13.sp, lineHeight = 19.sp)
-                }
-            }
-            // 이 기기
-            Column {
-                SectionHeader(Strings.settingsThisDevice)
-                SectionCard {
-                    SectionRow(divider = false) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(Strings.deviceIdLabel, color = colors.inkDim, fontSize = 13.sp)
-                            Text(ui.deviceId ?: "-", color = colors.ink, fontSize = 15.sp, fontFamily = FontFamily.Monospace)
-                        }
-                        // content_copy 글리프(3차-A) — 접근성 이름은 「복사」.
-                        IconButton(onClick = { ui.deviceId?.let { clipboard.setText(AnnotatedString(it)); toast = Strings.copiedToast } }, enabled = ui.deviceId != null) {
-                            Icon(HandeIcons.copy(if (colors.isDay) colors.ink else colors.ember), contentDescription = Strings.copyAction, tint = Color.Unspecified)
-                        }
-                    }
-                    SectionRow(onClick = { opsOpen = !opsOpen }) {
-                        Text(Strings.operatorInfo, Modifier.weight(1f), color = colors.inkDim, fontSize = 15.sp)
-                        Chevron(down = opsOpen)
-                    }
-                    if (opsOpen) {
-                        val block = buildString {
-                            appendLine(Strings.fingerprintLabel)
-                            appendLine(SelfService.groupedFingerprint(ui.fingerprint ?: "-"))
-                            appendLine("${Strings.lobbyKeys}  ${ui.lobbyLive ?: "-"}/${ui.lobbyMax ?: "-"}")
-                            appendLine("${Strings.keyCustody}  ${ui.keyCustody ?: "-"}")
-                            append("${Strings.relayLabel}  ${relayHost ?: ui.server ?: "-"}")
-                        }
-                        val shape = RoundedCornerShape(10.dp)
-                        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                block,
-                                Modifier.fillMaxWidth().clip(shape).background(if (colors.isDay) colors.surface else Color.Black.copy(alpha = 0.25f))
-                                    .border(colors.lineWidth, colors.stroke, shape).padding(horizontal = 12.dp, vertical = 10.dp),
-                                color = colors.ink, fontSize = 13.sp, lineHeight = 22.sp, fontFamily = FontFamily.Monospace,
-                            )
-                            Text(Strings.lobbyHintPlain, color = colors.inkDim, fontSize = 13.sp, lineHeight = 19.sp)
-                        }
-                    }
-                }
-            }
-            // 기기 관리(#574 「내 기기」) — 허브가 Ready 일 때만 열 수 있다.
-            if (onDevices != null) {
-                Column {
-                    SectionHeader(Strings.settingsDeviceManage)
-                    SectionCard {
-                        SectionRow(divider = false, onClick = onDevices) {
-                            Text(Strings.devicesTitle, Modifier.weight(1f), color = colors.ink, fontSize = 17.sp)
-                            if (ui.candidates.isNotEmpty()) Box(Modifier.size(8.dp).clip(CircleShape).background(colors.ember).semantics { contentDescription = Strings.candidatesTitle })
-                            Chevron()
-                        }
-                        // #616 「빠진 방 다시 찾기」(기본 켜짐): 내 다른 기기가 빠진 방을 최소 6시간마다 다시 찾아 초대한다(일부러 내보낸 방은 건너뜀).
-                        if (onSiblingRescan != null) {
-                            SectionRow(onClick = { onSiblingRescan(!ui.siblingRescan) }) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(Strings.siblingRescanTitle, color = colors.ink, fontSize = 17.sp)
-                                    Text(Strings.siblingRescanHint, color = colors.inkDim, fontSize = 13.sp, lineHeight = 19.sp)
-                                }
-                                Switch(
-                                    checked = ui.siblingRescan, onCheckedChange = onSiblingRescan,
-                                    colors = SwitchDefaults.colors(checkedTrackColor = colors.ember),
-                                    modifier = Modifier.semantics { contentDescription = Strings.siblingRescanTitle },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            // 위험 구역 — 「이 기기의 키와 대화가 모두 지워집니다」 + 「이 기기 지우기」 하나만. 서버 기록·새 ID 이야기는 「자세히」. 낮불은 흰 면 + 2px #A8321C(2차-B).
-            Column {
-                SectionHeader(Strings.settingsDanger, color = colors.warnText)
-                val shape = RoundedCornerShape(16.dp)
-                Column(
-                    Modifier
-                        .padding(horizontal = 16.dp)
-                        .fillMaxWidth()
-                        .clip(shape)
-                        .then(if (colors.isDay) Modifier.background(colors.surface).border(2.dp, colors.warn, shape) else Modifier.border(1.5.dp, colors.warn.copy(alpha = 0.5f), shape))
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    DetailDisclosure(hint = Strings.wipeDangerBody, detail = Strings.wipeDeviceHint)
-                    DangerButton(Strings.wipeDevice) { confirmWipe = true }
-                }
-            }
-            // 정보(#584 Play): 정책 링크 2개(open_in_new 글리프 — Custom Tabs, 없으면 ACTION_VIEW) + 버전.
-            Column {
-                SectionHeader(Strings.aboutSection)
-                SectionCard {
-                    SectionRow(divider = false, onClick = { openPolicy(context, BuildConfig.PRIVACY_URL) { linkError = Strings.openLinkFailed } }) {
-                        Text(Strings.privacyPolicy, Modifier.weight(1f), color = colors.ink, fontSize = 17.sp)
-                        OpenInNewGlyph()
-                    }
-                    SectionRow(onClick = { openPolicy(context, BuildConfig.DELETE_ACCOUNT_URL) { linkError = Strings.openLinkFailed } }) {
-                        Text(Strings.deleteDataGuide, Modifier.weight(1f), color = colors.ink, fontSize = 17.sp)
-                        OpenInNewGlyph()
-                    }
-                    SectionRow {
-                        Text(Strings.versionShort, Modifier.weight(1f), color = colors.ink, fontSize = 17.sp)
-                        Text(Strings.versionLine(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE), color = colors.inkDim, fontSize = 14.sp, fontFamily = FontFamily.Monospace)
-                    }
-                }
-            }
-        }
-    }
-    if (confirmWipe) WipeConfirmDialog(onConfirm = { confirmWipe = false; onWipe() }, onDismiss = { confirmWipe = false })
-}
-
-/** 행 끝 open_in_new 18dp(밖에서 열리는 링크 — 정책 페이지). 장식이라 접근성 이름 없음(행 글자가 이름). */
-@Composable
-private fun OpenInNewGlyph() {
-    val colors = LocalHandeColors.current
-    Icon(HandeIcons.openInNew(colors.inkDim), contentDescription = null, Modifier.size(18.dp), tint = Color.Unspecified)
 }
