@@ -258,9 +258,20 @@ final class AttachmentTests: XCTestCase {
 
     // MARK: - 「사진 보내기」 여러 장(PhotoBatch, 오너 요청 2026-12-14)
 
-    func testPhotoBatchLimitMatchesTheShareExtension() {
-        XCTAssertEqual(PhotoBatch.maxCount, ShareHandoff.maxAttachments)
-        XCTAssertEqual(PhotoBatch.maxCount, 10)
+    /// 앱 안 「사진 보내기」는 20장(오너 요청 2026-12-14). 공유 확장의 첨부 합계(10)는 따로 그대로다.
+    func testPhotoBatchLimitIsTwentyAndSeparateFromTheShareExtension() {
+        XCTAssertEqual(PhotoBatch.maxCount, 20)
+        XCTAssertEqual(ShareHandoff.maxAttachments, 10, "the share extension keeps its own limit")
+    }
+
+    /// 20장 묶음: 말풍선은 앞 4장 + 「+16」, 고른 순서대로 20장을 모두 보낸다.
+    func testPhotoBatchSendsTwentyInOrder() async {
+        let photos = (1...PhotoBatch.maxCount).map { Data(repeating: UInt8($0), count: $0) }
+        var sent: [Data] = []
+        let report = await PhotoBatch.send(photos, load: { $0 }, prepare: { $0 }, send: { sent.append($0) })
+        XCTAssertEqual(sent, photos)
+        XCTAssertNil(report.message)
+        XCTAssertEqual(Strings.photoAlbumMore(PhotoBatch.maxCount - PhotoAlbums.previewCount), "+16")
     }
 
     /// 누른 순서대로 한 장씩: 못 읽은 장·한도를 넘은 장은 건너뛰고 나머지는 보낸다. 안내는 끝난 뒤 한 번(요약 문구).
