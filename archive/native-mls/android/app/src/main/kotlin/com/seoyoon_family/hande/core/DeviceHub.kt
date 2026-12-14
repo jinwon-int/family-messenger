@@ -1202,7 +1202,9 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
                 }
                 is SendResult.AlreadyDelivered -> clearNotice()
             }
-            _ui.update { it.copy(rooms = roomList()) }
+            // #1047 A-1: roomList() 는 rooms · Handle.ui() · AgentStatusBoard 를 읽는다 — 셋 다 허브 mutex 안에서만(sendOne 과 같이).
+            // 업로드(sendFileV2)는 길 수 있어 잠금 밖에 두고, 화면 갱신만 잠근다.
+            mutex.withLock { _ui.update { it.copy(rooms = roomList()) } }
         } catch (e: RoomException) {
             Log.w(TAG, "$room: attachment send failed (${e.javaClass.simpleName})")
             notice(
