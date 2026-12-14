@@ -3,14 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fileV2Outbox, sendsFileV2, SEND_FILE_V2, SEND_OVERRIDE_KEY, isFileV2Client, imageHints, browserImageSize} from '../file-v2-outbox.js';
 import {parseDescriptor, decryptFile, sha256Hex, MAX_FILE_V2} from '../file-v2.js';
+import {memStorage as memoryStorage} from './_fakes.mjs';
 
 const KEY = 'hande:attachment-v2:db:family:me-pc';
 const MARK = new TextEncoder().encode('MLS:');   // 가짜 MLS 암호화 = 접두 + 평문(테스트에서 평문을 되찾기 위함)
 
-function memoryStorage() {
-  const m = new Map();
-  return {getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), map: m};
-}
 const locks = {request: async (_name, _opts, fn) => fn({})};
 function fileOf(bytes, {type = 'image/jpeg', name = '사진.jpg'} = {}) {
   return {size: bytes.length, type, name, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length)};

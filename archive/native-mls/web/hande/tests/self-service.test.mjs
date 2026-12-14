@@ -9,11 +9,11 @@ import {
   siblingDevices, rescanDue, siblingRescanTurn, readRescanState, writeRescanState, rescanOff, setRescanOff, siblingRescanKey,
   SIBLING_RESCAN_INTERVAL_MS, SIBLING_RESCAN_DEFER_MS,
 } from '../self-service.js';
+import {memStorage} from './_fakes.mjs';
 
 const KEY = 'ab'.repeat(32), FP = 'cd'.repeat(32);
 const dev = (device_id, {status = 'active', roles = [], actor = device_id.split('-')[0]} = {}) => ({device_id, actor, fingerprint: FP, status, acceptance: 'operator', roles});
 const me = (...devices) => ({subject: 'sub-1', policy_revision: 7, devices});
-const memStorage = () => { const m = new Map(); return {getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), map: m}; };
 
 test('canApprove: 활성 + (registrar 이거나 actor 에 활성 registrar 없음) — 서버 VerifyApproval 과 같은 규칙', () => {
   const pre574 = me(dev('mom-web-a'), dev('mom-iphone-b'));
