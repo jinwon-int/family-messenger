@@ -56,8 +56,9 @@ enum AttachmentPreparer {
 /// `lastError` 를 지워 안내가 사라진다.
 @MainActor
 enum PhotoBatch {
-    /// 선택 창 상한 — 공유 확장의 첨부 합계(`ShareHandoff.maxAttachments`, Info.plist `…WithMaxCount`)와 같다.
-    static let maxCount = ShareHandoff.maxAttachments
+    /// 선택 창 상한 20장(오너 요청 2026-12-14, 처음 10장에서 올림). 공유 확장의 첨부 합계(`ShareHandoff.maxAttachments` 10)와는 따로다 —
+    /// 그쪽은 확장 프로세스의 메모리 한도 안에서 맡김 파일을 한꺼번에 쓰지만, 여기는 앱이 한 장씩 읽고 보내므로 장 수가 메모리를 키우지 않는다.
+    static let maxCount = 20
 
     struct Report: Equatable {
         var total = 0
