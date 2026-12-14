@@ -1,0 +1,17 @@
+{
+  "_doc": "보낼 글 정리 규칙(#1047, 2026-12-14 오너 결정 — iOS 규칙으로 세 앱 통일): 끝의 공백·줄바꿈만 걷는다. 앞 들여쓰기·앞 줄바꿈·가운데 빈 줄은 그대로. 걷고 나서 비면(공백뿐) null = 보내지 않는다. iOS HardwareKeys.outgoingText · Android HardwareKeys.outgoingText · 웹 keyboard.js outgoingText 가 이 파일을 그대로 돌린다.",
+  "cases": [
+    { "name": "끝 줄바꿈", "draft": "안녕\n", "out": "안녕" },
+    { "name": "끝 공백과 줄바꿈", "draft": "첫 줄\n둘째 줄  \n", "out": "첫 줄\n둘째 줄" },
+    { "name": "앞 들여쓰기 유지", "draft": "  들여쓰기\n", "out": "  들여쓰기" },
+    { "name": "앞뒤 공백 — 앞은 유지", "draft": "  가  ", "out": "  가" },
+    { "name": "앞 줄바꿈 유지", "draft": "\n본문", "out": "\n본문" },
+    { "name": "가운데 빈 줄 유지", "draft": "가\n\n나", "out": "가\n\n나" },
+    { "name": "끝 탭", "draft": "코드\t\t", "out": "코드" },
+    { "name": "끝 CRLF", "draft": "가\r\n", "out": "가" },
+    { "name": "끝 전각 공백", "draft": "가　", "out": "가" },
+    { "name": "바꿀 것 없음", "draft": "보통 글", "out": "보통 글" },
+    { "name": "공백과 줄바꿈뿐", "draft": " \n ", "out": null },
+    { "name": "빈 글", "draft": "", "out": null }
+  ]
+}
