@@ -801,6 +801,23 @@ export const strings = {
     qLabel: (seq) => `Q${seq}`,
     stale: '오래됨',
   },
+  // 허락 카드(#1058, iOS Strings.approval* 와 같은 문구): 에이전트 봇의 `⚠️ 승인 필요 #n` 요청. 버튼은 「승인 n」/「거절 n」 글을 보낸다.
+  approval: {
+    region: '허락 요청',
+    title: (name) => (name ? `${name}${subjectParticle(name)} 허락을 구합니다` : '허락을 구합니다'),
+    number: (n) => `#${n}`,
+    target: '대상',
+    summary: '내용',
+    impact: '영향',
+    allow: '허락',
+    deny: '거절',
+    allowLabel: (n) => `허락 — 「승인 ${n}」 보내기`,
+    denyLabel: (n) => `거절 — 「거절 ${n}」 보내기`,
+    sending: '답을 보냈습니다 · 처리 기다리는 중',
+    allowed: '허락했습니다',
+    denied: '거절했습니다',
+    closed: '더는 답할 수 없는 요청입니다',
+  },
   // 🔔 알림(#521): 받은 초대와 그 처리 상태 — 오너 기기의 자동 참여가 실패해도 로그가 아니라 여기 남는다.
   notify: {
     title: '알림',

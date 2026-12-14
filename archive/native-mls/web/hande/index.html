@@ -16,6 +16,7 @@
     <!-- #752: main.js 가 import 하는 모듈 전부를 처음부터 한꺼번에 요청한다(import 6단계를 차례로 따라가며 받던 왕복을 줄임).
          캐시·배포 방식은 그대로(네트워크 우선 · 제자리 교체). 목록은 tests/modulepreload.test.mjs 가 import 폐포와 같은지 검사한다. -->
     <link rel="modulepreload" href="./agent-choices.js" />
+    <link rel="modulepreload" href="./agent-approval.js" />
     <link rel="modulepreload" href="./agent-consent.js" />
     <link rel="modulepreload" href="./agent-markdown.js" />
     <link rel="modulepreload" href="./alert-refs.js" />
