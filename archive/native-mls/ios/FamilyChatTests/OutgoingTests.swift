@@ -57,6 +57,24 @@ final class OutgoingTests: XCTestCase {
         XCTAssertGreaterThan(after[0].id, 0)
     }
 
+    /// #1047 A-2: 「이 기기 지우기」는 「연결되면 보냅니다」로 남은 글도 버린다. 남겨 두면 다시 로그인한 뒤 첫 동기화의
+    /// `resendUnsent` 가 지우기 전에 쓴 평문을 새로 암호화해 보낸다(대화 기록·초안·outbox 는 이미 지웠는데 말풍선만 메모리에 남았다).
+    func testWipeDeviceDropsQueuedMessagesSoTheyAreNotSentAfterLoggingInAgain() async throws {
+        let (model, relay) = await readyModel()
+        try await relay.stop()
+        _ = await model.send(room: "family", text: "before wipe")
+        XCTAssertEqual(model.messages(room: "family").map(\.outgoing), [.queued])
+        try await relay.start()
+
+        try await model.wipeDevice()
+        XCTAssertTrue(model.outgoing.isEmpty, "wiped: no bubble from before the wipe stays in memory")
+
+        model.login(.bearer("t")); await model.refresh()
+        XCTAssertEqual(model.phase, .ready)
+        XCTAssertEqual(relay.applicationEvents(room: "family"), 0, "the message written before the wipe is not sent afterwards")
+        XCTAssertTrue(model.outgoing.isEmpty)
+    }
+
     /// #836: 저장된 방으로 먼저 연 화면(첫 바퀴 전, 세션 확인 전)에서 보낸 글 — 막지 않고 기존 대기열 동작 그대로다. 닿지 않으면
     /// 「연결되면 보냅니다」, 연결이 돌아온 첫 바퀴 뒤 한 번 나가고 말풍선이 겹치지 않는다(웹·Android 는 확인 전 보내기를 막았다 — iOS 는 대기열이 있다).
     func testSendBeforeTheFirstRoundOfAStoredFirstStartUsesTheUsualQueue() async throws {
