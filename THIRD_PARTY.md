@@ -16,7 +16,7 @@ Upstream의 라이선스·저작권 표시를 유지하며, 향후 해당 소스
 
 ## 웹 메시지 서식
 
-`web/app/package-lock.json`은 DOMPurify 3.4.15
+`web/app/package-lock.json`은 DOMPurify 3.5.0
 (https://github.com/cure53/DOMPurify, MPL-2.0 OR Apache-2.0)를 고정합니다.
 Matrix HTML의 텍스트 서식만 허용하는 데 사용하며, 번들에 upstream 라이선스
 고지를 유지합니다. 원본 고지는 설치 패키지의 `LICENSE`를 따릅니다.
