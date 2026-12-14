@@ -779,7 +779,7 @@ test('status-<uuid> event: on.status only — never a timeline message, never hi
 // #978 A: a backlog of agent status lines (5 s cadence) is not decrypted one by one on catch-up.
 const STATUS_ID = n => `status-${String(n).padStart(8, '0')}-1d2e-4f5a-8b6c-7d8e9fa0b1c2`;
 const statusEv = (seq, created, device = 'dungae-bot') => ({seq, device, kind: 'application', epoch: 3, bytes: b64(Array.from(utf8.encode(`⏳ Working — ${seq}s`))), client_id: STATUS_ID(seq), created_at: created});
-function statusSession({events, saved = {}, nowMs = 1700000600000, logs = []}) {
+function statusSession({events, saved = {}, nowMs = 1700000600000, logs = [], skipLog}) {
   const {bridge, w} = fakeWorker({fresh: false, group: ['dungae-bot', 'owner-web-aaaaaa'], decrypt: () => ({sender: 'dungae-bot', client: 'dungae-bot'})});
   const last = events.at(-1)?.seq ?? 0;
   const relay = fakeRelay((m, path) => {
@@ -792,7 +792,7 @@ function statusSession({events, saved = {}, nowMs = 1700000600000, logs = []}) {
   const statuses = [], messages = [];
   const s = createRoomSession({room: 'family', device: 'owner-web-aaaaaa', database: 'family-mls-synthetic-hande-family', worker: bridge, relay, storage, policy: policy(),
     on: {message: m => messages.push(m), status: st => statuses.push(st), log: l => logs.push(l), change: () => {}, notice: () => {}},
-    setInterval: () => 1, clearInterval: () => {}, now: () => nowMs});
+    setInterval: () => 1, clearInterval: () => {}, now: () => nowMs, ...(skipLog ? {skipLog} : {})});
   const decrypts = () => w.calls.filter(([method, op]) => method === 'operation' && op === 'decrypt').length;
   return {s, w, relay, storage, key, statuses, messages, logs, decrypts};
 }
@@ -813,7 +813,21 @@ test('#978 A: superseded and expired status lines are skipped without decrypting
   assert.equal(t.s.state.relaySeq, 6, 'skipped events still move the read offset');
   assert.ok(t.relay.calls.some(c => c.path.includes('ack=6')), 'and are acked with the page');
   assert.ok(t.logs.some(l => l.includes('지난 상태줄 4건')), 'one log line counts the skipped status lines');
+  // #1064: a room log line carries no time of its own — app.js logLine stamps it once.
+  assert.ok(t.logs.includes('지난 상태줄 4건은 열지 않고 넘김'), 'no time prefix from the room session');
+  assert.ok(t.logs.every(l => !/^\d{2}:\d{2}:\d{2} /.test(l)), 'no room log line starts with a time');
   assert.deepEqual(JSON.parse(t.storage.getItem(t.key)).statusRuns, {}, 'the decrypted status reset the run');
+});
+
+test('#1064: an injected shared summary gets the skip count instead of a per-sync log line', async () => {
+  const now = 1700000600000;
+  const events = [statusEv(1, 1700000000), statusEv(2, 1700000005), statusEv(3, 1700000599)];   // 1 expired, 2 superseded, 3 newest
+  const notes = [];
+  const skipLog = {note: (room, n) => { notes.push([room, n]); return 0; }, flush: () => 0};
+  const t = statusSession({events, nowMs: now, skipLog});
+  await t.s.open(); await t.s.activate();
+  assert.deepEqual(notes.filter(([, n]) => n > 0), [['family', 2]], 'the room and its skipped count go to the shared summary');
+  assert.ok(!t.logs.some(l => l.includes('지난 상태줄')), 'the session itself writes no skip line');
 });
 
 test('#978 A: a long run of skipped status lines decrypts one every 500 (MLS forward distance 1000), across reloads', async () => {
