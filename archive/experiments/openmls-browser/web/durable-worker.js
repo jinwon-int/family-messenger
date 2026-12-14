@@ -22,9 +22,11 @@
 //            any earlier one is deleted. It is a separate message, not an `init_multi`
 //            field, so an older worker refuses only this message and starts as before.
 import init, * as api from './pkg/family_mls_browser_experiment.js';
-import {createStore, exact, fail, bindEncrypt, bindDecrypt, unframeDecrypt, wipeAll, rejectionDetail, createUnlockCache} from './session-store.js';
+// #1060 제안 3: 저장소 모듈도 판을 붙인 주소로 부른다 — 브라우저가 옛 사본을 다시 쓰지 않게. 값은 아래 WORKER_BUILD 와 같아야 한다
+// (한데 tests/worker-build.test.mjs 가 강제). 정적 import 라 상수를 쓸 수 없어 글자로 적는다.
+import {createStore, exact, fail, bindEncrypt, bindDecrypt, unframeDecrypt, wipeAll, rejectionDetail, createUnlockCache} from './session-store.js?v=2026-12-14.2';
 import {createVault, unlockVault, validPassphrase, sealRecord, openRecord} from './pkg/custody.js';
-import {openHistory, historyName} from './history-store.js';
+import {openHistory, historyName} from './history-store.js?v=2026-12-14.2';
 const wasm = await init();
 // `delete_key_package` (review 2 L-3): the M4 outstanding-package cap had no
 // recovery path in this lane except a join.
@@ -410,5 +412,5 @@ self.onmessage = ({data}) => {
 // #1060: 이 워커 판. 브라우저가 옛 워커 스크립트를 캐시에서 띄웠는지 페이지가 알 수 있게 boot 에 싣는다.
 // 워커 쪽 파일(이 파일 · session-store.js · history-store.js)을 바꾸면 이 값과 한데 worker-bridge.js 의
 // EXPECTED_WORKER_BUILD 를 함께 올린다(한데 tests/worker-build.test.mjs 가 강제).
-const WORKER_BUILD = '2026-12-14.1';
+const WORKER_BUILD = '2026-12-14.2';
 self.postMessage({boot: true, build: WORKER_BUILD});

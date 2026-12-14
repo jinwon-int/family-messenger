@@ -42,17 +42,18 @@ def main():
             pass
 
         def do_GET(self):
+            path = self.path.split('?', 1)[0]  # 실제 서버처럼 질의 문자열(?v=…)은 무시한다(#1060)
             origin = 'http://' + expected_host
             if self.headers.get('Host') != expected_host or self.headers.get('Origin') not in (None, origin):
                 self.send_error(403)
                 return
-            if self.path not in assets:
+            if path not in assets:
                 self.send_error(404)
                 return
-            body = assets[self.path]
+            body = assets[path]
             self.send_response(200)
-            self.send_header('Content-Type', 'application/wasm' if self.path.endswith('.wasm') else
-                             'text/javascript' if self.path.endswith('.js') else 'text/html')
+            self.send_header('Content-Type', 'application/wasm' if path.endswith('.wasm') else
+                             'text/javascript' if path.endswith('.js') else 'text/html')
             self.send_header('Content-Length', str(len(body)))
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')

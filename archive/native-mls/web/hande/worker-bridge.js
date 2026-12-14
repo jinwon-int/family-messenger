@@ -11,9 +11,12 @@ export const KDF_METHODS = new Set(['init', 'init_multi', 'open_room', 'reset_ro
 // its boot message; a different (or missing) value means the browser started a cached old worker
 // script next to a newer page (seen 2026-12-14: a plain reload kept the old worker, a hard reload
 // fixed it). Bump together with WORKER_BUILD in durable-worker.js (tests/worker-build.test.mjs).
-export const EXPECTED_WORKER_BUILD = '2026-12-14.1';
+export const EXPECTED_WORKER_BUILD = '2026-12-14.2';
 const BUILD = /^[A-Za-z0-9._-]{1,32}$/;
-export function createWorkerBridge({workerUrl = './durable-worker.js', bootDeadline = 30000, callDeadline = 10000, initDeadline = 180000} = {}) {
+// #1060 제안 3: 워커 주소에 판을 붙인다 — 판이 바뀌면 주소가 달라져 브라우저가 옛 사본을 쓰지 못한다(12-14: 같은 주소의
+// 워커는 페이지를 강력 새로고침해도 옛 사본으로 떴다). 서버는 질의 문자열을 무시하고 같은 파일을 준다.
+export const WORKER_URL = `./durable-worker.js?v=${EXPECTED_WORKER_BUILD}`;
+export function createWorkerBridge({workerUrl = WORKER_URL, bootDeadline = 30000, callDeadline = 10000, initDeadline = 180000} = {}) {
   const workers = new Map();
   const builds = new Map();   // name → the build the worker reported at boot (null: none, an older worker)
   let serial = 0;

@@ -31,7 +31,9 @@ self.addEventListener('fetch', (event) => {
       }
       return response;
     } catch (error) {
-      const cached = await caches.match(request);
+      // #1060: 판을 붙인 주소(?v=)는 그 판을 받아 둔 적이 없으면 정확히 맞는 사본이 없다 — 오프라인에서는 질의 문자열을
+      // 무시한 사본(이전 판)이라도 띄운다. 온라인에서는 위의 네트워크 우선 그대로라 이 길을 타지 않는다.
+      const cached = (await caches.match(request)) ?? (await caches.match(request, {ignoreSearch: true}));
       if (cached) return cached;
       const key = fallbackKey(request);
       const fallback = key ? await caches.match(key) : undefined;
