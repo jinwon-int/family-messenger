@@ -125,9 +125,13 @@ export const SYNC_HUNG_MS = 2 * 60 * 1000;
 // 본문·ID·seq·기기 이름은 싣지 않는다. 처리 순서·저장·ack 는 바꾸지 않는다. 평소의 한두 건짜리 sync 는 줄을 남기지 않는다.
 export const SYNC_METRICS_MIN_EVENTS = 20;
 export const SYNC_METRICS_MIN_MS = 1000;
+// #978 계측 2: 위 구간 시간은 워커 호출 왕복이라 기다린 시간이 섞인다(12-14 실측: 1건 sync 가 1~3초, 따라잡기 때 건당 5 ms).
+// 워커가 답장에 싣는 queue_ms·run_ms 를 구간 안에서만 더해 「워커 줄서기 · 워커 실행 · 그 밖(전달·페이지 쪽)」으로 나누고,
+// sync 시작·끝의 탭 숨김 상태를 함께 적는다. 옛 워커(값 없음)나 document 가 없는 곳에서는 그 부분을 빼고 예전 줄 그대로다.
+const visibility = () => { const v = globalThis.document?.visibilityState; return v === 'hidden' ? true : v === 'visible' ? false : null; };
 
 export function createRoomSession({room, device, database, worker, relay, storage, on, policy = {parseStageReport, checkCommit, outerForCommit, resolveUncertainPending}, pollMs = 4000, setInterval: setI = globalThis.setInterval, clearInterval: clearI = globalThis.clearInterval, setTimeout: setT = globalThis.setTimeout, clearTimeout: clearT = globalThis.clearTimeout, now = Date.now,
-  tick = () => globalThis.performance?.now?.() ?? Date.now()}) {
+  tick = () => globalThis.performance?.now?.() ?? Date.now(), hidden = visibility}) {
   let typingTimer = null;   // #760 후속: 입력중 재확인 타이머(scheduleTypingRecheck)
     const S = {started: false, joined: false, pending: false,
     // #562: other devices the relay reports as typing (last GET /events `typing`, never this device). Not persisted.
@@ -177,15 +181,23 @@ export function createRoomSession({room, device, database, worker, relay, storag
   }
 
   // ---- worker (multi-store: every message carries this room) ----
+  // #978 계측 2: 이 방이 roomOp·callWorker 로 받은 답장의 queue_ms·run_ms 합. sync 는 구간 앞뒤 차이만 쓴다.
+  const workerTime = {queue: 0, run: 0, replies: 0};
+  const timedWorker = {call: async (...args) => {
+    const value = await worker.call(...args);
+    const q = value?.queue_ms, r = value?.run_ms;
+    if (Number.isFinite(q) && Number.isFinite(r) && q >= 0 && r >= 0) { workerTime.queue += q; workerTime.run += r; workerTime.replies++; }
+    return value;
+  }};
   async function callWorker(method, argument) {
-    const value = await worker.call(WORKER, method, {room, ...argument});
+    const value = await timedWorker.call(WORKER, method, {room, ...argument});
     if (!value.ok) throw refused(method, value);
     return value.result;
   }
   async function roomOp(method, bytes = [], sequence = 0, {deferAck = false} = {}) {
     // A transient operation (stage_commit, #261) has no ledger item to ack. A decrypt
     // (#370) acks only after its row is in the local history.
-    const result = await op(worker, room, method, bytes, sequence, {deferAck, onAckError: error => log('ledger ack 실패:', error.message)});
+    const result = await op(timedWorker, room, method, bytes, sequence, {deferAck, onAckError: error => log('ledger ack 실패:', error.message)});
     S.wcursor = result.cursor;
     if (typeof result.epoch === 'string') S.mlsEpoch = /^\d{1,15}$/.test(result.epoch) ? Number(result.epoch) : null;
     return result;
@@ -310,9 +322,17 @@ export function createRoomSession({room, device, database, worker, relay, storag
       const stale = staleStatusSeqs(body.events, {self: device, nowMs: now(), runs: S.statusRuns});
       let skippedStatus = 0;
       // #978 계측(PR0): 이 페이지의 복호화·보관·ack 소요(ms)와 복호화 건수. 기다리는 호출을 감싸 시간만 잰다.
-      const spent = {decrypt: 0, history: 0, ack: 0}, startedAt = tick();
+      const spent = {decrypt: 0, history: 0, ack: 0}, startedAt = tick(), hiddenAtStart = hidden();
       let decrypted = 0;
-      const timed = async (part, run) => { const t = tick(); try { return await run(); } finally { spent[part] += tick() - t; } };
+      // #978 계측 2: 구간 안에서 받은 워커 답장의 줄서기·실행 시간(구간 밖 워커 호출은 넣지 않는다).
+      const inWorker = {queue: 0, run: 0, replies: 0};
+      const timed = async (part, run) => {
+        const t = tick(), q = workerTime.queue, r = workerTime.run, n = workerTime.replies;
+        try { return await run(); } finally {
+          spent[part] += tick() - t;
+          inWorker.queue += workerTime.queue - q; inWorker.run += workerTime.run - r; inWorker.replies += workerTime.replies - n;
+        }
+      };
       for (const ev of body.events) {
         S.progressAt = now(); S.workingSeq = ev.seq;
         const seqBefore = S.relaySeq;
@@ -445,7 +465,11 @@ export function createRoomSession({room, device, database, worker, relay, storag
       if (skippedStatus > 0) log(`지난 상태줄 ${skippedStatus}건은 열지 않고 넘김`);
       const tookMs = tick() - startedAt;
       if (body.events.length >= SYNC_METRICS_MIN_EVENTS || tookMs >= SYNC_METRICS_MIN_MS) {
-        log(strings.room.syncMetrics({events: body.events.length, decrypted, skipped: skippedStatus, ms: tookMs, decryptMs: spent.decrypt, historyMs: spent.history, ackMs: spent.ack}));
+        const partsMs = spent.decrypt + spent.history + spent.ack;
+        const workerSplit = inWorker.replies > 0
+          ? {queueMs: inWorker.queue, runMs: inWorker.run, otherMs: Math.max(0, partsMs - inWorker.queue - inWorker.run)} : null;
+        log(strings.room.syncMetrics({events: body.events.length, decrypted, skipped: skippedStatus, ms: tookMs, decryptMs: spent.decrypt, historyMs: spent.history, ackMs: spent.ack,
+          worker: workerSplit, tab: strings.room.tabState(hiddenAtStart, hidden())}));
       }
       S.epoch = body.epoch;
       if (S.pending && policy.resolveUncertainPending({pendingEpoch: S.pendingUncertain, roomEpoch: body.epoch}) === 'drop') {

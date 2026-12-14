@@ -849,7 +849,8 @@ test('#978 A: a worker refusal mid-page keeps the run count at the last applied 
 
 // #978 계측(PR0): 밀린 글을 따라잡는 sync 는 앱 기록에 건수·소요 시간 한 줄을 남긴다 — 숫자만, 처리 순서·보관·ack 는 그대로.
 const textEv = (seq, created = 1700000590) => ({seq, device: 'dungae-bot', kind: 'application', epoch: 3, bytes: b64(Array.from(utf8.encode(`답 ${seq}`))), client_id: `dungae-bot-echo-${seq}`, created_at: created});
-function metricsSession({events, cost = {decrypt: 0, history_put: 0, ack: 0}, refuseDecryptAt = 0}) {
+// timing: 워커 답장에 실을 {queue, run}(ms) — 구간 이름(decrypt·history_put·ack 등)별. hidden: 탭 숨김 상태를 돌려줄 함수.
+function metricsSession({events, cost = {decrypt: 0, history_put: 0, ack: 0}, refuseDecryptAt = 0, timing = null, hidden = undefined}) {
   const {bridge, w} = fakeWorker({fresh: false, group: ['dungae-bot', 'owner-web-aaaaaa'], decrypt: () => ({sender: 'dungae-bot', client: 'dungae-bot'})});
   let clock = 0, decrypts = 0;   // 가짜 시계(ms): 워커 호출이 걸린 만큼만 흐른다
   const call0 = bridge.call.bind(bridge);
@@ -858,7 +859,9 @@ function metricsSession({events, cost = {decrypt: 0, history_put: 0, ack: 0}, re
       clock += cost.decrypt;
       if (++decrypts === refuseDecryptAt) return {ok: false, stage: 'decrypt', detail: 'ledger full'};   // 워커 거부(#980 경로)
     } else if (method === 'history_put' || method === 'ack') clock += cost[method];
-    return call0(name, method, argument);
+    const value = await call0(name, method, argument);
+    const t = timing?.[method === 'operation' ? argument?.method : method];
+    return t ? {...value, queue_ms: t.queue, run_ms: t.run} : value;
   };
   const last = events.at(-1)?.seq ?? 0;
   const relay = fakeRelay((m, path) => path.includes('ack=')
@@ -870,7 +873,7 @@ function metricsSession({events, cost = {decrypt: 0, history_put: 0, ack: 0}, re
   const logs = [], messages = [];
   const s = createRoomSession({room: 'family', device: 'owner-web-aaaaaa', database: 'family-mls-synthetic-hande-family', worker: bridge, relay, storage, policy: policy(),
     on: {message: m => messages.push(m), status: () => {}, log: l => logs.push(l), change: () => {}, notice: () => {}},
-    setInterval: () => 1, clearInterval: () => {}, now: () => 1700000600000, tick: () => clock});
+    setInterval: () => 1, clearInterval: () => {}, now: () => 1700000600000, tick: () => clock, ...(hidden ? {hidden} : {})});
   // 첫 decrypt 뒤의 ack 만 센다 — 그 앞의 ack 는 방을 열 때의 준비 작업(members 등) 것이다.
   const decryptAcks = () => { const i = w.calls.findIndex(([m, o]) => m === 'operation' && o === 'decrypt'); return i < 0 ? 0 : w.calls.slice(i).filter(([m]) => m === 'ack').length; };
   return {s, w, logs, messages, decryptAcks, saved: () => JSON.parse(storage.getItem(key)), metrics: () => logs.filter(l => l.includes('동기화 계측'))};
@@ -918,6 +921,48 @@ test('#978 계측: the line is still written when the page stops at a worker ref
   assert.equal(t.saved().relaySeq, 10, 'the read offset still stops before the refused event');
   assert.equal(t.decryptAcks(), 10, 'one ledger ack per decrypted event, as before');
   assert.ok(t.logs.some(l => l.includes('해독 실패(seq 11')), 'the existing failure line is still there');
+});
+
+// #978 계측 2: 워커가 답장에 queue_ms·run_ms 를 실으면 구간 합을 줄서기·실행·그 밖으로 나누고, 탭 숨김 상태를 붙인다.
+test('#978 계측 2: worker queue/run times split the round trip, and the tab state is appended', async () => {
+  // 두 건: decrypt 왕복 600 ms 중 줄서기 550 · 실행 40, ack 왕복 10 ms 중 줄서기 2 · 실행 3. 시작 때 숨김, 끝날 때 보임.
+  const states = [true, false];
+  const t = metricsSession({events: [textEv(1), textEv(2)], cost: {decrypt: 600, history_put: 0, ack: 10},
+    timing: {decrypt: {queue: 550, run: 40}, ack: {queue: 2, run: 3}}, hidden: () => (states.length ? states.shift() : false)});
+  await t.s.open(); await t.s.activate();
+  assert.equal(t.metrics().length, 1);
+  const line = t.metrics()[0];
+  // 줄서기 2×550 + 2×2 = 1104, 실행 2×40 + 2×3 = 86, 그 밖 1220 − 1104 − 86 = 30
+  assert.ok(line.endsWith('처리 1220ms(복호화 1200 · 보관 0 · ack 20) · 워커 줄서기 1104 · 워커 실행 86 · 그 밖 30 · 탭 숨김→보임'), line);
+  assert.ok(!/dungae|owner|답|echo|seq/.test(line), 'still numbers only');
+  // 처리 자체는 그대로다.
+  assert.deepEqual(t.w.history.map(r => r.seq), [1, 2]);
+  assert.equal(t.decryptAcks(), 2);
+  assert.equal(t.s.state.relaySeq, 2);
+});
+
+test('#978 계측 2: worker times that exceed the measured span leave 그 밖 at 0, never negative', async () => {
+  const t = metricsSession({events: [textEv(1)], cost: {decrypt: 1000, history_put: 0, ack: 0},
+    timing: {decrypt: {queue: 900, run: 300}}, hidden: () => false});
+  await t.s.open(); await t.s.activate();
+  assert.ok(t.metrics()[0].endsWith('· 워커 줄서기 900 · 워커 실행 300 · 그 밖 0 · 탭 보임'), t.metrics()[0]);
+});
+
+test('#978 계측 2: an old worker (no times) keeps the PR0 numbers — only the known tab state is added', async () => {
+  const t = metricsSession({events: [textEv(1), textEv(2)], cost: {decrypt: 600, history_put: 0, ack: 10}, hidden: () => true});
+  await t.s.open(); await t.s.activate();
+  assert.ok(t.metrics()[0].endsWith('처리 1220ms(복호화 1200 · 보관 0 · ack 20) · 탭 숨김'), t.metrics()[0]);
+  assert.ok(!t.metrics()[0].includes('워커'), t.metrics()[0]);
+});
+
+test('#978 계측 2: tabState names start→end only when both are known', () => {
+  const {tabState} = strings.room;
+  assert.equal(tabState(true, true), '탭 숨김');
+  assert.equal(tabState(false, false), '탭 보임');
+  assert.equal(tabState(false, true), '탭 보임→숨김');
+  assert.equal(tabState(true, false), '탭 숨김→보임');
+  assert.equal(tabState(null, true), '');
+  assert.equal(tabState(false, undefined), '');
 });
 
 // #755 2a: 앱이 기기 단위 watch 모드면 방별 폴링을 안전망 간격으로 늦춘다(activate 전이면 다음 activate 가 그 간격을 쓴다).
