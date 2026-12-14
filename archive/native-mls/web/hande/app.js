@@ -6,7 +6,8 @@
 // (owner actors join automatically, family devices accept with one tap — iOS
 // AppModel.discoverLobbyWelcomes / acceptInvite).
 import * as screens from './ui.js';
-import {strings, actorOf, displayName, isAgentDevice, isServiceDevice, isMine, isOneToOne, participantCount, roomLabel, previewLine, relativeTime, typingPeople} from './strings.js';
+import {strings, actorOf, displayName, isAgentDevice, isServiceDevice, isMine, isOneToOne, participantCount, roomLabel, previewLine, relativeTime, typingPeople, peopleNames, personName, setNicknames, currentNicknames} from './strings.js';
+import {createNicknameSync, readNicknames, writeNicknames, nicknameProblem, nameTakenBy} from './nicknames.js';
 import {splitSkills} from './agent-markdown.js';
 import {orderRooms, moveRoom, readRoomOrder, writeRoomOrder, createRoomOrderSync} from './room-order.js';
 import {fireLevel, recentMessageCount} from './icons.js';
@@ -100,6 +101,22 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     setLocal: order => { app.roomOrder = order; writeRoomOrder(storage, app.device, order); },
     onChange: render, log: logLine,
   });
+  // nickname v1(#1077): 사람 닉네임은 릴레이 전체 공통. 지난번 받은 표로 먼저 그리고(오프라인 시작), 기기 ID 가 정해진 뒤 동기화를 만든다.
+  setNicknames(readNicknames(storage));
+  let nicknameSync = null;
+  const createNickSync = () => createNicknameSync({
+    transport: {get: () => relay.getNicknames(app.device), put: nickname => relay.putNickname(app.device, nickname)},
+    getLocal: currentNicknames,
+    setLocal: table => { setNicknames(table); writeNicknames(storage, table); },
+    onChange: () => { renameSenders(); render(); }, log: logLine,
+  });
+  /**
+   * 닉네임 표가 바뀌면 이미 받은 글의 보낸이 이름(글을 받을 때 한 번 계산해 둔 senderName)을 다시 계산한다 — 말풍선·목록 미리보기
+   * 서명에 senderName 이 들어 있어 다음 그리기에서 그 행만 바뀐다(새로고침 없이).
+   */
+  function renameSenders() {
+    for (const R of app.rooms.values()) for (const e of R.entries) if (e.sender) e.senderName = displayName(e.sender);
+  }
   const knownKey = () => `hande:rooms:${app.device}`;
   const readKnown = () => { try { const v = JSON.parse(storage.getItem(knownKey()) || '[]'); return Array.isArray(v) ? v.filter(r => ROOM.test(r)) : []; } catch (_) { return []; } };
   const writeKnown = () => storage.setItem(knownKey(), JSON.stringify([...app.rooms.keys()]));
@@ -548,6 +565,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
       timing.mark('identity');
       app.roomOrder = readRoomOrder(storage, app.device);
       orderSync = createOrderSync();
+      nicknameSync = createNickSync();
       if (opened.migrated) logLine(`신원 이전: ${legacy.database} → ${IDENTITY_DATABASE}`);
       // #766 C1: 금고를 어떻게 열었는지 — 값이 아니라 경로 이름만 남긴다.
       if (opened.unlock) logLine(strings.app.identityUnlock(opened.unlock));
@@ -648,6 +666,8 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
           {onError: (roomId, error) => logLine(`방 ${roomId} 열기 실패: ${error.message}`)});
         // 목록을 불러올 때(시작·로그인·탭 복귀·틱) 대화방 순서 GET — 최소 60초 간격, 기다리지 않는다(#715 규칙 1).
         orderSync?.pull().catch(() => {});
+        // 닉네임 표도 같은 때(최소 60초 간격, 기다리지 않음 — #1077).
+        nicknameSync?.pull().catch(() => {});
       }
       await discoverLobbyWelcomes();
       if (++app.lobbyTick % LOBBY_EVERY_TICKS === 0 || (app.lobbyRetryAt !== null && Date.now() >= app.lobbyRetryAt)) app.lobbyDue = true;
@@ -1146,7 +1166,31 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     ui.openSettingsSheet(root, {deviceId: app.device, actor: app.actor, fingerprint: app.dev.state.fingerprint, subject: app.subject,
       origin: location.host, policyRevision: app.me?.policy_revision ?? null, onCopyRegistration: () => copy(reg), onOpenApprove: openApprove, onOpenDevices: devicesView() ? openDevices : null, onWipe: confirmWipe, onClose: () => {},
       theme: theme ? theme.get() : null, onTheme: theme ? value => theme.set(value) : null,
-      rescan: devicesView() ? !rescanOff(storage, app.device) : null, onRescan: on => { setRescanOff(storage, app.device, !on); logLine(`빠진 방 재탐색 ${on ? '켬' : '끔'}`); }});
+      rescan: devicesView() ? !rescanOff(storage, app.device) : null, onRescan: on => { setRescanOff(storage, app.device, !on); logLine(`빠진 방 재탐색 ${on ? '켬' : '끔'}`); },
+      nickname: app.actor ? {name: personName(app.actor), supported: !nicknameSync?.disabled} : null, onEditNickname: openNickname});
+  }
+  /** #1077: 내 닉네임 바꾸기. 규칙·겹침 검사 뒤 PUT — 실패하면 시트 안에 이유를 보인다(던진 문구). */
+  function openNickname() {
+    if (!nicknameSync || !app.actor) return;
+    const custom = Object.hasOwn(currentNicknames(), app.actor);
+    const failure = r => r.reason === 'unsupported' ? strings.nickname.unsupported
+      : r.reason === 'network' ? strings.nickname.network
+        : r.reason === 'invalid' ? strings.nickname.invalid(r.detail) : strings.nickname.rejected(r.detail);
+    ui.openNicknameSheet(root, {current: personName(app.actor), custom, onClose: () => {},
+      onSave: async value => {
+        const problem = nicknameProblem(value);
+        if (problem) throw new Error(strings.nickname.problem[problem]);
+        const taken = nameTakenBy(value, app.actor, currentNicknames());
+        if (taken) throw new Error(strings.nickname.taken(taken));
+        const r = await nicknameSync.save(value);
+        if (!r.ok) throw new Error(failure(r));
+        status(strings.nickname.saved(value), 'ok');
+      },
+      onReset: async () => {
+        const r = await nicknameSync.save('');
+        if (!r.ok) throw new Error(failure(r));
+        status(strings.nickname.resetDone(Object.hasOwn(peopleNames, app.actor) ? peopleNames[app.actor] : app.actor), 'ok');
+      }});
   }
   function openJoin() {
     ui.openJoinSheet(root, {defaultRoom: app.current ?? app.defaultRoom, busy: false, message: null, onClose: () => {}, onSubmit: async roomId => {

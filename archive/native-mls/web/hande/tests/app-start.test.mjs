@@ -7,6 +7,7 @@ import {startApp} from '../app.js';
 import {REQUEST_TIMEOUT_MS} from '../relay.js';
 import {b64} from '../room.js';
 import {EXPECTED_WORKER_BUILD} from '../worker-bridge.js';
+import {strings, personName, setNicknames} from '../strings.js';
 
 const ME = 'mom-web-aaaaaa';
 const utf8 = new TextEncoder();
@@ -767,4 +768,85 @@ test('#1060 a worker whose build differs from the page is logged once and marked
       assert.equal(line, `worker: build=${reported ?? 'none'} expected=${EXPECTED_WORKER_BUILD}${mismatch ? ' MISMATCH' : ''}`);
     });
   }
+});
+
+/** openSettings 가 읽는 전역 location(릴레이 주소 표시) 대역 — 이 테스트 동안만. */
+function withLocation(t) {
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  Object.defineProperty(globalThis, 'location', {value: {host: 'hande.example'}, configurable: true, writable: true});
+  t.after(() => { if (saved) Object.defineProperty(globalThis, 'location', saved); else delete globalThis.location; });
+}
+
+test('#1077 닉네임: 방 목록 때 가족 닉네임을 받아 저장·반영하고, 설정 → 바꾸기는 검사 뒤 PUT 해 바로 반영한다', async t => {
+  const puts = [];
+  let stored = {owner: '아빠곰'};
+  const base = relayRoutes({listed: ['family'], events: {family: []}});
+  const net = fakeRelay((method, path) => {
+    if (method === 'GET' && path === `/v2/nicknames?device=${ME}`) return {status: 200, body: {nicknames: stored, updated_at: 3}};
+    if (method === 'PUT' && path === '/v2/me/nickname') return {status: 200, body: {actor: 'mom', nickname: puts.at(-1).nickname, updated_at: 4}};
+    return base(method, path);
+  });
+  const inner = net.fetch;
+  net.fetch = async (path, init = {}) => {
+    if (init.method === 'PUT' && path === '/v2/me/nickname') puts.push(JSON.parse(init.body));
+    return inner(path, init);
+  };
+  const dev = device([family()]);
+  t.after(() => setNicknames({}));
+  withLocation(t);
+  const h = launch(t, {dev, net});
+  await until(() => dev.storage.getItem('hande:nicknames') !== null, '닉네임 표 저장');
+  assert.deepEqual(JSON.parse(dev.storage.getItem('hande:nicknames')), {owner: '아빠곰'});
+  assert.equal(personName('owner'), '아빠곰', '오너의 기본 이름 「진원」 대신 릴레이 닉네임');
+  // 이미 받은 글(보관된 seq 1, owner-pc)의 보낸이 이름도 새로고침 없이 바뀐다 — 말풍선 서명에 senderName 이 들어간다.
+  await until(() => h.app.rooms.get('family').entries.find(e => e.seq === 1)?.senderName === '아빠곰 · PC', '지난 글 이름 갱신');
+  assert.equal(net.seen.filter(p => p.startsWith('GET /v2/nicknames')).length, 1);
+
+  // 설정 → 「내 이름」 칸: 지금 이름(닉네임 없으면 actor)과 바꾸기.
+  h.shell().list.onOpenMenu();
+  h.calls.findLast(c => c.name === 'openMenuSheet').model.items.find(i => i.label === strings.menu.settings).run();
+  const settings = h.calls.findLast(c => c.name === 'openSettingsSheet').model;
+  assert.deepEqual(settings.nickname, {name: 'mom', supported: true});
+  settings.onEditNickname();
+  const sheet = h.calls.findLast(c => c.name === 'openNicknameSheet').model;
+  assert.equal(sheet.current, 'mom');
+  assert.equal(sheet.custom, false);
+  // 규칙 위반·다른 참여자 이름은 PUT 없이 시트 안 문구로.
+  await assert.rejects(() => sheet.onSave('가'.repeat(21)), {message: strings.nickname.problem.long});
+  await assert.rejects(() => sheet.onSave('아빠곰'), {message: strings.nickname.taken('아빠곰')});
+  await assert.rejects(() => sheet.onSave('진군✳'), /다른 참여자의 이름/);
+  assert.equal(puts.length, 0);
+  // 저장: PUT {device, nickname} → 표에 바로 반영 · 이 브라우저에 저장 · 상태줄.
+  await sheet.onSave('엄마🍎');
+  assert.deepEqual(puts, [{device: ME, nickname: '엄마🍎'}]);
+  assert.equal(personName('mom'), '엄마🍎');
+  assert.deepEqual(JSON.parse(dev.storage.getItem('hande:nicknames')), {owner: '아빠곰', mom: '엄마🍎'});
+  assert.equal(h.app.rooms.get('family').entries.find(e => e.seq === 2).senderName, '엄마🍎 · PC', '내 지난 글도');
+  assert.ok(h.calls.some(c => c.name === 'setStatus' && c.model === strings.nickname.saved('엄마🍎')));
+
+  // 다시 열면 custom — 「기본 이름으로 되돌리기」는 "" 를 보내고 표에서 뺀다.
+  stored = {owner: '아빠곰', mom: '엄마🍎'};
+  h.calls.findLast(c => c.name === 'openSettingsSheet').model.onEditNickname();
+  const again = h.calls.findLast(c => c.name === 'openNicknameSheet').model;
+  assert.equal(again.current, '엄마🍎');
+  assert.equal(again.custom, true);
+  await again.onReset();
+  assert.deepEqual(puts.at(-1), {device: ME, nickname: ''});
+  assert.equal(personName('mom'), 'mom');
+  assert.deepEqual(JSON.parse(dev.storage.getItem('hande:nicknames')), {owner: '아빠곰'});
+});
+
+test('#1077 닉네임: 옛 릴레이(404)면 설정은 「지원 안 함」, 저장된 표는 그대로 쓴다', async t => {
+  const dev = device([family()]);
+  dev.storage.setItem('hande:nicknames', JSON.stringify({owner: '아빠곰'}));
+  t.after(() => setNicknames({}));
+  withLocation(t);
+  const net = fakeRelay(relayRoutes({listed: ['family'], events: {family: []}}));
+  const h = launch(t, {dev, net});
+  assert.equal(personName('owner'), '아빠곰', '시작하자마자 저장된 표로 그린다');
+  await until(() => h.app.logs.some(l => l.includes('릴레이에 nickname 없음')), '404 로 끔');
+  h.shell().list.onOpenMenu();
+  h.calls.findLast(c => c.name === 'openMenuSheet').model.items.find(i => i.label === strings.menu.settings).run();
+  assert.deepEqual(h.calls.findLast(c => c.name === 'openSettingsSheet').model.nickname, {name: 'mom', supported: false});
+  assert.equal(personName('owner'), '아빠곰');
 });
