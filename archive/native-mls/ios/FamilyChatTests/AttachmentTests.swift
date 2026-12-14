@@ -307,4 +307,27 @@ final class AttachmentTests: XCTestCase {
         XCTAssertEqual(page.events.count, 3)
         XCTAssertTrue(page.events.allSatisfy { AttachmentFormat.isAttachment(clientId: $0.clientId) })
     }
+
+    // MARK: - 사진 묶음 말풍선(PhotoAlbumBubble, 오너 요청 2026-12-14)
+
+    /// 2장 나란히 · 3장 위 1 + 아래 2 · 4장 이상 2×2(앞 4장만 — 나머지는 넷째 칸 「+N」).
+    func testPhotoAlbumBubbleLayout() {
+        XCTAssertEqual(PhotoAlbumBubble.rows(count: 2), [[0, 1]])
+        XCTAssertEqual(PhotoAlbumBubble.rows(count: 3), [[0], [1, 2]])
+        XCTAssertEqual(PhotoAlbumBubble.rows(count: 4), [[0, 1], [2, 3]])
+        XCTAssertEqual(PhotoAlbumBubble.rows(count: 10), [[0, 1], [2, 3]])
+        let w = PhotoAlbumBubble.width, s = PhotoAlbumBubble.spacing
+        XCTAssertEqual(w, AttachmentThumbnail.maxWidth, "same width as a single photo bubble")
+        XCTAssertEqual(PhotoAlbumBubble.height(count: 2, width: w), (w - s) / 2, accuracy: 0.001)
+        XCTAssertEqual(PhotoAlbumBubble.height(count: 3, width: w), w / 2 + s + (w - s) / 2, accuracy: 0.001)
+        XCTAssertEqual(PhotoAlbumBubble.height(count: 10, width: w), w, accuracy: 0.001, "2×2 squares → a square bubble")
+        XCTAssertLessThanOrEqual(PhotoAlbumBubble.height(count: 10, width: w), AttachmentThumbnail.maxHeight,
+                                 "never taller than one portrait photo bubble — 10 photos take one bubble's height")
+    }
+
+    func testPhotoAlbumStrings() {
+        XCTAssertEqual(Strings.photoAlbumLabel(7), "사진 7장")
+        XCTAssertEqual(Strings.photoAlbumMore(6), "+6")
+        XCTAssertEqual(Strings.photoAlbumHint, "눌러서 모두 보기")
+    }
 }

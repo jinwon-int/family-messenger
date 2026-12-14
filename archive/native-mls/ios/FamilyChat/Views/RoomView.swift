@@ -73,6 +73,11 @@ struct RoomView: View {
     @State private var visibleTurnCards: Set<Int64> = []
     /// #405 시간 표시: 행별 시간 보임 여부 · 날짜 구분선.
     @State private var stamps: [Int64: TimelineStamps.Stamp] = [:]
+    /// 사진 묶음(오너 요청 2026-12-14, Core `PhotoAlbums`): 연달아 온 사진은 첫 사진 행이 묶음 말풍선 하나로 그리고 나머지 행은 그리지 않는다.
+    /// 읽음·카드·스크롤 등 다른 계산은 그대로 `messages`(모든 글)를 쓴다 — 그려진 행이 필요한 곳(스크롤 대상·키 이동)만 `rowID`·`shownIDs`.
+    @State private var albums = PhotoAlbums.Layout.empty
+    /// lead seq → 묶음의 타임라인 항목(그 순서).
+    @State private var albumItems: [Int64: [AppModel.TimelineItem]] = [:]
     /// 최하단 표지(높이 1pt, 항상 있음) — 진입·새 메시지·내용 증가 때의 스크롤 목표. 「생각하는 중」 줄은 에이전트가 바로 답하는 방
     /// (family-acc)에서는 높이 0이라 그 줄을 목표로 삼으면 끝까지 가지 않았다(오너 보고 build 31: family 는 되고 family-acc 는 2~3번째).
     private static let bottomSentinelID: Int64 = -2
@@ -131,7 +136,7 @@ struct RoomView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         // #927 E3: 화면에 걸친 행만 접근성 트리에 올린다(배치는 그대로 — `OnScreenAccessibility`). iOS 17 이하는 E2 그대로
                         // 최근 `TimelineTail.accessibleRows` 행. 아래 두 집합은 그 기본값(E2 창 · 화면 보고 전의 최근 행)이다.
-                        let timelineIds = messages.map(\.id)
+                        let timelineIds = shownIDs
                         let a11yHidden = TimelineTail.accessibilityHidden(ids: timelineIds)
                         let a11yUnreportedHidden = TimelineTail.accessibilityHidden(ids: timelineIds, keep: TimelineTail.unreportedAccessibleRows)
                         // #472: 맨 위 표지의 **실제** 위치 — 위로 읽으러 올라와 표지가 가까워지면 과거 글을 더 읽는다(onAppear 는 삽입 때 한 번만
@@ -144,7 +149,8 @@ struct RoomView: View {
                             .background(TimelineScrollViewFinder(handle: timelineScroll))
                         // 오래된 글은 lazy(화면에 보일 때 만든다).
                         LazyVStack(alignment: .leading, spacing: 8) {
-                            ForEach(messages.prefix(tailStart)) { item in
+                            // 사진 묶음의 lead 가 아닌 사진은 lead 행이 함께 그린다(`albums`).
+                            ForEach(lazyRows) { item in
                                 // 2차 계측: 손을 댄 직후 lazy 행이 새로 만들어지면(=새 측정 → 추정치 변동) 그 사실을 남긴다.
                                 Group { row(item, proxy) }
                                     .onScreenAccessibility(id: item.id, recentHidden: a11yHidden, unreportedHidden: a11yUnreportedHidden)
@@ -156,7 +162,7 @@ struct RoomView: View {
                         }
                         // 꼬리는 lazy 가 아니다: 최근 행·바닥 표지가 항상 실제 높이로 존재해야 `scrollTo` 와 표지 측정이 정확하다.
                         // 새 글은 늘 여기에 붙는다(경계 고정 — `TimelineTail`).
-                        ForEach(messages.dropFirst(tailStart)) { item in
+                        ForEach(tailRows) { item in
                             row(item, proxy)
                                 .onScreenAccessibility(id: item.id, recentHidden: a11yHidden, unreportedHidden: a11yUnreportedHidden)
                         }
@@ -528,7 +534,8 @@ struct RoomView: View {
     private func scrollToMessage(_ seq: Int64, _ proxy: ScrollViewProxy) {
         followLatest = false
         tracking.lastDrag = Date()
-        withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(seq, anchor: .center) }
+        // 사진 묶음 안의 사진이면 묶음 말풍선(lead 행)으로 — 그 사진의 행은 그려지지 않는다.
+        withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(albums.rowID(seq), anchor: .center) }
     }
 
     /// 첨부 메뉴 + 둥근 입력칸 + 보내기 한 줄.
@@ -603,8 +610,11 @@ struct RoomView: View {
         if let day = stamps[item.id]?.dayStart {
             DayDivider(text: Strings.dayLabel(day))
         }
+        // 사진 묶음이면 시각은 묶음의 마지막 사진 기준(같은 기기 · 같은 분 묶음의 마지막 행에만 — TimelineStamps).
+        let album = albumItems[item.id] ?? []
+        let timeItem = album.last ?? item
         MessageRow(item: item, mine: item.record.isMine(device: model.deviceId),   // 같은 사람의 다른 기기도 내 글(오른쪽)
-                   time: stamps[item.id]?.showTime == true ? item.record.receivedAt : nil,
+                   time: stamps[timeItem.id]?.showTime == true ? timeItem.record.receivedAt : nil,
                    roster: model.agentRoster, approval: approvalStates[item.id], canAnswer: isReady,
                    decide: { number, allow in answerApproval(number, allow: allow) },
                    choiceCard: choiceCards[item.id], choiceSending: choiceSending.contains(item.id),
@@ -626,7 +636,8 @@ struct RoomView: View {
                    dismissQuestion: { Task { await dismissQuestion(item.id) } },
                    turnHalted: haltedReason != nil,
                    turnSpan: dockTurns.contains { $0.turn.seq == item.id } ? { span in turnCardMoved(item.id, span) } : nil,
-                   questionNumber: multiQuestion(item.id) ? item.id : nil)
+                   questionNumber: multiQuestion(item.id) ? item.id : nil,
+                   album: album)
             // 선택 모드: 고른 말풍선 점선 테두리(웹 캐럿 모드의 점선 테두리와 같은 표시).
             .overlay {
                 if selectingByKey && keyCursor == item.id {
@@ -694,7 +705,22 @@ struct RoomView: View {
         if nextVisible != visibleTurnCards { visibleTurnCards = nextVisible }
         if turns != openTurns { openTurns = turns }
         stamps = TimelineStamps.compute(messages.map(\.record), calendar: .current)
+        // 상태는 바뀔 때만 쓴다(폴링마다 같은 값으로 화면을 다시 그리지 않게).
+        let layout = PhotoAlbums.compute(messages.map(\.record), calendar: .current)
+        if layout != albums { albums = layout }
+        var items: [Int64: [AppModel.TimelineItem]] = [:]
+        if !layout.albums.isEmpty {
+            let byID = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            items = layout.albums.mapValues { album in album.seqs.compactMap { byID[$0] } }
+        }
+        if items != albumItems { albumItems = items }
     }
+
+    /// 그려지는 행의 id(묶음의 lead 가 아닌 사진은 빠진다) — 키 이동·바닥 추종 판정·접근성 창.
+    private var shownIDs: [Int64] { messages.map(\.id).filter { !albums.isHidden($0) } }
+    /// 그리는 행 — lazy 부분(꼬리 경계 앞) · 꼬리. 경계(`tailStart`)는 모든 글 기준 index 그대로다.
+    private var lazyRows: [AppModel.TimelineItem] { messages.prefix(tailStart).filter { !albums.isHidden($0.id) } }
+    private var tailRows: [AppModel.TimelineItem] { messages.dropFirst(tailStart).filter { !albums.isHidden($0.id) } }
 
     /// 꺼진 자리에는 「내 차례」가 없다(목록 「답변 필요」와 같다) — 도크·직접 답변 카드가 쓴다.
     private var dockTurns: [AgentChoices.OpenTurn] { haltedReason == nil ? openTurns : [] }
@@ -906,7 +932,7 @@ struct RoomView: View {
 
     /// #398: 첨부 본체가 읽혀 행이 커졌다 — 끝 쪽 행이고 따라가는 중이면 최하단을 다시 맞춘다.
     private func attachmentLoaded(_ id: Int64, _ proxy: ScrollViewProxy) {
-        guard !Self.anchored, ScrollFollow.shouldRescroll(loaded: id, ids: messages.map(\.id), following: followLatest) else { return }
+        guard !Self.anchored, ScrollFollow.shouldRescroll(loaded: id, ids: shownIDs, following: followLatest) else { return }
         scrollToLatest(proxy, animated: false)
     }
 
@@ -1216,7 +1242,7 @@ struct RoomView: View {
     /// (`HardwareKeys.scrollTarget`). 위로 가면 따라가기를 끄고, 맨 아래에 닿으면 다시 켠다(「내 마지막 말」 바와 같은 방식).
     private func scrollByKey(_ action: HardwareKeys.RoomAction, _ proxy: ScrollViewProxy) {
         if scrollByPixels(up: action == .scrollUp, proxy) { return }
-        let target = HardwareKeys.scrollTarget(rows: messages.map(\.id), cursor: keyCursor, up: action == .scrollUp)
+        let target = HardwareKeys.scrollTarget(rows: shownIDs, cursor: keyCursor, up: action == .scrollUp)
         switch target {
         case .row(let id)?:
             keyCursor = id
@@ -1371,6 +1397,8 @@ struct MessageRow: View {
     var turnSpan: ((TurnCardSpan?) -> Void)? = nil
     /// #1039(§10.6): 이 글이 §10 질문의 열린 차례면 그 관리번호(질문 글 seq) — 카드 머리 `Q<seq>`. nil = 표시 없음.
     var questionNumber: Int64? = nil
+    /// 사진 묶음(오너 요청 2026-12-14, Core `PhotoAlbums`): 이 행이 묶음의 첫 사진이면 묶음 전체(2장 이상, 타임라인 순서) — 말풍선 하나에 미리보기.
+    var album: [AppModel.TimelineItem] = []
     @Environment(\.hande) private var p
     /// #647(오너 요청 2026-11-01): 사진 말풍선 옆 공유 아이콘의 공유 파일 — 말풍선(AttachmentBubble)이 준비되면 알려 준다.
     @State private var photoShareURL: URL?
@@ -1381,7 +1409,10 @@ struct MessageRow: View {
     /// 받은(저장된) 첨부 말풍선 — 보내는 중인 첨부는 한 줄 글이라 종전 여백.
     private var isMedia: Bool { message.kind.isFile && item.outgoing == nil }
     /// 사진 말풍선(내용 힌트가 image/*) — 「저장·공유」 줄 대신 말풍선 바깥 옆에 공유 아이콘. 자리는 첫 프레임부터 둔다.
-    private var isPhotoRow: Bool { isMedia && AttachmentBubble.sharesBeside(message) }
+    /// 묶음은 옆 공유 아이콘을 두지 않는다(어느 사진인지 모호하다) — 전체 보기 창 · 전체 화면 보기에서 한 장씩 공유한다.
+    private var isPhotoRow: Bool { isMedia && !isAlbum && AttachmentBubble.sharesBeside(message) }
+    /// 이 행이 사진 묶음 말풍선을 그린다.
+    private var isAlbum: Bool { isMedia && album.count > 1 }
     /// 사진 말풍선의 테두리 두께(pt).
     static let mediaInset: CGFloat = 3
 
@@ -1655,11 +1686,13 @@ struct MessageRow: View {
         case .attachment where item.outgoing != nil, .fileV2 where item.outgoing != nil:
             // 아직 저장소에 없는 첨부(보내는 중): 디자인 2차 2d — 200×150 자리 그림 + 아래 「사진·파일 보내는 중」 + 진행선 3px(숫자·% 없음).
             OutgoingAttachmentPlaceholder()
-        case .attachment:
-            AttachmentBubble(item: item, onLoaded: onAttachmentLoaded, onShareURL: { photoShareURL = $0 })
-        case .fileV2:
+        case .attachment, .fileV2:
             // 분리 첨부(#499): attachment 칸은 설명자(키) — 말풍선이 blob 을 받아 열고, 설명자는 화면·공유에 쓰지 않는다.
-            AttachmentBubble(item: item, onLoaded: onAttachmentLoaded, onShareURL: { photoShareURL = $0 })
+            if isAlbum {
+                PhotoAlbumBubble(items: album, onLoaded: onAttachmentLoaded)
+            } else {
+                AttachmentBubble(item: item, onLoaded: onAttachmentLoaded, onShareURL: { photoShareURL = $0 })
+            }
         case .undecryptable:
             Text(Strings.undecryptable)
         default:
