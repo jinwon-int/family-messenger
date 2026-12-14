@@ -998,8 +998,12 @@ const choiceControls = new WeakMap();
 /** 하드웨어 키보드가 있다고 볼 수 있을 때만(웹: `(pointer: fine)`) 열린 카드 아래 단축키 안내를 붙인다. */
 const finePointer = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && Boolean(window.matchMedia('(pointer: fine)')?.matches);
 
+/** 허락 카드(#1058) 서명 — 요청 줄 · 상태 · open 일 때만 잠금. */
+const approvalSignature = (choice) => ['approval', choice.approvalState ?? null, choice.allowed ?? null, choice.approval ?? null,
+  choice.approvalState === 'open' ? [Boolean(choice.sending), Boolean(choice.disabled)] : null];
+
 /** 말풍선 서명에 더할 카드 서명 — 선택은 빼고, open 일 때만 잠금(보내는 중·쓸 수 없는 방)을 넣는다. */
-const choiceSignature = (choice) => (choice
+const choiceSignature = (choice) => (choice?.state === 'approval' ? approvalSignature(choice) : choice
   ? [choice.state, choice.numbers ?? null, choice.labels ?? null, choice.choices?.items ?? null, choice.choices?.recommended ?? null, choice.choices?.recommendedNumbers ?? null, choice.choices?.mode ?? 'many',
     choice.state === 'open' ? Boolean(choice.sending) : null, choice.state === 'open' || choice.state === 'ask' ? Boolean(choice.disabled) : null,
     Boolean(choice.elsewhere), choice.ask ?? null, Boolean(choice.multi), choice.seq ?? null]
@@ -1069,9 +1073,62 @@ function askCard(choice, entry) {
   return card;
 }
 
+/**
+ * 허락 카드(#1058, iOS ApprovalCard 와 같은 모양): 머리 「공명이 허락을 구합니다 · #n」 → 대상·내용·영향(봇이 3줄을 보냈을 때, 아니면 「내용」 한 줄) →
+ * open 이면 [허락] [거절], 아니면 상태 한 줄. 버튼은 평소 전송 경로(app.js onApprove → sendText)로 `승인 n`/`거절 n` 을 보낸다 —
+ * 보낸 글이 타임라인에 오면 answered, 봇의 처리 글이 오면 allowed/denied 가 된다. 보내기가 실패하면(false) 잠금을 푼다.
+ */
+function approvalCard(choice, entry) {
+  const t = strings.approval;
+  const req = choice.approval;
+  if (!req) return null;
+  const state = choice.approvalState ?? 'closed';
+  const name = entry?.senderName || displayName(entry?.sender ?? '');
+  // 머리말 칸과 값 사이는 실제 공백 글자 — 복사 · 화면 낭독기에서 「대상방 …」처럼 붙지 않게.
+  const row = (label, value) => el('p', { class: 'approval-row', 'data-testid': 'approval-row' },
+    el('span', { class: 'approval-label' }, label), ' ', el('span', { class: 'approval-value' }, value));
+  const lines = req.structured
+    ? [req.target ? row(t.target, req.target) : null, row(t.summary, req.detail ?? req.summary), req.impact ? row(t.impact, req.impact) : null]
+    : [req.summary ? row(t.summary, req.summary) : null];
+  let busy = false;   // 버튼을 누른 뒤 app 의 결과가 올 때까지(sendText 가 false 면 풀린다)
+  const isLocked = () => busy || Boolean(choice.sending) || Boolean(choice.disabled);
+  const decide = (allow) => {
+    if (isLocked()) return;
+    const screen = card.closest('.room-screen');
+    const onApprove = screen ? liveProps.get(screen)?.onApprove : null;
+    if (typeof onApprove !== 'function') return;
+    busy = true; paint();
+    const unlock = () => { busy = false; if (card.isConnected) paint(); };
+    Promise.resolve(onApprove(req.number, allow)).then((ok) => { if (ok === false) unlock(); }, unlock);
+  };
+  const open = state === 'open';
+  const allow = open ? el('button', { type: 'button', class: 'primary turn-action approval-allow', 'data-testid': 'approval-allow', 'aria-label': t.allowLabel(req.number), onclick: () => decide(true) }, t.allow) : null;
+  const deny = open ? el('button', { type: 'button', class: 'turn-skip approval-deny', 'data-testid': 'approval-deny', 'aria-label': t.denyLabel(req.number), onclick: () => decide(false) }, t.deny) : null;
+  const status = open ? null : el('p', { class: 'approval-status', 'data-testid': 'approval-status', 'data-state': state },
+    state === 'answered' ? t.sending : state === 'allowed' ? t.allowed : state === 'denied' ? t.denied : t.closed);
+  const card = el('div', { class: 'turn-card approval-card', 'data-testid': 'approval-card', 'data-turn': open ? 'open' : 'done', 'data-approval': state, 'data-asker': 'agent', role: 'group', 'aria-label': t.region },
+    el('div', { class: 'turn-head' },
+      el('div', { class: 'turn-title' },
+        open ? el('span', { class: 'turn-pill', 'data-testid': 'turn-pill' }, strings.choices.turn) : null,
+        el('span', { class: 'turn-kind' }, t.title(name)),
+        el('span', { class: 'turn-q approval-number' }, t.number(req.number)))),
+    el('div', { class: 'approval-lines' }, lines),
+    open ? el('div', { class: 'turn-actions' }, allow, deny) : status);
+  const paint = () => {
+    if (!open) return;
+    const locked = isLocked();
+    allow.disabled = locked;
+    deny.disabled = locked;
+    card.dataset.sending = busy || choice.sending ? 'true' : 'false';
+  };
+  paint();
+  return card;
+}
+
 function choiceCard(choice, entry = null) {
   if (!choice) return null;
   const t = strings.choices;
+  if (choice.state === 'approval') return approvalCard(choice, entry);
   if (choice.state === 'ask') return askCard(choice, entry);
   if (choice.state === 'answered') {
     choiceSelection.delete(choice.id);
@@ -1271,6 +1328,8 @@ function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, l
   // 직접 답변 카드가 열려 있으면 본문의 「직접 답변」 줄은 카드로 옮긴다(styles.css .turn-ask-open — 복사 글은 그대로). 본문이 그 줄뿐이면 본문을 안 그린다.
   const askOpen = choice?.state === 'ask';
   if (askOpen && entry.isAgent && !preview && askOnly(agentText)) body = null;
+  // 허락 카드(#1058): 요청 글의 내용(요약 · 대상 · 내용 · 영향 · 답장 안내)은 카드가 대신 보인다 — 본문 글은 그리지 않는다.
+  if (choice?.state === 'approval' && choice.approval && entry.isAgent) body = null;
   return signed(el('li', { class: `bubble kind-${entry.kind}${entry.isAgent ? ' agent' : ''}${askOpen ? ' turn-ask-open' : ''}${report ? ' report' : ''}${fleetReport ? ' fleet-report' : ''}${meReport ? ' me-report' : ''}${report && collapsedReports.has(entry.key) ? ' collapsed' : ''}${sendState ? ` ${sendState}` : ''}`, 'data-key': entry.key, 'data-alert-id': alertId, 'data-me': entry.isMe ? 'true' : 'false', 'data-testid': entry.kind === 'undecryptable' ? 'system-row' : 'bubble' },
     entry.isMe ? null : el('span', { class: 'who' }, senderLabel(entry.senderName || displayName(entry.sender), entry.isAgent)),
     report ? reportHead(entry, reportText, time) : null,

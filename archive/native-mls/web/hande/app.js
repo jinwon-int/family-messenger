@@ -16,6 +16,7 @@ import {readConsent, writeConsent, agentsIn, needsConsent} from './agent-consent
 import {isLocalOnlyRoom, forgetRoomKeys, welcomeReplacesRoom, canCloseRoom, isClosedRoom, listedRoomIds} from './local-room.js';
 import {createStatusBoard, applyStatus, clearStatusOnMessage, visibleStatuses} from './status-v1.js';
 import {choiceStatesOf, composeChoice, composeQuoted, DISMISS_TEXT, openTurns} from './agent-choices.js';
+import {approvalStatesOf, composeApprovalReply} from './agent-approval.js';
 import {createWorkerBridge} from './worker-bridge.js';
 import {createRelay} from './relay.js';
 import {createPreviewSites} from './preview-sites.js';
@@ -271,6 +272,8 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
         // 에이전트는 어느 질문을 닫는지 글만으로 안다 — 인용 없이 나가면 지금 하던 일에 대한 말로 읽혔다).
         // #1039(§10.3): §10 질문이면 번호 붙은 인용, §9 질문이면 옛 인용 줄(composeDismiss — seq 가 없을 때 composeQuoted 가 대신 부른다).
         onDismiss: (question) => sendText(composeQuoted({name: question?.name, seq: question?.multi ? question.seq : null, question, body: DISMISS_TEXT})),
+        // 허락 카드(#1058): 「허락」·「거절」은 손으로 치는 것과 같은 `승인 n`/`거절 n` 을 작성창과 같은 sendText 로 보낸다(봇 무변경).
+        onApprove: (number, allow) => sendText(composeApprovalReply(number, allow)),
         // 연결 배너(디자인 2차-A §A4): 릴레이에 닿지 않는 동안 머리 아래 「릴레이에 닿지 않아요 — 연결되면 보낼게요」.
         offline: Boolean(relay.offline || app.offlineAt),
         attachmentPending: R.session.attachmentPending ? {size: 0, onRetry: () => sendAttachment(null)} : null};
@@ -308,6 +311,12 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
       const elsewhere = st?.state === 'answered' || st?.state === 'dismissed' ? sentElsewhere(R.entries[st.by]) : false;
       if (st) out.set(e.key, {...st, id: `${roomId}\u0000${e.key}`, sending, disabled, elsewhere, multi: multi.has(e.key), seq: e.seq ?? null});
     });
+    // 허락 카드(#1058, iOS AgentApproval.states 와 같은 판정): 봇의 `⚠️ 승인 필요 #n` 글은 상태와 상관없이 카드로 그린다(닫힌 요청도 「더는 답할 수 없는 요청」).
+    // 요청 글에는 선택지 블록이 없으므로 같은 키를 덮어써도 선택 카드를 잃지 않는다.
+    for (const [i, st] of approvalStatesOf(R.entries)) {
+      const e = R.entries[i];
+      out.set(e.key, {state: 'approval', approval: st.request, approvalState: st.state, allowed: st.allowed, id: `${roomId}\u0000${e.key}`, sending, disabled});
+    }
     // 직접 답변(§7.1 · §10): 선택 카드가 없는 에이전트·알림 봇 글의 열린 「직접 답변」 줄 → 「내 차례」 카드(답 쓰기). §10 에서는 여럿일 수 있다.
     if (!R.session.state.halted) {
       for (const turn of turns) {
