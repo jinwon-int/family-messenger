@@ -966,7 +966,7 @@ impl Responder {
         let mut frame = serde_json::json!({
             "type": "turn",
             "turn_id": turn_id,
-            "prompt": bounded(&inbound.text, PROMPT_MAX_BYTES),
+            "prompt": bounded_prompt(&inbound.text, PROMPT_MAX_BYTES),
             "session_id": serde_json::Value::Null,
             // fleet_worker validates `sender` as a Matrix-shaped id: the
             // native device id rides in the localpart under a fixed server
@@ -1824,6 +1824,28 @@ fn bounded(text: &str, max: usize) -> String {
     text[..end].to_string()
 }
 
+/// #1061: the turn prompt, cut to `max` bytes with a closing line that says it was cut — the agent
+/// otherwise takes the head of a long paste (a log, a task list) for the whole message. The line and
+/// the kept head together stay within `max`; a prompt that fits goes out unchanged.
+fn bounded_prompt(text: &str, max: usize) -> String {
+    if text.len() <= max {
+        return text.to_string();
+    }
+    let total_kib = text.len().div_ceil(1024);
+    let marker = |kept_kib: usize| {
+        format!("\n\n[한데 봇: 글이 길어(약 {total_kib} KiB) 앞 {kept_kib} KiB만 전달했습니다 — 뒷부분은 잘렸습니다. 필요하면 나눠 보내 달라고 하세요.]")
+    };
+    // The kept size depends on the line's own length: size the line for the upper bound first.
+    let room = max.saturating_sub(marker(max / 1024).len());
+    let line = marker(room / 1024);
+    if line.len() >= max {
+        return bounded(text, max);
+    }
+    let mut cut = bounded(text, max - line.len());
+    cut.push_str(&line);
+    cut
+}
+
 /// #834: at most this many skill names in the reply's skill line.
 const MAX_REPLY_SKILLS: usize = 8;
 
@@ -2056,6 +2078,32 @@ mod tests {
         assert_eq!(bounded("abc", 2), "ab");
     }
 
+    // #1061: a prompt past the limit says it was cut, and never goes over the limit with the line.
+    #[test]
+    fn prompt_bound_marks_a_cut() {
+        assert_eq!(bounded_prompt("짧은 지시", PROMPT_MAX_BYTES), "짧은 지시");
+        let exact = "a".repeat(PROMPT_MAX_BYTES);
+        assert_eq!(bounded_prompt(&exact, PROMPT_MAX_BYTES), exact, "a prompt exactly at the limit is not cut");
+
+        let ascii = "x".repeat(20_000);
+        let cut = bounded_prompt(&ascii, PROMPT_MAX_BYTES);
+        assert!(cut.len() <= PROMPT_MAX_BYTES, "{}", cut.len());
+        assert!(cut.starts_with("xxxx"));
+        assert!(cut.ends_with("필요하면 나눠 보내 달라고 하세요.]"), "{cut:.80}");
+        assert!(cut.contains("[한데 봇: 글이 길어(약 20 KiB) 앞 14 KiB만 전달했습니다"), "{}", &cut[cut.len() - 200..]);
+
+        // Multi-byte text: the cut lands on a char boundary (no panic, valid UTF-8 head).
+        let korean = "가".repeat(10_000); // 30,000 bytes
+        let cut = bounded_prompt(&korean, PROMPT_MAX_BYTES);
+        assert!(cut.len() <= PROMPT_MAX_BYTES);
+        let head = cut.split("\n\n[한데 봇:").next().unwrap();
+        assert!(!head.is_empty() && head.chars().all(|c| c == '가'));
+        assert!(cut.contains("(약 30 KiB)"));
+
+        // A limit too small for the line falls back to the plain cut.
+        assert_eq!(bounded_prompt("abcdef", 3), "abc");
+    }
+
     // #671 PR C: an agent's `[답변 필요]` block past the cut survives — Hande renders it as the choice card.
     const BLOCK: &str = "**[답변 필요]** 하나만 선택\n1. 진행 (권장)\n2. 보류";
 
@@ -2187,6 +2235,11 @@ for line in sys.stdin:
             # #425: a notice raised while this turn is still active.
             print(json.dumps({"type": "notice", "room": "fleet", "text": "mid-turn"}), flush=True)
             print(json.dumps({"type": "result", "turn_id": tid, "status": "complete", "session_id": "s1", "text": "peer:" + str(cmd.get("peer"))}), flush=True)
+            continue
+        if cmd["prompt"].startswith("promptinfo"):
+            # #1061: what reached the worker — its size and how it ends.
+            shown = json.dumps({"bytes": len(cmd["prompt"].encode()), "tail": cmd["prompt"][-12:]}, sort_keys=True, ensure_ascii=False)
+            print(json.dumps({"type": "result", "turn_id": tid, "status": "complete", "session_id": "s1", "text": "prompt:" + shown}, ensure_ascii=False), flush=True)
             continue
         if cmd["prompt"].startswith("showframe"):
             # #423: echo the wire fields the room routing depends on.
@@ -3316,6 +3369,24 @@ for line in f:
         r.offer(inbound_in("dungae", 3, "showframe")).unwrap();
         let got = pump_routed_until(&mut r, 1);
         assert_eq!(got, vec![("dungae".to_string(), Outbound::Reply { seq: 3, text: r#"frame:{"room": null, "turn_id": "t-3"}"#.into() })]);
+    }
+
+    /// #1061: a pasted log past the limit reaches the worker cut, within the limit, ending with the line
+    /// that says so — and a short message reaches it unchanged.
+    #[test]
+    fn long_prompt_reaches_the_worker_marked_as_cut() {
+        let mut r = fake(|_| {}, None);
+        let long = format!("promptinfo {}", "로그 줄 ".repeat(2_000)); // about 22 KiB
+        r.offer(inbound_in("dungae", 3, &long)).unwrap();
+        let got = pump_routed_until(&mut r, 1);
+        let Outbound::Reply { text, .. } = &got[0].1 else { panic!("{got:?}") };
+        let info: serde_json::Value = serde_json::from_str(text.strip_prefix("prompt:").unwrap()).unwrap();
+        assert!(info["bytes"].as_u64().unwrap() <= PROMPT_MAX_BYTES as u64, "{info}");
+        assert_eq!(info["tail"], "보내 달라고 하세요.]", "{info}");
+
+        r.offer(inbound_in("dungae", 4, "promptinfo 짧다")).unwrap();
+        let got = pump_routed_until(&mut r, 1);
+        assert_eq!(got[0].1, Outbound::Reply { seq: 4, text: r#"prompt:{"bytes": 17, "tail": "romptinfo 짧다"}"#.into() });
     }
 
     /// #423 on: each turn names its room, turn ids cannot collide across rooms
