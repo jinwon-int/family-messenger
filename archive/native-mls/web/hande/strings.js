@@ -952,8 +952,17 @@ export const strings = {
       : `동기화 멈춤: seq ${seq} 해독이 ${count}회 연속 실패 — ${minutes}분째, 이 방은 여기서 더 나아가지 못합니다`,
     stallCleared: (seq, count) => `동기화 다시 진행(seq ${seq}, ${count}회 멈춘 뒤)`,
     // #978 계측(PR0): 밀린 글을 따라잡는 sync 의 건수·소요 시간 — 앱 기록 한 줄, 숫자만(본문·ID·seq·기기 이름 없음).
-    syncMetrics: ({events, decrypted, skipped, ms, decryptMs, historyMs, ackMs}) =>
-      `동기화 계측: 받은 ${events}건 · 복호화 ${decrypted} · 건너뜀 ${skipped} · 처리 ${Math.round(ms)}ms(복호화 ${Math.round(decryptMs)} · 보관 ${Math.round(historyMs)} · ack ${Math.round(ackMs)})`,
+    // #978 계측 2: 워커가 시간을 실어 보내면 세 구간 합을 「워커 줄서기 · 워커 실행 · 그 밖(전달·페이지 쪽)」으로 나누고, 탭 숨김 상태를 붙인다.
+    syncMetrics: ({events, decrypted, skipped, ms, decryptMs, historyMs, ackMs, worker = null, tab = ''}) =>
+      `동기화 계측: 받은 ${events}건 · 복호화 ${decrypted} · 건너뜀 ${skipped} · 처리 ${Math.round(ms)}ms(복호화 ${Math.round(decryptMs)} · 보관 ${Math.round(historyMs)} · ack ${Math.round(ackMs)})` +
+      (worker ? ` · 워커 줄서기 ${Math.round(worker.queueMs)} · 워커 실행 ${Math.round(worker.runMs)} · 그 밖 ${Math.round(worker.otherMs)}` : '') +
+      (tab ? ` · ${tab}` : ''),
+    // sync 시작·끝의 탭 숨김 상태(true = 숨김). 둘 다 알 때만 적는다 — document 가 없거나 모르는 상태면 ''.
+    tabState: (start, end) => {
+      if (typeof start !== 'boolean' || typeof end !== 'boolean') return '';
+      const word = h => (h ? '숨김' : '보임');
+      return start === end ? `탭 ${word(start)}` : `탭 ${word(start)}→${word(end)}`;
+    },
     epochChanged: '암호화 키가 바뀌어 다시 암호화합니다.',
     haltRefused: (seq, committer, reason) => `⛔ seq ${seq} ${committer}의 변경을 거부했습니다 — ${reason}`,
     haltRemoved: (seq, committer) => `seq ${seq} ${committer}이(가) 이 기기를 대화방에서 제거했습니다`,

@@ -119,6 +119,9 @@ def main():
                 value = p.evaluate('([method, argument]) => call("device", method, argument)', [method, argument])
                 proof['max_worker_linear_memory_bytes'] = max(proof['max_worker_linear_memory_bytes'], value['memory_bytes'])
                 assert value['memory_bytes'] <= 128 * 1024 * 1024
+                # #978 계측 2: durable worker 는 답장마다(거부 포함) 큐 대기·처리 시간(ms)을 숫자로 싣는다.
+                for key in ('queue_ms', 'run_ms'):
+                    assert isinstance(value.get(key), (int, float)) and value[key] >= 0, (method, key, value.get(key))
                 if reject:
                     assert value['ok'] is False and 'result' not in value, (method, value)
                     return

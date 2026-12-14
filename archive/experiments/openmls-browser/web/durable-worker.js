@@ -328,8 +328,14 @@ async function roomMessage(method, argument) {
 // A timed-out caller must close the worker and reopen the DB, then reconcile its
 // exact immutable operation ID.
 let queue = Promise.resolve();
+// #978 계측: 답장마다 이 메시지가 큐에서 기다린 시간(queue_ms)과 처리한 시간(run_ms)을 숫자로만 싣는다.
+// 페이지는 왕복 시간을 「워커 줄서기 · 워커 실행 · 그 밖(전달·페이지 쪽)」으로 나눠 본다. 처리 순서·결과는 그대로다.
+const clock = () => globalThis.performance?.now?.() ?? Date.now();
 self.onmessage = ({data}) => {
+  const arrived = clock();
   queue = queue.then(async () => {
+    const began = clock();
+    const timing = () => ({queue_ms: Math.max(0, began - arrived), run_ms: Math.max(0, clock() - began)});
     let id;
     try {
       // Validate the message envelope like trusted-state-worker.js (low item).
@@ -390,9 +396,9 @@ self.onmessage = ({data}) => {
         if (!store || !['status', 'ack', 'operation'].includes(method)) fail();
         result = await handle(method, argument);
       }
-      self.postMessage({id, ok: true, result, memory_bytes: wasm.memory.buffer.byteLength});
+      self.postMessage({id, ok: true, result, memory_bytes: wasm.memory.buffer.byteLength, ...timing()});
     } catch (error) {
-      const reply = {id, ok: false, error: 'operation rejected', memory_bytes: wasm.memory.buffer.byteLength};
+      const reply = {id, ok: false, error: 'operation rejected', memory_bytes: wasm.memory.buffer.byteLength, ...timing()};
       // Which check refused it (fixed reason strings, error names, file:line — no values;
       // session-store.js rejectionDetail). `error` stays the generic string for old callers.
       try { reply.detail = rejectionDetail(error); } catch (_) { /* diagnostics must never block the reply */ }
