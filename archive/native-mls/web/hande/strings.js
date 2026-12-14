@@ -31,6 +31,25 @@ export const roomNames = { family: '🏠 가족', 'family-acc': '공명✴️', 
  * `card` = 카드 결제 알림 봇(기기 `card-bot`, 방 `family-card` — Matrix 「💳 가족 카드 알림」과 같은 알림).
  */
 export const serviceNames = { card: '💳 카드 알림', fleet: '🔔 플릿 알림', bunjang: '⚡ 번개장터 알림', insta: '📷 인스타 알림' };
+/**
+ * 릴레이 닉네임(#1077 nickname v1): 사람 actor → 그 사람이 앱에서 정한 이름. nicknames.js 의 동기화가 setNicknames 로 넣는다.
+ * 사람에게만 쓴다 — 에이전트(agentNames)·알림 봇(serviceNames) actor 는 릴레이 값이 있어도 고정 이름 그대로.
+ */
+let nicknames = {};
+export function setNicknames(table) {
+  nicknames = table && typeof table === 'object' ? { ...table } : {};
+}
+export function currentNicknames() {
+  return { ...nicknames };
+}
+/** 사람(또는 알림 봇) actor → 보여 줄 이름: 알림 봇은 고정 이름, 사람은 릴레이 닉네임 → 기본 표(peopleNames) → actor. */
+export function personName(actor) {
+  const id = String(actor ?? '');
+  if (Object.hasOwn(serviceNames, id)) return serviceNames[id];
+  if (Object.hasOwn(nicknames, id)) return nicknames[id];
+  if (Object.hasOwn(peopleNames, id)) return peopleNames[id];
+  return id;
+}
 // `fleet` = 플릿 알림 봇(기기 `fleet-bot`, 방 `fleet-alerts` — Matrix 「🔔 플릿 알림」과 같은 알림, 노드 알림을 relay host가 전달; ccc-node #2413 · #460).
 // `bunjang` = 번개장터 새 매물 알림 봇(기기 `bunjang-bot`, 방 `bunjang-alerts` — Matrix 「⚡ 번개장터 알림」과 같은 알림, 곽가 bunjang 모니터가 전달; jinwon-int/bunjang#11).
 // `insta` = 인스타그램 새 글 하루 요약 봇(기기 `insta-bot`, 방 `insta-news` — 매일 21:00, 게시물·릴스 링크; jinwon-int/insta-notify).
@@ -137,8 +156,7 @@ export function participantName(device) {
     const node = agentNode(text);
     return node ? agentNames[node] ?? node : '봇';
   }
-  const actor = actorOf(text);
-  return peopleNames[actor] ?? serviceNames[actor] ?? actor;
+  return personName(actorOf(text));
 }
 
 /**
@@ -911,6 +929,37 @@ export const strings = {
     policyRevision: '정책 revision',
     lobbyHint: '로비 키는 이 기기의 공개 키 묶음이에요. 앱을 열 때마다 채웁니다.',
     wipeDangerBody: '이 기기의 키와 대화가 모두 지워집니다. 되돌릴 수 없어요.',
+    // #1077: 「내 이름」 칸 — 앱 안에서 바꾸는 닉네임(가족 모두에게 보임).
+    myName: '내 이름',
+    nicknameLabel: '닉네임',
+    nicknameEdit: '바꾸기',
+    nicknameHint: '가족 모두의 한데에 이 이름으로 보여요.',
+    nicknameUnsupported: '이 서버는 아직 닉네임 바꾸기를 지원하지 않아요.',
+  },
+  // #1077 닉네임 바꾸기 시트. 규칙은 nicknames.js nicknameProblem(릴레이와 같은 규칙).
+  nickname: {
+    title: '닉네임 바꾸기',
+    field: '닉네임',
+    hint: '가족 모두의 한데(내 다른 기기 포함)에 이 이름으로 보여요. 1~20자, 한글·영문·이모지를 쓸 수 있어요. 영문 이름(actor)과 기기 ID 는 바뀌지 않습니다.',
+    placeholder: '예: 엄마🍎',
+    save: '저장',
+    busy: '저장하는 중…',
+    reset: '기본 이름으로 되돌리기',
+    resetBusy: '되돌리는 중…',
+    saved: (name) => `닉네임을 「${name}」 이름으로 바꿨어요.`,
+    resetDone: (name) => `기본 이름 「${name}」 이름으로 되돌렸어요.`,
+    problem: {
+      empty: '닉네임을 입력하세요.',
+      space: '앞뒤 공백은 쓸 수 없어요.',
+      long: '닉네임은 20자까지 쓸 수 있어요.',
+      char: '쓸 수 없는 문자(제어 문자·글자 방향 바꿈·보이지 않는 문자)가 들어 있어요.',
+      invisible: '보이는 글자가 하나는 있어야 해요.',
+    },
+    taken: (name) => `「${name}」은(는) 다른 참여자의 이름이에요 — 헷갈리지 않게 다른 이름을 골라 주세요.`,
+    unsupported: '이 서버는 아직 닉네임 바꾸기를 지원하지 않아요. 운영자에게 릴레이 업데이트를 요청하세요.',
+    network: '서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.',
+    invalid: (detail) => `서버가 닉네임 형식을 받지 않았어요${detail ? `: ${detail}` : ''}.`,
+    rejected: (detail) => `서버가 닉네임을 저장하지 않았어요${detail ? `: ${detail}` : ''}.`,
   },
   // 알림함(2e): 카드 3상태 — 기본 / 수락하는 중(크림 점 3) / 실패(선 warn + 사람 말 1줄). 오른쪽 위 「기록 복사」.
   notify2: {

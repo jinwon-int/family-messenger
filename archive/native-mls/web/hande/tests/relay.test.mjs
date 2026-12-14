@@ -44,6 +44,25 @@ test('room-order v1: 404(옛 릴레이)는 throw 하지 않고, 네트워크 실
   await assert.rejects(() => down.putRoomOrder('d', [], 0), e => e.network === true);
 });
 
+test('nickname v1(#1077): GET /v2/nicknames?device= · PUT /v2/me/nickname {device, nickname} — 상태·본문을 그대로, 404 도 throw 하지 않음', async () => {
+  const seen = [];
+  const fetch = async (path, init) => {
+    seen.push({path, method: init.method, body: init.body ? JSON.parse(init.body) : undefined});
+    if (init.method === 'GET') return {status: 200, json: async () => ({nicknames: {mom: '엄마'}, updated_at: 3})};
+    return {status: 400, json: async () => ({error: 'bad_nickname', detail: 'longer than 20 characters'})};
+  };
+  const relay = createRelay({fetch});
+  assert.deepEqual(await relay.getNicknames('mom web'), {status: 200, body: {nicknames: {mom: '엄마'}, updated_at: 3}});
+  assert.deepEqual(await relay.putNickname('mom-web-1', '엄마'.repeat(11)), {status: 400, body: {error: 'bad_nickname', detail: 'longer than 20 characters'}});
+  assert.deepEqual(seen, [
+    {path: '/v2/nicknames?device=mom%20web', method: 'GET', body: undefined},
+    {path: '/v2/me/nickname', method: 'PUT', body: {device: 'mom-web-1', nickname: '엄마'.repeat(11)}},
+  ]);
+  assert.deepEqual(await createRelay({fetch: fetchWith(404, {error: 'not_found'})}).putNickname('d', ''), {status: 404, body: {error: 'not_found'}});
+  const down = createRelay({fetch: async () => { throw new TypeError('Failed to fetch'); }});
+  await assert.rejects(() => down.getNicknames('d'), e => e.network === true);
+});
+
 // #853: 응답이 오지 않는 요청은 시간 제한 뒤 네트워크 실패로 끝난다 — 방 sync 가 끝나야 작성창이 풀리기 때문(#828 S.live).
 const never = () => new Promise(() => {});
 

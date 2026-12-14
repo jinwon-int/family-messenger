@@ -2018,7 +2018,21 @@ const sectionRow = (main, aside = null, attrs = {}) => el('div', { class: 'secti
  * 기기 관리 → 위험 구역(「이 기기 지우기」 하나만). 웹에는 서버 바꾸기·로그아웃·버전이 없어 계정·정보 칸은 없다.
  * 운영자용 정보: 지문(묶음) · 이름 · 로그인 주체 · 정책 revision · 등록 정보 복사 · 신뢰 기기 승인(붙여넣기).
  */
-export function openSettingsSheet(root, { deviceId, actor, fingerprint, subject = null, origin = '', policyRevision = null, onCopyRegistration, onOpenApprove = null, onOpenDevices = null, onWipe, onClose, theme = null, onTheme = null, rescan = null, onRescan = null }) {
+/**
+ * 설정 「내 이름」(#1077): 지금 보이는 내 이름 + 「바꾸기」. 릴레이가 닉네임을 모르면(404) 버튼 대신 안내 한 줄.
+ * @param {{name: string, supported: boolean}} nickname
+ */
+function nicknameSection(dialog, close, nickname, onEditNickname) {
+  const t = strings.settings2;
+  const edit = nickname.supported && typeof onEditNickname === 'function'
+    ? el('button', { type: 'button', class: 'more', 'data-testid': 'nickname-edit', onclick: () => { close(); onEditNickname(); } }, t.nicknameEdit)
+    : null;
+  return section(t.myName, el('div', { class: 'section-card' },
+    sectionRow([el('span', { class: 'meta' }, t.nicknameLabel), el('strong', { 'data-testid': 'nickname-current' }, nickname.name)], edit, { 'data-testid': 'settings-nickname' }),
+    el('p', { class: 'hint nickname-hint' }, nickname.supported ? t.nicknameHint : t.nicknameUnsupported)));
+}
+
+export function openSettingsSheet(root, { deviceId, actor, fingerprint, subject = null, origin = '', policyRevision = null, onCopyRegistration, onOpenApprove = null, onOpenDevices = null, onWipe, onClose, theme = null, onTheme = null, rescan = null, onRescan = null, nickname = null, onEditNickname = null }) {
   const { dialog, close } = openSheet(root, { className: 'settings', labelledBy: 'settings-title', onClose });
   const t = strings.settings2;
   const operatorInfo = el('details', { class: 'operator-info' },
@@ -2035,6 +2049,7 @@ export function openSettingsSheet(root, { deviceId, actor, fingerprint, subject 
         onOpenApprove ? el('button', { type: 'button', class: 'secondary block', onclick: () => { close(); onOpenApprove(); } }, strings.settings.openApprove) : null)));
   setChildren(dialog,
     el('h2', { id: 'settings-title' }, strings.settings.title),
+    nickname ? nicknameSection(dialog, close, nickname, onEditNickname) : null,
     origin ? section(t.server, el('div', { class: 'section-card' }, sectionRow([el('span', {}, strings.settings.originLabel), el('code', { class: 'mono meta' }, origin)]))) : null,
     typeof onTheme === 'function' ? section(t.screen, el('div', { class: 'section-card padded' }, themeRow(theme ?? 'night', onTheme))) : null,
     section(t.thisDevice, el('div', { class: 'section-card' },
@@ -2087,6 +2102,32 @@ function openIdSheet(root, { className, title, hint, fieldLabel, fieldName, plac
   update({ busy, message });
   input.focus();
   return { close, update, dialog };
+}
+
+/**
+ * 닉네임 바꾸기 시트(#1077). onSave(value) 는 저장하거나 이유 문구로 던진다(검사·저장은 app.js). custom 이면(지금 릴레이 닉네임이
+ * 있으면) 「기본 이름으로 되돌리기」 — onReset() 도 같은 규칙. 성공하면 닫고 결과 문구는 app.js 가 상태줄에 띄운다.
+ */
+export function openNicknameSheet(root, { current = '', custom = false, onSave, onReset = null, onClose }) {
+  const n = strings.nickname;
+  let sheet = null;
+  const reset = custom && typeof onReset === 'function'
+    ? el('button', { type: 'button', class: 'secondary block', 'data-testid': 'nickname-reset', onclick: async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true; button.textContent = n.resetBusy;
+      sheet?.update({ busy: true, message: null });
+      try { await onReset(); sheet?.close(); } catch (error) {
+        sheet?.update({ busy: false, message: error?.message || strings.errors.generic, tone: 'danger' });
+        button.disabled = false; button.textContent = n.reset;
+      }
+    } }, n.reset)
+    : null;
+  sheet = openIdSheet(root, {
+    className: 'nickname', title: n.title, hint: n.hint, fieldLabel: n.field, fieldName: 'nickname', placeholder: n.placeholder,
+    defaultValue: custom ? current : '', pattern: null, submitLabel: n.save, busyLabel: n.busy,
+    onSubmit: onSave, onClose, after: reset ? [reset] : [], testid: { input: 'nickname-input', submit: 'nickname-submit' },
+  });
+  return sheet;
 }
 
 export function openJoinSheet(root, { defaultRoom = '', onSubmit, onClose, busy = false, message = null }) {

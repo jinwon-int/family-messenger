@@ -1453,6 +1453,8 @@ button.secondary.dim { color: var(--text-2); }
 button.section-row.link-row:hover { background: var(--surface-2); }
 button.section-row:active { transform: none; }
 .section-row .chevron { color: var(--text-2); flex: none; }
+/* #1077 설정 「내 이름」 카드 아래 안내 한 줄 */
+.section-card > .hint.nickname-hint { margin: 0; padding: 8px 16px 10px; }
 details.operator-info > summary { list-style: none; cursor: pointer; color: var(--text-2); font-size: 15px; }
 details.operator-info > summary::-webkit-details-marker { display: none; }
 details.operator-info > summary .chevron { transition: transform 120ms ease; }
