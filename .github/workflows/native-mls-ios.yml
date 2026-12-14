@@ -1,5 +1,6 @@
 name: Native MLS track — iOS host
-# 독자 E2EE 트랙의 세 번째 호스트(iOS) 스파이크 (#271 §11·§12-A). 예산: host 게이트 1 job ≤15분, 격리 릴레이 스모크(Linux) ≤20분, macOS 빌드 1 job ≤25분.
+# 독자 E2EE 트랙의 세 번째 호스트(iOS) 스파이크 (#271 §11·§12-A). 예산: host 게이트 1 job ≤15분, 격리 릴레이 스모크(Linux) ≤20분,
+# macOS 빌드 2 job — 본 시험 ≤25분 · A11y 순회 시간 측정 ≤20분(#1047 B-8, 오너 결정 2026-12-14로 측정 클래스 분리).
 # 결정 E 규칙 2(예산 명시). main 필수 체크가 아니므로 워크플로 수준 paths 필터를 쓴다. 운영 서버·실계정 무관.
 on:
   workflow_dispatch:
@@ -161,9 +162,22 @@ jobs:
           fi
 
   ios-build:
-    name: xcframework + Swift bindings + simulator XCTest
+    # #1047 B-8: 접근성 순회 시간 측정(A11yTraversalUITests 5개, 느린 러너에서 약 5~8분)을 따로 돌린다. 한 job에 몰아
+    # 돌릴 때 평소 21.6~23.4분(예산의 86~94%)이었고, 2026-12-14 #1052는 테스트가 전부 통과했는데도 26분 10초로 잘렸다.
+    # main 줄은 이름 · 예산이 예전 그대로이고 그 클래스만 빼고 돌린다.
+    name: ${{ matrix.suite == 'main' && 'xcframework + Swift bindings + simulator XCTest' || 'simulator XCTest — A11y traversal timing' }}
     runs-on: macos-latest
-    timeout-minutes: 25
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: main
+            timeout: 25
+            tests: "-skip-testing:FamilyChatUITests/A11yTraversalUITests"
+          - suite: a11y
+            timeout: 20
+            tests: "-only-testing:FamilyChatUITests/A11yTraversalUITests"
     steps:
       - uses: actions/checkout@v4
       - name: Toolchain versions
@@ -209,8 +223,8 @@ jobs:
           start=$(date +%s)
           xcodebuild -project FamilyChat.xcodeproj -scheme FamilyChat -configuration Debug \
             -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.name }}" \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO test 2>&1 | tee "$RUNNER_TEMP/xcodebuild-test.log" | tail -n 60
-          echo "simulator_test_seconds=$(( $(date +%s) - start ))" | tee -a "$GITHUB_STEP_SUMMARY"
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO ${{ matrix.tests }} test 2>&1 | tee "$RUNNER_TEMP/xcodebuild-test.log" | tail -n 60
+          echo "simulator_test_seconds(${{ matrix.suite }})=$(( $(date +%s) - start ))" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Integration scenario lines (real engine · live stores · in-memory relay · NSE §12-D)
         if: always()
         run: |
@@ -219,6 +233,7 @@ jobs:
           grep -E '\[scenario\]|\[xproc\]|\[nse\]|\[swipe\]|\[photo\]|\[a11y\]|Test Case .*(Integration|RelaySmoke|CrossProcess|NotificationProcessor|PushRegistration|SwipeReply|PhotoViewer|A11yTraversal).*(passed|failed|skipped)|Executed [0-9]+ tests|: error: -\[|\*\* TEST (SUCCEEDED|FAILED) \*\*' "$log" \
             | tee -a "$GITHUB_STEP_SUMMARY" || true
       - name: App size
+        if: matrix.suite == 'main'
         working-directory: archive/native-mls/ios
         run: |
           app=$(find build/Build/Products -name 'FamilyChat.app' -maxdepth 3 | head -1)
