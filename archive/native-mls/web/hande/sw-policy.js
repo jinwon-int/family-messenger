@@ -5,6 +5,8 @@
 // 네트워크 우선**, 캐시는 오프라인 폴백(설치한 PWA 가 비행기 모드에서도 셸을 띄우게)으로만 쓴다.
 // `/v2/*`(릴레이 API, CF Access JWT 뒤)와 다른 origin 은 절대 가로채지 않는다.
 
+import {EXPECTED_WORKER_BUILD, WORKER_URL} from './worker-bridge.js';
+
 export const CACHE_NAME = 'hande-shell-v1';
 
 /** 설치 때 프리캐시하는 셸(오프라인에서 첫 화면·워커·wasm 이 뜨게). 없는 파일이 있어도 설치는 계속된다(allSettled). */
@@ -15,6 +17,8 @@ export const SHELL_ASSETS = [
   './shortcuts.js', './room-order.js', './drafts.js', './read-seq.js', './composer-files.js', './last-sent.js', './sync-recovery.js', './room-open-pool.js', './startup-timing.js', './watch-loop.js', './preview-loader.js', './attachments.js', './agent-consent.js', './local-room.js', './service-links.js', './link-preview.js', './preview-sites.js', './self-service.js', './status-v1.js',
   './durable-worker.js', './session-store.js', './history-store.js', './commit-policy.js', './relay-attachments.js', './file-v2.js', './file-v2-outbox.js', './alert-refs.js',
   './pkg/family_mls_browser_experiment.js', './pkg/family_mls_browser_experiment_bg.wasm', './pkg/custody.js',
+  // #1060 제안 3: 워커와 저장소 모듈은 판을 붙인 주소로 불리므로 그 주소도 미리 받아 둔다(오프라인에서 그 판이 뜨게).
+  WORKER_URL, `./session-store.js?v=${EXPECTED_WORKER_BUILD}`, `./history-store.js?v=${EXPECTED_WORKER_BUILD}`,
 ];
 
 /** 릴레이 API 는 절대 가로채지 않는다(Access 쿠키·JWT·CAS 재시도는 네트워크의 몫). */

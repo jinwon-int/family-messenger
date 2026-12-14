@@ -154,7 +154,7 @@ def make_handler(session, allowed_hosts):
             match = TOKEN.match(self.path)
             if not match or match.group(1) != session.token:
                 return self._deny(), None
-            return None, self.path[match.end(1):].lstrip('/')
+            return None, self.path[match.end(1):].split('?', 1)[0].lstrip('/')  # 질의 문자열(?v=…) 무시(#1060)
 
         def do_GET(self):
             denied, route = self._guard()
