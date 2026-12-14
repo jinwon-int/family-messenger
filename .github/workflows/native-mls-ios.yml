@@ -6,7 +6,12 @@ on:
   pull_request:
     paths:
       - "archive/native-mls/ios-ffi/**"
+      # ios-ffi 의 path 의존(ios-ffi/Cargo.toml) — 여기만 바뀌어도 FFI 테스트·xcframework 가 달라진다(#1047 A-4)
+      - "archive/native-mls/host-core/**"
+      - "archive/experiments/openmls-browser/**"
       - "archive/native-mls/ios/**"
+      # FamilyMLSCore 테스트가 읽는 공유 벡터(PolicyTests · AlertRefsTests · AgentMarkdownReportTests …)
+      - "archive/native-mls/tests/fixtures/**"
       # 격리 릴레이 스모크(#276)가 이 릴레이를 빌드해 쓴다
       - "archive/native-mls/server/**"
       - ".github/workflows/native-mls-ios.yml"

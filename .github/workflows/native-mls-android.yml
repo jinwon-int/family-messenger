@@ -16,6 +16,8 @@ on:
     paths:
       - "archive/native-mls/ios-ffi/**"
       - "archive/native-mls/host-core/**"
+      # ios-ffi 의 path 의존(MLS facade) — 여기만 바뀌어도 .so 가 달라진다(#1047 A-4)
+      - "archive/experiments/openmls-browser/**"
       - "archive/native-mls/android/**"
       # 웹·iOS 와 같이 읽는 공유 벡터(agent-choices · agent-markdown · alert-refs …) — 벡터만 바뀌어도 Android JVM 테스트가 돌게.
       - "archive/native-mls/tests/fixtures/**"
