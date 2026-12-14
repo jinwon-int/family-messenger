@@ -108,8 +108,15 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     transport: {get: () => relay.getNicknames(app.device), put: nickname => relay.putNickname(app.device, nickname)},
     getLocal: currentNicknames,
     setLocal: table => { setNicknames(table); writeNicknames(storage, table); },
-    onChange: render, log: logLine,
+    onChange: () => { renameSenders(); render(); }, log: logLine,
   });
+  /**
+   * 닉네임 표가 바뀌면 이미 받은 글의 보낸이 이름(글을 받을 때 한 번 계산해 둔 senderName)을 다시 계산한다 — 말풍선·목록 미리보기
+   * 서명에 senderName 이 들어 있어 다음 그리기에서 그 행만 바뀐다(새로고침 없이).
+   */
+  function renameSenders() {
+    for (const R of app.rooms.values()) for (const e of R.entries) if (e.sender) e.senderName = displayName(e.sender);
+  }
   const knownKey = () => `hande:rooms:${app.device}`;
   const readKnown = () => { try { const v = JSON.parse(storage.getItem(knownKey()) || '[]'); return Array.isArray(v) ? v.filter(r => ROOM.test(r)) : []; } catch (_) { return []; } };
   const writeKnown = () => storage.setItem(knownKey(), JSON.stringify([...app.rooms.keys()]));

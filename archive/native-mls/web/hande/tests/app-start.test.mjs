@@ -798,6 +798,8 @@ test('#1077 닉네임: 방 목록 때 가족 닉네임을 받아 저장·반영�
   await until(() => dev.storage.getItem('hande:nicknames') !== null, '닉네임 표 저장');
   assert.deepEqual(JSON.parse(dev.storage.getItem('hande:nicknames')), {owner: '아빠곰'});
   assert.equal(personName('owner'), '아빠곰', '오너의 기본 이름 「진원」 대신 릴레이 닉네임');
+  // 이미 받은 글(보관된 seq 1, owner-pc)의 보낸이 이름도 새로고침 없이 바뀐다 — 말풍선 서명에 senderName 이 들어간다.
+  await until(() => h.app.rooms.get('family').entries.find(e => e.seq === 1)?.senderName === '아빠곰 · PC', '지난 글 이름 갱신');
   assert.equal(net.seen.filter(p => p.startsWith('GET /v2/nicknames')).length, 1);
 
   // 설정 → 「내 이름」 칸: 지금 이름(닉네임 없으면 actor)과 바꾸기.
@@ -819,6 +821,7 @@ test('#1077 닉네임: 방 목록 때 가족 닉네임을 받아 저장·반영�
   assert.deepEqual(puts, [{device: ME, nickname: '엄마🍎'}]);
   assert.equal(personName('mom'), '엄마🍎');
   assert.deepEqual(JSON.parse(dev.storage.getItem('hande:nicknames')), {owner: '아빠곰', mom: '엄마🍎'});
+  assert.equal(h.app.rooms.get('family').entries.find(e => e.seq === 2).senderName, '엄마🍎 · PC', '내 지난 글도');
   assert.ok(h.calls.some(c => c.name === 'setStatus' && c.model === strings.nickname.saved('엄마🍎')));
 
   // 다시 열면 custom — 「기본 이름으로 되돌리기」는 "" 를 보내고 표에서 뺀다.
