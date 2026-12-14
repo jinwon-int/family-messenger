@@ -2,11 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readSeqKeyFor, readReadSeq, writeReadSeq, latestSeq, isUnread } from '../read-seq.js';
+import { memStorage as memoryStorage } from './_fakes.mjs';
 
-function memoryStorage() {
-  const m = new Map();
-  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), _m: m };
-}
 const e = (seq, isMe = false, kind = 'text') => ({ seq, isMe, kind });
 
 test('isUnread: iOS Unread.isUnread 표', () => {

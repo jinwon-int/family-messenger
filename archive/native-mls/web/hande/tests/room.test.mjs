@@ -6,6 +6,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createRoomSession, parseMembers, nextDeviceId, b64} from '../room.js';
 import {strings} from '../strings.js';
+import {memStorage} from './_fakes.mjs';
 
 const utf8 = new TextEncoder();
 const frameMembers = members => {
@@ -17,7 +18,6 @@ const frameMembers = members => {
   let at = 0; for (const p of parts) { out.set(p, at); at += p.length; }
   return Array.from(out);
 };
-const memStorage = () => { const m = new Map(); return {getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), map: m}; };
 
 // epoch(#813): 주면 워커가 MLS epoch 를 흉내 낸다 — 결과마다 `epoch`(session-store.js 와 같은 문자열), create → 0,
 // join → joinEpoch, merge_pending·merge_staged → +1. 안 주면 예전 워커처럼 `epoch` 가 없다(판정하지 않는다).

@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createIdentityStore, databaseFor, ACTOR} from '../identity.js';
+import {memStorage as mem} from './_fakes.mjs';
 
-const mem = () => { const m = new Map(); return {getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k)}; };
 const fixed = n => new Uint8Array(n).fill(0xab);
 
 test('choose/rotate/restorePrevious keep the actor and remember the previous id', () => {

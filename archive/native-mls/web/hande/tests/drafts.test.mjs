@@ -2,17 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readDraft, writeDraft, draftKeys, draftKeyFor, DRAFT_LIMIT } from '../drafts.js';
-
-function fakeStorage() {
-  const store = new Map();
-  const storage = {
-    getItem: (k) => (store.has(k) ? store.get(k) : null),
-    setItem: (k, v) => store.set(k, String(v)),
-    removeItem: (k) => store.delete(k),
-  };
-  // Object.keys(localStorage) 호환
-  return new Proxy(storage, { ownKeys: () => [...store.keys()], getOwnPropertyDescriptor: (_, k) => (store.has(k) ? { enumerable: true, configurable: true, value: store.get(k) } : undefined) });
-}
+import { keyedStorage as fakeStorage } from './_fakes.mjs';   // Object.keys(localStorage) 호환
 
 test('writeDraft/readDraft: 기기·방별 키에 저장하고 빈 초안은 키를 지운다', () => {
   const storage = fakeStorage();

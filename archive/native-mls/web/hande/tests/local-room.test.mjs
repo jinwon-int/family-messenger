@@ -2,16 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isLocalOnlyRoom, isRoomKey, forgetRoomKeys, welcomeReplacesRoom, canCloseRoom, isClosedRoom, listedRoomIds } from '../local-room.js';
+import { keyedStorage as fakeStorage } from './_fakes.mjs';
 
-function fakeStorage(init = {}) {
-  const store = new Map(Object.entries(init));
-  const storage = {
-    getItem: (k) => (store.has(k) ? store.get(k) : null),
-    setItem: (k, v) => store.set(k, String(v)),
-    removeItem: (k) => store.delete(k),
-  };
-  return new Proxy(storage, { ownKeys: () => [...store.keys()], getOwnPropertyDescriptor: (_, k) => (store.has(k) ? { enumerable: true, configurable: true, value: store.get(k) } : undefined) });
-}
 const ids = { device: 'owner-web-1', room: '11', database: 'family-mls-synthetic-hande-11' };
 
 test('isLocalOnlyRoom: 릴레이 목록을 알 때만, 거기 없는 방만 true', () => {

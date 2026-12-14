@@ -1,9 +1,49 @@
-// 리디자인 4차-3 결정 1(#954, 방향안 1c): 에이전트의 긴 답 = 보고서 카드. DOM 없는 CI 용 — 순수 함수와 소스 규칙만 본다.
-import test from 'node:test';
+// 리디자인 4차-3 결정 1(#954, 방향안 1c): 에이전트의 긴 답 = 보고서 카드. 브라우저 없는 CI 용 — 순수 함수, 가짜 DOM(_fakes.mjs)에
+// 실제 renderShell 로 그린 말풍선(#1047 B-1: bubble() 은 내보내지 않으므로 방 화면째 그린다), 그리고 소스 규칙(CSS · app.js · 머리 버튼)을 본다.
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { reportSummary } from '../ui.js';
-import { strings } from '../strings.js';
+import { reportSummary, renderShell } from '../ui.js';
+import { strings, formatTime } from '../strings.js';
+import { installFakeDom } from './_fakes.mjs';
+
+const dom = installFakeDom();
+after(() => dom.restore());
+
+const TS = new Date(2026, 11, 7, 9, 5).getTime();
+const TIME = formatTime(TS);
+const AGENT = 'gongmyoung-vps2';
+const FLEET = 'fleet-bot';
+const ME = 'owner-web-1a2b3c';
+
+/**
+ * 방 하나(timeline = entries, 기본 kind 'text' · 같은 시각)를 새 root 에 그리고 data-key → 말풍선 li 를 찾는 함수를 준다.
+ * root 는 document 에 붙이지 않는다 — 링크 미리보기는 문서에 붙은 말풍선만 릴레이에 묻는다(watchPreview). 테스트가 네트워크로 나가지 않게.
+ */
+function renderBubbles(entries) {
+  const root = dom.document.createElement('div');
+  renderShell(root, {
+    list: { rooms: [], onSelect() {}, onOpenMenu() {} },
+    room: { roomId: 'r1', name: '방', joined: true, members: [], timeline: entries.map((entry) => ({ kind: 'text', ts: TS, isMe: false, isAgent: false, ...entry })) },
+  });
+  return (key) => {
+    const li = root.querySelector(`li.bubble[data-key="${key}"]`);
+    assert.ok(li, `말풍선 ${key} 가 그려진다`);
+    return li;
+  };
+}
+/** 말풍선의 보고서 갈래 클래스(report · fleet-report · me-report) 중 붙은 것. */
+const flags = (li) => ['report', 'fleet-report', 'me-report'].filter((name) => li.classList.contains(name));
+/** 보고서 머리의 「복사」를 눌렀을 때 클립보드에 쓰인 글. */
+function copiedText(li) {
+  const copy = [...li.querySelectorAll('.report-head .report-actions button')].find((button) => button.textContent === strings.copy);
+  assert.ok(copy, '보고서 머리에 「복사」가 있다');
+  const before = dom.copied.length;
+  copy.click();
+  assert.equal(dom.copied.length, before + 1);
+  return dom.copied.at(-1);
+}
+const lines = (n, word) => Array.from({ length: n }, (_, i) => `${word} ${i + 1}`).join('\n');
 
 test('reportSummary: 첫 제목, 없으면 첫 글줄 — 서식 기호를 걷어낸 한 줄', () => {
   assert.equal(reportSummary('리뷰를 마쳤습니다.\n\n## #947 카메라 촬영 — 리뷰 결과\n본문'), '#947 카메라 촬영 — 리뷰 결과');
@@ -61,28 +101,81 @@ test('문구: 공유할 방 · 안내 · 빈 상태 · 결과', () => {
 });
 
 test('bubble: 에이전트 글(서비스 봇 제외)과 플릿 알림만 보고서 카드, 시각은 머리로', () => {
-  const source = readFileSync(new URL('../ui.js', import.meta.url), 'utf8');
-  const start = source.indexOf('function bubble(');
-  const body = source.slice(start, source.indexOf('\n}\n', start));
-  assert.match(body, /const agentReport = entry\.isAgent && entry\.kind === 'text' && !isServiceDevice\(entry\.sender\) && isReport\(agentText\);/);
-  assert.match(body, /const report = agentReport \|\| fleetReport;/);
-  assert.match(body, /if \(agentReport\) body = reportBody\(agentText\);/);
-  assert.match(body, /report \? reportHead\(entry, reportText, time\) : null/);
-  assert.match(body, /report \? null : time/);
+  const report = '리뷰를 마쳤습니다.\n\n## #947 카메라 촬영 — 리뷰 결과\n본문\n\n```\nconst a = 1;\nconst b = 2;\n```';
+  const at = renderBubbles([
+    { key: 'agent-report', isAgent: true, sender: AGENT, body: `${report}\n\n📘 code-review · tdd` },
+    { key: 'agent-short', isAgent: true, sender: AGENT, body: '확인했어요.' },
+    // 판정은 스킬 줄(#834)을 뗀 글로: 떼기 전 13줄 · 뗀 뒤 12줄(문턱 이하) — 보고서가 아니다.
+    { key: 'agent-skill-lines', isAgent: true, sender: AGENT, body: `${lines(12, '줄')}\n\n📘 code-review` },
+    { key: 'agent-service', isAgent: true, sender: 'card-bot', body: report },
+    { key: 'agent-undecryptable', kind: 'undecryptable', isAgent: true, sender: AGENT, body: report },
+    { key: 'person', sender: 'mom-web-bbbbbb', body: report },
+    { key: 'fleet-alert', sender: FLEET, body: '[서서] #a1b2c3 디스크 92%' },
+  ]);
+  // 에이전트 보고서: 카드 + 머리(「보고서 · 시각」) + 한 줄 요약, 본문은 보고서 블록(코드는 「코드 N줄」 접힘), 스킬 줄은 본문에서 떼어 칩으로.
+  const agent = at('agent-report');
+  assert.deepEqual(flags(agent), ['report']);
+  assert.equal(agent.querySelector('.report-head .report-kind').textContent, `${strings.chat.reportLabel} · ${TIME}`);
+  assert.equal(agent.querySelector('.report-summary').textContent, '#947 카메라 촬영 — 리뷰 결과');
+  const body = agent.querySelector('.body');
+  assert.equal(body.className, 'body md report-body');
+  assert.equal(body.querySelector('details[data-testid=report-code] summary').textContent, strings.chat.reportCode(2));
+  assert.ok(!body.textContent.includes('📘'), '스킬 줄은 본문에 없다');
+  assert.equal(agent.querySelectorAll('.skill-chips .skill-chip').length, 2);
+  assert.equal(copiedText(agent), report, '「복사」는 스킬 줄을 뗀 본문');
+  // 시각은 머리로 — 꼬리 줄에는 없다(보낸 상태·재생 표시도 없으면 꼬리 줄 자체가 없다).
+  assert.equal(agent.querySelector('.foot'), null);
+  // 보고서가 아닌 말풍선: 머리·요약 없음, 시각은 꼬리 줄.
+  for (const key of ['agent-short', 'agent-skill-lines', 'agent-service', 'agent-undecryptable', 'person']) {
+    const li = at(key);
+    assert.deepEqual(flags(li), [], key);
+    assert.equal(li.querySelector('.report-head'), null, key);
+    assert.equal(li.querySelector('.report-summary'), null, key);
+    assert.equal(li.querySelector('.foot').textContent, TIME, key);
+  }
+  assert.equal(at('agent-skill-lines').querySelectorAll('.skill-chip').length, 1, '스킬 줄은 떼어 칩으로');
+  // 플릿 알림도 보고서 카드(규칙은 아래 테스트).
+  assert.deepEqual(flags(at('fleet-alert')), ['report', 'fleet-report']);
+  assert.equal(at('fleet-alert').querySelector('.foot'), null);
 });
 
 test('bubble: 플릿 알림 보고서 — 노드 알림은 길이와 상관없이, 릴레이 글은 긴 것만. 본문은 평문 그대로(오너 2026-12-07)', () => {
-  const source = readFileSync(new URL('../ui.js', import.meta.url), 'utf8');
-  const start = source.indexOf('function bubble(');
-  const body = source.slice(start, source.indexOf('\n}\n', start));
-  // 플릿 알림 봇 글에만 — 카드·번개장터 같은 다른 서비스 봇은 말풍선 그대로.
-  assert.match(body, /const fleetReport = entry\.kind === 'text' && isFleetDevice\(entry\.sender\) && \(isNodeAlert\(entry\.body\) \|\| isReport\(entry\.body\)\);/);
-  // 「복사」·「공유」 글은 ok/hold 블록을 뗀 글, 접힌 한 줄은 첫 줄.
-  assert.match(body, /const reportText = fleetReport \? alertShareText\(entry\.body\) : agentText;/);
-  assert.match(body, /reportSummary\(fleetReport \? reportText\.split\('\\n', 1\)\[0\] : reportText\)/);
-  // 본문은 서비스 봇 평문 가지(허용 링크 · #번호 이동) 그대로 — 마크다운으로 풀지 않는다.
-  assert.match(body, /else if \(entry\.kind === 'text' && isServiceDevice\(entry\.sender\)\) body = el\('div', \{ class: 'body' \}, serviceLinkNodes\(entry\.body, links\.serviceHosts, isFleetDevice\(entry\.sender\)\)\);/);
-  assert.match(body, /\$\{fleetReport \? ' fleet-report' : ''\}/);
+  const alert = '[서서] #a1b2c3 디스크 92% — #d4e5f6 이어서';
+  const replyBlock = '\n\n[답변 필요] 디스크를 비울까요?\n1. ok a1b2c3\n2. hold a1b2c3';
+  const digest = ['#c3d4e5 다이제스트 — 지난 1시간', '## 요약', lines(11, '- 알림'), 'https://x.com/hande/status/1'].join('\n');
+  const at = renderBubbles([
+    { key: 'node-alert', sender: FLEET, body: `${alert}${replyBlock}` },
+    { key: 'relay-short', sender: FLEET, body: '#a1b2c3 회신 확인 — ok' },
+    { key: 'relay-long', sender: FLEET, body: digest },
+    // 플릿 알림 봇 글에만 — 카드·번개장터 같은 다른 서비스 봇은 노드 알림 모양이든 길든 말풍선 그대로.
+    { key: 'card', sender: 'card-bot', body: `[카드] #a1b2c3 승인 — #d4e5f6\n${lines(12, '내역')}` },
+  ]);
+  // 노드 알림(`[노드] #번호` 머리)은 짧아도 보고서.
+  const node = at('node-alert');
+  assert.deepEqual(flags(node), ['report', 'fleet-report']);
+  assert.equal(node.querySelector('.report-head .report-kind').textContent, `${strings.chat.reportLabel} · ${TIME}`);
+  // 「복사」·「공유」 글은 ok/hold 블록을 뗀 글, 접힌 한 줄은 그 첫 줄.
+  assert.equal(copiedText(node), alert);
+  assert.equal(node.querySelector('.report-summary').textContent, alert);
+  // 본문은 서비스 봇 평문 가지 그대로 — 마크다운 블록 없이 글(선택지 블록 포함)과 `#번호` 이동 링크(자기 번호는 글 그대로)만.
+  const nodeBody = node.querySelector('.body');
+  assert.equal(nodeBody.className, 'body');
+  assert.equal(nodeBody.textContent, `${alert}${replyBlock}`);
+  assert.deepEqual(nodeBody.children.map((child) => [child.tagName, child.className, child.dataset.alertRef]), [['A', 'alert-ref', 'd4e5f6']]);
+  // 릴레이 글: 짧으면 말풍선, 긴 것(다이제스트)만 보고서.
+  assert.deepEqual(flags(at('relay-short')), []);
+  assert.equal(at('relay-short').querySelector('.report-head'), null);
+  const relay = at('relay-long');
+  assert.deepEqual(flags(relay), ['report', 'fleet-report']);
+  assert.equal(relay.querySelector('.report-summary').textContent, '#c3d4e5 다이제스트 — 지난 1시간', '첫 줄 — 아래 「## 요약」 제목이 아니다');
+  const relayBody = relay.querySelector('.body');
+  assert.equal(relayBody.className, 'body');
+  assert.equal(relayBody.textContent, digest, '「## 요약」도 글자 그대로');
+  assert.deepEqual(relayBody.children.map((child) => [child.tagName, child.className, child.getAttribute('href')]), [['A', 'service-link', 'https://x.com/hande/status/1']], '허용 링크만 링크');
+  // 다른 서비스 봇: 보고서 아님, `#번호` 이동 링크도 없다.
+  const card = at('card');
+  assert.deepEqual(flags(card), []);
+  assert.equal(card.querySelector('a.alert-ref'), null);
 });
 
 test('CSS: 플릿 알림 보고서 본문은 보고서 글 크기·여백, 접히면 미리보기 카드도 숨김', () => {
@@ -99,11 +192,25 @@ test('CSS: 보고서는 전체 폭 · 글줄 680 · 짧은 에이전트 답 520 
 });
 
 test('bubble: 내가 공유·붙여넣은 긴 보고서(isReport)는 me-report — 에이전트 보고서와 겹치지 않는다(오너 2026-12-07)', () => {
-  const source = readFileSync(new URL('../ui.js', import.meta.url), 'utf8');
-  const start = source.indexOf('function bubble(');
-  const body = source.slice(start, source.indexOf('\n}\n', start));
-  assert.match(body, /const meReport = !report && entry\.isMe && !entry\.isAgent && entry\.kind === 'text' && hasMarkdown\(entry\.body\) && isReport\(entry\.body\);/);
-  assert.match(body, /\$\{meReport \? ' me-report' : ''\}/);
+  const shared = '## #947 카메라 촬영 — 리뷰 결과\n- 확정 사실\n- 남은 일';
+  const at = renderBubbles([
+    { key: 'me-report', isMe: true, sender: ME, body: shared },
+    { key: 'me-short-md', isMe: true, sender: ME, body: '**굵게** 한 줄' },   // 서식은 있지만 보고서가 아니다
+    { key: 'me-long-plain', isMe: true, sender: ME, body: lines(13, '줄') },   // 길지만 서식이 없다
+    { key: 'me-undecryptable', kind: 'undecryptable', isMe: true, sender: ME, body: shared },
+    { key: 'person-report', sender: 'mom-web-bbbbbb', body: shared },   // 남의 글
+    { key: 'me-agent', isMe: true, isAgent: true, sender: AGENT, body: shared },   // 에이전트 보고서가 먼저 — 둘이 겹치지 않는다
+    // 실제로는 오지 않는 조합으로 두 조건(보고서 카드가 아님 · 에이전트 글이 아님)을 따로 지킨다.
+    { key: 'me-fleet', isMe: true, sender: FLEET, body: `[서서] #a1b2c3 디스크\n\n${shared}` },
+    { key: 'me-agent-service', isMe: true, isAgent: true, sender: 'card-bot', body: shared },
+  ]);
+  const mine = at('me-report');
+  assert.deepEqual(flags(mine), ['me-report']);
+  assert.equal(mine.querySelector('.report-head'), null, '보고서 카드 머리 없음 — 종이 면 말풍선');
+  assert.equal(mine.querySelector('.foot').textContent, TIME);
+  for (const key of ['me-short-md', 'me-long-plain', 'me-undecryptable', 'person-report', 'me-agent-service']) assert.deepEqual(flags(at(key)), [], key);
+  assert.deepEqual(flags(at('me-agent')), ['report']);
+  assert.deepEqual(flags(at('me-fleet')), ['report', 'fleet-report']);
 });
 
 test('CSS: 내 서식 글은 본문이 말풍선 폭을 따르고(넘침 방지), 긴 보고서는 종이 면 + 불 줄, 전송 상태 규칙이 뒤에서 덮는다', () => {

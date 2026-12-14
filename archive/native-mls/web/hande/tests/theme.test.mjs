@@ -1,11 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { THEME_KEY, THEMES, DEFAULT_THEME, THEME_COLORS, readTheme, writeTheme, resolveTheme, applyTheme } from '../theme.js';
+import { memStorage as fakeStorage } from './_fakes.mjs';
 
-const fakeStorage = (init = {}) => {
-  const map = new Map(Object.entries(init));
-  return { map, getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, String(v)), removeItem: (k) => map.delete(k) };
-};
 const fakeDoc = () => {
   const meta = { attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } };
   return { documentElement: { dataset: {} }, querySelector: (sel) => (sel === 'meta[name="theme-color"]' ? meta : null), meta };

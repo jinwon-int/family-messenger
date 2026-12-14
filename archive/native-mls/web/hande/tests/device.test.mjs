@@ -8,8 +8,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createDevice, LOBBY_TARGET, LOBBY_CONSUMED_GRACE_MS} from '../device.js';
 import {LOBBY_ROOM, LOBBY_DATABASE, IDENTITY_ROOM} from '../identity.js';
-
-const memStorage = () => { const m = new Map(); return {getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k)}; };
+import {memStorage} from './_fakes.mjs';
 
 function fakeWorker() {
   const w = {opened: [], minted: 0, deleted: [], spawned: true};
