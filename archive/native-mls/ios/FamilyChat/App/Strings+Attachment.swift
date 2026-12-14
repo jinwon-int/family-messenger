@@ -30,6 +30,17 @@ extension Strings {
     static func photoAlbumLabel(_ count: Int) -> String { "사진 \(count)장" }
     static func photoAlbumMore(_ count: Int) -> String { "+\(count)" }
     static let photoAlbumHint = "눌러서 모두 보기"
+    /// 사진 보관함 선택 창(오너 요청 2026-12-14, `PhotoLibraryPicker` — 끌어서 여러 장 고르기).
+    static let libraryPickerTitle = "사진 선택"
+    static func libraryPickerCount(_ count: Int, _ limit: Int) -> String { "\(count)/\(limit)" }
+    static func libraryPickerSend(_ count: Int) -> String { count > 0 ? "보내기 \(count)" : "보내기" }
+    static let libraryPickerCancel = "취소"
+    static let libraryPickerLimited = "「선택한 사진만」 허용해서 고른 사진만 보입니다."
+    static let libraryPickerMore = "사진 더 고르기"
+    static let libraryPickerEmpty = "보낼 수 있는 사진이 없습니다."
+    static func libraryPickerFull(_ limit: Int) -> String { "한 번에 \(limit)장까지 고를 수 있습니다." }
+    static func libraryPickerSelected(_ number: Int) -> String { "선택됨, \(number)번째" }
+    static let libraryPickerItemHint = "눌러서 고르기. 옆으로 끌면 여러 장을 한꺼번에 고릅니다."
     /// 분리 첨부 file-v2(#499)를 받거나 열지 못했다(만료·권한·변조·네트워크) — 웹 `fileV2Failed` 와 같은 뜻.
     static func fileV2Failed(_ bytes: Int) -> String {
         "📎 첨부를 열 수 없음 · \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)) — 눌러서 다시 받기"
