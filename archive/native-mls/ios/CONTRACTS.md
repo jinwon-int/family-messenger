@@ -116,7 +116,7 @@ abort-before-write · abort-after-tmp-before-rename · abort-after-rename-before
 DDL v1 동결(`schema_version`). `messages(room, seq)` PK, `rooms.halted_reason`, `outbox(room, client_id)` PK + `sha256`, `cursors`. L1 이 SQLite(`sqlite3` C API, 의존 0)로 구현하고 `MessageStore`·`OutboxStore`·`CursorStore` 를 **한 DB** 에 둔다(Data Protection 동일).
 
 ## 5. CI 예산
-- `native-mls-ios.yml`: `swift-core-linux` ≤10분(순수 Swift) · `ios-ffi-host` ≤15분 · `ios-build` ≤25분. 경로 필터로 무관한 PR 은 스킵.
+- `native-mls-ios.yml`: `swift-core-linux` ≤10분(순수 Swift) · `ios-ffi-host` ≤15분 · `ios-build` 2줄(matrix) — `main` ≤25분(아래 측정 클래스 제외) · `a11y` ≤20분(`A11yTraversalUITests`만, #1047 B-8). 경로 필터로 무관한 PR 은 스킵.
 - L2 는 `native-mls.yml`(≤25분)·`native-mls-bot`(≤15분) 안에서.
 
 ## 6. 기록된 결정
