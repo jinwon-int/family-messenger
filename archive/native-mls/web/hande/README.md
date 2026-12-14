@@ -117,7 +117,8 @@ PC·폰이 두 명으로 서지 않고 사람 행 아래에 기기 줄(종류 ·
   목록 위 「새 기기 승인」 카드와 🔔 에 띄운다(기기 이름·ID·지문·만료). 「지문 비교 후 승인」 → `policy_fingerprint` 로 지문을
   **로컬에서 다시 계산**해 릴레이가 전한 값과 다르면 거부 → 「신뢰 기기 승인」 시트의 비교 단계(relay 모드) → 「이 지문이 맞습니다」
   → `sign_approval`(base_revision = 목록의 `policy_revision`) → `POST /v2/devices/approvals`. 409 `stale_revision` 이면 응답의
-  `revision` 으로 한 번 다시 서명, 403 `approval_rejected` 는 `detail` 을 카드에 보인다. 「무시」는 이 페이지 세션에서만 숨긴다.
+  `revision` 으로 한 번 다시 서명, 403 `approval_rejected` 는 `detail` 을 카드에 보인다. 400 `bad_candidate` 에 `limit` 이 있으면
+  (정책 크기 한도, #1054 — `policyLimit`) 어느 한도인지 말하는 「기기 한도」 문구(`strings.candidates.limit`)를 보인다. 「무시」는 이 페이지 세션에서만 숨긴다.
 - **형제 기기 자동 초대·수락**: 승인 직후 내가 참여한 방(정지·대기 commit·이미 멤버인 방 제외, `siblingInviteRooms`)을
   localStorage `hande:sibling-invites:<device>` 에 적고 매 refresh 끝에 `room.js invite()` 를 시도한다 — 새 기기는 활성이 된
   다음 틱에야 로비 키를 올리므로 처음엔 「키 패키지 없음」으로 실패하고 다음 틱에 다시 한다(내 commit 대기·방이 먼저 바뀜·네트워크도

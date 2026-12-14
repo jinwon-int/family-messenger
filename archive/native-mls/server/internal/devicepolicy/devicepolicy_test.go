@@ -380,9 +380,9 @@ func TestTransitionViolationsRejected(t *testing.T) {
 			}
 			return set(devices...), 2
 		}},
-		{"thirty-three-devices", func(t *testing.T, s *DevicePolicyStore, a1 DeviceV4, ka deviceKey) (PolicyWire4, uint64) {
+		{"active-total-over-limit", func(t *testing.T, s *DevicePolicyStore, a1 DeviceV4, ka deviceKey) (PolicyWire4, uint64) {
 			devices := []DeviceV4{a1}
-			for i := 0; len(devices) < 33; i++ {
+			for i := 0; len(devices) < MaxActiveDevicesTotal+1; i++ {
 				actor := fmt.Sprintf("actor-%02d", i/4)
 				devices = append(devices, newKey(t).device(fmt.Sprintf("dev-%02d", i), actor, "person-"+actor, AcceptanceOutOfBand, StatusActive, 1, nil))
 			}

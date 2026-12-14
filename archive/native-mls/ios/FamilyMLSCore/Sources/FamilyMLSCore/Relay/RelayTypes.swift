@@ -156,24 +156,35 @@ public struct StoredKeyPackage: Codable, Equatable {
 }
 
 /// 오류 바디 `{"error":"<code>", "epoch":N?, "revision":N?, "detail":…?}` — cas_mismatch 일 때 현재 값이, 기기 셀프서비스(#574)의
-/// 409 `stale_revision` 에는 현재 정책 `revision`, 403 `approval_rejected` 에는 사유 `detail` 이 실린다.
+/// 409 `stale_revision` 에는 현재 정책 `revision`, 403 `approval_rejected` 에는 사유 `detail` 이 실린다. 정책 크기 한도의
+/// 400 `bad_candidate` 에는 `limit`(한도 이름)·`current`(거부된 수)·`max`(한도)가 함께 온다(#1054 — 그 전 릴레이는 없음).
 public struct RelayErrorBody: Codable, Equatable {
     public var error: String
     public var epoch: Int64?
     public var revision: Int64?
     public var detail: String?
+    public var limit: String?
+    public var current: Int?
+    public var max: Int?
 }
 
 /// 기기 셀프서비스 라우트(#574, server/devices.go)의 정책 거부 — 본문의 `detail`·`revision` 을 호출자가 써야 하는 둘만 이 타입으로
 /// 던진다(`URLSessionRelayTransport.deviceRouteFailure`): 409 `stale_revision`(`revision` = 현재 → 그 값으로 한 번 다시 서명),
-/// 403 `approval_rejected`(`detail` = 서명·서명자 규칙 위반 사유). 그 밖은 다른 라우트와 같이 `RelayError`.
+/// 403 `approval_rejected`(`detail` = 서명·서명자 규칙 위반 사유), 400 `bad_candidate` + `limit`(정책 크기 한도 — #1054).
+/// 그 밖은 다른 라우트와 같이 `RelayError`.
 public struct DevicePolicyRefusal: Error, Equatable {
     public var code: String
     public var status: Int
     public var detail: String?
     public var revision: Int64?
-    public init(code: String, status: Int, detail: String? = nil, revision: Int64? = nil) {
+    /// 정책 크기 한도(#1054): 한도 이름(`active_devices` · `active_per_actor` · `device_records`), 거부된 수, 한도. 개수만.
+    public var limit: String?
+    public var current: Int?
+    public var max: Int?
+    public init(code: String, status: Int, detail: String? = nil, revision: Int64? = nil,
+                limit: String? = nil, current: Int? = nil, max: Int? = nil) {
         self.code = code; self.status = status; self.detail = detail; self.revision = revision
+        self.limit = limit; self.current = current; self.max = max
     }
 }
 
@@ -200,6 +211,8 @@ public enum RelayErrorCode: String {
     case staleRevision = "stale_revision"
     /// 승인·역할: 서명·서명자 규칙 위반(`detail` 에 사유 — registrar 아님, 마지막 registrar 등).
     case approvalRejected = "approval_rejected"
+    /// 승인: 후보 형태(키·지문·중복 id) 오류, 또는 `limit`·`current`·`max` 가 함께 오면 정책 크기 한도(#1054).
+    case badCandidate = "bad_candidate"
     /// #715 room-order v1: `PUT /v2/me/room-order` 의 `base_revision` 이 현재와 다르다(본문 = 서버 현재 값 → `RoomOrderPutResult.conflict`).
     case revisionConflict = "revision_conflict"
     /// #715: `rooms` 에 같은 방이 두 번.

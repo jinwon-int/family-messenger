@@ -17,6 +17,17 @@ class StringsTest {
         assertNull(Strings.candidateTimes(null, null))
     }
 
+    @Test fun candidateLimitNamesTheLimit() {
+        // #1054: 승인 400 bad_candidate + limit — 웹 strings.candidates.limit · iOS Strings.candidateLimit 과 같은 문장.
+        assertEquals("가족 전체 기기 수가 한도(최대 48대)에 닿아 승인하지 못했습니다. 쓰지 않는 기기를 정리해 달라고 운영자에게 요청하세요.",
+            Strings.candidateLimit("active_devices", 48))
+        assertEquals("한 사람이 쓸 수 있는 기기 수(최대 6대)가 다 차서 승인하지 못했습니다. 쓰지 않는 기기를 폐기해 달라고 운영자에게 요청하세요.",
+            Strings.candidateLimit("active_per_actor", 6))
+        assertEquals("기기 기록 수가 한도(최대 96건)에 닿아 승인하지 못했습니다. 운영자에게 알려 주세요.", Strings.candidateLimit("device_records", 96))
+        assertEquals("릴레이의 기기 한도(policy_bytes, 최대 65536)에 닿아 승인하지 못했습니다. 운영자에게 알려 주세요.",
+            Strings.candidateLimit("policy_bytes", 65536))
+    }
+
     @Test fun fingerprintRowLabelAndApproveGate() {
         assertEquals("3번, 1a2b 3c4d, 맞춤 표시 안 됨", Strings.fingerprintRowLabel(3, "1a2b 3c4d", ticked = false))
         assertEquals("3번, 1a2b 3c4d, 맞춤 표시 됨", Strings.fingerprintRowLabel(3, "1a2b 3c4d", ticked = true))

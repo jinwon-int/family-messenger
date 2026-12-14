@@ -33,7 +33,9 @@ import (
 //     201 {device_id, roles, approved_by, revision}.
 //
 // Error codes: 400 bad_request / bad_identifier / bad_candidate (shape, key,
-// fingerprint, unknown role, duplicate id), 403 subject_mismatch (someone
+// fingerprint, unknown role, duplicate id; a policy size limit also carries
+// `limit` = active_devices / active_per_actor / device_records with `current`
+// and `max`, #1054), 403 subject_mismatch (someone
 // else's device), 403 approval_rejected (signature or signer not allowed —
 // detail says why), 403 first_device_out_of_band (the subject has no active
 // device: E1 stays an operator ceremony until #574 D3), 409 stale_revision
@@ -207,7 +209,7 @@ func (s *relay) handleListCandidates(w http.ResponseWriter, req *http.Request) {
 // three quarters of their limit, derived so raising a limit moves its warning.
 const (
 	policyRevisionWarnAt = devicepolicy.MaxDevicePolicyRevisions * 3 / 4 // 192 of 256
-	activeDevicesWarnAt  = devicepolicy.MaxActiveDevicesTotal * 3 / 4    // 24 of 32
+	activeDevicesWarnAt  = devicepolicy.MaxActiveDevicesTotal * 3 / 4    // 36 of 48
 )
 
 // logPolicyHeadroom warns when the chain nears its revision or active-device
@@ -231,7 +233,10 @@ func logPolicyHeadroom(revision uint64, devices []devicepolicy.DeviceV4) {
 
 // policyFailure maps a devicepolicy error to the route's status and code.
 // A size-limit rejection is also logged (#421) — the 4xx body alone never
-// reaches the journal.
+// reaches the journal — and its 400 bad_candidate body carries the limit's
+// name, the refused count and the bound (#1054), counts only, so an app can
+// tell "the family is out of device slots" from a malformed candidate. The
+// code stays bad_candidate: apps that predate the fields read it as before.
 func (s *relay) policyFailure(w http.ResponseWriter, err error, current uint64) {
 	var limit *devicepolicy.LimitError
 	if errors.As(err, &limit) {
@@ -243,7 +248,11 @@ func (s *relay) policyFailure(w http.ResponseWriter, err error, current uint64) 
 	case errors.Is(err, devicepolicy.ErrDevicePolicyApproval):
 		s.fail(w, http.StatusForbidden, apiError{Error: "approval_rejected", Detail: err.Error()})
 	case errors.Is(err, devicepolicy.ErrDevicePolicyConfig):
-		s.fail(w, http.StatusBadRequest, apiError{Error: "bad_candidate", Detail: err.Error()})
+		body := apiError{Error: "bad_candidate", Detail: err.Error()}
+		if limit != nil {
+			body.Limit, body.Current, body.Max = limit.Limit, limit.Current, limit.Max
+		}
+		s.fail(w, http.StatusBadRequest, body)
 	default:
 		log.Printf("devices: policy: %v", err)
 		s.fail(w, http.StatusInternalServerError, apiError{Error: "device_policy_unavailable", Detail: "device policy chain unreadable; writes fail closed"})

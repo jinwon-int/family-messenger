@@ -266,6 +266,33 @@ final class SelfServiceFlowTests: XCTestCase {
         }
     }
 
+    /// #1054: 정책 크기 한도(400 bad_candidate + limit)는 한도 이름·개수가 실린 DevicePolicyRefusal 로 끝나고(화면 문구는
+    /// DeviceStringsTests — 이 파일은 Linux 스모크에도 복사되는데 Strings+Devices 는 복사되지 않는다), 기기는 오르지 않고 후보는 남는다.
+    func testApprovalOverTheActiveDeviceLimitCarriesTheLimit() async throws {
+        let clock = Clock()
+        let relay = InMemoryRelay()
+        relay.seedDevice("owner-iphone-abc123")
+        let model = makeModel(relay: relay, inner: relay, clock: clock)
+        await model.bootstrap(); model.login(.bearer("t"))
+        await model.refresh()
+        let key = String(repeating: "ab", count: 32)
+        _ = try await relay.postDeviceCandidate(DeviceCandidatePost(deviceId: "owner-pc-9", actor: "owner", signingKey: key, fingerprint: fp))
+        await model.refresh()
+        relay.activeDeviceLimit = 1   // 활성 1대로 이미 가득
+        do {
+            try await model.approveCandidate("owner-pc-9")
+            XCTFail("must be refused")
+        } catch let refusal as DevicePolicyRefusal {
+            XCTAssertEqual(refusal.code, "bad_candidate")
+            XCTAssertEqual(refusal.status, 400)
+            XCTAssertEqual(refusal.limit, "active_devices")
+            XCTAssertEqual(refusal.current, 2)
+            XCTAssertEqual(refusal.max, 1)
+        }
+        XCTAssertNil(relay.policyDevice("owner-pc-9"))
+        XCTAssertEqual(model.candidates.count, 1, "the candidate stays")
+    }
+
     // MARK: - 등록 기기 역할(E5)
 
     /// registrar 없는 actor: 활성 기기가 자기에게 부여(부트스트랩) → 마지막 registrar 라 해제 불가 → 형제에 부여 뒤 자기 해제.

@@ -107,6 +107,16 @@ export function approvalEvidence(args, signature, fingerprint, approvedBy) {
   return {...rest, signature, fingerprint, approved_by: approvedBy};
 }
 
+/**
+ * 승인의 400 bad_candidate 가 정책 크기 한도 때문이면(#1054, server/devices.go policyFailure) `{limit, current, max}` —
+ * 한도 이름(active_devices · active_per_actor · device_records)과 개수만. 한도가 아닌 거부·옛 릴레이(필드 없음)·깨진 값은 null.
+ */
+export function policyLimit(body) {
+  const limit = body?.limit, max = body?.max;
+  if (typeof limit !== 'string' || limit === '' || !Number.isSafeInteger(max) || max < 1) return null;
+  return {limit, current: Number.isSafeInteger(body.current) ? body.current : null, max};
+}
+
 /** 역할 목록에 registrar 를 넣거나 빼서 **완전한 정렬 목록**으로(서버 CanonicalRoles 와 같은 모양). */
 export function nextRoles(roles, grant) {
   const set = new Set(rolesOf({roles}));

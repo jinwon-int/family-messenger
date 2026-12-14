@@ -784,7 +784,11 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
                                 base = f.revision?.takeIf { it > 0L }?.toULong() ?: run { refreshMe(l); me?.policyRevision }
                                 continue
                             }
-                            candidateMessages[deviceId] = Strings.candidateRejected(f.detail.ifEmpty { "${f.status} ${f.code}" })
+                            // #1054: 정책 크기 한도면 어느 한도인지(400 bad_candidate + limit), 아니면 종전대로 detail.
+                            val limit = f.limit
+                            candidateMessages[deviceId] =
+                                if (f.status.toInt() == 400 && limit != null) Strings.candidateLimit(limit.name, limit.max.toInt())
+                                else Strings.candidateRejected(f.detail.ifEmpty { "${f.status} ${f.code}" })
                             return@withLock
                         }
                     }

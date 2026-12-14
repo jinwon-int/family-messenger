@@ -229,7 +229,9 @@ pub const WATCH_MAX_ROOMS: usize = 64;
 /// The relay's error envelope (server.go `apiError`): the code, plus the
 /// optional fields the self-service routes fill (#574): `detail` says why an
 /// approval was refused, `revision` carries the current policy revision on
-/// 409 `stale_revision`.
+/// 409 `stale_revision`, and a 400 `bad_candidate` refused by a device policy
+/// size limit names it in `limit` with the refused count `current` and the
+/// bound `max` (#1054).
 #[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ApiErrorBody {
     pub error: String,
@@ -237,6 +239,35 @@ pub struct ApiErrorBody {
     pub detail: String,
     #[serde(default)]
     pub revision: Option<i64>,
+    #[serde(default)]
+    pub limit: Option<String>,
+    #[serde(default)]
+    pub current: Option<i64>,
+    #[serde(default)]
+    pub max: Option<i64>,
+}
+
+impl ApiErrorBody {
+    /// The device policy size limit this refusal names (#1054), or `None`
+    /// when the envelope carries no limit, or a malformed one (an empty name,
+    /// a bound that is not a positive `u32`). A missing or out-of-range
+    /// `current` reads as 0.
+    pub fn policy_limit(&self) -> Option<PolicyLimit> {
+        let name = self.limit.as_ref().filter(|n| !n.is_empty())?;
+        let max = self.max.and_then(|m| u32::try_from(m).ok()).filter(|m| *m > 0)?;
+        let current = self.current.and_then(|c| u32::try_from(c).ok()).unwrap_or(0);
+        Some(PolicyLimit { name: name.clone(), current, max })
+    }
+}
+
+/// A device policy size limit on a 400 `bad_candidate` (#1054): which limit
+/// (`active_devices` / `active_per_actor` / `device_records`), the refused
+/// count and the bound — counts only, so an app can say which limit was hit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PolicyLimit {
+    pub name: String,
+    pub current: u32,
+    pub max: u32,
 }
 
 // ---- #574 device self-service (devices.go · me.go json tags) ----
@@ -357,15 +388,17 @@ pub struct PolicyCommitted {
 /// A self-service route's refusal, as a value: the client's next step is
 /// decided by the status and code (201 → wait for a sibling, 409
 /// `device_exists` → new id, 409 `stale_revision` → re-sign with `revision`,
-/// 403 `approval_rejected` → show `detail`, bare 404 → the relay has no
-/// self-service). `code`/`detail` are empty when the body was not the
-/// envelope (an old relay's `404 page not found`).
+/// 403 `approval_rejected` → show `detail`, 400 `bad_candidate` with a
+/// `limit` → say which device limit was hit (#1054), bare 404 → the relay has
+/// no self-service). `code`/`detail` are empty and `limit` is `None` when the
+/// body was not the envelope (an old relay's `404 page not found`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refusal {
     pub status: u16,
     pub code: String,
     pub detail: String,
     pub revision: Option<i64>,
+    pub limit: Option<PolicyLimit>,
 }
 
 /// Outcome of a self-service call: the parsed 2xx body, or the relay's
@@ -887,8 +920,11 @@ impl Client {
             return Ok(Answer::Ok(serde_json::from_slice(&resp.body)?));
         }
         Ok(Answer::Refused(match serde_json::from_slice::<ApiErrorBody>(&resp.body) {
-            Ok(body) => Refusal { status: resp.status, code: body.error, detail: body.detail, revision: body.revision },
-            Err(_) => Refusal { status: resp.status, code: String::new(), detail: String::new(), revision: None },
+            Ok(body) => {
+                let limit = body.policy_limit();
+                Refusal { status: resp.status, code: body.error, detail: body.detail, revision: body.revision, limit }
+            }
+            Err(_) => Refusal { status: resp.status, code: String::new(), detail: String::new(), revision: None, limit: None },
         }))
     }
 
@@ -1233,6 +1269,27 @@ mod tests {
         );
     }
 
+    /// #1054: only a named limit with a positive `u32` bound is a limit; a
+    /// missing or out-of-range `current` reads as 0.
+    #[test]
+    fn policy_limit_reads_only_well_formed_limits() {
+        let body = |json: &str| serde_json::from_str::<ApiErrorBody>(json).expect("envelope");
+        assert_eq!(body(r#"{"error":"bad_candidate","limit":"active_per_actor","max":6}"#).policy_limit(),
+                   Some(PolicyLimit { name: "active_per_actor".into(), current: 0, max: 6 }));
+        assert_eq!(body(r#"{"error":"bad_candidate","limit":"active_devices","current":-3,"max":48}"#).policy_limit(),
+                   Some(PolicyLimit { name: "active_devices".into(), current: 0, max: 48 }));
+        for json in [
+            r#"{"error":"bad_candidate","detail":"device id already exists"}"#,
+            r#"{"error":"bad_candidate","limit":"","max":48}"#,
+            r#"{"error":"bad_candidate","limit":"active_devices"}"#,
+            r#"{"error":"bad_candidate","limit":"active_devices","max":0}"#,
+            r#"{"error":"bad_candidate","limit":"active_devices","max":-1}"#,
+            r#"{"error":"bad_candidate","limit":"active_devices","max":4294967296}"#,
+        ] {
+            assert_eq!(body(json).policy_limit(), None, "{json}");
+        }
+    }
+
     /// Refusals are values: the envelope's code, `detail` and `revision` ride
     /// along; a bare 404 (old relay) is a refusal with an empty code.
     #[test]
@@ -1247,7 +1304,17 @@ mod tests {
         assert!(request.ends_with(
             r#"{"device_id":"owner-android-1","actor":"owner","subject":"person-owner","signing_key":"aa","base_revision":3,"signature":"ee","fingerprint":"ff","approved_by":"owner-iphone"}"#
         ), "{request}");
-        assert_eq!(answer, Answer::Refused(Refusal { status: 409, code: "stale_revision".into(), detail: "revision moved".into(), revision: Some(5) }));
+        assert_eq!(answer, Answer::Refused(Refusal { status: 409, code: "stale_revision".into(), detail: "revision moved".into(), revision: Some(5), limit: None }));
+
+        // #1054: a device policy size limit rides along as counts; the code stays bad_candidate.
+        let (base, server) = serve_once(400, "Bad Request",
+            r#"{"error":"bad_candidate","detail":"too many active devices: 49 > 48","limit":"active_devices","current":49,"max":48}"#);
+        let answer = Client::with_access(&base, Access::None).post_approval(&evidence).expect("post");
+        server.join().expect("server thread");
+        assert_eq!(answer, Answer::Refused(Refusal {
+            status: 400, code: "bad_candidate".into(), detail: "too many active devices: 49 > 48".into(), revision: None,
+            limit: Some(PolicyLimit { name: "active_devices".into(), current: 49, max: 48 }),
+        }));
 
         let (base, server) = serve_once(403, "Forbidden", r#"{"error":"approval_rejected","detail":"approver is not a registrar"}"#);
         let roles = RolesEvidence {
@@ -1265,7 +1332,7 @@ mod tests {
         let answer = Client::with_access(&base, Access::None).list_candidates("owner-iphone").expect("list");
         let request = server.join().expect("server thread");
         assert!(request.starts_with("GET /v2/devices/candidates?device=owner-iphone HTTP/1.1\r\n"), "{request}");
-        assert_eq!(answer, Answer::Refused(Refusal { status: 404, code: String::new(), detail: String::new(), revision: None }));
+        assert_eq!(answer, Answer::Refused(Refusal { status: 404, code: String::new(), detail: String::new(), revision: None, limit: None }));
 
         let (base, server) = serve_once(201, "Created", r#"{"device_id":"owner-pc","roles":["registrar"],"approved_by":"owner-iphone","revision":4}"#);
         let answer = Client::with_access(&base, Access::None).post_roles(&roles).expect("post");

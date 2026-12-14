@@ -50,7 +50,9 @@ v1 `devices` 배열과의 차이는 #177 §3.1의 그것 하나: **actor당 기�
 
 actor당 활성 상한 4 → 6(2026-12-04): owner 4칸(iPhone·웹·Android 2대)이 다 차서 올렸다. **한 방향이다** — 어떤 actor든 활성 5번째 기기가 체인에 들어가면, 상한 4로 빌드된 릴레이·`native-devices`는 그 체인을 재생할 때 거부한다. 따라서 상한을 올린 판으로 **모든 릴레이 호스트(대기·복원 대상 포함)와 `native-devices`를 먼저 바꾼 뒤에만** 5번째 기기를 등록하고, 그 뒤로는 상한 4 시절의 롤백용 릴레이 바이너리로 되돌릴 수 없다.
 
-불변식(전부 체인 재생 시 강제): active ≤32기기(전 actor 합)·기록 총 ≤96(폐기 tombstone 포함 — #421: tombstone 은 id·키 재사용 금지와 `approved_by` 해석에 남아야 하지만 active 상한에서는 뺀다; 96개 최악 기록도 64 KiB 안), actor당 active ≤6, id·키 전역 유일,
+전체 활성 상한 32 → 48(2026-12-14, #1054): 활성 24/32에서 쉬는 기기가 1대뿐이라 정리로는 자리를 만들 수 없어 올렸다. 경고는 상한의 3/4(36)부터. **한 방향이다** — 활성 33번째 기기가 체인에 들어가면, 상한 32로 빌드된 릴레이·`native-devices`는 그 체인을 재생할 때 거부한다. 따라서 상한을 올린 판으로 **모든 릴레이 호스트(대기·복원 대상 포함)와 `native-devices`를 먼저 바꾼 뒤에만** 33번째 활성 기기를 등록하고, 그 뒤로는 상한 32 시절의 롤백용 릴레이 바이너리로 되돌릴 수 없다.
+
+불변식(전부 체인 재생 시 강제): active ≤48기기(전 actor 합)·기록 총 ≤96(폐기 tombstone 포함 — #421: tombstone 은 id·키 재사용 금지와 `approved_by` 해석에 남아야 하지만 active 상한에서는 뺀다; 96개 최악 기록도 64 KiB 안), actor당 active ≤6, id·키 전역 유일,
 fingerprint=key 해시 일치, `trusted` acceptance에는 `approved_by` 필수, 삭제·재활성
 불가, 불변 필드(id·actor·subject·key·fingerprint·acceptance) 변경 불가, `roles`는 활성
 기기에서만 바뀌고 폐기 시 비워진다.
@@ -91,7 +93,8 @@ fingerprint=key 해시 일치, `trusted` acceptance에는 `approved_by` 필수, 
 | `POST /v2/devices/approvals` | 승인 기기의 사람(JWT) | CLI `-add-device` 입력과 동일(`AddDeviceEvidence`) | 201 `{device_id, approved_by, revision}`; 후보 행 삭제 |
 | `POST /v2/devices/roles` | registrar의 사람(JWT) | `RolesEvidence` `{device_id, actor, roles, base_revision, signature[, approved_by]}` | 201 `{device_id, roles, approved_by, revision}` |
 
-오류: 400 `bad_request`/`bad_identifier`/`bad_candidate` · 403 `subject_mismatch`(증거·후보의 subject ≠ JWT) ·
+오류: 400 `bad_request`/`bad_identifier`/`bad_candidate`(정책 크기 한도에 걸렸으면 `limit`=`active_devices`·`active_per_actor`·`device_records`와
+`current`=거부된 수·`max`=한도가 함께 온다 — #1054, 개수만) · 403 `subject_mismatch`(증거·후보의 subject ≠ JWT) ·
 403 `device_subject_mismatch`(승인 기기·대상 기기가 호출자 소유 아님) · 403 `approval_rejected`(서명·서명자
 규칙 — `detail`에 이유: registrar 아님, 마지막 registrar 등) · 403 `first_device_out_of_band`(호출자에게
 활성 기기 없음) · 409 `device_exists` · 409 `stale_revision`(`revision`=현재; 재서명) · 500

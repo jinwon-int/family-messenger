@@ -49,11 +49,23 @@ extension Strings {
     static let siblingNotesTitle = "새 기기 초대"
     static let dismissNote = "지움"
 
+    /// 승인 400 bad_candidate + limit(#1054): 정책 크기 한도. 앱에는 기기 폐기 화면이 없어 운영자에게 정리를 부탁한다.
+    /// 웹 `strings.candidates.limit` · Android `Strings.candidateLimit` 과 같은 문장.
+    static func candidateLimit(_ limit: String, max: Int) -> String {
+        switch limit {
+        case "active_devices": return "가족 전체 기기 수가 한도(최대 \(max)대)에 닿아 승인하지 못했습니다. 쓰지 않는 기기를 정리해 달라고 운영자에게 요청하세요."
+        case "active_per_actor": return "한 사람이 쓸 수 있는 기기 수(최대 \(max)대)가 다 차서 승인하지 못했습니다. 쓰지 않는 기기를 폐기해 달라고 운영자에게 요청하세요."
+        case "device_records": return "기기 기록 수가 한도(최대 \(max)건)에 닿아 승인하지 못했습니다. 운영자에게 알려 주세요."
+        default: return "릴레이의 기기 한도(\(limit), 최대 \(max))에 닿아 승인하지 못했습니다. 운영자에게 알려 주세요."
+        }
+    }
+
     /// 승인·역할 실패를 사람이 읽을 문구로.
     static func selfServiceFailure(_ error: Error) -> String {
         switch error {
         case let refusal as DevicePolicyRefusal:
             if refusal.code == RelayErrorCode.staleRevision.rawValue { return "체인이 그사이 바뀌었습니다. 잠시 뒤 다시 시도하세요." }
+            if let limit = refusal.limit, let max = refusal.max { return candidateLimit(limit, max: max) }
             return "릴레이가 거부했습니다: \(refusal.detail ?? refusal.code)"
         case AppModel.SelfServiceError.fingerprintMismatch: return candidateMismatch
         case AppModel.SelfServiceError.baseRevisionUnknown: return "정책 revision 을 모릅니다(옛 릴레이거나 /v2/me 실패). 잠시 뒤 다시 시도하세요."

@@ -368,7 +368,7 @@ fn me_reports_the_subject_revision_and_my_devices_and_tolerates_an_old_relay() {
     let old = ok(phone.me(), "me on an old relay");
     assert_eq!(old, MlsMe { subject: SUBJECT.into(), policy_revision: None, devices: Vec::new() });
     let err = phone.post_candidate().expect("transport ok");
-    assert_eq!(err, MlsCandidatePost::Refused { refusal: MlsRefusal { status: 404, code: String::new(), detail: String::new(), revision: None } },
+    assert_eq!(err, MlsCandidatePost::Refused { refusal: MlsRefusal { status: 404, code: String::new(), detail: String::new(), revision: None, limit: None } },
                "a bare 404 is a refusal with an empty code (operator flow)");
     assert!(matches!(ok(phone.list_candidates(), "list on an old relay"), MlsCandidateList::Refused { refusal: MlsRefusal { status: 404, .. } }));
 }
