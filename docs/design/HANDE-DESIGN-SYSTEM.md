@@ -125,6 +125,7 @@
 - 목록 위치(열린 방·PageUp/PageDown 키 표시 행, #640): 같은 먹 선은 1.5 먹 테두리에 묻히므로 **안쪽 선으로 테두리만 2.5px**(다른 행 1.5, 레이아웃 이동 없음 · 막대·이중선 없음 — 오너 2026-11-01 "테두리만 구분"). 웹 열린 방은 면 `#EFE8DB`가 남아 키 위치와 구분. 밤은 크림 표시 그대로.
 - 세그먼트 선택 = 먹 면 + 종이 글자 + ✓. 링크 = 밑줄 600(색 대신). 진행 중·생각하는 중 = 점 애니메이션 대신 **정지 글자**.
 - 내 말풍선 = 먹 면 + 종이 글자, 연결되면 보냄 = 흰 면 + 점선, 전송 안 됨 = 흰 면 + 2px warn. 토스트 = 먹 면 + 종이 글자.
+- 떠 있는 「참여 요청」(Android `ExtendedFloatingActionButton`) = **흰 면 + 1.5 먹 선 + 먹 글자, 그림자 없음** — 늘 보이는 버튼이라 주황을 쓰지 않는다(주황은 보내기 · 답 쓰기, #1072). 밤은 불 면 그대로.
 
 ## B2. 한데 고유 UI 아이콘 세트 → `docs/design/icons/ui/`(14종 SVG + README·매핑표)
 24 뷰박스 · 선 1.6 둥근 끝 · `currentColor` · 역할색 채움 `data-role`(ember/ember-deep/person/agent/ink; 낮불은 agent 외 전부 먹). 불지기 = 사람 실루엣 + ◆ 불티(로봇 금지) · 지문 = 8행 묶음 모양(자물쇠·방패·생체지문 곡선 금지) · 자리 = 작은 불 + 점 5(크림·파랑 교대) · 덮어 두기 = 불 위 뚜껑.
@@ -147,7 +148,7 @@ iOS: `HandeIconView`(Core `SVGPathData`에 호(`A/a`) 지원 추가) · Android:
 | 배지(초대) | 점 10pt + 2px 바탕 테두리, **숫자 없음**(디자이너 제안 — 오너 결정 대기; 현재 iOS는 숫자) | 먹 점 |
 
 ## 3차-A. Android Material 3 관용구
-투명 TopAppBar 64(제목 왼쪽) · M3 버튼 48 알약 · `OutlinedTextField` 56 r14 떠 있는 라벨 12sp, 포커스 2dp `#FFD79A`, 오류 `isError`+supportingText `#F08A70` · `SingleChoiceSegmentedButtonRow` 40(선택 ✓ + 주황 22%) · `ListItem` 56 · `ExtendedFloatingActionButton` 56 r16 오른쪽 아래 16(iOS 가운데 알약의 짝; Android는 방 만들기가 없어 「참여 요청」) · 확인은 **`AlertDialog` r28, `surfaceContainerHigh #1C2136`**(바텀시트 없음) · edge-to-edge · 등록 완료 = Snackbar 「등록됐어요 — 불 곁으로 오세요」.
+투명 TopAppBar 64(제목 왼쪽) · M3 버튼 48 알약 · `OutlinedTextField` 56 r14 떠 있는 라벨 12sp, 포커스 2dp `#FFD79A`, 오류 `isError`+supportingText `#F08A70` · `SingleChoiceSegmentedButtonRow` 40(선택 ✓ + 주황 22%) · `ListItem` 56 · `ExtendedFloatingActionButton` 56 r16 오른쪽 아래 16(iOS 가운데 알약의 짝; Android는 방 만들기가 없어 「참여 요청」; 낮불은 먹 선 — B1) · 확인은 **`AlertDialog` r28, `surfaceContainerHigh #1C2136`**(바텀시트 없음) · edge-to-edge · 등록 완료 = Snackbar 「등록됐어요 — 불 곁으로 오세요」.
 Compose 인계: `primary`=ember · `secondary`=person · `tertiary`=agent · `surface`=bgTop · `surfaceContainer #202433` · `surfaceContainerHigh #1C2136` · `outline` `#FFBF78` 40% / `outlineVariant` 14% · `error`=warn · 타이포 displaySmall 32/titleLarge 22/bodyLarge 17/labelLarge 15/bodySmall 13 · 지문 Monospace 19 자간 .06em · Shapes 10/16/24/28. 디자이너 질문(surfaceContainer 채움) → **예**.
 그리지 않음(Android에 없음): 알림함·순서 편집·타닥타닥·전송 상태·오프닝·로그아웃·서버 바꾸기.
 
