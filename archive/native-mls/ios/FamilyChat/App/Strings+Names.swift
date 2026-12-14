@@ -6,7 +6,7 @@ import Foundation
 extension Strings {
     /// 에이전트 노드 이름(옛 봇 기기 `bot-<node>` 의 <node>, 새 봇 기기 `<node>-<suffix>` 의 actor) → Matrix 닉네임(한글 + 계정 마커).
     static let agentNames: [String: String] = [
-        "bangtong": "방통✳️", "daegyo": "대교✴️", "dungae": "등애✳️", "gongmyoung": "공명✴️",
+        "bangtong": "방통✳️", "daegyo": "대교✴️", "dungae": "등애🎭", "gongmyoung": "공명✴️",
         "gongyung": "공융✴️", "gwakga": "곽가✳️", "jingun": "진군✳️", "nosuk": "노숙✳️",
         "seoseo": "서서✴️", "sogyo": "소교✴️", "soonwook": "순욱✴️", "yukson": "육손✳️",
         "sanghyang": "상향✴️",  // 정인 전용 에이전트(플릿 밖 가족 노드, 2026-12-05)

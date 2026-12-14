@@ -13,7 +13,7 @@ export const DEVICE = /^[A-Za-z0-9_-]{1,64}$/;
  * 정본은 Matrix profile displayname(2026-10-21 실측). 바뀌면 iOS Strings.agentNames 와 함께 고친다.
  */
 export const agentNames = {
-  bangtong: '방통✳️', daegyo: '대교✴️', dungae: '등애✳️', gongmyoung: '공명✴️', gongyung: '공융✴️', gwakga: '곽가✳️',
+  bangtong: '방통✳️', daegyo: '대교✴️', dungae: '등애🎭', gongmyoung: '공명✴️', gongyung: '공융✴️', gwakga: '곽가✳️',
   jingun: '진군✳️', nosuk: '노숙✳️', seoseo: '서서✴️', sogyo: '소교✴️', soonwook: '순욱✴️', yukson: '육손✳️',
   sanghyang: '상향✴️', // 정인 전용 에이전트(플릿 밖 가족 노드, 2026-12-05) — 공융과 같은 계정
 };
@@ -115,7 +115,7 @@ export function roomLabel(room) {
 }
 
 /**
- * 보여 줄 이름: 사람은 「진원 · PC」(닉네임 + 기기 종류), 봇은 「등애✳️」(노드 닉네임, 🤖 접두 없음 — 2026-10-26 오너). 모르는 actor 는 그대로.
+ * 보여 줄 이름: 사람은 「진원 · PC」(닉네임 + 기기 종류), 봇은 「등애🎭」(노드 닉네임, 🤖 접두 없음 — 2026-10-26 오너). 모르는 actor 는 그대로.
  * 옛 봇 기기 `bot-<node>` 는 둘째 마디, 새 봇 기기 `<node>-<suffix>` 는 actor 가 노드 이름.
  * iOS AgentRoster.displayName + Strings.senderLabel 과 같은 결.
  */
