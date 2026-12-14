@@ -33,8 +33,11 @@ struct RoomView: View {
     @State private var showInvite = false
     /// 방별 알림(mute.go): `POST /mute` 실패 알림.
     @State private var muteFailed = false
-    @State private var pickedPhoto: PhotosPickerItem?
+    /// 「사진 보내기」 선택 창에서 고른 사진(여러 장, 누른 순서 — `PhotoBatch`). 받자마자 비운다.
+    @State private var pickedPhotos: [PhotosPickerItem] = []
     @State private var showPhotoPicker = false
+    /// 사진 여러 장을 보내는 중: (지금 몇 번째, 모두 몇 장). 한 장이면 nil — 종전 「첨부 준비 중…」.
+    @State private var photoBatchStep: (current: Int, total: Int)?
     @State private var showFileImporter = false
     @State private var showCamera = false // #947 「사진 찍기」
     /// 「선택해서 복사」 창에 띄울 글(말풍선 꾹 누르기 메뉴). 행이 아니라 방에 둔다 — lazy 행이 화면 밖으로 나가도 창이 닫히지 않게.
@@ -360,7 +363,8 @@ struct RoomView: View {
                 Text(error).font(.footnote).foregroundStyle(p.warn).lineLimit(2).padding(.horizontal)
             }
             if attachBusy {
-                Text(Strings.attachPreparing).font(.footnote).foregroundStyle(p.inkDim).padding(.horizontal)
+                Text(photoBatchStep.map { Strings.attachPhotosProgress($0.current, $0.total) } ?? Strings.attachPreparing)
+                    .font(.footnote).foregroundStyle(p.inkDim).padding(.horizontal)
             }
             if let halted = haltedReason {
                 // 디자인 2차 2f: 입력창 자리를 안내 상자로 교체 — 장작 아이콘 + 한 문장 이유 + 운영자 안내 + 작은 주황 링크(보고·지우기·다시 참여 준비).
@@ -410,14 +414,16 @@ struct RoomView: View {
         .sheet(isPresented: $showInvite) { InviteView(room: room).environmentObject(model) }
         .alert(Strings.muteFailed, isPresented: $muteFailed) { Button(Strings.close, role: .cancel) {} }
         .sheet(item: $selecting) { SelectableTextSheet(text: $0.text, focusText: $0.fromKeyboard, onKeyNote: { model.noteKey($0) }) }
-        .photosPicker(isPresented: $showPhotoPicker, selection: $pickedPhoto, matching: .images)
+        // 여러 장 선택(최대 `PhotoBatch.maxCount`) · `.ordered` = 누른 순서대로 번호가 붙고 그 순서로 보낸다.
+        .photosPicker(isPresented: $showPhotoPicker, selection: $pickedPhotos, maxSelectionCount: PhotoBatch.maxCount,
+                      selectionBehavior: .ordered, matching: .images)
         .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.data]) { result in
             Task { await sendFile(result) }
         }
-        .onChange(of: pickedPhoto) { item in
-            guard let item else { return }
-            pickedPhoto = nil
-            Task { await sendPhoto(item) }
+        .onChange(of: pickedPhotos) { items in
+            guard !items.isEmpty else { return }
+            pickedPhotos = []   // 다음에 열 때 지난 선택이 남아 있지 않게
+            Task { await sendPhotos(items) }
         }
         // #947: 시스템 카메라는 전체 화면으로(시트로 띄우면 셔터 아래가 잘린다).
         .fullScreenCover(isPresented: $showCamera) {
@@ -1271,12 +1277,17 @@ struct RoomView: View {
         model.rooms.first { $0.room == room }?.haltedReason
     }
 
-    private func sendPhoto(_ item: PhotosPickerItem) async {
+    /// 고른 사진들을 누른 순서대로 한 장씩(`PhotoBatch`). 실패 안내는 다 보낸 뒤 한 번 — 한 장이면 종전 문구 그대로.
+    private func sendPhotos(_ items: [PhotosPickerItem]) async {
         attachBusy = true
-        defer { attachBusy = false }
-        guard let raw = try? await item.loadTransferable(type: Data.self) else { model.noteError(Strings.attachPhotoUnreadable); return }
-        guard let prepared = AttachmentPreparer.preparePhoto(raw) else { model.noteError(Strings.attachmentTooLarge(raw.count)); return }
-        await model.sendAttachment(room: room, data: prepared)
+        defer { attachBusy = false; photoBatchStep = nil }
+        let report = await PhotoBatch.send(
+            items,
+            load: { try? await $0.loadTransferable(type: Data.self) },
+            prepare: { AttachmentPreparer.preparePhoto($0) },
+            send: { _ = await model.sendAttachment(room: room, data: $0) },
+            progress: { current in if items.count > 1 { photoBatchStep = (current, items.count) } })
+        if let message = report.message { model.noteError(message) }
     }
 
     /// #974: 「사진 찍기」 — 키보드를 먼저 닫고 카메라를 띄운다.

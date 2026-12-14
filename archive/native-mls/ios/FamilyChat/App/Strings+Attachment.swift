@@ -11,6 +11,19 @@ extension Strings {
     static let attachCameraUnreadable = "찍은 사진을 읽지 못했습니다. 다시 찍어 주세요."
     static let attachPreparing = "첨부 준비 중…"
     static let attachPhotoUnreadable = "사진을 읽지 못했습니다. 다른 사진을 골라 주세요."
+    /// 「사진 보내기」 여러 장(`PhotoBatch`): 보내는 동안 작성창 위 한 줄.
+    static func attachPhotosProgress(_ current: Int, _ total: Int) -> String { "사진 보내는 중 \(current)/\(total)…" }
+    /// 여러 장 중 일부(또는 전부)를 보내지 못했다 — 다 끝난 뒤 한 번. 한 장만 골랐으면 종전 문구(attachPhotoUnreadable · attachmentTooLarge).
+    static func attachPhotosSkipped(total: Int, unreadable: Int, tooLarge: Int) -> String {
+        var reasons: [String] = []
+        if unreadable > 0 { reasons.append("읽지 못함 \(unreadable)장") }
+        if tooLarge > 0 { reasons.append("한도 초과 \(tooLarge)장") }
+        let why = reasons.joined(separator: " · ")
+        let failed = unreadable + tooLarge
+        return failed >= total
+            ? "고른 사진 \(total)장을 모두 보내지 못했습니다(\(why))."
+            : "고른 사진 \(total)장 중 \(failed)장은 보내지 못했습니다(\(why)). 나머지는 보냈습니다."
+    }
     static let attachFileUnreadable = "파일을 읽지 못했습니다."
     static let attachmentImage = "사진"
     /// 분리 첨부 file-v2(#499)를 받거나 열지 못했다(만료·권한·변조·네트워크) — 웹 `fileV2Failed` 와 같은 뜻.

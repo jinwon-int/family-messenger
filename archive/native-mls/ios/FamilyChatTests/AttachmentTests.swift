@@ -255,4 +255,56 @@ final class AttachmentTests: XCTestCase {
         XCTAssertEqual(withPage, cg.bytesPerRow * cg.height, "first page bitmap bytes")
         XCTAssertGreaterThanOrEqual(withPage, width * height * 4, "RGBA")
     }
+
+    // MARK: - 「사진 보내기」 여러 장(PhotoBatch, 오너 요청 2026-12-14)
+
+    func testPhotoBatchLimitMatchesTheShareExtension() {
+        XCTAssertEqual(PhotoBatch.maxCount, ShareHandoff.maxAttachments)
+        XCTAssertEqual(PhotoBatch.maxCount, 10)
+    }
+
+    /// 누른 순서대로 한 장씩: 못 읽은 장·한도를 넘은 장은 건너뛰고 나머지는 보낸다. 안내는 끝난 뒤 한 번(요약 문구).
+    func testPhotoBatchSendsInPickedOrderAndSkipsFailures() async {
+        let bytes = (1...4).map { Data(repeating: UInt8($0), count: $0 * 10) }
+        var sent: [Data] = []
+        var steps: [Int] = []
+        let report = await PhotoBatch.send(
+            Array(0..<4),
+            load: { $0 == 1 ? nil : bytes[$0] },              // 둘째 장: 읽지 못함
+            prepare: { $0 == bytes[2] ? nil : $0 },            // 셋째 장: 줄여도 한도 초과
+            send: { sent.append($0) },
+            progress: { steps.append($0) })
+        XCTAssertEqual(sent, [bytes[0], bytes[3]], "the rest are sent, in the picked order")
+        XCTAssertEqual(steps, [1, 2, 3, 4])
+        XCTAssertEqual(report, PhotoBatch.Report(total: 4, unreadable: 1, tooLarge: [bytes[2].count]))
+        XCTAssertEqual(report.message, Strings.attachPhotosSkipped(total: 4, unreadable: 1, tooLarge: 1))
+        XCTAssertEqual(report.message, "고른 사진 4장 중 2장은 보내지 못했습니다(읽지 못함 1장 · 한도 초과 1장). 나머지는 보냈습니다.")
+    }
+
+    /// 한 장만 골랐으면 종전 단일 선택 문구 그대로. 모두 넘기면 안내 없음.
+    func testPhotoBatchMessages() {
+        XCTAssertNil(PhotoBatch.Report(total: 3).message)
+        XCTAssertEqual(PhotoBatch.Report(total: 1, unreadable: 1).message, Strings.attachPhotoUnreadable)
+        XCTAssertEqual(PhotoBatch.Report(total: 1, tooLarge: [123_456_789]).message, Strings.attachmentTooLarge(123_456_789))
+        XCTAssertEqual(PhotoBatch.Report(total: 2, unreadable: 2).message, "고른 사진 2장을 모두 보내지 못했습니다(읽지 못함 2장).")
+        XCTAssertEqual(PhotoBatch.Report(total: 3, tooLarge: [1]).message,
+                       "고른 사진 3장 중 1장은 보내지 못했습니다(한도 초과 1장). 나머지는 보냈습니다.")
+        XCTAssertEqual(Strings.attachPhotosProgress(2, 5), "사진 보내는 중 2/5…")
+    }
+
+    /// 실제 전송 경로(가짜 엔진 + 메모리 릴레이): 여러 장이 고른 순서대로 내 기록·릴레이에 하나씩 남는다.
+    func testPhotoBatchThroughTheModelKeepsThePickedOrder() async throws {
+        let (model, relay) = await readyModel()
+        let photos = (1...3).map { Self.jpegHead + Data(repeating: UInt8($0), count: 200 + $0) }
+        let report = await PhotoBatch.send(photos, load: { $0 }, prepare: { $0 },
+                                           send: { _ = await model.sendAttachment(room: "family", data: $0) })
+        XCTAssertNil(report.message)
+        XCTAssertNil(model.lastError)
+        let mine = model.messages(room: "family")
+        XCTAssertEqual(mine.count, 3)
+        XCTAssertEqual(mine.compactMap { model.attachment(room: "family", seq: $0.id) }, photos, "timeline order = picked order")
+        let page = try await relay.getEvents(room: "family", device: "mom-iphone-a1b2c3", after: 0, limit: 10, ack: nil)
+        XCTAssertEqual(page.events.count, 3)
+        XCTAssertTrue(page.events.allSatisfy { AttachmentFormat.isAttachment(clientId: $0.clientId) })
+    }
 }

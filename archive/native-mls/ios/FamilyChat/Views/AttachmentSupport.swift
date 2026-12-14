@@ -50,6 +50,47 @@ enum AttachmentPreparer {
     #endif
 }
 
+/// 「사진 보내기」 여러 장(오너 요청 2026-12-14): 선택 창에서 누른 순서대로 한 장씩 읽고 → 준비하고 → 보낸다.
+/// 한꺼번에 읽지 않는다(원본 사진 여러 장을 동시에 메모리에 올리지 않게). 보내기는 `AppModel` 의 직렬 줄을 타므로 순서도 그대로다.
+/// 한 장이 실패해도 나머지는 보낸다. 실패 안내는 다 끝난 뒤 한 번(`Report.message`) — 도중에 띄우면 다음 장의 성공 전송이
+/// `lastError` 를 지워 안내가 사라진다.
+@MainActor
+enum PhotoBatch {
+    /// 선택 창 상한 — 공유 확장의 첨부 합계(`ShareHandoff.maxAttachments`, Info.plist `…WithMaxCount`)와 같다.
+    static let maxCount = ShareHandoff.maxAttachments
+
+    struct Report: Equatable {
+        var total = 0
+        var unreadable = 0
+        /// 줄여도 한도를 넘은 사진의 원래 크기(바이트).
+        var tooLarge: [Int] = []
+
+        /// 끝난 뒤 띄울 안내(nil = 모두 보내기로 넘겼다). 한 장만 골랐으면 종전 단일 선택 문구 그대로.
+        var message: String? {
+            let failed = unreadable + tooLarge.count
+            guard failed > 0 else { return nil }
+            if total == 1 { return unreadable > 0 ? Strings.attachPhotoUnreadable : Strings.attachmentTooLarge(tooLarge[0]) }
+            return Strings.attachPhotosSkipped(total: total, unreadable: unreadable, tooLarge: tooLarge.count)
+        }
+    }
+
+    /// `progress(n)` 은 n 번째(1부터) 사진을 읽기 시작할 때 부른다.
+    static func send<Item>(_ items: [Item],
+                           load: (Item) async -> Data?,
+                           prepare: (Data) -> Data?,
+                           send: (Data) async -> Void,
+                           progress: (Int) -> Void = { _ in }) async -> Report {
+        var report = Report(total: items.count)
+        for (index, item) in items.enumerated() {
+            progress(index + 1)
+            guard let raw = await load(item) else { report.unreadable += 1; continue }
+            guard let prepared = prepare(raw) else { report.tooLarge.append(raw.count); continue }
+            await send(prepared)
+        }
+        return report
+    }
+}
+
 /// 받은 첨부를 공유 시트에 넘길 임시 파일(앱 전용 tmp, 보호 등급 기본). 이름은 `AttachmentFormat.exportName`(#851): 보낸 쪽 이름 힌트
 /// (file-v2 `name`)가 있으면 그 이름(내용과 확장자가 어긋나면 내용의 확장자를 덧붙인다), 없으면 웹과 같은 `attachment-<seq>.<ext>`.
 /// `record.body` 는 **내용으로 정한** MIME 이어야 한다(v1 = 수신 때 sniff, file-v2 = 복호화한 바이트를 sniff 한 표시용 행).
