@@ -43,9 +43,10 @@ jobs:
           changed="$(git diff --name-only "$base" HEAD)"
           printf 'changed files:\n%s\n' "$changed"
           # archive/ = the track itself; server/ + requirements = inputs of the trust-gate smokes;
-          # deploy/native-relay/build/ = the pinned relay build container (#243 2-d).
+          # deploy/native-relay/build/ = the pinned relay build container (#243 2-d);
+          # .github/actions/browser-test-tools/ = the browser tool install this job uses (#1047 A-5).
           # here-string, not a pipe: with pipefail, grep -q exiting early would SIGPIPE printf.
-          if grep -qE '^(archive/|server/|deploy/native-relay/build/|requirements-native-test\.txt$|\.github/workflows/native-mls\.yml$)' <<<"$changed"; then
+          if grep -qE '^(archive/|server/|deploy/native-relay/build/|requirements-native-test\.txt$|\.github/workflows/native-mls\.yml$|\.github/actions/browser-test-tools/)' <<<"$changed"; then
             echo "run=true" >> "$GITHUB_OUTPUT"; echo "native track touched → full run"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"; echo "no native track change → skip heavy steps"
@@ -196,9 +197,13 @@ jobs:
           key: ms-playwright-${{ runner.os }}-${{ hashFiles('requirements-native-test.txt') }}
       - name: Install browser test tools
         if: steps.scope.outputs.run == 'true'
-        run: |
-          python -m pip install -r requirements-native-test.txt
-          python -m playwright install --with-deps chromium
+        # Same bounded, retried install as native.yml / web.yml (#510, #1047 A-5). This job keeps its
+        # 25-minute budget (header) and normally runs 11–16 minutes, so the root-side apt bound is
+        # tighter here: a stalled first attempt plus a normal retry still fits in 10 minutes.
+        timeout-minutes: 10
+        uses: ./.github/actions/browser-test-tools
+        with:
+          deps-timeout-seconds: "240"
       - name: Memory-only two-context roundtrip
         if: steps.scope.outputs.run == 'true'
         run: python archive/native-mls/tests/native_mls_browser_smoke.py --bundle artifacts/mls-pkg
