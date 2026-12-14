@@ -1,5 +1,6 @@
 // §9-4 방 화면: `MessageStore` 타임라인 + 작성창 + 첨부(사진·파일 ≤256 KiB) + 초대(§12-E). 내 메시지 오른쪽, 상대 왼쪽에 보낸 기기·actor. 봇 배지는 L3 의 actor 판정 뒤.
 import SwiftUI
+import Photos
 import PhotosUI
 import UniformTypeIdentifiers
 import QuickLook
@@ -35,7 +36,10 @@ struct RoomView: View {
     @State private var muteFailed = false
     /// 「사진 보내기」 선택 창에서 고른 사진(여러 장, 누른 순서 — `PhotoBatch`). 받자마자 비운다.
     @State private var pickedPhotos: [PhotosPickerItem] = []
+    /// 종전 시스템 선택 창 — 사진 보관함 권한을 거절한 사람에게(`PhotoLibraryAccess.Route.system`).
     @State private var showPhotoPicker = false
+    /// 사진 보관함 선택 창(끌어서 여러 장 고르기, 오너 요청 2026-12-14) — 보관함 권한을 허용했거나 「선택한 사진만」.
+    @State private var showLibraryPicker = false
     /// 사진 여러 장을 보내는 중: (지금 몇 번째, 모두 몇 장). 한 장이면 nil — 종전 「첨부 준비 중…」.
     @State private var photoBatchStep: (current: Int, total: Int)?
     @State private var showFileImporter = false
@@ -431,6 +435,15 @@ struct RoomView: View {
             pickedPhotos = []   // 다음에 열 때 지난 선택이 남아 있지 않게
             Task { await sendPhotos(items) }
         }
+        // 사진 보관함 선택 창(끌어서 여러 장 고르기, 오너 요청 2026-12-14) — 고른 순서대로 한 장씩 보낸다(`PhotoBatch`).
+        .sheet(isPresented: $showLibraryPicker) {
+            PhotoLibraryPickerView(limit: PhotoBatch.maxCount, tint: UIColor(p.ember)) { assets in
+                showLibraryPicker = false
+                guard !assets.isEmpty else { return }
+                Task { await sendAssets(assets) }
+            }
+            .ignoresSafeArea()
+        }
         // #947: 시스템 카메라는 전체 화면으로(시트로 띄우면 셔터 아래가 잘린다).
         .fullScreenCover(isPresented: $showCamera) {
             CameraPicker(isPresented: $showCamera) { image in Task { await sendCapturedPhoto(image) } }
@@ -548,7 +561,7 @@ struct RoomView: View {
                 if CameraPicker.isAvailable {
                     Button { openCamera() } label: { Label(Strings.attachCamera, systemImage: "camera") }
                 }
-                Button { showPhotoPicker = true } label: { Label(Strings.attachPhoto, systemImage: "photo") }
+                Button { openPhotos() } label: { Label(Strings.attachPhoto, systemImage: "photo") }
                 Button { showFileImporter = true } label: { Label(Strings.attachFile, systemImage: "doc") }
             } label: {
                 Image(systemName: "plus").font(.title3.weight(.semibold)).foregroundStyle(p.ember)
@@ -1135,7 +1148,7 @@ struct RoomView: View {
     }
 
     private var keysBlocked: Bool {
-        navigator.path.last != room || showInvite || muteFailed || selecting != nil || showPhotoPicker || showFileImporter || showCamera
+        navigator.path.last != room || showInvite || muteFailed || selecting != nil || showPhotoPicker || showLibraryPicker || showFileImporter || showCamera
             || PhotoViewerPresence.active
     }
 
@@ -1303,17 +1316,45 @@ struct RoomView: View {
         model.rooms.first { $0.room == room }?.haltedReason
     }
 
-    /// 고른 사진들을 누른 순서대로 한 장씩(`PhotoBatch`). 실패 안내는 다 보낸 뒤 한 번 — 한 장이면 종전 문구 그대로.
+    /// 시스템 선택 창에서 고른 사진(보관함 권한을 거절한 경우).
     private func sendPhotos(_ items: [PhotosPickerItem]) async {
+        await sendPhotoBatch(items) { try? await $0.loadTransferable(type: Data.self) }
+    }
+
+    /// 보관함 선택 창에서 고른 사진 — 원본(iCloud 에만 있으면 받는다)을 한 장씩 읽는다.
+    private func sendAssets(_ assets: [PHAsset]) async {
+        await sendPhotoBatch(assets) { await PhotoLibraryLoader.data(for: $0) }
+    }
+
+    /// 고른 사진들을 고른 순서대로 한 장씩(`PhotoBatch`). 실패 안내는 다 보낸 뒤 한 번 — 한 장이면 종전 문구 그대로.
+    private func sendPhotoBatch<Item>(_ items: [Item], load: (Item) async -> Data?) async {
         attachBusy = true
         defer { attachBusy = false; photoBatchStep = nil }
         let report = await PhotoBatch.send(
             items,
-            load: { try? await $0.loadTransferable(type: Data.self) },
+            load: load,
             prepare: { AttachmentPreparer.preparePhoto($0) },
             send: { _ = await model.sendAttachment(room: room, data: $0) },
             progress: { current in if items.count > 1 { photoBatchStep = (current, items.count) } })
         if let message = report.message { model.noteError(message) }
+    }
+
+    /// 「사진 보내기」: 사진 보관함 권한으로 창을 고른다(`PhotoLibraryAccess`). 아직 묻지 않았으면 먼저 묻는다.
+    /// 시트가 뜨기 전에 키보드를 닫는다 — 키보드는 앱 화면보다 위 창이라 시트 아래쪽을 덮는다(「사진 찍기」 #974 와 같은 이유).
+    private func openPhotos() {
+        composerFocused = false
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        switch PhotoLibraryAccess.route(PhotoLibraryAccess.status) {
+        case .library:
+            DispatchQueue.main.async { showLibraryPicker = true }
+        case .system:
+            DispatchQueue.main.async { showPhotoPicker = true }
+        case .ask:
+            Task {
+                let status = await PhotoLibraryAccess.request()
+                if PhotoLibraryAccess.route(status) == .library { showLibraryPicker = true } else { showPhotoPicker = true }
+            }
+        }
     }
 
     /// #974: 「사진 찍기」 — 키보드를 먼저 닫고 카메라를 띄운다.

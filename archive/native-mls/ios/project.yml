@@ -71,10 +71,14 @@ targets:
             CFBundleURLSchemes: [hande]
         # #666 공유 시트 맨 윗줄 대화 추천: 앱이 기부하는 의도(`ShareSuggestionDonor.live`). 확장 쪽은 `IntentsSupported`.
         NSUserActivityTypes: [INSendMessageIntent]
-        # #862: 공유 시트의 「이미지 저장」(받은 사진 → 사진 앱)에 iOS 가 요구하는 사용 목적 문구. 추가 전용 권한이라 보관함을 읽지 않는다.
-        # 앱은 사진 보관함 API 를 직접 부르지 않는다 — 저장·공유는 `ShareLink` 뿐이고(Views/RoomView.swift), 이 키가 없으면 그 시트의
-        # 「이미지 저장」이 동작하지 않는다. 읽기 권한(NSPhotoLibraryUsageDescription)은 넣지 않는다 — 보낼 사진은 시스템 선택기로 고른다.
+        # #862: 공유 시트의 「이미지 저장」(받은 사진 → 사진 앱)에 iOS 가 요구하는 사용 목적 문구. 저장은 `ShareLink` 시트가 한다
+        # (Views/RoomView.swift) — 이 키가 없으면 그 시트의 「이미지 저장」이 동작하지 않는다.
         NSPhotoLibraryAddUsageDescription: "받은 사진을 사진 앱에 저장할 때만 사용합니다."
+        # 오너 결정 2026-12-14(「드래그 선택 창 착수」): 「사진 보내기」의 보관함 선택 창(끌어서 여러 장 고르기, Views/PhotoLibraryPicker.swift)이
+        # 보관함 사진을 기기 안에서 격자로 보여 준다 — 읽기 권한이다. 이 키가 없으면 권한을 묻는 순간 앱이 종료된다. 거절하면 종전 시스템 선택 창.
+        NSPhotoLibraryUsageDescription: "「사진 보내기」에서 보낼 사진을 고르는 화면에 사진을 보여 줄 때만 사용합니다. 고른 사진만 그 대화에 암호화해 보냅니다."
+        # 「선택한 사진만」 허용일 때 iOS 가 앱을 열 때마다 띄우는 「사진을 더 선택」 안내를 끈다 — 선택 창 위의 「사진 더 고르기」 버튼이 같은 일을 한다.
+        PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
         # #947: 작성창 「+」 → 「사진 찍기」(시스템 카메라 한 장 → 바로 첨부). 찍은 사진은 사진 보관함에 저장하지 않는다.
         NSCameraUsageDescription: "대화방에서 사진을 바로 찍어 보낼 때만 사용합니다. 찍은 사진은 그 대화에만 보내고 사진 앱에 저장하지 않습니다."
         # #911 후속: Siri·단축어 「목적지 찾기」가 목적지를 근처에서 먼저 찾을 때만(앱을 사용하는 동안). 위치는 MapKit 검색 범위로만 쓰고 서버로 보내지 않는다.
