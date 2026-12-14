@@ -16,6 +16,7 @@ import {attachmentOutbox, isAttachment} from './relay-attachments.js';
 import {isFileV2, parseDescriptor, decryptFile, safeFileName} from './file-v2.js';
 import {fileV2Outbox, sendsFileV2} from './file-v2-outbox.js';
 import {isStatusClient, staleStatusSeqs} from './status-v1.js';
+import {createSkipLogSummary} from './skip-log.js';
 import {strings} from './strings.js';
 import {actorOf, DEVICE} from './identity.js';
 
@@ -109,6 +110,8 @@ export function nextDeviceId(dev) {
  * @param {object} [deps.policy]  commit policy functions (injectable for tests)
  * @param {() => number} [deps.now]  clock for the typing throttle (injectable for tests)
  * @param {() => number} [deps.tick]  ms clock for the sync timing line (#978 PR0; performance.now in the browser, injectable for tests)
+ * @param {{note: Function, flush: Function}} [deps.skipLog]  #1064 shared 「지난 상태줄 … 넘김」 summary (skip-log.js); default: one per session
+ * log(text) lines carry no time — the receiver (app.js logLine) stamps them (#1064).
  */
 /** 입력중이 보일 때 그 방을 다시 보는 간격 — 릴레이 typing TTL(6 s, server policy TypingTTLSeconds) + 1 s. */
 export const TYPING_RECHECK_MS = 7000;
@@ -131,7 +134,7 @@ export const SYNC_METRICS_MIN_MS = 1000;
 const visibility = () => { const v = globalThis.document?.visibilityState; return v === 'hidden' ? true : v === 'visible' ? false : null; };
 
 export function createRoomSession({room, device, database, worker, relay, storage, on, policy = {parseStageReport, checkCommit, outerForCommit, resolveUncertainPending}, pollMs = 4000, setInterval: setI = globalThis.setInterval, clearInterval: clearI = globalThis.clearInterval, setTimeout: setT = globalThis.setTimeout, clearTimeout: clearT = globalThis.clearTimeout, now = Date.now,
-  tick = () => globalThis.performance?.now?.() ?? Date.now(), hidden = visibility}) {
+  tick = () => globalThis.performance?.now?.() ?? Date.now(), hidden = visibility, skipLog: sharedSkipLog = null}) {
   let typingTimer = null;   // #760 후속: 입력중 재확인 타이머(scheduleTypingRecheck)
     const S = {started: false, joined: false, pending: false,
     // #562: other devices the relay reports as typing (last GET /events `typing`, never this device). Not persisted.
@@ -164,7 +167,11 @@ export function createRoomSession({room, device, database, worker, relay, storag
   let attachments = null;
   let fileV2s = null;   // file-v2 송신 보관함(#499 3단계) — SEND_FILE_V2 또는 시험용 덮어쓰기일 때만 새 파일을 보낸다
   const stateKey = () => `hande:room:${room}:${device}:${database}`;
-  const log = (...parts) => on.log?.(`${clock(true)} ${parts.join(' ')}`);
+  // #1064: 시각은 받는 쪽(app.js logLine)이 붙인다 — 여기서도 붙이면 방에서 온 줄만 「14:38:14 14:38:14 …」처럼 두 번 찍혔다.
+  // device.js 와 같은 약속이다.
+  const log = (...parts) => on.log?.(parts.join(' '));
+  // #1064: 「지난 상태줄 … 넘김」은 1분에 한 줄로 묶는다(skip-log.js). app.js 는 모든 방이 같이 쓰는 것 하나를 넘긴다.
+  const skipLog = sharedSkipLog ?? createSkipLogSummary({log: line => log(line), now});
   const notify = (text, tone = 'info') => on.notice?.(text, tone);
   const changed = () => on.change?.();
 
@@ -462,7 +469,7 @@ export function createRoomSession({room, device, database, worker, relay, storag
         }
         await timed('ack', () => out.ack());
       }
-      if (skippedStatus > 0) log(`지난 상태줄 ${skippedStatus}건은 열지 않고 넘김`);
+      skipLog.note(room, skippedStatus);   // #1064: 0 이어도 부른다 — 창이 지난 남은 수를 내는 자리
       const tookMs = tick() - startedAt;
       if (body.events.length >= SYNC_METRICS_MIN_EVENTS || tookMs >= SYNC_METRICS_MIN_MS) {
         const partsMs = spent.decrypt + spent.history + spent.ack;

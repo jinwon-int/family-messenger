@@ -22,6 +22,7 @@ import {createRelay} from './relay.js';
 import {createPreviewSites} from './preview-sites.js';
 import {createIdentityStore, databaseFor, ROOM, IDENTITY_DATABASE, LOBBY_DATABASE, IDENTITY_UNLOCK_DATABASE, PASSPHRASE_IS_GENERATED} from './identity.js';
 import {createRoomSession, nextDeviceId, clock, WORKER} from './room.js';
+import {createSkipLogSummary} from './skip-log.js';
 import {createDevice, LOBBY_TARGET} from './device.js';
 import {createPreviewLoader} from './preview-loader.js';
 import {mediaDims} from './attachment-view.js';
@@ -105,6 +106,8 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
   const markerKey = () => `hande:fresh-marker:${IDENTITY_DATABASE}`;
   // console.info, not debug: DevTools hides debug by default and a field report then shows nothing (2026-10-19).
   const logLine = line => { app.logs.push(`${clock(true)} ${line}`); if (app.logs.length > 500) app.logs.shift(); console.info('[hande]', line); };
+  // #1064: 모든 방이 같이 쓰는 「지난 상태줄 … 넘김」 요약 — 앱 전체에서 1분에 한 줄.
+  const skipLog = createSkipLogSummary({log: logLine});
 
   // ---- rendering (coalesced); the phase is re-derived right before each paint ----
   let scheduled = false;
@@ -403,7 +406,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
       log: logLine,
       notice: (text, tone) => status(text, tone),
       synced: () => render(),
-    }});
+    }, skipLog});
   }
   /** Open (and remember) a room; `from`/`replace`/`startSeq` as room.js open(). */
   async function ensureRoom(roomId, opts = {}) {
@@ -1019,6 +1022,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
   }
   /** 🔔 시트의 「진단 기록 복사」: 최근 기록 200줄 + 기기·방 상태 요약을 클립보드로 — DevTools 없이 원인 보고(#535). */
   function copyDiagnostics() {
+    skipLog.flush({force: true});   // #1064: 아직 묶여 있는 건너뛴 수도 복사본에 들어가게
     const rooms = [...app.rooms.entries()].map(([id, R]) => { const S = R.session.state; return `${id}: joined=${S.joined} halted=${!!S.halted} relaySeq=${S.relaySeq} epoch=${S.epoch} pending=${S.pending}` +
       // #980: 멈춤 판정 — 방이 돌고 있는지(started·busy·live)와 멈춤 사유·seq·횟수.
       ` started=${!!S.started} busy=${!!S.busy} live=${!!S.live}` +
