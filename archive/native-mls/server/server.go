@@ -704,6 +704,11 @@ func (s *relay) routes() http.Handler {
 			// clients keep their local order.
 			mux.HandleFunc("GET "+roomOrderPath, s.handleGetRoomOrder)
 			mux.HandleFunc("PUT "+roomOrderPath, s.handlePutRoomOrder)
+			// Person nicknames (#1077, nickname.go): same condition — the
+			// actor written is the chain record of the JWT subject's device;
+			// an older relay is 404 and clients keep their built-in names.
+			mux.HandleFunc("PUT "+nicknamePath, s.handlePutNickname)
+			mux.HandleFunc("GET "+nicknamesPath, s.handleGetNicknames)
 		}
 	}
 	if s.staticRoot != nil {

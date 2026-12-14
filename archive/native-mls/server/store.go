@@ -199,6 +199,11 @@ CREATE TABLE IF NOT EXISTS actor_room_order (
 	revision   INTEGER NOT NULL,
 	updated_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS actor_nickname (
+	actor      TEXT PRIMARY KEY,
+	nickname   TEXT NOT NULL,
+	updated_at INTEGER NOT NULL
+);
 `
 
 func openStore(dataDir string) (*store, error) {

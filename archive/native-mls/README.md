@@ -81,6 +81,9 @@ Host로 추정하지 않고 운영자가 명시해야 켜진다(`-well-known-nam
 `{rooms, revision, updated_at}` · `PUT /v2/me/room-order {device, rooms, base_revision}` → 200(revision+1) 또는 409 `revision_conflict`
 (현재 값). 정책 체인 actor 단위 한 행(테이블 `actor_room_order`), `rooms` ≤ 64·식별자·중복 없음. 계약은 `server/DEVICES-V4.md`
 「대화방 순서는 actor 단위」.
+사람 닉네임(#1077 nickname v1, `server/nickname.go`, 같은 조건): `PUT /v2/me/nickname {device, nickname}` → 200 `{actor, nickname, updated_at}`
+(`""` = 지우기) · `GET /v2/nicknames?device=` → `{nicknames: {actor: 닉네임}, updated_at}`(가족 전체). 정책 체인 actor 단위 한 행(테이블
+`actor_nickname`), 1~20 코드포인트·제어/bidi/보이지 않는 문자 금지. 계약은 `server/DEVICES-V4.md` 「사람 닉네임은 actor 단위」.
 링크 미리보기(#683 2단계 → #690 계약 v2, `server/preview.go` + 사이트 레지스트리 `server/preview_sites.go`, 플래그 `-link-preview`
 기본 **off** — 끄면 세 라우트 모두 없어 404). 라우트 3개, 모두 다른 라우트와 같은 호출자 인증 뒤에 있다:
 `GET /v2/preview/sites` → `{"version":2,"sites":[{"id","name","hosts","preview"}]}`(`Cache-Control: private, max-age=3600`,
