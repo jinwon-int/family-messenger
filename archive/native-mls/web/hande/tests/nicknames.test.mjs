@@ -4,9 +4,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   NICKNAME_MAX, NICKNAME_PULL_INTERVAL_MS, NICKNAMES_KEY, nicknameProblem, nicknameCharForbidden, normalizeNickname, parseNicknames,
-  readNicknames, writeNicknames, nameTakenBy, createNicknameSync,
+  readNicknames, writeNicknames, nameTakenBy, createNicknameSync, NICKNAME_OWNERS_KEY, parseOwners, readNicknameOwners,
+  writeNicknameOwners, ownedBots,
 } from '../nicknames.js';
-import {setNicknames, currentNicknames, personName, participantName, displayName, agentNames} from '../strings.js';
+import {
+  setNicknames, currentNicknames, personName, participantName, displayName, agentNames, serviceNames, setNicknameOwners,
+  currentNicknameOwners, botName, botDefaultName, roomLabel,
+} from '../strings.js';
 import {memStorage} from './_fakes.mjs';
 
 // 보이지 않는 문자는 소스에 그대로 두지 않는다(편집기·리뷰에서 안 보인다) — 코드포인트로 만든다.
@@ -49,8 +53,8 @@ test('parseNicknames: 형식이 아닌 응답은 null, 규칙·actor 형식에 �
   assert.equal(parseNicknames({nicknames: []}), null);
   assert.equal(parseNicknames({nicknames: 'x'}), null);
   const parsed = parseNicknames({nicknames: {mom: '엄마', 'bad actor': '아빠', dad: `아빠${cp(0x202e)}`, kid: 3, jiyu: '지유🌱'}, updated_at: 42});
-  assert.deepEqual(parsed, {nicknames: {mom: '엄마', jiyu: '지유🌱'}, updatedAt: 42});
-  assert.deepEqual(parseNicknames({nicknames: {}}), {nicknames: {}, updatedAt: 0});
+  assert.deepEqual(parsed, {nicknames: {mom: '엄마', jiyu: '지유🌱'}, updatedAt: 42, owners: null});
+  assert.deepEqual(parseNicknames({nicknames: {}}), {nicknames: {}, updatedAt: 0, owners: null});
 });
 
 test('readNicknames/writeNicknames: 왕복, 없거나 깨진 값은 {}', () => {
@@ -207,4 +211,127 @@ test('participantName·displayName: 사람 기기는 닉네임(+기기 종류), 
     assert.equal(displayName('jingun-x1'), agentNames.jingun);
   } finally { setNicknames({}); }
   assert.equal(participantName('mom-iphone-1a2b'), 'mom');
+});
+
+// ---- v1.1: 봇 닉네임은 봇 주인이(릴레이 owners) ----
+
+test('parseOwners·parseNicknames.owners: 양쪽 actor 형식·자기 소유 아님만, 객체가 아니면 null', () => {
+  assert.equal(parseOwners(undefined), null);
+  assert.equal(parseOwners([]), null);
+  assert.deepEqual(parseOwners({dungae: 'owner', 'bad id': 'owner', sanghyang: 'jungin', x: 'x', y: 3, z: 'no owner'}),
+    {dungae: 'owner', sanghyang: 'jungin'});
+  const parsed = parseNicknames({nicknames: {dungae: '등애🎭'}, updated_at: 9, owners: {dungae: 'owner'}});
+  assert.deepEqual(parsed, {nicknames: {dungae: '등애🎭'}, updatedAt: 9, owners: {dungae: 'owner'}});
+  assert.deepEqual(parseNicknames({nicknames: {}, owners: 'x'}).owners, null);
+});
+
+test('readNicknameOwners/writeNicknameOwners·ownedBots: 왕복, 깨진 값은 {}, 주인별 정렬 목록', () => {
+  const storage = memStorage();
+  assert.deepEqual(readNicknameOwners(storage), {});
+  writeNicknameOwners(storage, {sogyo: 'owner', dungae: 'owner', sanghyang: 'jungin'});
+  assert.deepEqual(readNicknameOwners(storage), {sogyo: 'owner', dungae: 'owner', sanghyang: 'jungin'});
+  storage.setItem(NICKNAME_OWNERS_KEY, '{nope');
+  assert.deepEqual(readNicknameOwners(storage), {});
+  const owners = {sogyo: 'owner', dungae: 'owner', sanghyang: 'jungin'};
+  assert.deepEqual(ownedBots(owners, 'owner'), ['dungae', 'sogyo']);
+  assert.deepEqual(ownedBots(owners, 'jungin'), ['sanghyang']);
+  assert.deepEqual(ownedBots(owners, 'mom'), []);
+  assert.deepEqual(ownedBots(owners, null), []);
+});
+
+test('nameTakenBy: 봇 이름을 바꿀 때 그 봇의 고정 이름은 겹침이 아니다, 다른 봇 이름은 겹침', () => {
+  assert.equal(nameTakenBy(agentNames.dungae, 'dungae'), null);
+  assert.equal(nameTakenBy(agentNames.jingun, 'dungae'), agentNames.jingun);
+  assert.equal(nameTakenBy(serviceNames.card, 'card'), null);
+  assert.equal(nameTakenBy('엄마', 'dungae', {mom: '엄마'}), '엄마');
+});
+
+test('botName·personName·participantName·roomLabel: owners 에 있는 봇만 릴레이 닉네임, 없으면 고정 이름', () => {
+  try {
+    setNicknames({dungae: '등애🌊', jingun: '가짜 진군', card: '카드봇', mom: '엄마'});
+    // owners 없음(v1 릴레이): 봇은 모두 고정 이름
+    assert.equal(botName('dungae'), agentNames.dungae);
+    assert.equal(participantName('dungae-bot'), agentNames.dungae);
+    assert.equal(roomLabel('dungae'), agentNames.dungae);
+    assert.equal(personName('card'), serviceNames.card);
+    // owners 에 dungae·card 만
+    setNicknameOwners({dungae: 'owner', card: 'owner', sogyo: 'owner'});
+    assert.equal(botName('dungae'), '등애🌊');
+    assert.equal(participantName('dungae-bot'), '등애🌊');
+    assert.equal(displayName('dungae-bot'), '등애🌊');
+    assert.equal(roomLabel('dungae'), '등애🌊');
+    assert.equal(personName('card'), '카드봇');
+    assert.equal(botName('jingun'), agentNames.jingun);   // 주인 없는 봇의 값은 무시
+    assert.equal(botName('sogyo'), agentNames.sogyo);     // 주인은 있지만 아직 안 바꿈
+    assert.equal(botDefaultName('dungae'), agentNames.dungae);
+    assert.equal(botDefaultName('card'), serviceNames.card);
+    assert.equal(personName('mom'), '엄마');              // 사람은 그대로
+    assert.equal(roomLabel('family'), '🏠 가족');
+    assert.equal(roomLabel('constructor'), 'constructor');
+    assert.deepEqual(currentNicknameOwners(), {dungae: 'owner', card: 'owner', sogyo: 'owner'});
+  } finally { setNicknames({}); setNicknameOwners({}); }
+});
+
+function ownerHarness({responses = [], putOwned = []} = {}) {
+  const calls = [];
+  let table = {};
+  let owners = {};
+  let changes = 0;
+  const sync = createNicknameSync({
+    transport: {
+      get: async () => { calls.push(['get']); const r = responses.shift(); if (r instanceof Error) throw r; return r; },
+      put: async () => { throw new Error('unused'); },
+      putOwned: async (actor, nickname) => { calls.push(['putOwned', actor, nickname]); const r = putOwned.shift(); if (r instanceof Error) throw r; return r; },
+    },
+    getLocal: () => table, setLocal: (t) => { table = t; },
+    getOwners: () => owners, setOwners: (o) => { owners = o; },
+    onChange: () => { changes += 1; }, now: () => 1_000_000,
+  });
+  return {sync, calls, get table() { return table; }, get owners() { return owners; }, get changes() { return changes; }};
+}
+
+test('sync.pull: owners 를 채택 — owners 만 바뀌어도 onChange, owners 없는 응답(v1)은 {}', async () => {
+  const h = ownerHarness({responses: [
+    {status: 200, body: {nicknames: {}, updated_at: 0, owners: {dungae: 'owner'}}},
+    {status: 200, body: {nicknames: {}, updated_at: 0, owners: {dungae: 'owner'}}},
+    {status: 200, body: {nicknames: {}, updated_at: 0}},
+  ]});
+  assert.equal(await h.sync.pull({force: true}), 'adopted');
+  assert.deepEqual(h.owners, {dungae: 'owner'});
+  assert.equal(h.changes, 1);
+  assert.equal(await h.sync.pull({force: true}), 'same');
+  assert.equal(await h.sync.pull({force: true}), 'adopted');
+  assert.deepEqual(h.owners, {});
+  assert.equal(h.changes, 2);
+});
+
+test('sync.saveOwned: 200 이면 그 봇 actor 로 표를 고치고 "" 는 지운다 — 실패 이유 not-owner·unsupported·invalid·rejected·network', async () => {
+  const h = ownerHarness({putOwned: [
+    {status: 200, body: {actor: 'dungae', nickname: '등애🎭', updated_at: 7}},
+    {status: 200, body: {actor: 'dungae', nickname: '', updated_at: 8}},
+    {status: 403, body: {error: 'not_owner', detail: 'actor mom is not the owner of dungae'}},
+    {status: 404, body: null},
+    {status: 400, body: {error: 'bad_nickname', detail: 'leading or trailing space'}},
+    {status: 500, body: {error: 'actor_owners_unavailable'}},
+    {status: 200, body: {actor: 'sogyo', nickname: 'x', updated_at: 9}},
+    new Error('offline'),
+  ]});
+  assert.deepEqual(await h.sync.saveOwned('dungae', '등애🎭'), {ok: true, actor: 'dungae', nickname: '등애🎭'});
+  assert.deepEqual(h.table, {dungae: '등애🎭'});
+  assert.deepEqual(await h.sync.saveOwned('dungae', ''), {ok: true, actor: 'dungae', nickname: ''});
+  assert.deepEqual(h.table, {});
+  assert.equal((await h.sync.saveOwned('dungae', 'a')).reason, 'not-owner');
+  assert.equal((await h.sync.saveOwned('dungae', 'a')).reason, 'unsupported');
+  assert.equal(h.sync.disabled, false, '주인 경로 404 는 사람 닉네임 동기화를 끄지 않는다');
+  assert.equal((await h.sync.saveOwned('dungae', 'a')).reason, 'invalid');
+  assert.deepEqual(await h.sync.saveOwned('dungae', 'a'), {ok: false, reason: 'rejected', detail: '500 actor_owners_unavailable'});
+  assert.equal((await h.sync.saveOwned('dungae', 'a')).reason, 'rejected', '응답 actor 가 다르면 거절');
+  assert.equal((await h.sync.saveOwned('dungae', 'a')).reason, 'network');
+  assert.deepEqual(h.table, {});
+  assert.deepEqual(h.calls[0], ['putOwned', 'dungae', '등애🎭']);
+});
+
+test('sync.saveOwned: transport 에 putOwned 가 없으면 unsupported', async () => {
+  const sync = createNicknameSync({transport: {get: async () => ({status: 404}), put: async () => ({status: 404})}, getLocal: () => ({}), setLocal: () => {}});
+  assert.deepEqual(await sync.saveOwned('dungae', 'x'), {ok: false, reason: 'unsupported'});
 });

@@ -7,7 +7,7 @@ import {startApp} from '../app.js';
 import {REQUEST_TIMEOUT_MS} from '../relay.js';
 import {b64} from '../room.js';
 import {EXPECTED_WORKER_BUILD} from '../worker-bridge.js';
-import {strings, personName, setNicknames} from '../strings.js';
+import {strings, personName, setNicknames, botName, setNicknameOwners, agentNames} from '../strings.js';
 
 const ME = 'mom-web-aaaaaa';
 const utf8 = new TextEncoder();
@@ -849,4 +849,60 @@ test('#1077 닉네임: 옛 릴레이(404)면 설정은 「지원 안 함」, 저
   h.calls.findLast(c => c.name === 'openMenuSheet').model.items.find(i => i.label === strings.menu.settings).run();
   assert.deepEqual(h.calls.findLast(c => c.name === 'openSettingsSheet').model.nickname, {name: 'mom', supported: false});
   assert.equal(personName('owner'), '아빠곰');
+});
+
+test('#1077 v1.1 봇 닉네임: owners 를 받아 저장하고, 설정 「내 봇」 → 바꾸기는 검사 뒤 주인 경로로 PUT — 403 은 「주인만」 문구', async t => {
+  const puts = [];
+  let ownerAnswer = null;
+  const base = relayRoutes({listed: ['family'], events: {family: []}});
+  const net = fakeRelay((method, path) => {
+    if (method === 'GET' && path === `/v2/nicknames?device=${ME}`) {
+      return {status: 200, body: {nicknames: {dungae: '등애🌊', jingun: '가짜 진군'}, updated_at: 3, owners: {dungae: 'mom', sogyo: 'owner'}}};
+    }
+    if (method === 'PUT' && path === '/v2/actors/dungae/nickname') {
+      return ownerAnswer ?? {status: 200, body: {actor: 'dungae', nickname: puts.at(-1).body.nickname, updated_at: 4}};
+    }
+    return base(method, path);
+  });
+  const inner = net.fetch;
+  net.fetch = async (path, init = {}) => {
+    if (init.method === 'PUT' && path.startsWith('/v2/actors/')) puts.push({path, body: JSON.parse(init.body)});
+    return inner(path, init);
+  };
+  const dev = device([family()]);
+  t.after(() => { setNicknames({}); setNicknameOwners({}); });
+  withLocation(t);
+  const h = launch(t, {dev, net});
+  await until(() => dev.storage.getItem('hande:nickname-owners') !== null, '봇 주인 표 저장');
+  assert.deepEqual(JSON.parse(dev.storage.getItem('hande:nickname-owners')), {dungae: 'mom', sogyo: 'owner'});
+  assert.equal(botName('dungae'), '등애🌊', '주인이 정한 이름');
+  assert.equal(botName('jingun'), agentNames.jingun, '주인 없는 봇 값은 무시');
+
+  // 설정 → 「내 봇」: 내가(mom) 주인인 봇만.
+  h.shell().list.onOpenMenu();
+  h.calls.findLast(c => c.name === 'openMenuSheet').model.items.find(i => i.label === strings.menu.settings).run();
+  const settings = h.calls.findLast(c => c.name === 'openSettingsSheet').model;
+  assert.deepEqual(settings.bots, [{actor: 'dungae', name: '등애🌊'}]);
+  settings.onEditBot('dungae');
+  const sheet = h.calls.findLast(c => c.name === 'openNicknameSheet').model;
+  assert.equal(sheet.current, '등애🌊');
+  assert.equal(sheet.custom, true);
+  assert.equal(sheet.title, strings.nickname.botTitle(agentNames.dungae));
+  await assert.rejects(() => sheet.onSave('진군✳'), /다른 참여자의 이름/);
+  assert.equal(puts.length, 0);
+  // 그 봇의 고정 이름은 겹침이 아니다 — 저장: 주인 경로 PUT → 표·이름 바로 반영.
+  await sheet.onSave(agentNames.dungae);
+  assert.deepEqual(puts, [{path: '/v2/actors/dungae/nickname', body: {device: ME, nickname: agentNames.dungae}}]);
+  await sheet.onSave('등애🎭');
+  assert.equal(botName('dungae'), '등애🎭');
+  assert.equal(JSON.parse(dev.storage.getItem('hande:nicknames')).dungae, '등애🎭');
+  assert.ok(h.calls.some(c => c.name === 'setStatus' && c.model === strings.nickname.botSaved('등애🎭')));
+  // 되돌리기: "" → 고정 이름.
+  await sheet.onReset();
+  assert.deepEqual(puts.at(-1).body, {device: ME, nickname: ''});
+  assert.equal(botName('dungae'), agentNames.dungae);
+  // 주인이 바뀐 뒤(403 not_owner)는 시트 안 문구.
+  ownerAnswer = {status: 403, body: {error: 'not_owner', detail: 'actor mom is not the owner of dungae'}};
+  await assert.rejects(() => sheet.onSave('등애🌙'), {message: strings.nickname.notOwner});
+  assert.equal(botName('dungae'), agentNames.dungae);
 });

@@ -2022,6 +2022,19 @@ const sectionRow = (main, aside = null, attrs = {}) => el('div', { class: 'secti
  * 설정 「내 이름」(#1077): 지금 보이는 내 이름 + 「바꾸기」. 릴레이가 닉네임을 모르면(404) 버튼 대신 안내 한 줄.
  * @param {{name: string, supported: boolean}} nickname
  */
+/**
+ * 설정 「내 봇」(#1077 v1.1): 내가 주인인 봇(릴레이 owners)마다 지금 이름 + 「바꾸기」. 없으면 칸이 없다.
+ * @param {{actor: string, name: string}[]} bots
+ */
+function botsSection(close, bots, onEditBot) {
+  const t = strings.settings2;
+  return section(t.myBots, el('div', { class: 'section-card' },
+    ...bots.map(({ actor, name }) => sectionRow([el('strong', { 'data-testid': `bot-name-${actor}` }, name)],
+      el('button', { type: 'button', class: 'more', 'data-testid': `bot-edit-${actor}`, onclick: () => { close(); onEditBot(actor); } }, t.nicknameEdit),
+      { 'data-testid': `settings-bot-${actor}` })),
+    el('p', { class: 'hint nickname-hint' }, t.myBotsHint)));
+}
+
 function nicknameSection(dialog, close, nickname, onEditNickname) {
   const t = strings.settings2;
   const edit = nickname.supported && typeof onEditNickname === 'function'
@@ -2032,7 +2045,7 @@ function nicknameSection(dialog, close, nickname, onEditNickname) {
     el('p', { class: 'hint nickname-hint' }, nickname.supported ? t.nicknameHint : t.nicknameUnsupported)));
 }
 
-export function openSettingsSheet(root, { deviceId, actor, fingerprint, subject = null, origin = '', policyRevision = null, onCopyRegistration, onOpenApprove = null, onOpenDevices = null, onWipe, onClose, theme = null, onTheme = null, rescan = null, onRescan = null, nickname = null, onEditNickname = null }) {
+export function openSettingsSheet(root, { deviceId, actor, fingerprint, subject = null, origin = '', policyRevision = null, onCopyRegistration, onOpenApprove = null, onOpenDevices = null, onWipe, onClose, theme = null, onTheme = null, rescan = null, onRescan = null, nickname = null, onEditNickname = null, bots = [], onEditBot = null }) {
   const { dialog, close } = openSheet(root, { className: 'settings', labelledBy: 'settings-title', onClose });
   const t = strings.settings2;
   const operatorInfo = el('details', { class: 'operator-info' },
@@ -2050,6 +2063,7 @@ export function openSettingsSheet(root, { deviceId, actor, fingerprint, subject 
   setChildren(dialog,
     el('h2', { id: 'settings-title' }, strings.settings.title),
     nickname ? nicknameSection(dialog, close, nickname, onEditNickname) : null,
+    Array.isArray(bots) && bots.length && typeof onEditBot === 'function' ? botsSection(close, bots, onEditBot) : null,
     origin ? section(t.server, el('div', { class: 'section-card' }, sectionRow([el('span', {}, strings.settings.originLabel), el('code', { class: 'mono meta' }, origin)]))) : null,
     typeof onTheme === 'function' ? section(t.screen, el('div', { class: 'section-card padded' }, themeRow(theme ?? 'night', onTheme))) : null,
     section(t.thisDevice, el('div', { class: 'section-card' },
@@ -2107,8 +2121,9 @@ function openIdSheet(root, { className, title, hint, fieldLabel, fieldName, plac
 /**
  * 닉네임 바꾸기 시트(#1077). onSave(value) 는 저장하거나 이유 문구로 던진다(검사·저장은 app.js). custom 이면(지금 릴레이 닉네임이
  * 있으면) 「기본 이름으로 되돌리기」 — onReset() 도 같은 규칙. 성공하면 닫고 결과 문구는 app.js 가 상태줄에 띄운다.
+ * title·hint·placeholder 를 주면 그 문구로(v1.1 봇 이름 바꾸기 — 같은 시트), 안 주면 사람 닉네임 문구.
  */
-export function openNicknameSheet(root, { current = '', custom = false, onSave, onReset = null, onClose }) {
+export function openNicknameSheet(root, { current = '', custom = false, onSave, onReset = null, onClose, title = null, hint = null, placeholder = null }) {
   const n = strings.nickname;
   let sheet = null;
   const reset = custom && typeof onReset === 'function'
@@ -2123,7 +2138,7 @@ export function openNicknameSheet(root, { current = '', custom = false, onSave, 
     } }, n.reset)
     : null;
   sheet = openIdSheet(root, {
-    className: 'nickname', title: n.title, hint: n.hint, fieldLabel: n.field, fieldName: 'nickname', placeholder: n.placeholder,
+    className: 'nickname', title: title ?? n.title, hint: hint ?? n.hint, fieldLabel: n.field, fieldName: 'nickname', placeholder: placeholder ?? n.placeholder,
     defaultValue: custom ? current : '', pattern: null, submitLabel: n.save, busyLabel: n.busy,
     onSubmit: onSave, onClose, after: reset ? [reset] : [], testid: { input: 'nickname-input', submit: 'nickname-submit' },
   });

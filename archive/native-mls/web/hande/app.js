@@ -6,8 +6,8 @@
 // (owner actors join automatically, family devices accept with one tap — iOS
 // AppModel.discoverLobbyWelcomes / acceptInvite).
 import * as screens from './ui.js';
-import {strings, actorOf, displayName, isAgentDevice, isServiceDevice, isMine, isOneToOne, participantCount, roomLabel, previewLine, relativeTime, typingPeople, peopleNames, personName, setNicknames, currentNicknames} from './strings.js';
-import {createNicknameSync, readNicknames, writeNicknames, nicknameProblem, nameTakenBy} from './nicknames.js';
+import {strings, actorOf, displayName, isAgentDevice, isServiceDevice, isMine, isOneToOne, participantCount, roomLabel, previewLine, relativeTime, typingPeople, peopleNames, personName, setNicknames, setNicknameOwners, currentNicknameOwners, botName, botDefaultName, currentNicknames} from './strings.js';
+import {createNicknameSync, readNicknames, writeNicknames, readNicknameOwners, writeNicknameOwners, ownedBots, nicknameProblem, nameTakenBy} from './nicknames.js';
 import {splitSkills} from './agent-markdown.js';
 import {orderRooms, moveRoom, readRoomOrder, writeRoomOrder, createRoomOrderSync} from './room-order.js';
 import {fireLevel, recentMessageCount} from './icons.js';
@@ -103,11 +103,15 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
   });
   // nickname v1(#1077): 사람 닉네임은 릴레이 전체 공통. 지난번 받은 표로 먼저 그리고(오프라인 시작), 기기 ID 가 정해진 뒤 동기화를 만든다.
   setNicknames(readNicknames(storage));
+  setNicknameOwners(readNicknameOwners(storage)); // v1.1: 봇 주인 표 — 주인이 정한 봇 이름도 오프라인 시작부터
   let nicknameSync = null;
   const createNickSync = () => createNicknameSync({
-    transport: {get: () => relay.getNicknames(app.device), put: nickname => relay.putNickname(app.device, nickname)},
+    transport: {get: () => relay.getNicknames(app.device), put: nickname => relay.putNickname(app.device, nickname),
+      putOwned: (actor, nickname) => relay.putActorNickname(app.device, actor, nickname)},
     getLocal: currentNicknames,
     setLocal: table => { setNicknames(table); writeNicknames(storage, table); },
+    getOwners: currentNicknameOwners,
+    setOwners: table => { setNicknameOwners(table); writeNicknameOwners(storage, table); },
     onChange: () => { renameSenders(); render(); }, log: logLine,
   });
   /**
@@ -1167,7 +1171,34 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
       origin: location.host, policyRevision: app.me?.policy_revision ?? null, onCopyRegistration: () => copy(reg), onOpenApprove: openApprove, onOpenDevices: devicesView() ? openDevices : null, onWipe: confirmWipe, onClose: () => {},
       theme: theme ? theme.get() : null, onTheme: theme ? value => theme.set(value) : null,
       rescan: devicesView() ? !rescanOff(storage, app.device) : null, onRescan: on => { setRescanOff(storage, app.device, !on); logLine(`빠진 방 재탐색 ${on ? '켬' : '끔'}`); },
-      nickname: app.actor ? {name: personName(app.actor), supported: !nicknameSync?.disabled} : null, onEditNickname: openNickname});
+      nickname: app.actor ? {name: personName(app.actor), supported: !nicknameSync?.disabled} : null, onEditNickname: openNickname,
+      bots: nicknameSync && !nicknameSync.disabled ? ownedBots(currentNicknameOwners(), app.actor).map(actor => ({actor, name: botName(actor)})) : [],
+      onEditBot: openBotNickname});
+  }
+  /** #1077 v1.1: 내가 주인인 봇의 이름 바꾸기 — 사람 닉네임과 같은 시트·규칙, 겹침 검사의 「자기」는 그 봇. */
+  function openBotNickname(actor) {
+    if (!nicknameSync || !app.actor) return;
+    const custom = Object.hasOwn(currentNicknames(), actor);
+    const failure = r => r.reason === 'not-owner' ? strings.nickname.notOwner
+      : r.reason === 'unsupported' ? strings.nickname.unsupported
+        : r.reason === 'network' ? strings.nickname.network
+          : r.reason === 'invalid' ? strings.nickname.invalid(r.detail) : strings.nickname.rejected(r.detail);
+    ui.openNicknameSheet(root, {current: botName(actor), custom, onClose: () => {},
+      title: strings.nickname.botTitle(botDefaultName(actor)), hint: strings.nickname.botHint, placeholder: strings.nickname.botPlaceholder,
+      onSave: async value => {
+        const problem = nicknameProblem(value);
+        if (problem) throw new Error(strings.nickname.problem[problem]);
+        const taken = nameTakenBy(value, actor, currentNicknames());
+        if (taken) throw new Error(strings.nickname.taken(taken));
+        const r = await nicknameSync.saveOwned(actor, value);
+        if (!r.ok) throw new Error(failure(r));
+        status(strings.nickname.botSaved(value), 'ok');
+      },
+      onReset: async () => {
+        const r = await nicknameSync.saveOwned(actor, '');
+        if (!r.ok) throw new Error(failure(r));
+        status(strings.nickname.resetDone(botDefaultName(actor)), 'ok');
+      }});
   }
   /** #1077: 내 닉네임 바꾸기. 규칙·겹침 검사 뒤 PUT — 실패하면 시트 안에 이유를 보인다(던진 문구). */
   function openNickname() {

@@ -32,8 +32,10 @@ export const roomNames = { family: '🏠 가족', 'family-acc': '공명✴️', 
  */
 export const serviceNames = { card: '💳 카드 알림', fleet: '🔔 플릿 알림', bunjang: '⚡ 번개장터 알림', insta: '📷 인스타 알림' };
 /**
- * 릴레이 닉네임(#1077 nickname v1): 사람 actor → 그 사람이 앱에서 정한 이름. nicknames.js 의 동기화가 setNicknames 로 넣는다.
- * 사람에게만 쓴다 — 에이전트(agentNames)·알림 봇(serviceNames) actor 는 릴레이 값이 있어도 고정 이름 그대로.
+ * 릴레이 닉네임(#1077 nickname v1): actor → 앱에서 정한 이름. nicknames.js 의 동기화가 setNicknames 로 넣는다.
+ * 사람은 자기가 정한 값. 에이전트(agentNames)·알림 봇(serviceNames)은 **그 봇의 주인이 정한 값만** 쓴다(v1.1) — 릴레이 응답의
+ * `owners`(봇 actor → 주인 actor, setNicknameOwners)에 있는 actor 만. `owners` 가 없는 v1 릴레이에서는 봇이 스스로 넣은 값일 수
+ * 있으니 고정 이름 그대로(botName).
  */
 let nicknames = {};
 export function setNicknames(table) {
@@ -42,10 +44,31 @@ export function setNicknames(table) {
 export function currentNicknames() {
   return { ...nicknames };
 }
-/** 사람(또는 알림 봇) actor → 보여 줄 이름: 알림 봇은 고정 이름, 사람은 릴레이 닉네임 → 기본 표(peopleNames) → actor. */
+/** #1077 v1.1: 봇 actor → 주인 actor(릴레이 `owners`). 비어 있으면 봇 이름은 모두 고정 표. */
+let nicknameOwners = {};
+export function setNicknameOwners(table) {
+  nicknameOwners = table && typeof table === 'object' ? { ...table } : {};
+}
+export function currentNicknameOwners() {
+  return { ...nicknameOwners };
+}
+/** 봇의 기본 이름(고정 표): 에이전트 → 알림 봇 → actor. */
+export function botDefaultName(actor) {
+  const id = String(actor ?? '');
+  if (Object.hasOwn(agentNames, id)) return agentNames[id];
+  if (Object.hasOwn(serviceNames, id)) return serviceNames[id];
+  return id;
+}
+/** 봇 actor → 보여 줄 이름: 주인이 정한 릴레이 닉네임(owners 에 있을 때만) → 고정 표 → actor. */
+export function botName(actor) {
+  const id = String(actor ?? '');
+  if (Object.hasOwn(nicknameOwners, id) && Object.hasOwn(nicknames, id)) return nicknames[id];
+  return botDefaultName(id);
+}
+/** 사람(또는 알림 봇) actor → 보여 줄 이름: 알림 봇은 botName, 사람은 릴레이 닉네임 → 기본 표(peopleNames) → actor. */
 export function personName(actor) {
   const id = String(actor ?? '');
-  if (Object.hasOwn(serviceNames, id)) return serviceNames[id];
+  if (Object.hasOwn(serviceNames, id)) return botName(id);
   if (Object.hasOwn(nicknames, id)) return nicknames[id];
   if (Object.hasOwn(peopleNames, id)) return peopleNames[id];
   return id;
@@ -130,7 +153,8 @@ export function deviceKind(device) {
 /** 대화방 ID → 보여 줄 방 이름(Matrix 방 이름과 동일). 모르는 방은 ID 그대로. */
 export function roomLabel(room) {
   const id = String(room ?? '');
-  return roomNames[id] ?? agentNames[id] ?? id;
+  if (Object.hasOwn(roomNames, id)) return roomNames[id];
+  return Object.hasOwn(agentNames, id) ? botName(id) : id;
 }
 
 /**
@@ -154,7 +178,7 @@ export function participantName(device) {
   if (!text) return '';
   if (isAgentDevice(text)) {
     const node = agentNode(text);
-    return node ? agentNames[node] ?? node : '봇';
+    return node ? botName(node) : '봇';
   }
   return personName(actorOf(text));
 }
@@ -935,6 +959,9 @@ export const strings = {
     nicknameEdit: '바꾸기',
     nicknameHint: '가족 모두의 한데에 이 이름으로 보여요.',
     nicknameUnsupported: '이 서버는 아직 닉네임 바꾸기를 지원하지 않아요.',
+    // #1077 v1.1: 「내 봇」 칸 — 내가 주인인 봇(릴레이 owners)의 이름 바꾸기.
+    myBots: '내 봇',
+    myBotsHint: '내가 주인인 봇이에요. 바꾼 이름은 가족 모두의 한데에 보여요.',
   },
   // #1077 닉네임 바꾸기 시트. 규칙은 nicknames.js nicknameProblem(릴레이와 같은 규칙).
   nickname: {
@@ -960,6 +987,12 @@ export const strings = {
     network: '서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.',
     invalid: (detail) => `서버가 닉네임 형식을 받지 않았어요${detail ? `: ${detail}` : ''}.`,
     rejected: (detail) => `서버가 닉네임을 저장하지 않았어요${detail ? `: ${detail}` : ''}.`,
+    // #1077 v1.1: 봇 이름 바꾸기(주인만). 같은 시트를 봇 문구로 연다.
+    botTitle: (name) => `「${name}」 이름 바꾸기`,
+    botHint: '가족 모두의 한데에 이 봇이 이 이름으로 보여요. 1~20자, 한글·영문·이모지를 쓸 수 있어요. 봇의 영문 이름(actor)은 바뀌지 않습니다.',
+    botPlaceholder: '예: 등애🎭',
+    botSaved: (name) => `봇 이름을 「${name}」 이름으로 바꿨어요.`,
+    notOwner: '이 봇의 주인만 이름을 바꿀 수 있어요.',
   },
   // 알림함(2e): 카드 3상태 — 기본 / 수락하는 중(크림 점 3) / 실패(선 warn + 사람 말 1줄). 오른쪽 위 「기록 복사」.
   notify2: {

@@ -108,3 +108,41 @@ test('닉네임 시트: 닉네임이 있으면 지금 값이 채워지고 「기
   assert.equal(resets, 2);
   assert.equal(root.querySelector('dialog'), null);
 });
+
+test('설정 「내 봇」(v1.1): 내가 주인인 봇마다 이름과 「바꾸기」 — 누르면 설정을 닫고 onEditBot(actor), 없으면 칸이 없다', () => {
+  const root = dom.document.createElement('div');
+  dom.document.body.append(root);
+  const edited = [];
+  openSettingsSheet(root, settingsProps({bots: [{actor: 'dungae', name: '등애🎭'}, {actor: 'sogyo', name: '소교✴️'}], onEditBot: (a) => edited.push(a)}));
+  assert.ok(root.textContent.includes(strings.settings2.myBots));
+  assert.ok(root.textContent.includes(strings.settings2.myBotsHint));
+  assert.equal(byId(root, 'bot-name-dungae').textContent, '등애🎭');
+  assert.equal(byId(root, 'bot-name-sogyo').textContent, '소교✴️');
+  byId(root, 'bot-edit-sogyo').click();
+  assert.deepEqual(edited, ['sogyo']);
+  assert.equal(root.querySelector('dialog'), null, '설정 시트는 닫힌다');
+  root.replaceChildren();
+  openSettingsSheet(root, settingsProps({bots: [], onEditBot: () => {}}));
+  assert.ok(!root.textContent.includes(strings.settings2.myBots));
+  root.replaceChildren();
+  openSettingsSheet(root, settingsProps({bots: [{actor: 'dungae', name: '등애'}]}));
+  assert.equal(byId(root, 'settings-bot-dungae'), null, 'onEditBot 이 없으면 칸이 없다');
+});
+
+test('닉네임 시트(v1.1): title·hint·placeholder 를 주면 봇 문구로 — 저장은 같은 경로', async () => {
+  const root = dom.document.createElement('div');
+  dom.document.body.append(root);
+  const saved = [];
+  openNicknameSheet(root, {current: '등애🎭', custom: true, onClose: () => {}, onSave: async (v) => { saved.push(v); },
+    onReset: async () => {}, title: strings.nickname.botTitle('등애🎭'), hint: strings.nickname.botHint, placeholder: strings.nickname.botPlaceholder});
+  assert.ok(root.textContent.includes('「등애🎭」 이름 바꾸기'));
+  assert.ok(root.textContent.includes(strings.nickname.botHint));
+  assert.ok(byId(root, 'nickname-reset'), '주인이 정한 값이 있으면 되돌리기');
+  const input = byId(root, 'nickname-input');
+  assert.equal(input.getAttribute('value'), '등애🎭', '주인이 정한 지금 이름이 입력칸에');
+  assert.equal(input.getAttribute('placeholder'), strings.nickname.botPlaceholder);
+  input.value = ' 등애🌊 ';
+  submit(root.querySelector('dialog'));
+  await settle();
+  assert.deepEqual(saved, ['등애🌊']);
+});
