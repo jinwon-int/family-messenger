@@ -1,5 +1,6 @@
 // 설정 화면(#1047 B-2 1단계 — `Screens.kt` 에서 그대로 옮김, 동작 무변경). 앱바·알림 조각은 `ScreenChrome.kt`.
 //   「이 기기 지우기」 확인(`WipeConfirmDialog`)·정책 링크 열기(`openPolicy`)는 등록 대기·처음 설정도 같이 써서 `Screens.kt` 에 남는다(`internal`).
+// #1077 nickname v1: 맨 위 「내 이름」 칸 + 「닉네임 바꾸기」 대화상자(웹 설정 시트 「내 이름」 · `openNicknameSheet` 와 같은 말·같은 순서).
 package com.seoyoon_family.hande.ui
 
 import androidx.compose.foundation.background
@@ -15,6 +16,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -23,10 +26,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -38,6 +43,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,16 +56,26 @@ import com.seoyoon_family.hande.ui.theme.Chevron
 import com.seoyoon_family.hande.ui.theme.DangerButton
 import com.seoyoon_family.hande.ui.theme.DetailDisclosure
 import com.seoyoon_family.hande.ui.theme.HandeIcons
+import com.seoyoon_family.hande.ui.theme.HandeOutlinedField
 import com.seoyoon_family.hande.ui.theme.HandeSegmented
+import com.seoyoon_family.hande.ui.theme.LinkButton
 import com.seoyoon_family.hande.ui.theme.LocalHandeColors
+import com.seoyoon_family.hande.ui.theme.SecondaryButton
 import com.seoyoon_family.hande.ui.theme.SectionCard
 import com.seoyoon_family.hande.ui.theme.SectionHeader
 import com.seoyoon_family.hande.ui.theme.SectionRow
+import kotlinx.coroutines.launch
 
 // ---- 설정(2차-A §A5: 순서 = 자주 → 드물게 → 위험) ----
 
 /**
- * 설정(#584 Play 출시 → 2차-A 재배치): 서버(이름 · 모노 호스트; 「바꾸기」는 Android 에 서버 변경 동작이 없어 표시만) → 화면(밤/낮불 칩 + 힌트) →
+ * 설정 「내 이름」(#1077): `name` = 지금 보이는 내 이름(`AgentActors.personName` — 릴레이 닉네임 → 기본 표 → actor) ·
+ * `custom` = 릴레이에 내 닉네임이 있다(「기본 이름으로 되돌리기」를 보인다) · `supported` = 릴레이가 닉네임을 안다(404 전).
+ */
+data class MyNameUi(val name: String, val custom: Boolean, val supported: Boolean)
+
+/**
+ * 설정(#584 Play 출시 → 2차-A 재배치): (#1077 내 이름 — 닉네임 + 「바꾸기」) → 서버(이름 · 모노 호스트; 「바꾸기」는 Android 에 서버 변경 동작이 없어 표시만) → 화면(밤/낮불 칩 + 힌트) →
  * 이 기기(기기 ID + 「복사」 · 「운영자용 정보」 접힘: 지문·로비 키·키 보관·릴레이) → 기기 관리(「내 기기」, Ready 일 때만) → 위험 구역(「이 기기 지우기」 하나만, 확인 대화상자 →
  * `DeviceHub.wipeDevice`) → 정보(개인정보처리방침 · 데이터 삭제 안내 — `BuildConfig` 링크 · 버전 모노). 계정(로그아웃)·알림은 Android 에 없어 두지 않는다.
  * 계정 = CF Access 신원 + 릴레이 체인의 기기 기록이라 서버 쪽 폐기는 웹 안내로 요청한다(「자세히」에 정직하게 적는다).
@@ -72,6 +88,11 @@ fun SettingsScreen(
     relayHost: String? = null, onDevices: (() -> Unit)? = null, onSiblingRescan: ((Boolean) -> Unit)? = null,
     /** #833 「↑/↓ 키 이동」(하드웨어 키보드 대화 읽기). */
     arrowStep: HardwareKeys.ArrowScrollStep = HardwareKeys.ArrowScrollStep.STANDARD, onArrowStep: (HardwareKeys.ArrowScrollStep) -> Unit = {},
+    /** #1077 「내 이름」 — 이름(actor)이 없는 기기는 null(칸 없음). */
+    myName: MyNameUi? = null,
+    /** 「닉네임 바꾸기」 저장·되돌리기: 실패면 대화상자 안에 보일 문구, 됐으면 null. null 이면(세션 확인 전) 「바꾸기」 없음. */
+    onSaveNickname: (suspend (String) -> String?)? = null,
+    onResetNickname: (suspend () -> String?)? = null,
 ) {
     val colors = LocalHandeColors.current
     val context = LocalContext.current
@@ -80,6 +101,7 @@ fun SettingsScreen(
     var opsOpen by rememberSaveable { mutableStateOf(false) }
     var linkError by remember { mutableStateOf<String?>(null) }
     var toast by remember { mutableStateOf<String?>(null) }
+    var editingName by rememberSaveable { mutableStateOf(false) }
     val isDay = themeMode == HandeThemeMode.DAY
     Scaffold(
         containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground,
@@ -90,6 +112,26 @@ fun SettingsScreen(
             Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
+            // #1077 내 이름(웹 설정 시트 맨 위): 지금 보이는 내 이름 + 「바꾸기」. 릴레이가 닉네임을 모르면(404) 버튼 대신 안내 한 줄.
+            if (myName != null) {
+                val editable = myName.supported && onSaveNickname != null
+                Column {
+                    SectionHeader(Strings.settingsMyName)
+                    SectionCard {
+                        SectionRow(divider = false) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(Strings.nicknameLabel, color = colors.inkDim, fontSize = 13.sp)
+                                Text(myName.name, color = colors.ink, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (editable) LinkButton(Strings.nicknameEdit, onClick = { editingName = true })
+                        }
+                    }
+                    Text(
+                        if (myName.supported) Strings.nicknameRowHint else Strings.nicknameRowUnsupported,
+                        Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp), color = colors.inkDim, fontSize = 13.sp, lineHeight = 19.sp,
+                    )
+                }
+            }
             // 서버
             Column {
                 SectionHeader(Strings.settingsServer)
@@ -224,6 +266,71 @@ fun SettingsScreen(
         }
     }
     if (confirmWipe) WipeConfirmDialog(onConfirm = { confirmWipe = false; onWipe() }, onDismiss = { confirmWipe = false })
+    if (editingName && myName != null && onSaveNickname != null) {
+        NicknameDialog(
+            current = myName.name, custom = myName.custom, onSave = onSaveNickname,
+            onReset = if (myName.custom) onResetNickname else null, onDismiss = { editingName = false },
+        )
+    }
+}
+
+private enum class NicknameBusy { SAVE, RESET }
+
+/**
+ * 「닉네임 바꾸기」(#1077, 웹 `openNicknameSheet`): 안내 + 입력 칸(지금 릴레이 닉네임이 있으면 그 값, 없으면 빈 칸) + 「기본 이름으로 되돌리기」(`custom` 일 때만)
+ * + 「저장」/「취소」. 3차-A 관용구대로 바텀시트 대신 M3 `AlertDialog`(반경 28). 검사·저장은 허브(`DeviceHub.changeNickname`) — 실패하면 그 문구를
+ * 입력 칸 아래 오류로 보이고 대화상자는 남는다. 성공하면 닫고 결과 문구는 허브 알림 줄(Snackbar)이 띄운다. 도는 동안은 닫지 않는다.
+ */
+@Composable
+private fun NicknameDialog(
+    current: String, custom: Boolean, onSave: suspend (String) -> String?, onReset: (suspend () -> String?)?, onDismiss: () -> Unit,
+) {
+    val colors = LocalHandeColors.current
+    val scope = rememberCoroutineScope()
+    var value by rememberSaveable { mutableStateOf(if (custom) current else "") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf<NicknameBusy?>(null) }
+    fun perform(kind: NicknameBusy, action: suspend () -> String?) {
+        if (busy != null) return
+        busy = kind
+        error = null
+        scope.launch {
+            val failure = action()
+            busy = null
+            error = failure
+            if (failure == null) onDismiss()
+        }
+    }
+    val submit: () -> Unit = { perform(NicknameBusy.SAVE) { onSave(value) } }
+    val accent = ButtonDefaults.textButtonColors(contentColor = if (colors.isDay) colors.ink else colors.ember)
+    AlertDialog(
+        onDismissRequest = { if (busy == null) onDismiss() },
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        titleContentColor = colors.ink,
+        textContentColor = colors.inkDim,
+        title = { Text(Strings.nicknameTitle, fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(Strings.nicknameSheetHint, fontSize = 15.sp, lineHeight = 23.sp)
+                HandeOutlinedField(
+                    value, { value = it; error = null }, label = Strings.nicknameField, placeholder = Strings.nicknamePlaceholder,
+                    error = error, enabled = busy == null, onDone = submit,
+                )
+                if (onReset != null) {
+                    SecondaryButton(if (busy == NicknameBusy.RESET) Strings.nicknameResetBusy else Strings.nicknameReset, enabled = busy == null) {
+                        perform(NicknameBusy.RESET) { onReset() }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = submit, enabled = busy == null, colors = accent) { Text(if (busy == NicknameBusy.SAVE) Strings.nicknameBusy else Strings.nicknameSave) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = busy == null, colors = accent) { Text(Strings.cancel) }
+        },
+    )
 }
 
 /** 행 끝 open_in_new 18dp(밖에서 열리는 링크 — 정책 페이지). 장식이라 접근성 이름 없음(행 글자가 이름). */

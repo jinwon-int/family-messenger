@@ -6,6 +6,8 @@ import com.seoyoon_family.hande.core.AgentActors
 import com.seoyoon_family.hande.core.AgentChoices
 import com.seoyoon_family.hande.core.AppLogin
 import com.seoyoon_family.hande.core.HardwareKeys
+import com.seoyoon_family.hande.core.NicknameSync
+import com.seoyoon_family.hande.core.Nicknames
 import com.seoyoon_family.hande.core.RoomBoard
 
 object Strings {
@@ -416,6 +418,45 @@ object Strings {
     const val deleteDataGuide = "데이터 삭제 안내"
     const val versionShort = "버전"
     fun versionLine(name: String, code: Int) = "$name ($code)"
+
+    // ---- 사람 닉네임(#1077 nickname v1) — 웹 strings.js `settings2.myName…` · `nickname` 과 같은 말 ----
+    /** 설정 맨 위 「내 이름」 칸: 지금 보이는 내 이름 + 「바꾸기」. 릴레이가 닉네임을 모르면(404) 버튼 대신 안내 한 줄. */
+    const val settingsMyName = "내 이름"
+    const val nicknameLabel = "닉네임"
+    const val nicknameEdit = "바꾸기"
+    const val nicknameRowHint = "가족 모두의 한데에 이 이름으로 보여요."
+    const val nicknameRowUnsupported = "이 서버는 아직 닉네임 바꾸기를 지원하지 않아요."
+    /** 「닉네임 바꾸기」 대화상자(웹 시트). 규칙은 `core/Nicknames`(릴레이와 같은 규칙). */
+    const val nicknameTitle = "닉네임 바꾸기"
+    const val nicknameField = "닉네임"
+    const val nicknameSheetHint = "가족 모두의 한데(내 다른 기기 포함)에 이 이름으로 보여요. 1~20자, 한글·영문·이모지를 쓸 수 있어요. 영문 이름(actor)과 기기 ID 는 바뀌지 않습니다."
+    const val nicknamePlaceholder = "예: 엄마🍎"
+    const val nicknameSave = "저장"
+    const val nicknameBusy = "저장하는 중…"
+    const val nicknameReset = "기본 이름으로 되돌리기"
+    const val nicknameResetBusy = "되돌리는 중…"
+    fun nicknameSaved(name: String) = "닉네임을 「${name}」 이름으로 바꿨어요."
+    fun nicknameResetDone(name: String) = "기본 이름 「${name}」 이름으로 되돌렸어요."
+    fun nicknameProblem(problem: Nicknames.Problem): String = when (problem) {
+        Nicknames.Problem.EMPTY -> "닉네임을 입력하세요."
+        Nicknames.Problem.SPACE -> "앞뒤 공백은 쓸 수 없어요."
+        Nicknames.Problem.LONG -> "닉네임은 20자까지 쓸 수 있어요."
+        Nicknames.Problem.CHAR -> "쓸 수 없는 문자(제어 문자·글자 방향 바꿈·보이지 않는 문자)가 들어 있어요."
+        Nicknames.Problem.INVISIBLE -> "보이는 글자가 하나는 있어야 해요."
+    }
+    fun nicknameTaken(name: String) = "「${name}」은(는) 다른 참여자의 이름이에요 — 헷갈리지 않게 다른 이름을 골라 주세요."
+    const val nicknameUnsupported = "이 서버는 아직 닉네임 바꾸기를 지원하지 않아요. 운영자에게 릴레이 업데이트를 요청하세요."
+    const val nicknameNetwork = "서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+    fun nicknameInvalid(detail: String) = "서버가 닉네임 형식을 받지 않았어요${if (detail.isNotEmpty()) ": $detail" else ""}."
+    fun nicknameRejected(detail: String) = "서버가 닉네임을 저장하지 않았어요${if (detail.isNotEmpty()) ": $detail" else ""}."
+    /** 저장 실패 → 대화상자 안에 보일 문구(웹 app.js `failure`). 저장됐으면 null. */
+    fun nicknameFailure(result: NicknameSync.SaveResult): String? = when (result) {
+        is NicknameSync.SaveResult.Saved -> null
+        NicknameSync.SaveResult.Unsupported -> nicknameUnsupported
+        NicknameSync.SaveResult.Network -> nicknameNetwork
+        is NicknameSync.SaveResult.Invalid -> nicknameInvalid(result.detail)
+        is NicknameSync.SaveResult.Rejected -> nicknameRejected(result.detail)
+    }
 
     // ---- 한데 디자인 3차-A(2026-10-31, Android Material 3 관용구) · 2차-B 낮불 세부
     /** 등록되면 목록 위 M3 Snackbar 한 줄(허브의 `enrolledNow` 알림을 이 문구로 보인다). */

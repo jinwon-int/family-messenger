@@ -36,6 +36,8 @@ object PushNotifier {
         val manager = NotificationManagerCompat.from(context)
         ensureChannel(context)
         val (title, text) = when (notice) {
+            // #1077: 사람은 릴레이 닉네임 → 기본 표 → actor. 표는 허브가 만들어질 때 `Settings.nicknames` 캐시에서 채운 `AgentActors.nicknames`
+            // (FCM 깨움도 같은 프로세스 — `awaitPush` 가 허브를 먼저 만든다).
             is PushWake.Notice.Message -> AgentActors.displayName(notice.sender) to notice.text
             else -> Strings.pushGenericTitle to Strings.pushGenericBody
         }

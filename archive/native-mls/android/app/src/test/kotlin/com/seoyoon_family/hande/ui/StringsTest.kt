@@ -4,6 +4,8 @@ package com.seoyoon_family.hande.ui
 import com.seoyoon_family.hande.core.ActivityLine
 import com.seoyoon_family.hande.core.AgentChoices
 import com.seoyoon_family.hande.core.HardwareKeys
+import com.seoyoon_family.hande.core.NicknameSync
+import com.seoyoon_family.hande.core.Nicknames
 import com.seoyoon_family.hande.core.RoomBoard
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -47,6 +49,27 @@ class StringsTest {
     /** #913: 「직접 답변」 블록 라벨 — 웹 `strings.chat.directAnswerLabel` · iOS `Strings.directAnswerLabel` 과 같은 말. */
     @Test fun directAnswerLabel() {
         assertEquals("직접 답변", Strings.directAnswerLabel)
+    }
+
+    /** #1077 닉네임 — 웹 strings.js `nickname` · `settings2.myName…` 과 같은 말, 저장 실패 갈래는 웹 app.js `failure` 와 같다. */
+    @Test fun nicknameLines() {
+        assertEquals("내 이름", Strings.settingsMyName)
+        assertEquals("닉네임 바꾸기", Strings.nicknameTitle)
+        assertEquals("닉네임을 「엄마」 이름으로 바꿨어요.", Strings.nicknameSaved("엄마"))
+        assertEquals("기본 이름 「진원」 이름으로 되돌렸어요.", Strings.nicknameResetDone("진원"))
+        assertEquals("「진원」은(는) 다른 참여자의 이름이에요 — 헷갈리지 않게 다른 이름을 골라 주세요.", Strings.nicknameTaken("진원"))
+        assertEquals("닉네임을 입력하세요.", Strings.nicknameProblem(Nicknames.Problem.EMPTY))
+        assertEquals("닉네임은 20자까지 쓸 수 있어요.", Strings.nicknameProblem(Nicknames.Problem.LONG))
+        assertEquals("보이는 글자가 하나는 있어야 해요.", Strings.nicknameProblem(Nicknames.Problem.INVISIBLE))
+        assertNull(Strings.nicknameFailure(NicknameSync.SaveResult.Saved("mom", "엄마")))
+        assertEquals("이 서버는 아직 닉네임 바꾸기를 지원하지 않아요. 운영자에게 릴레이 업데이트를 요청하세요.",
+            Strings.nicknameFailure(NicknameSync.SaveResult.Unsupported))
+        assertEquals("서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.", Strings.nicknameFailure(NicknameSync.SaveResult.Network))
+        assertEquals("서버가 닉네임 형식을 받지 않았어요: forbidden character U+202E.",
+            Strings.nicknameFailure(NicknameSync.SaveResult.Invalid("forbidden character U+202E")))
+        assertEquals("서버가 닉네임 형식을 받지 않았어요.", Strings.nicknameFailure(NicknameSync.SaveResult.Invalid("")))
+        assertEquals("서버가 닉네임을 저장하지 않았어요: 403 device_subject_mismatch.",
+            Strings.nicknameFailure(NicknameSync.SaveResult.Rejected("403 device_subject_mismatch")))
     }
 
     /** #549 · #715 순서 편집 — iOS `Strings.orderUp`/`orderDown`/`orderPinTop` 와 같은 말. */

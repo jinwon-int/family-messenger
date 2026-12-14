@@ -63,6 +63,34 @@ class AgentActorsTest {
         assertEquals("", AgentActors.displayName(""))
     }
 
+    /** #1077 nickname v1: 사람은 릴레이 닉네임 → 기본 표 → actor, 에이전트·알림 봇은 릴레이 값이 있어도 고정 이름(웹 `personName`·`participantName`). */
+    @Test fun personNamePrecedence() {
+        val table = mapOf("owner" to "아빠곰", "mom" to "엄마🍎", "card" to "가짜 카드", "jingun" to "가짜 진군")
+        assertEquals("아빠곰", AgentActors.personName("owner", table), "기본 표 「진원」보다 닉네임")
+        assertEquals("엄마🍎", AgentActors.personName("mom", table))
+        assertEquals(AgentActors.PEOPLE.getValue("jungin"), AgentActors.personName("jungin", table), "닉네임이 없으면 기본 표")
+        assertEquals("dad", AgentActors.personName("dad", table), "둘 다 없으면 actor")
+        assertEquals(AgentActors.SERVICE_NAMES.getValue("card"), AgentActors.personName("card", table), "알림 봇은 릴레이 값을 쓰지 않는다")
+        assertEquals("엄마🍎", AgentActors.displayName("mom-iphone-1a2b3c", table))
+        assertEquals("아빠곰", AgentActors.displayName("owner-android-55f1ba", table))
+        assertEquals(AgentActors.NAMES.getValue("jingun"), AgentActors.displayName("jingun-x1", table), "에이전트 기기는 고정 이름")
+        assertEquals(AgentActors.SERVICE_NAMES.getValue("card"), AgentActors.displayName("card-bot", table))
+        assertEquals("mom", AgentActors.displayName("mom-iphone-1a2b3c", emptyMap()))
+    }
+
+    /** 표를 넘기지 않는 곳(알림 제목 `PushNotifier` · 답장 대상)은 허브가 넣은 프로세스 표를 쓴다. */
+    @Test fun displayNameDefaultsToTheProcessTable() {
+        try {
+            AgentActors.useNicknames(mapOf("mom" to "엄마"))
+            assertEquals("엄마", AgentActors.displayName("mom-android-aaaaaa"))
+            assertEquals("엄마", AgentActors.personName("mom"))
+            assertEquals("진원", AgentActors.displayName("owner-android-bbbbbb"))
+        } finally {
+            AgentActors.useNicknames(emptyMap())
+        }
+        assertEquals("mom", AgentActors.displayName("mom-android-aaaaaa"))
+    }
+
     // 방 이름 = iOS `Strings.roomNames`·웹 `roomNames` 와 같은 표(오너 2026-11-06: 「대화방명 닉네임도 아이폰이랑 맞춰줘」).
     @Test fun roomLabelMatchesIosAndWeb() {
         assertEquals("🏠 가족", AgentActors.roomLabel("family"))

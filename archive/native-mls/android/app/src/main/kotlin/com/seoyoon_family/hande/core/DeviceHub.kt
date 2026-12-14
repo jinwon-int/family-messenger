@@ -115,6 +115,13 @@ data class HubUi(
     val roomOrderSynced: Boolean = true,
     /** 설정 「빠진 방 다시 찾기」(#616, 기본 켜짐 — `Settings.siblingRescanOff`). */
     val siblingRescan: Boolean = true,
+    /**
+     * 사람 닉네임 표(#1077 — actor → 닉네임, `NicknameSync.table`). 화면은 이 값을 Compose 상태로 받아 보낸 이 이름을 다시 그린다
+     * (`AgentActors.displayName(device, table)`). 같은 표가 `AgentActors.nicknames` 에도 있다(화면 밖 — 알림 제목).
+     */
+    val nicknames: Map<String, String> = emptyMap(),
+    /** 릴레이가 닉네임을 아는가(#1077) — 옛 릴레이(404)면 false: 설정에 「바꾸기」 대신 「지원 안 함」 안내. */
+    val nicknameSupported: Boolean = true,
 )
 
 class DeviceHub(context: Context, val settings: Settings, private val sealer: KeystoreSealer) {
@@ -141,6 +148,22 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
     ).also { sync ->
         // 채택·이동 뒤 지금 목록을 새 순서로 다시 늘어놓는다(저장 순서에 없는 방의 기본 순서는 다음 틱의 `roomList` 가 바로잡는다).
         sync.onChange = { order -> _ui.update { ui -> ui.copy(rooms = RoomOrder.apply(ui.rooms, order) { r -> r.room }, roomOrderSynced = sync.synced) } }
+    }
+    /**
+     * 사람 닉네임(#1077 nickname v1): 가족 전체 표(`GET /v2/nicknames`)와 내 닉네임 저장(`PUT /v2/me/nickname`) — 규칙은 `NicknameSync`·`Nicknames`.
+     * 표는 `Settings.nicknames` 에 캐시해 오프라인 시작·FCM 깨움의 알림 제목(같은 프로세스 — `AgentActors.nicknames`)이 먼저 쓴다.
+     * 네트워크는 순서 동기화와 같은 `orderScope`(IO) · 같은 인증 헤더. GET·PUT 의 한 줄 실행은 `NicknameSync` 가 지킨다.
+     */
+    private val nicknameSync = NicknameSync(
+        store = settings, relayUrl = { settings.relayUrl }, device = { settings.deviceId },
+        http = ::orderHttp, now = { SystemClock.elapsedRealtime() }, log = { Log.i(TAG, it) },
+    ).also { sync ->
+        AgentActors.useNicknames(sync.table)
+        _ui.update { it.copy(nicknames = sync.table) }
+        sync.onChange = { table ->
+            AgentActors.useNicknames(table)
+            _ui.update { it.copy(nicknames = table, nicknameSupported = sync.supported) }
+        }
     }
     /**
      * 알림(#904 D): 이 기기의 FCM 등록 토큰을 릴레이에 올린다 — 규칙은 `PushRegistration`. 네트워크는 허브 mutex 밖 `pushScope` 에서
@@ -456,6 +479,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
         processSiblingInvites()
         _ui.update { it.copy(rooms = roomList(), connecting = connecting, roomOrderSynced = roomOrder.synced) }
         kickRoomOrder()
+        kickNicknames()
         kickPush()
         // #755: 다음 대기에 쓸 방별 커서 — 잠금 안에서 찍고, 대기는 잠금 밖에서 한다(보내기·화면 조작이 막히지 않게).
         watchTargets = rooms.values.filter { it.halted == null }.mapNotNull { h ->
@@ -562,6 +586,47 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
         }
     }
 
+    // ---- 사람 닉네임(#1077 nickname v1) ----
+
+    /** 준비 단계에서 60초가 지났으면(웹: 목록을 불러올 때마다, 최소 60초 간격) GET 을 IO 에 띄운다. 네트워크 없이 바로 돌아온다. */
+    private fun kickNicknames() {
+        if (!live() || !nicknameSync.isDue()) return
+        orderScope.launch {
+            nicknameSync.pull()
+            _ui.update { it.copy(nicknameSupported = nicknameSync.supported) }
+        }
+    }
+
+    /**
+     * 설정 「닉네임 바꾸기」 저장(웹 app.js `openNickname` 의 onSave 와 같은 순서): 앞뒤 공백 걷기 → 규칙(`Nicknames.problem`) →
+     * 겹침(`Nicknames.takenBy` — 에이전트·알림 봇·다른 사람 이름) → PUT. 실패면 시트 안에 보일 문구, 저장했으면 null(결과 문구는 알림 줄).
+     */
+    suspend fun changeNickname(input: String): String? {
+        val actor = settings.actor ?: return Strings.nicknameNetwork
+        val value = Nicknames.normalize(input)
+        Nicknames.problem(value)?.let { return Strings.nicknameProblem(it) }
+        Nicknames.takenBy(value, actor, nicknameSync.table)?.let { return Strings.nicknameTaken(it) }
+        Strings.nicknameFailure(saveNickname(value))?.let { return it }
+        notice(Strings.nicknameSaved(value))
+        return null
+    }
+
+    /** 「기본 이름으로 되돌리기」: `""` 를 보낸다(릴레이가 행을 지운다 → 기본 표 → actor). 실패면 시트 안에 보일 문구, 되돌렸으면 null. */
+    suspend fun resetNickname(): String? {
+        val actor = settings.actor ?: return Strings.nicknameNetwork
+        Strings.nicknameFailure(saveNickname(""))?.let { return it }
+        notice(Strings.nicknameResetDone(AgentActors.PEOPLE[actor] ?: actor))
+        return null
+    }
+
+    /** PUT 하나(IO). 세션 확인 전(#766 B)이면 보내지 않는다 — 연결 실패와 같은 안내. */
+    private suspend fun saveNickname(value: String): NicknameSync.SaveResult {
+        if (!live()) return NicknameSync.SaveResult.Network
+        val r = withContext(Dispatchers.IO) { nicknameSync.save(value) }
+        _ui.update { it.copy(nicknameSupported = nicknameSync.supported) }
+        return r
+    }
+
     // ---- 알림(#904 D) ----
 
     /** 앱 계층이 FCM 토큰을 받았거나 토큰이 바뀌었다(`FirebaseMessagingService.onNewToken`). 준비 단계면 바로 릴레이에 올린다. */
@@ -625,6 +690,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
         foreground = true
         roomOrder.request()
         kickRoomOrder()
+        kickNicknames() // #1077: 닉네임 표도 같은 때(60초 간격은 `NicknameSync` 가 지킨다)
     }
 
     /** 순서 편집 ▲(−1)/▼(+1): 화면 순서에서 한 칸. 끝이면 아무것도 안 한다. */
@@ -1255,6 +1321,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
     fun reconfigure(scope: CoroutineScope) = scope.launch(Dispatchers.IO) {
         linkPreviews.resetSites() // 새 세션 — 사이트 목록은 준비 단계에서 다시 받는다
         roomOrder.resetSession() // 새 세션 — 방 순서도 준비 단계에서 바로 다시 묻는다(404 판정도 지운다)
+        nicknameSync.resetSession() // #1077: 닉네임 표도(404 판정을 지우고 바로)
         push.forget() // #904 D: 릴레이·세션이 바뀌었을 수 있다 — 준비 단계에서 푸시 등록을 다시 올린다
         mutex.withLock { applyAccessToken(); me = null; meUnsupported = false; selfServiceUnsupported = false; nextPostAt = 0L; fullSweepAt = null; auxAt = null; _ui.update { it.copy(phase = Phase.Starting) }; probe() }
     }
@@ -1323,6 +1390,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
             dir.mkdirs()
             orderScope.coroutineContext.cancelChildren()
             roomOrder.clear()
+            nicknameSync.clear() // #1077: 메모리 표·이름 표시도 기본 표로(도는 GET·PUT 의 응답은 버린다)
             // #904 D: 릴레이의 푸시 등록을 지운다 — 릴레이 주소·기기 ID·세션 값이 아직 있을 때. 실패해도 지우기는 계속한다.
             pushScope.coroutineContext.cancelChildren()
             runCatching { push.unregister() }.onFailure { e -> Log.w(TAG, "wipe: push unregister: $e") }
