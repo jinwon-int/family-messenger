@@ -13,7 +13,7 @@
 //   목록 머리 = 큰 워드마크 + 설정 아이콘, ExtendedFloatingActionButton(56 · 반경 16) = 「참여 요청」(방 만들기가 없어 iOS 「불 피우기」의 Android 짝) · 설정 「화면」 = SingleChoiceSegmentedButtonRow ·
 //   「이 기기 지우기」 확인 = AlertDialog(반경 28, surfaceContainerHigh) — 바텀시트 없음 · 등록되면 목록 + Snackbar 「등록됐어요 — 불 곁으로 오세요」 · 「등록 정보 공유」 = OutlinedButton + share ·
 //   정책 링크 행은 open_in_new. 아이콘은 `ui/theme/HandeIcons.kt`(2차-B 아이콘 세트 + Material Symbols 짝 글리프, 라이브러리 의존 없음).
-// 2차-B 낮불 세부: 꺼진 자리 = 흐림 대신 점선 1.5 회색 테두리 + 회색 글자 · 안 읽음 = 먹 알약 「새 글」 + 이름 800 · 승인 표시 = 먹 채움 + 종이 ✓ · 위험 구역 2px · 토스트 먹 면.
+// 2차-B 낮불 세부: 꺼진 자리 = 흐림 대신 점선 1.5 회색 테두리 + 회색 글자 · 안 읽음 = 먹 알약 「새 글」 + 이름 800 · 승인 표시 = 먹 채움 + 종이 ✓ · 위험 구역 2px · 토스트 먹 면 · 떠 있는 「참여 요청」 = 먹 선(주황은 보내기 · 답 쓰기만, #1072).
 //   전송 상태 말풍선(#837): 보내는 즉시 「보내는 중…」, 실패하면 「전송 안 됨 · 다시 보내기」(`RoomUi.outgoing` → `OutgoingRow`). 「연결되면」은 없다(대기열 글도 보내는 중).
 // #833 하드웨어 키보드 단축키(iOS 규칙 전체, End = Esc): 대화방(작성창 · 대화 읽기 · 선택 모드 + 「선택해서 복사」 창) · 목록(PageUp/Down 표시 · Enter 열기) ·
 //   선택지 Alt+숫자 — 판정은 `core/HardwareKeys`·`AgentChoiceKeys`, 키 읽기는 `ui/HardwareKeyInput.kt`. 방별 초안은 `SaveableStateHolder`.
@@ -92,6 +92,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -933,7 +934,7 @@ fun DevicesScreen(ui: HubUi, onBack: () -> Unit, onGrant: (String) -> Unit, onRe
  * (초대 벨은 Android 에 그 데이터가 없다; 「내 기기」는 설정 → 기기 관리). 낮불은 머리 아래 먹 선 1.5(2차-B). 방 행 카드(`RoomRow`).
  * 순서 편집(#549 · #715, iOS 「↕ 순서」 모드와 같은 결): 머리가 「자리 순서」 + 주황 「완료」 + 안내 한 줄로 바뀌고, 행은 `OrderRow`(이름 + 「맨 위로 고정」 + ▲▼, 끝에서는 비활성).
  * 행을 눌러도 방이 열리지 않는다. 뒤로 가기 = 편집 끝. 자리가 1개 이하가 되면 조용히 끈다. 옮기면 허브가 로컬에 바로 저장하고 릴레이에 올린다(`DeviceHub.moveRoom`).
- * `ExtendedFloatingActionButton`(56 · 반경 16 · 오른쪽 아래 16dp · 불 면) — iOS 「불 피우기」의 Android 짝이지만 Android 에는 방 만들기가 없어 기존 동작 「참여 요청」(로비 키 게시)을 단다(의도된 차이).
+ * `ExtendedFloatingActionButton`(56 · 반경 16 · 오른쪽 아래 16dp · 밤은 불 면, 낮불은 먹 선 #1072) — iOS 「불 피우기」의 Android 짝이지만 Android 에는 방 만들기가 없어 기존 동작 「참여 요청」(로비 키 게시)을 단다(의도된 차이).
  * 빈 상태(2차-A §A3): 꺼진 장작 그림(불 그림은 여기만) + 「아직 피운 모닥불이 없습니다」 + 1줄.
  * 등록 직후(허브가 WaitingEnrollment → Ready 전환에 `enrolledNow` 알림을 싣는다)는 토스트 대신 M3 Snackbar 「등록됐어요 — 불 곁으로 오세요」.
  * 기기 ID·로비 키·키 보관은 설정 → 이 기기 → 운영자용 정보로 옮겼다(목록 아래 줄 없음).
@@ -1007,14 +1008,26 @@ fun RoomListScreen(
         },
         floatingActionButton = {
             // 순서 편집 중에는 숨긴다 — 마지막 행의 ▼ 를 가리지 않고, 편집 모드가 바뀐 것이 분명하게.
-            if (!ordering) ExtendedFloatingActionButton(
-                text = { Text(Strings.requestJoin, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
-                icon = { Icon(HandeIcons.add(colors.onEmber), contentDescription = null, tint = Color.Unspecified) },
-                onClick = onRequestJoin,
-                shape = RoundedCornerShape(16.dp),
-                containerColor = colors.ember,
-                contentColor = colors.onEmber,
-            )
+            if (!ordering) {
+                // #1072: 낮불 ⑦ 기준은 「주황은 보내기 · 답 쓰기 버튼만」 — 늘 떠 있는 「참여 요청」은 낮불에서 먹 선(흰 면 · 먹 테두리 ·
+                // 먹 글자, 그림자 없음)으로 둔다. 밤은 지금처럼 불 면.
+                val fabShape = RoundedCornerShape(16.dp)
+                val fabContent = if (colors.isDay) colors.ink else colors.onEmber
+                ExtendedFloatingActionButton(
+                    text = { Text(Strings.requestJoin, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
+                    icon = { Icon(HandeIcons.add(fabContent), contentDescription = null, tint = Color.Unspecified) },
+                    onClick = onRequestJoin,
+                    modifier = if (colors.isDay) Modifier.border(colors.lineWidth, colors.stroke, fabShape) else Modifier,
+                    shape = fabShape,
+                    containerColor = if (colors.isDay) colors.surface else colors.ember,
+                    contentColor = fabContent,
+                    elevation = if (colors.isDay) {
+                        FloatingActionButtonDefaults.elevation(defaultElevation = 0.dp, pressedElevation = 0.dp, focusedElevation = 0.dp, hoveredElevation = 0.dp)
+                    } else {
+                        FloatingActionButtonDefaults.elevation()
+                    },
+                )
+            }
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().onPreviewKeyEvent(onListKey).focusRequester(listFocus).focusable()) {
