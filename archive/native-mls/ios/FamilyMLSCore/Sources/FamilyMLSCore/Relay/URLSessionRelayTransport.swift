@@ -496,6 +496,38 @@ public final class URLSessionRelayTransport: RelayTransport {
         throw Self.relayFailure(status: status, data: data)
     }
 
+    // MARK: - 사람 닉네임 (#1077 nickname v1)
+
+    public func nicknames(device: DeviceID) async throws -> NicknameList {
+        // 200 {nicknames, updated_at}. 라우트가 없는 옛 릴레이는 404(코드 http_404) — 호출자가 이 세션에서는 다시 묻지 않는다.
+        try decode(NicknameList.self, await perform(try nicknamesRequest(device: device)))
+    }
+
+    public func putNickname(device: DeviceID, nickname: String) async throws -> NicknamePutResult {
+        let (status, data) = try await exchange(try putNicknameRequest(device: device, nickname: nickname))
+        return try nicknamePutResult(status: status, data: data)
+    }
+
+    /// GET /v2/nicknames?device= — 다른 라우트와 같은 인증 헤더(makeRequest).
+    func nicknamesRequest(device: DeviceID) throws -> URLRequest {
+        try makeRequest(method: "GET", path: NicknameList.routePath, query: [URLQueryItem(name: "device", value: device)])
+    }
+
+    func putNicknameRequest(device: DeviceID, nickname: String) throws -> URLRequest {
+        try makeRequest(method: "PUT", path: NicknameEntry.routePath,
+                        body: try JSONEncoder().encode(NicknamePut(device: device, nickname: nickname)))
+    }
+
+    /// PUT 응답 매핑: 2xx → `.saved`(actor 형식이 아니면 `.decoding`), 400 `bad_nickname` → `.invalid(detail)`, 그 밖 → `relayFailure`.
+    func nicknamePutResult(status: Int, data: Data) throws -> NicknamePutResult {
+        if (200..<300).contains(status) { return .saved(try decode(NicknameEntry.self, data)) }
+        if status == 400, let body = try? JSONDecoder().decode(RelayErrorBody.self, from: data),
+           body.error == RelayErrorCode.badNickname.rawValue {
+            return .invalid(detail: body.detail ?? "")
+        }
+        throw Self.relayFailure(status: status, data: data)
+    }
+
     /// 쿼리 값 인코딩: RFC 3986 unreserved 만 통과(`:`·`/`·`?`·`&`·`=`·`+`·`%` 모두 인코딩) — 서버 `Query().Get` 이 원래 값을 그대로 받는다.
     static func queryValue(_ value: String) -> String {
         value.addingPercentEncoding(withAllowedCharacters: pathSegmentAllowed) ?? value

@@ -175,7 +175,7 @@ struct RoomView: View {
                         // 입력 중(#562 — 머리글에서 옮겨 옴). 저장하지 않는다(안 읽음 · 새 메시지 판정 밖).
                         let lines = activityLines
                         ForEach(lines) { line in
-                            ActivityLineRow(line: line, name: AgentRosterNames.person(line.sender), first: line.id == lines.first?.id)
+                            ActivityLineRow(line: line, name: model.personNames.participant(device: line.sender), first: line.id == lines.first?.id)
                         }
                         Color.clear.frame(height: 1).id(Self.bottomSentinelID)
                             // 표지의 **실제** 위치(스크롤 뷰 좌표) — 배치가 끝난 뒤 표지가 화면 아래에 남아 있으면 한 번 더 맞춘다.
@@ -525,7 +525,7 @@ struct RoomView: View {
     private func startReply(_ item: AppModel.TimelineItem) {
         guard let original = MessageCopy.text(of: item.record) else { return }
         let seq = item.outgoing == nil && item.record.seq > 0 ? item.record.seq : nil
-        replying = ReplyTarget(name: AgentRosterNames.person(item.record.senderDevice), seq: seq, original: original)
+        replying = ReplyTarget(name: model.personNames.participant(device: item.record.senderDevice), seq: seq, original: original)
         followLatest = false
         tracking.lastDrag = Date()
         if !composerFocused { replyFocusPending = true }
@@ -628,7 +628,7 @@ struct RoomView: View {
         let timeItem = album.last ?? item
         MessageRow(item: item, mine: item.record.isMine(device: model.deviceId),   // 같은 사람의 다른 기기도 내 글(오른쪽)
                    time: stamps[timeItem.id]?.showTime == true ? timeItem.record.receivedAt : nil,
-                   roster: model.agentRoster, approval: approvalStates[item.id], canAnswer: isReady,
+                   roster: model.agentRoster, names: model.personNames, approval: approvalStates[item.id], canAnswer: isReady,
                    decide: { number, allow in answerApproval(number, allow: allow) },
                    choiceCard: choiceCards[item.id], choiceSending: choiceSending.contains(item.id),
                    choiceSelected: choiceSelection(item.id),
@@ -813,7 +813,7 @@ struct RoomView: View {
             quoteIntoDraft(question)
             return
         }
-        replying = ReplyTarget(name: AgentRosterNames.person(record.senderDevice), seq: seq,
+        replying = ReplyTarget(name: model.personNames.participant(device: record.senderDevice), seq: seq,
                                original: "[\(Strings.turnAskKind)] \(question)", askQuestion: question)
         composerFocused = true
     }
@@ -821,7 +821,7 @@ struct RoomView: View {
     /// 질문 글(seq)을 쓴 쪽의 이름 — 번호 인용 머리 `> 이름 #seq:`(앱 답장과 같은 이름).
     private func askerName(_ seq: Int64) -> String {
         messages.first(where: { $0.id == seq })
-            .map { AgentRosterNames.person($0.record.senderDevice) } ?? ""
+            .map { model.personNames.participant(device: $0.record.senderDevice) } ?? ""
     }
 
     /// #405 P1: 승인 카드 버튼 = 봇이 알아듣는 「승인 n」/「거절 n」 글을 대신 보낸다.
@@ -1396,6 +1396,9 @@ struct MessageRow: View {
     var time: Date? = nil
     /// #405 P1: 에이전트 글이면 카드·승인 카드로 그린다.
     var roster = AgentRoster(actors: [])
+    /// #1077: 이름줄·카드의 보낸이 이름 규칙(`AppModel.personNames` — 사람은 릴레이 닉네임 → 기본 표 → actor). 닉네임 표가 바뀌면 이 값이
+    /// 달라져 행이 다시 그려진다.
+    var names: PersonNames = .builtIn
     var approval: AgentApproval.State? = nil
     var canAnswer = true
     var decide: (Int, Bool) -> Void = { _, _ in }
@@ -1639,7 +1642,7 @@ struct MessageRow: View {
                 // #405 P2: 기기 ID 대신 이름 · 기기 종류(오너 · PC). 앞에 사람 점 ●(크림).
                 HStack(spacing: 5) {
                     SeatDot(size: 7)
-                    Text(Strings.senderLabel(device: message.senderDevice)).font(.caption).foregroundStyle(p.inkDim)
+                    Text(Strings.senderLabel(device: message.senderDevice, names: names)).font(.caption).foregroundStyle(p.inkDim)
                 }
                 .padding(.leading, 4)
             }
@@ -1671,11 +1674,11 @@ struct MessageRow: View {
             if !mine, let card = choiceCard, card.state != .closed {
                 AgentChoicesCard(choices: card.choices, state: card.state, enabled: turnEnabled,
                                  selected: choiceSelected, send: choose,
-                                 sending: choiceSending, asker: AgentRosterNames.person(message.senderDevice), service: true,
+                                 sending: choiceSending, asker: names.participant(device: message.senderDevice), service: true,
                                  elsewhere: choiceElsewhere, dismiss: dismissQuestion, number: questionNumber)
                     .reportTurnCardSpan(card.state == .open ? turnSpan : nil)
             } else if !mine, let question = askTurn {
-                AgentAskCard(question: question, asker: AgentRosterNames.person(message.senderDevice), service: true,
+                AgentAskCard(question: question, asker: names.participant(device: message.senderDevice), service: true,
                              enabled: turnEnabled, dismiss: dismissQuestion, write: { writeAnswer(question) }, number: questionNumber)
                     .reportTurnCardSpan(turnSpan)
             }
@@ -1689,7 +1692,7 @@ struct MessageRow: View {
     /// 뜻이 있다. 선택 카드 자체는 지금처럼 카드 아래(`bubbleColumn`)에 그린다.
     private var fleetReportCard: some View {
         let shareText = AlertRefs.shareText(message.body)
-        return AgentReportCard(name: AgentRosterNames.person(message.senderDevice), text: shareText, time: time,
+        return AgentReportCard(name: names.participant(device: message.senderDevice), text: shareText, time: time,
                                collapsed: reportCollapsed, copyText: shareText, copied: copied,
                                plain: ServiceLinks.attributed(message.body, hosts: ServiceLinks.serviceHosts(previewSites), alertRefs: true))
             .messageCopyMenu(shareText, select: selectText, reply: reply)

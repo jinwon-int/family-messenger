@@ -88,13 +88,16 @@ struct InviteView: View {
             .navigationTitle(Strings.inviteTitle)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(Strings.close) { dismiss() } } }
             .onAppear(perform: loadPeople)
+            // #1077: 창이 열린 사이 닉네임 표가 바뀌면(GET·내 저장) 명단 이름도 다시.
+            .onChange(of: model.nicknames) { _ in loadPeople() }
         }
     }
 
     private func loadPeople() {
         guard let roster = model.roomRoster(room) else { people = nil; return }
+        let names = model.personNames   // #1077: 사람은 릴레이 닉네임 → 기본 표 → actor
         people = RoomMemberList.people(roster: roster, myDevice: model.deviceId, agentActors: model.agentRoster.actors,
-                                       name: AgentRosterNames.person)
+                                       name: { names.participant(device: $0) })
     }
 
     /// 이름 + (나 / 불지기) + 기기 종류(아이폰 · 아이패드 …, 모르면 「기기 N대」).

@@ -199,9 +199,9 @@ extension Strings {
     static let deviceKinds: [String: String] = [
         "iphone": "아이폰", "ipad": "아이패드", "pc": "PC", "web": "웹", "android": "안드로이드", "mac": "맥",
     ]
-    /// 다른 사람 말풍선 위 이름줄: 오너 · PC
-    static func senderLabel(device: String) -> String {
-        let name = AgentRosterNames.person(device)
+    /// 다른 사람 말풍선 위 이름줄: 오너 · PC. 이름은 `PersonNames`(#1077: 사람은 릴레이 닉네임 → 기본 표 → actor).
+    static func senderLabel(device: String, names: PersonNames = .builtIn) -> String {
+        let name = names.participant(device: device)
         guard let kind = DeviceKindName.of(device) else { return name }
         return "\(name) · \(kind)"
     }
@@ -214,13 +214,6 @@ extension Strings {
         }.filter { !$0.isEmpty }
         let flat = lines.joined(separator: " ").replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")
         return name.isEmpty ? flat : "\(name): \(flat)"  // 이름이 비면 접두 없이(1:1 방 — 웹 previewLine 과 같다)
-    }
-}
-
-/// 이름 찾기(Core AgentRoster.displayName + 위 표).
-enum AgentRosterNames {
-    static func person(_ device: String) -> String {
-        AgentRoster.displayName(device: device, names: Strings.peopleNames.merging(Strings.agentNames) { a, _ in a }.merging(Strings.serviceNames) { a, _ in a })
     }
 }
 

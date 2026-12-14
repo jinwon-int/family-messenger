@@ -2,7 +2,8 @@
 //
 //   payload {room, seq} → 자격증명·기기 ID(공유 저장) → **App 과 같은 `RoomSyncEngine`**(같은 App Group 의 flock 단일 작성자,
 //   방 상태가 없을 때의 시드도 같은 `SeededEngineFactory`) → syncAll(commit·application 처리, messages.db 기록, 원자 영속)
-//   → 그 seq 의 행(NSE 든 App 이든 먼저 처리한 쪽이 기록)으로 알림 치환: 제목 = actor(봇이면 노드 닉네임, 🤖 접두 없음 — 2026-10-26 오너), 본문 = 텍스트/「사진」/「파일」.
+//   → 그 seq 의 행(NSE 든 App 이든 먼저 처리한 쪽이 기록)으로 알림 치환: 제목 = 보낸이 이름(봇이면 노드 닉네임, 🤖 접두 없음 — 2026-10-26 오너;
+//   사람이면 #1077 릴레이 닉네임 → 기본 표 → actor, `PersonNames`), 본문 = 텍스트/「사진」/「파일」.
 //
 // 절대 빈손 없음: 페이로드 이상·자격증명/기기 ID 없음·방 모름·락 대기 초과·네트워크·401·정지·해독 불가·행 없음·예외 → 전부
 // "새 메시지가 도착했습니다". 기한은 `NotificationDeadline` 이 따로 건다(시스템 30 s 보다 짧게) — 넘으면 대체 알림을 먼저 내고,
@@ -75,6 +76,9 @@ final class NotificationProcessor {
         var cursors: CursorStore
         /// 봇 actor(빌드 설정 `FC_AGENT_ACTORS`, 쉼표 구분) — 제목을 노드 닉네임(Strings.agentNames)으로.
         var agentActors: Set<String> = []
+        /// #1077 사람 닉네임 표 — 앱이 App Group 서버 스코프 defaults 에 써 둔 마지막 릴레이 값(`SharedStorage.readNicknames`). NSE 는
+        /// 읽기만 한다(쓰는 쪽은 앱 하나). 기본 = 없음(기본 이름 표만).
+        var nicknames: () -> [String: String] = { [:] }
         var configuration: RoomSyncEngine.Configuration = NotificationProcessor.defaultConfiguration
     }
 
@@ -144,11 +148,10 @@ final class NotificationProcessor {
 
     /// 저장된 행 → 알림 문구. 해독 불가 행은 nil(대체 알림).
     func content(for record: MessageRecord) -> ProcessedNotification? {
-        // 제목 = Matrix 와 같은 닉네임(Strings+Names). 표에 없으면 actor 그대로.
-        let actor = record.senderActor
-        let title = environment.agentActors.contains(actor)
-            ? AgentRoster.displayName(device: record.senderDevice, names: Strings.agentNames)
-            : Strings.peopleNames[actor] ?? Strings.serviceNames[actor] ?? actor
+        // 제목 = 앱 화면과 같은 이름 규칙(Strings+Names `PersonNames`, #1077): 에이전트·알림 봇은 고정 이름, 사람은 릴레이 닉네임(앱이 캐시한 표)
+        // → 기본 표(Matrix 와 같은 닉네임) → actor.
+        let names = PersonNames(nicknames: environment.nicknames(), agentActors: environment.agentActors)
+        let title = names.participant(device: record.senderDevice)
         let body: String
         switch record.kind {
         case .text, .system:

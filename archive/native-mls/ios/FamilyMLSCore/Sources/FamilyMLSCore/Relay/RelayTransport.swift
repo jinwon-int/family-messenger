@@ -92,6 +92,15 @@ public protocol RelayTransport: AnyObject {
     /// PUT /v2/me/room-order `{device, rooms, base_revision}` → 200 `.saved`(revision+1) · 409 `revision_conflict` `.conflict`(서버 현재 값).
     /// 400 `duplicate_room`·`bad_identifier` 등 그 밖의 거부는 `RelayError` 로 던진다.
     func putRoomOrder(device: DeviceID, rooms: [RoomID], baseRevision: Int64) async throws -> RoomOrderPutResult
+
+    // 사람 닉네임(#1077 nickname v1, server/nickname.go) — actor 단위 메타데이터(판정은 `NicknameSync`). 앞단은 room-order 와 같다
+    // (JWT → `device` → bindDevice: 활성 기기 + 같은 subject). 기본 구현은 `.refused(code:"not_found", status:404)`(라우트 없는 옛 릴레이·
+    // 옛 테스트 대역) — 호출자(AppModel)는 404 를 보면 이 세션에서 기본 이름 표만 쓴다.
+    /// GET /v2/nicknames?device= → `{nicknames: {actor: 닉네임}, updated_at}`(가족 전체, 형식·규칙에 맞지 않는 항목은 디코드가 버린다).
+    func nicknames(device: DeviceID) async throws -> NicknameList
+    /// PUT /v2/me/nickname `{device, nickname}` → 200 `.saved`(actor = 그 기기의 정책 체인 actor) · 400 `bad_nickname` `.invalid(detail)`.
+    /// `nickname: ""` = 지움. 그 밖의 거부(403 `device_subject_mismatch` 등)는 `RelayError` 로 던진다.
+    func putNickname(device: DeviceID, nickname: String) async throws -> NicknamePutResult
 }
 
 /// blob 업로드 응답(server/blobs.go `blobResponse`). `created` = 201(새로 저장), false = 200(이미 있음).
@@ -165,6 +174,12 @@ public extension RelayTransport {
         throw RelayError.refused(code: "not_found", status: 404)
     }
     func putRoomOrder(device: DeviceID, rooms: [RoomID], baseRevision: Int64) async throws -> RoomOrderPutResult {
+        throw RelayError.refused(code: "not_found", status: 404)
+    }
+    func nicknames(device: DeviceID) async throws -> NicknameList {
+        throw RelayError.refused(code: "not_found", status: 404)
+    }
+    func putNickname(device: DeviceID, nickname: String) async throws -> NicknamePutResult {
         throw RelayError.refused(code: "not_found", status: 404)
     }
 }

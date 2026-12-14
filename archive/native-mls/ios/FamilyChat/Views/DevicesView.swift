@@ -40,7 +40,7 @@ struct DevicesView: View {
                     .listRowStyling()
                 }
                 ForEach(view.devices) { row in
-                    DeviceRowView(row: row, busy: busy == row.deviceId) { grant in
+                    DeviceRowView(row: row, name: model.personNames.person(row.actor), busy: busy == row.deviceId) { grant in
                         Task { await setRoles(row.deviceId, grant: grant) }
                     }
                     .listRowStyling()
@@ -109,6 +109,8 @@ private extension View {
 /// 기기 한 행(카드): ID 모노 15 · 사람 이름 · 표지 · 지문(4자 묶음) · 부여/해제 작은 보조 버튼(판정은 `SelfService.rolesActions`).
 struct DeviceRowView: View {
     let row: SelfService.DeviceRow
+    /// 사람 이름(#1077 `PersonNames.person` — 릴레이 닉네임 → 기본 표 → actor).
+    let name: String
     let busy: Bool
     let onRoles: (Bool) -> Void
     @Environment(\.hande) private var p
@@ -125,7 +127,7 @@ struct DeviceRowView: View {
                     if row.registrar { Pill(text: Strings.registrarPill, color: p.ember, fill: p.ember.opacity(0.16)) }
                     if row.status != SelfService.statusActive { Pill(text: Strings.revokedPill, color: p.inkDim, fill: p.ash.opacity(0.35)) }
                 }
-                Text(Strings.peopleNames[row.actor] ?? row.actor)
+                Text(name)
                     .font(.system(size: 15))
                     .foregroundStyle(p.inkDim)
                 if !row.fingerprint.isEmpty {

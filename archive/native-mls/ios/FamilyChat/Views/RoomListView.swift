@@ -180,7 +180,9 @@ struct RoomListView: View {
                                         ask: asks[room.room],
                                         answerCount: answerCounts[room.room] ?? 1,
                                         // 4차 1a(#954 ⑤): 왼쪽 표지 = 누구 방인지(에이전트 1:1 · 사람 · 서비스 봇).
-                                        kind: RoomBoard.kind(glance, serviceActors: Set(Strings.serviceNames.keys)))
+                                        kind: RoomBoard.kind(glance, serviceActors: Set(Strings.serviceNames.keys)),
+                                        // #1077: 미리보기 「이름: 」 접두의 이름 규칙(사람 = 릴레이 닉네임 → 기본 표 → actor).
+                                        names: model.personNames)
                 Group {
                     if orderEditing {
                         // 순서 모드(디자인 2차 2c): 불 세기·미리보기·안 읽음은 숨기고 이름 + 고정 핀 + ▲▼ 만(끝에서는 비활성) + 시스템 ≡ 끌기.
@@ -385,6 +387,8 @@ struct CampfireCard: View {
     var answerCount = 1
     /// 4차 1a(#954 ⑤): 왼쪽 표지 종류(`RoomBoard.kind`).
     var kind: RoomBoard.Kind = .person
+    /// #1077: 미리보기 보낸이 이름 규칙(`AppModel.personNames`). 닉네임 표가 바뀌면 이 값이 달라져 카드가 다시 그려진다.
+    var names: PersonNames = .builtIn
     @Environment(\.hande) private var p
 
     private var out: Bool { room.haltedReason != nil }
@@ -465,7 +469,7 @@ struct CampfireCard: View {
         // #834: 에이전트 답 끝의 스킬 줄(`📘 …`)은 미리보기에서 뺀다(말풍선에서도 칩이다).
         let body = last.kind.isFile ? Strings.attachmentImage : AgentSkills.split(ReplyQuote.visibleText(last.body)).body
         // 1:1 방은 방 이름이 곧 상대라 「이름: 」 접두를 빼고 내용만(오너 2026-10-30, 웹 한데와 같다). 여럿이 말한 방은 누가 했는지 남긴다.
-        return Strings.previewLine(name: glance.isOneToOne ? "" : AgentRosterNames.person(last.senderDevice), body: body)
+        return Strings.previewLine(name: glance.isOneToOne ? "" : names.participant(device: last.senderDevice), body: body)
     }
 }
 
