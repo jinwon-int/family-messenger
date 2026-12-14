@@ -217,6 +217,9 @@ public enum RelayErrorCode: String {
     case revisionConflict = "revision_conflict"
     /// #715: `rooms` 에 같은 방이 두 번.
     case duplicateRoom = "duplicate_room"
+    /// #1077 nickname v1: `PUT /v2/me/nickname` 의 이름이 규칙(앞뒤 공백·1~20 코드포인트·금지 문자·보이는 글자)에 맞지 않다(`detail` = 이유
+    /// → `NicknamePutResult.invalid`).
+    case badNickname = "bad_nickname"
 }
 
 public enum RelayError: Error, Equatable {

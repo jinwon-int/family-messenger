@@ -120,6 +120,9 @@ final class AppModel: ObservableObject {
         /// #643 공유할 수 있는 방 ID 를 써 둘 App Group 서버 스코프 defaults(`ShareHandoff.targetsKey`, 확장이 읽는다). nil = 쓰지 않음.
         /// 방 순서(`localDefaults`)는 앱 전용 standard 라 확장이 못 읽으므로 따로 쓴다.
         var shareTargets: ScopedDefaults? = nil
+        /// #1077 사람 닉네임 표 캐시(App Group 서버 스코프 defaults `SharedStorage.nicknamesKey`) — 앱만 쓰고 NSE 는 알림 제목에 읽는다.
+        /// 오프라인으로 시작해도 지난번 받은 이름으로 그린다. nil = 캐시 없음(테스트 기본).
+        var nicknameCache: ScopedDefaults? = nil
         /// #643 준비 상태(.ready)가 될 때마다 맡김 전달을 다시 시도한다(오프라인·등록 중에 앱을 열었다가 나중에 준비된 경우).
         /// 기본 꺼짐 — 테스트는 `deliverPendingShares()` 를 직접 부른다(결정적). live() 가 켠다.
         var deliverSharesWhenReady = false
@@ -341,6 +344,18 @@ final class AppModel: ObservableObject {
     private(set) var roomOrderTask: Task<Void, Never>?
     /// #715: 세션 번호 — 로그인·로그아웃·서버 전환마다 오른다. 늦게 끝난 지난 세션의 왕복은 새 판정기를 건드리지 않는다.
     private var roomOrderSession = 0
+    /// #1077 nickname v1: 릴레이의 사람 닉네임 표(actor → 닉네임) — 마지막으로 받은 값. 시작할 때 App Group 캐시에서 읽고, GET(≥60초 간격)·
+    /// 내 PUT 응답으로 바뀐다. 화면은 `personNames` 로 쓴다(사람에게만 — 에이전트·알림 봇은 고정 이름).
+    @Published private(set) var nicknames: [String: String] = [:]
+    /// #1077: 이 릴레이는 닉네임을 모른다(404) — 설정 「내 이름」이 「바꾸기」 대신 안내를 보인다. 로그인·서버 전환마다 다시 묻는다.
+    @Published private(set) var nicknamesUnsupported = false
+    /// #1077: 이 세션(로그인 한 번)의 닉네임 동기화 판정(Core `NicknameSync` — 404·60초 간격).
+    private(set) var nicknameSync = NicknameSync()
+    /// #1077: 세션 번호 — 로그인·로그아웃·서버 전환마다 오른다. 늦게 끝난 지난 세션의 왕복은 표를 건드리지 않는다.
+    private var nicknameSession = 0
+    /// #1077: 닉네임 왕복(GET·PUT) 줄의 꼬리 — 한 줄로 세워 늦게 끝난 GET 이 방금 저장한 내 닉네임을 덮지 않게(웹 `createNicknameSync` 의 chain).
+    /// 동기화 `serial` 과는 따로다(화면을 막지 않는다). 테스트는 `nicknamesSettled()` 로 기다린다.
+    private var nicknameTail: Task<Void, Never>?
     /// 후보를 다시 올릴 시각(만료 5분 전). nil = 지금.
     private var nextCandidatePostAt: Date?
     /// 마지막 후보 목록의 `policy_revision` — 승인 서명의 base_revision.
@@ -423,6 +438,8 @@ final class AppModel: ObservableObject {
         self.push = PushRegistrar(dependencies.push)
         self.localPrefs = LocalPrefs(defaults: dependencies.localDefaults)
         self.startup = StartupTiming(origin: dependencies.uptime())
+        // #1077: 지난번 받은 닉네임 표로 먼저 그린다(오프라인 시작) — 다음 GET 이 바꾼다.
+        self.nicknames = SharedStorage.readNicknames(dependencies.nicknameCache)
     }
 
     // MARK: - 수명주기
@@ -554,6 +571,8 @@ final class AppModel: ObservableObject {
         }
         push = PushRegistrar(deps.push)
         localPrefs = LocalPrefs(defaults: deps.localDefaults)
+        // #1077: 닉네임은 릴레이마다 다르다 — 새 스코프의 캐시로(서버가 없으면 빈 표).
+        publish(\.nicknames, SharedStorage.readNicknames(deps.nicknameCache))
         // #643: 새 스코프의 defaults 에 다시 쓴다(스코프마다 따로).
         publishedShareTargets = nil
         publishShareTargets()
@@ -576,6 +595,7 @@ final class AppModel: ObservableObject {
         previewSitesLoad?.cancel(); previewSitesLoad = nil
         if previewSites != .fallback { previewSites = .fallback }   // #690: 다른 서버의 사이트 목록을 들고 가지 않는다
         resetRoomOrderSync()
+        resetNicknameSync()
     }
 
     func login(_ credential: RelayCredential) {
@@ -591,6 +611,7 @@ final class AppModel: ObservableObject {
         meDue = true; meRoundsSince = 0; selfServiceUnsupported = false; nextCandidatePostAt = nil
         enrollment = EnrollmentStatus(); candidates = []; candidateRevision = nil
         resetRoomOrderSync()   // #715: 새 세션 — 첫 준비된 바퀴가 바로 묻는다(업데이트 뒤 첫 실행의 시드도 여기서)
+        resetNicknameSync()    // #1077: 새 세션 — 첫 준비된 바퀴가 바로 묻는다(404 기억도 버린다)
         loadPreviewSites(transport)
         refreshRegistrationSubject()
         push.loggedIn()
@@ -620,6 +641,7 @@ final class AppModel: ObservableObject {
         agentStatuses = [:]; statusBoards = [:]
         me = nil; candidates = []; candidateRevision = nil
         resetRoomOrderSync()
+        resetNicknameSync()
         phase = .needsLogin
         pushStatus = .off
         return Task {
@@ -985,6 +1007,8 @@ final class AppModel: ObservableObject {
                 publish(\.phase, haltedReasonFromRooms().map { .halted($0) } ?? .ready)
                 // #715: 방 목록을 막 불러왔다 — 방 순서를 물을 때면(로그인·전면 복귀·새로고침 뒤, ≥60초) 따로 묻는다(이 바퀴를 기다리게 하지 않는다).
                 syncRoomOrderIfDue()
+                // #1077: 방 목록을 불러올 때마다 사람 닉네임 표도(≥60초 간격, 기다리지 않는다 — 웹 `nicknameSync.pull()` 과 같은 자리).
+                syncNicknamesIfDue()
                 try await refreshExtrasLocked(transport)
                 try reloadRooms()
                 publish(\.phase, haltedReasonFromRooms().map { .halted($0) } ?? .ready)
@@ -2649,6 +2673,144 @@ final class AppModel: ObservableObject {
     func roomOrderSettled() async {
         var last: Task<Void, Never>?
         while let task = roomOrderTask, task != last {
+            await task.value
+            last = task
+        }
+    }
+
+    // MARK: - 사람 닉네임 (#1077 nickname v1 — 판정은 Core `NicknameSync`, 이름 규칙은 Strings+Names `PersonNames`)
+
+    /// 「닉네임 바꾸기」 결과 — 설정 화면이 문구로 바꾼다(`Strings.nicknameOutcome`, 웹 `strings.nickname` 과 같은 문장).
+    enum NicknameSaveResult: Equatable, Sendable {
+        /// 저장했다(그 닉네임).
+        case saved(String)
+        /// 기본 이름으로 되돌렸다(이제 보이는 기본 이름).
+        case reset(String)
+        /// 이름 규칙에 맞지 않다 — 보내지 않았다.
+        case problem(Nickname.Problem)
+        /// 다른 참여자(에이전트·알림 봇·다른 사람)의 이름과 겹친다 — 보내지 않았다. 값은 그 이름.
+        case taken(String)
+        /// 릴레이가 받지 않았거나 닿지 않았다.
+        case failed(NicknameSync.SaveFailure)
+    }
+
+    /// 화면·알림이 쓰는 이름 규칙 — 지금 닉네임 표 + 이 빌드의 에이전트 actor(`FC_AGENT_ACTORS`). 사람만 닉네임을 쓴다.
+    var personNames: PersonNames { PersonNames(nicknames: nicknames, agentActors: deps.agentRoster.actors) }
+
+    /// 설정 「내 이름」: 이 기기 사용자(actor). nil = 아직 이름을 고르지 않았다.
+    var nicknameActor: String? { myActor }
+
+    /// 설정 「내 이름」: 지금 보이는 내 이름(닉네임 → 기본 표 → actor).
+    var myName: String? { myActor.map { personNames.person($0) } }
+
+    /// 내 이름이 릴레이 닉네임이다 — 바꾸기 시트가 지금 값을 채우고 「기본 이름으로 되돌리기」를 보인다.
+    var hasCustomNickname: Bool { myActor.map { nicknames[$0] != nil } ?? false }
+
+    /// 「저장」: 앞뒤 공백을 걷고 이름 규칙(`Nickname.problem`)·겹침(`PersonNames.takenBy`)을 본 뒤 `PUT /v2/me/nickname`(GET 과 한 줄).
+    /// 성공하면 응답 actor 의 칸을 바로 바꾸고 캐시에 쓴다(다른 기기는 다음 GET 에서).
+    func saveNickname(_ input: String) async -> NicknameSaveResult {
+        let value = Nickname.normalize(input)
+        if let problem = Nickname.problem(value) { return .problem(problem) }
+        guard let actor = myActor else { return .failed(.rejected("no actor")) }
+        if let taken = personNames.takenBy(value, selfActor: actor) { return .taken(taken) }
+        return await putNickname(value)
+    }
+
+    /// 「기본 이름으로 되돌리기」: `nickname: ""` — 릴레이가 내 칸을 지우고, 이름은 기본 표 → actor 로 돌아간다.
+    func resetNickname() async -> NicknameSaveResult {
+        await putNickname("")
+    }
+
+    private func putNickname(_ value: String) async -> NicknameSaveResult {
+        if nicknameSync.unsupported { return .failed(.unsupported) }
+        guard let transport, !deviceId.isEmpty else { return .failed(.network("not logged in")) }
+        let device = deviceId, session = nicknameSession
+        return await nicknameRun { () -> NicknameSaveResult in
+            guard self.nicknameSession == session else { return .failed(.network("session ended")) }
+            do {
+                let result = try await transport.putNickname(device: device, nickname: value)
+                guard self.nicknameSession == session else { return .failed(.network("session ended")) }
+                switch self.nicknameSync.putFinished(result, nickname: value, current: self.nicknames) {
+                case .success(let saved):
+                    self.adoptNicknames(saved.table)
+                    self.record(value.isEmpty ? "nickname: reset to the built-in name" : "nickname: saved")
+                    return value.isEmpty ? .reset(self.personNames.person(saved.actor)) : .saved(value)
+                case .failure(let failure):
+                    self.record("nickname: PUT refused: \(failure)")
+                    return .failed(failure)
+                }
+            } catch {
+                guard self.nicknameSession == session else { return .failed(.network("session ended")) }
+                let failure = self.nicknameSync.putFailed(error)
+                if failure == .unsupported {
+                    self.publish(\.nicknamesUnsupported, true)
+                    self.record("nickname: relay has no nickname route (PUT 404) — built-in names only this session")
+                }
+                return .failed(failure)
+            }
+        }.value
+    }
+
+    /// 지금 묻는다: 전송·기기 ID 가 있고, 준비(또는 정지 표시) 상태이고, 릴레이에 닿고, 앞으로(백그라운드 아님) — 그리고 판정기가 허락할 때
+    /// (404 아님 · 마지막 GET 뒤 60초). 동기화 바퀴가 방 목록을 다시 읽을 때마다 부른다(웹: 목록 새로고침마다 `pull()`, 간격은 판정기가).
+    private func syncNicknamesIfDue() {
+        guard let transport, !deviceId.isEmpty, !reconnecting, !suspended else { return }
+        switch phase { case .ready, .halted: break; default: return }
+        guard nicknameSync.beginFetch(now: deps.clock()) else { return }
+        let device = deviceId, session = nicknameSession
+        nicknameRun { () -> Void in
+            guard self.nicknameSession == session else { return }
+            do {
+                let list = try await transport.nicknames(device: device)
+                guard self.nicknameSession == session else { return }   // 그 사이 로그아웃·재로그인·서버 전환
+                if let table = self.nicknameSync.fetched(list, current: self.nicknames) {
+                    self.adoptNicknames(table)
+                    self.record("nickname: adopted relay table (\(table.count) people)")
+                }
+            } catch {
+                guard self.nicknameSession == session else { return }
+                switch self.nicknameSync.fetchFailed(error) {
+                case .unsupported:
+                    self.publish(\.nicknamesUnsupported, true)
+                    self.record("nickname: relay has no nickname route (404) — built-in names only this session")
+                case .transient:
+                    self.record("nickname: GET failed (next cycle, ≥60 s): \(error)")
+                }
+            }
+        }
+    }
+
+    /// 새 닉네임 표를 쓴다: 화면(게시 → 이름이 보이는 곳이 다시 그린다) + App Group 캐시(NSE 알림 제목·다음 시작). 같으면 아무것도 하지 않는다.
+    /// 캐시를 쓰는 곳은 여기 하나(메인 액터) — NSE·공유 확장은 읽기만 한다.
+    private func adoptNicknames(_ table: [String: String]) {
+        guard table != nicknames else { return }
+        nicknames = table
+        SharedStorage.writeNicknames(table, to: deps.nicknameCache)
+    }
+
+    /// GET·PUT 을 한 줄로 세운다: 앞 왕복이 끝난 뒤 시작한다(결과는 반환 Task 로).
+    @discardableResult
+    private func nicknameRun<T: Sendable>(_ operation: @escaping @MainActor () async -> T) -> Task<T, Never> {
+        let previous = nicknameTail
+        let task = Task { @MainActor () async -> T in
+            await previous?.value
+            return await operation()
+        }
+        nicknameTail = Task { _ = await task.value }
+        return task
+    }
+
+    /// 로그인·로그아웃·서버 전환: 새 판정기(404 기억·간격을 버린다). 표는 그대로 둔다(같은 서버 — 서버 전환은 `rebind` 가 새 스코프 캐시로).
+    private func resetNicknameSync() {
+        nicknameSession += 1
+        nicknameSync = NicknameSync()
+        publish(\.nicknamesUnsupported, false)
+    }
+
+    /// 테스트: 줄에 선 닉네임 왕복이 다 끝날 때까지 기다린다.
+    func nicknamesSettled() async {
+        var last: Task<Void, Never>?
+        while let task = nicknameTail, task != last {
             await task.value
             last = task
         }

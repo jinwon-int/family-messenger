@@ -232,6 +232,60 @@ final class InMemoryRelay: RelayTransport, RelayControl {
         }
     }
 
+    // MARK: 사람 닉네임(#1077 nickname v1, server/nickname.go) — actor 하나에 한 값(마지막 저장이 이긴다, "" = 지움). actor 는 읽음 위치와
+    // 같이 기기 ID 접두(실 릴레이는 정책 체인 기록). 기본 꺼짐 = 라우트 없는 옛 릴레이(404 http_404) — 다른 테스트의 바퀴가 그대로이도록.
+
+    var nicknameRoute = false
+    private var nicknameTable: [String: String] = [:]
+    private var nicknameUpdatedAt: Int64 = 0
+    private var nicknameErrors: [RelayError] = []
+    private var nicknameHold: (() async -> Void)?
+    /// 테스트 관찰: GET /v2/nicknames 횟수(404 포함).
+    private(set) var nicknameGets = 0
+    /// 테스트 관찰: 받은 PUT(순서대로, 거부 포함).
+    private(set) var nicknamePuts: [NicknamePut] = []
+    /// 테스트 관찰: 끝난 왕복 순서("get" · "put") — GET·PUT 이 한 줄로 갔는지.
+    private(set) var nicknameLog: [String] = []
+    /// 결함 주입: 다음 GET·PUT 들이 이 오류로 실패한다.
+    func failNextNicknameCalls(_ errors: [RelayError]) { lock.withLock { nicknameErrors += errors } }
+    /// 결함 주입: 다음 GET 하나가 표를 읽은 **뒤** 응답하기 전에 이것을 기다린다(늦게 끝나는 GET).
+    func holdNextNicknameGet(_ hold: @escaping () async -> Void) { lock.withLock { nicknameHold = hold } }
+    /// 테스트 시드: 그 사람의 다른 기기(웹 등)가 저장했다 / 지웠다(nil).
+    func setNickname(actor: String, _ nickname: String?) {
+        lock.withLock { nicknameTable[actor] = nickname; nicknameUpdatedAt += 1 }
+    }
+    func nicknameState() -> [String: String] { lock.withLock { nicknameTable } }
+
+    func nicknames(device: DeviceID) async throws -> NicknameList {
+        try checkUp()
+        let (snapshot, hold): (NicknameList, (() async -> Void)?) = try lock.withLock {
+            nicknameGets += 1
+            guard nicknameRoute else { throw RelayError.refused(code: "http_404", status: 404) }
+            if !nicknameErrors.isEmpty { throw nicknameErrors.removeFirst() }
+            let hold = nicknameHold
+            nicknameHold = nil
+            return (NicknameList(nicknames: nicknameTable, updatedAt: nicknameUpdatedAt), hold)
+        }
+        if let hold { await hold() }
+        lock.withLock { nicknameLog.append("get") }
+        return snapshot
+    }
+
+    func putNickname(device: DeviceID, nickname: String) async throws -> NicknamePutResult {
+        try checkUp()
+        return try lock.withLock {
+            guard nicknameRoute else { throw RelayError.refused(code: "http_404", status: 404) }
+            nicknamePuts.append(NicknamePut(device: device, nickname: nickname))
+            if !nicknameErrors.isEmpty { throw nicknameErrors.removeFirst() }
+            if !nickname.isEmpty, let problem = Nickname.problem(nickname) { return .invalid(detail: problem.rawValue) }
+            let actor = MessageRecord.actor(of: device)
+            nicknameUpdatedAt += 1
+            nicknameTable[actor] = nickname.isEmpty ? nil : nickname
+            nicknameLog.append("put")
+            return .saved(NicknameEntry(actor: actor, nickname: nickname, updatedAt: nicknameUpdatedAt))
+        }
+    }
+
     // MARK: 방별 알림(server/mute.go) — (방, actor) 에 한 값. actor 는 읽음 위치와 같이 기기 ID 접두.
 
     private var mutes: [RoomID: Set<String>] = [:]

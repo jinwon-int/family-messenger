@@ -155,6 +155,9 @@ extension AppModel.Dependencies {
             deps.siblingRescan = UserDefaultsSiblingRescanStore(defaults: SharedStorage.defaults(appGroup: config.appGroup))
             // #584: 읽음 위치·방 순서(앱 전용 defaults)도 서버 스코프.
             deps.localDefaults = scope.defaults(.standard)
+            // #1077: 사람 닉네임 표 캐시는 NSE 가 알림 제목에 읽으므로 App Group 서버 스코프 defaults(그룹이 없는 빌드는 standard 폴백 —
+            // 그때 NSE 는 어차피 대체 알림만 낸다). 쓰는 쪽은 앱(`AppModel.adoptNicknames`) 하나.
+            deps.nicknameCache = SharedStorage.scopedDefaults(appGroup: config.appGroup, scope: scope)
             // #665: 내 글의 기록 재료도 같은 messages.db — 재시작 뒤·공유 확장(#664)이 보낸 글이 내 화면에 기록으로 이어진다.
             deps.ownPending = database
             #if canImport(Intents)

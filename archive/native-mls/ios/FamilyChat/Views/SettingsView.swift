@@ -1,6 +1,7 @@
 // §9-5 설정: 지문·기기 ID·알림 상태(§12-D)·로그아웃(MLS 상태는 유지, 푸시 등록은 해제)·서버(#584: 현재 서버·「서버 바꾸기」).
 // 디자인 2차 2e(2026-10-31): Form 대신 모닥불 배경 위 카드 — 순서 = 자주 → 드물게 → 위험.
-//   서버 → 화면(밤/낮불) → 알림(「항상」일 때만 경고 상자) → 이 기기(기기 ID + 운영자용 정보 접힘) → 기기 관리 → 계정 → 위험 구역 → 정보.
+//   내 이름(#1077 닉네임) → 서버 → 화면(밤/낮불) → 알림(「항상」일 때만 경고 상자) → 이 기기(기기 ID + 운영자용 정보 접힘) → 기기 관리 → 계정
+//   → 위험 구역 → 정보.
 import SwiftUI
 import UIKit
 import FamilyMLSCore
@@ -18,6 +19,8 @@ struct SettingsView: View {
     @State private var lockWarningLater = false
     /// 「복사」 뒤 토스트.
     @State private var toast: String?
+    /// #1077 「닉네임 바꾸기」 시트.
+    @State private var editNickname = false
     /// 디자인 1차: 테마 모드(RootView 가 같은 키를 읽어 팔레트·컬러 스킴을 바꾼다).
     @AppStorage(HandeThemeMode.storageKey) private var themeRaw = HandeThemeMode.night.rawValue
     @Environment(\.hande) private var p
@@ -30,6 +33,7 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
+                nameSection
                 serverSection
                 displaySection
                 notificationsSection
@@ -47,6 +51,9 @@ struct SettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.refreshLockScreenPreview() }
         .handeToast($toast)
+        .sheet(isPresented: $editNickname) {
+            NicknameView { toast = $0 }.environmentObject(model)
+        }
         .confirmationDialog(Strings.wipeTitle, isPresented: $confirmWipe, titleVisibility: .visible) {
             Button(Strings.wipeConfirmButton, role: .destructive) { Task { await wipe() } }
             Button(Strings.close, role: .cancel) {}
@@ -58,6 +65,38 @@ struct SettingsView: View {
             Button(Strings.close, role: .cancel) {}
         } message: {
             Text(Strings.serverChangeWarning)
+        }
+    }
+
+    // MARK: 내 이름 — #1077 닉네임(가족 모두의 한데에 보이는 이름) + 「바꾸기」(웹 ui.js `nicknameSection`). 릴레이가 닉네임을 모르면(404)
+    // 버튼 대신 안내 한 줄. 이름을 아직 고르지 않았으면(actor 없음) 칸이 없다.
+    @ViewBuilder private var nameSection: some View {
+        if let name = model.myName {
+            VStack(alignment: .leading, spacing: 0) {
+                SectionHeader(Strings.myNameSection)
+                SectionCard {
+                    SectionRow(divider: false) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(Strings.nicknameLabel).font(.system(size: 13)).foregroundStyle(p.inkDim)
+                            Text(name).font(.system(size: 17)).foregroundStyle(p.ink)
+                                .accessibilityIdentifier("settings-nickname-current")
+                            Text(model.nicknamesUnsupported ? Strings.nicknameRowUnsupported : Strings.nicknameRowHint)
+                                .font(.system(size: 13)).foregroundStyle(p.inkDim)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.top, 2)
+                        }
+                        Spacer(minLength: 8)
+                        if !model.nicknamesUnsupported {
+                            Button(Strings.nicknameEdit) { editNickname = true }
+                                .buttonStyle(HandeLinkButtonStyle(size: 15))
+                                .accessibilityLabel(Strings.nicknameTitle)
+                                .accessibilityIdentifier("settings-nickname-edit")
+                        }
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("settings-nickname")
+                }
+            }
         }
     }
 

@@ -6,6 +6,8 @@
 //   - 기기 ID               → App Group UserDefaults(앱 전용 standard 에 있던 값은 1회 옮긴다)
 //   - 봉인 키·릴레이 자격증명 → Keychain 접근 그룹 = App Group ID(iOS 는 App Group 을 keychain 접근 그룹으로 쓸 수 있다)
 //   - #584: 기기 ID·사용자 이름·자격증명은 **서버별 스코프**(`ServerScope` — defaults 키 접미·Keychain account). 봉인 키는 스코프 없음.
+//   - #1077: 사람 닉네임 표(릴레이 `GET /v2/nicknames` 의 마지막 값) → App Group 서버 스코프 defaults `hande.nicknames`. **앱만 쓰고**
+//     (`AppModel` 이 표를 채택할 때, 메인 액터 하나) NSE 는 알림 제목에 읽기만 한다 — `hande.shareTargets`(#643)와 같은 단일 작성자 규칙.
 // App Group 이 없으면(무서명 시뮬레이터·CI) 모두 앱 전용으로 폴백한다 — 이때 NSE 는 대체 알림만 보인다.
 // 비밀값(쿠키·봉인 키)은 Keychain 에만, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`(NSE 가 잠금 화면에서 읽는다), iCloud 동기화 금지.
 import Foundation
@@ -46,6 +48,21 @@ enum SharedStorage {
     /// NSE 용: 기기 ID 를 읽기만 한다(없으면 nil — NSE 가 새 기기를 만들면 안 된다).
     static func existingDeviceId(appGroup: String?, scope: ServerScope) -> DeviceID? {
         scopedDefaults(appGroup: appGroup, scope: scope).string(forKey: DeviceIdentity.defaultsKey)
+    }
+
+    /// #1077 사람 닉네임 표 키(서버 스코프 — 닉네임은 릴레이마다 다르다).
+    static let nicknamesKey = "hande.nicknames"
+
+    /// #1077: 캐시된 닉네임 표(앱 시작·NSE 알림 제목). 없거나 깨졌거나 규칙에 맞지 않는 항목은 버린다(`Nickname.sanitized`). nil = 캐시 없음.
+    static func readNicknames(_ defaults: ScopedDefaults?) -> [String: String] {
+        guard let raw = defaults?.dictionary(forKey: nicknamesKey) else { return [:] }
+        return Nickname.sanitized(raw.compactMapValues { $0 as? String })
+    }
+
+    /// #1077: 닉네임 표를 캐시에 쓴다 — **앱만** 부른다(NSE·공유 확장은 읽기만). 빈 표는 키를 지운다.
+    static func writeNicknames(_ table: [String: String], to defaults: ScopedDefaults?) {
+        guard let defaults else { return }
+        if table.isEmpty { defaults.removeObject(forKey: nicknamesKey) } else { defaults.set(table, forKey: nicknamesKey) }
     }
 
     /// "이 기기 지우기": 기기 ID 를 suite·standard 양쪽에서 지운다. actor 는 지우지 않는다(같은 사용자의 새 기기).
