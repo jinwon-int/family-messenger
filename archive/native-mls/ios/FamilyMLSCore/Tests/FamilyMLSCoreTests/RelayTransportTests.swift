@@ -486,6 +486,15 @@ final class RelayTransportTests: XCTestCase {
                        .refused(code: "not_found", status: 404), "기기 저장소 없는 릴레이")
         XCTAssertEqual(URLSessionRelayTransport.deviceRouteFailure(status: 409, data: body(#"{"error":"cas_mismatch","epoch":1,"revision":2}"#)) as? RelayError,
                        .cas(epoch: 1, revision: 2), "다른 라우트의 매핑은 그대로")
+        // #1054: 정책 크기 한도의 400 bad_candidate 는 한도 이름·개수를 싣고 DevicePolicyRefusal 로 — 화면이 「기기 한도」 문구를 고른다.
+        XCTAssertEqual(URLSessionRelayTransport.deviceRouteFailure(status: 400, data: body(#"{"error":"bad_candidate","detail":"too many active devices: 49 > 48","limit":"active_devices","current":49,"max":48}"#)) as? DevicePolicyRefusal,
+                       DevicePolicyRefusal(code: "bad_candidate", status: 400, detail: "too many active devices: 49 > 48", limit: "active_devices", current: 49, max: 48))
+        XCTAssertEqual(URLSessionRelayTransport.deviceRouteFailure(status: 400, data: body(#"{"error":"bad_candidate","limit":"active_per_actor","max":6}"#)) as? DevicePolicyRefusal,
+                       DevicePolicyRefusal(code: "bad_candidate", status: 400, limit: "active_per_actor", max: 6), "current 가 없어도 한도")
+        XCTAssertEqual(URLSessionRelayTransport.deviceRouteFailure(status: 400, data: body(#"{"error":"bad_candidate","detail":"ids are never reused"}"#)) as? RelayError,
+                       .refused(code: "bad_candidate", status: 400), "한도가 아닌 bad_candidate·#1054 전 릴레이는 그대로")
+        XCTAssertEqual(URLSessionRelayTransport.deviceRouteFailure(status: 400, data: body(#"{"error":"bad_candidate","limit":"active_devices","max":0}"#)) as? RelayError,
+                       .refused(code: "bad_candidate", status: 400), "깨진 한도 값은 한도로 보지 않는다")
     }
 
     /// 셀프서비스 라우트를 구현하지 않은 전송(옛 테스트 대역)은 프로토콜 기본 구현이 404 — 호출자(AppModel)는 운영자 흐름으로.

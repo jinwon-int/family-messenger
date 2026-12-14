@@ -74,6 +74,16 @@ object Strings {
     const val candidateMismatch = "지문이 서명 키와 맞지 않아 승인하지 않았습니다."
     const val candidateNoRevision = "릴레이가 정책 revision 을 알려 주지 않아 서명할 수 없습니다."
     fun candidateRejected(detail: String) = "릴레이가 승인을 거절했습니다: $detail"
+    /**
+     * 승인 400 bad_candidate + limit(#1054): 정책 크기 한도. 앱에는 기기 폐기 화면이 없어 운영자에게 정리를 부탁한다.
+     * 웹 `strings.candidates.limit` · iOS `Strings.candidateLimit` 과 같은 문장.
+     */
+    fun candidateLimit(limit: String, max: Int) = when (limit) {
+        "active_devices" -> "가족 전체 기기 수가 한도(최대 ${max}대)에 닿아 승인하지 못했습니다. 쓰지 않는 기기를 정리해 달라고 운영자에게 요청하세요."
+        "active_per_actor" -> "한 사람이 쓸 수 있는 기기 수(최대 ${max}대)가 다 차서 승인하지 못했습니다. 쓰지 않는 기기를 폐기해 달라고 운영자에게 요청하세요."
+        "device_records" -> "기기 기록 수가 한도(최대 ${max}건)에 닿아 승인하지 못했습니다. 운영자에게 알려 주세요."
+        else -> "릴레이의 기기 한도($limit, 최대 $max)에 닿아 승인하지 못했습니다. 운영자에게 알려 주세요."
+    }
     fun candidateFailed(reason: String) = "승인하지 못했습니다: $reason"
     fun siblingInvited(target: String, room: String) = "$target 를 $room 에 초대했습니다."
     fun siblingFailed(target: String, room: String, reason: String) = "$target 를 $room 에 초대하지 못했습니다: $reason"

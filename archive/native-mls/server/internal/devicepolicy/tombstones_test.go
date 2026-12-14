@@ -35,7 +35,7 @@ func TestTombstonesDoNotCountTowardActiveCap(t *testing.T) {
 		devices = append(devices, revoked(d))
 	}
 	if e := validateDeviceSet(devices); e != nil {
-		t.Fatalf("32 active + 40 tombstones must be valid: %v", e)
+		t.Fatalf("%d active + 40 tombstones must be valid: %v", MaxActiveDevicesTotal, e)
 	}
 }
 
@@ -43,7 +43,7 @@ func TestActiveCapStillBounds(t *testing.T) {
 	devices := outOfBand(t, "live", MaxActiveDevicesTotal+1)
 	e := validateDeviceSet(devices)
 	if !errors.Is(e, ErrDevicePolicyConfig) || !strings.Contains(e.Error(), "too many active devices") {
-		t.Fatalf("33 active devices: got %v", e)
+		t.Fatalf("%d active devices: got %v", MaxActiveDevicesTotal+1, e)
 	}
 }
 

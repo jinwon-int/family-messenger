@@ -385,6 +385,10 @@ type apiError struct {
 	Cap      int64  `json:"cap_bytes,omitempty"`
 	Live     int    `json:"live,omitempty"`
 	Max      int    `json:"max,omitempty"`
+	// Limit/Current name a device policy size limit and the count it refused
+	// (400 bad_candidate, #1054); Max is its bound.
+	Limit   string `json:"limit,omitempty"`
+	Current int    `json:"current,omitempty"`
 }
 
 func sha256Hex(b []byte) string {

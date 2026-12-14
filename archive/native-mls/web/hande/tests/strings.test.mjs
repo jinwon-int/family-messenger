@@ -368,3 +368,15 @@ test('#980 stall lines: decrypt repeat · hung on an event · hung waiting for t
   assert.equal(strings.room.stallCleared(6, 5), '동기화 다시 진행(seq 6, 5회 멈춘 뒤)');
   assert.ok(strings.room.syncStalled.includes('진단 기록 복사'));
 });
+
+test('candidates.limit: 한도 이름마다 다른 문장, 모르는 이름은 일반 문장 — 모두 운영자 안내(#1054)', () => {
+  const total = strings.candidates.limit('active_devices', 48);
+  const perActor = strings.candidates.limit('active_per_actor', 6);
+  const records = strings.candidates.limit('device_records', 96);
+  assert.match(total, /가족 전체 기기 수가 한도\(최대 48대\)/);
+  assert.match(perActor, /한 사람이 쓸 수 있는 기기 수\(최대 6대\)/);
+  assert.match(records, /기기 기록 수가 한도\(최대 96건\)/);
+  assert.match(strings.candidates.limit('policy_bytes', 65536), /기기 한도\(policy_bytes, 최대 65536\)/);
+  for (const m of [total, perActor, records]) assert.match(m, /운영자/);
+  assert.equal(new Set([total, perActor, records]).size, 3);
+});

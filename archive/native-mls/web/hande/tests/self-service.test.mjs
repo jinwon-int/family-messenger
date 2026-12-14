@@ -2,7 +2,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  canApprove, isSibling, candidatesFor, approvalArgs, approvalEvidence, rolesActions, nextRoles, rolesArgs, rolesEvidence, recordOf, actorHasRegistrar, canRechooseActor, enrollActorMismatch,
+  canApprove, isSibling, candidatesFor, approvalArgs, approvalEvidence, policyLimit, rolesActions, nextRoles, rolesArgs, rolesEvidence, recordOf, actorHasRegistrar, canRechooseActor, enrollActorMismatch,
   siblingInviteRooms, enrollModeFrom, readSiblingQueue, writeSiblingQueue, enqueueSiblingInvites, splitSiblingQueue, isRetryableInviteError,
   siblingQueueKey, SIBLING_INVITE_TTL_MS, ROLE_REGISTRAR,
   siblingInviteBudget, nextSiblingEntry, siblingInviteTurn, SIBLING_LOBBY_RECHECK_MS,
@@ -397,4 +397,14 @@ test('재탐색 저장소: 상태 왕복 · 깨진 값은 빈 상태 · 끄기 �
   const approved = enqueueSiblingInvites([{target: 'mom-z', rooms: ['a'], since: 0}], 'mom-z', ['family'], 1, {origin: 'rescan'});
   assert.deepEqual(approved, [{target: 'mom-z', rooms: ['a', 'family'], since: 0}], '승인 대기열에 합칠 때는 원래 출처 유지(🔔 유지)');
   assert.deepEqual(readSiblingQueue((() => { const m = memStorage(); writeSiblingQueue(m, 'mom-a', q); return m; })(), 'mom-a'), q, 'origin 이 저장소를 왕복');
+});
+
+test('policyLimit: 승인 400 bad_candidate 의 한도 필드(#1054) — 이름·개수만, 한도가 아니거나 깨지면 null', () => {
+  const body = {error: 'bad_candidate', detail: 'too many active devices: 49 > 48: native device policy invalid', limit: 'active_devices', current: 49, max: 48};
+  assert.deepEqual(policyLimit(body), {limit: 'active_devices', current: 49, max: 48});
+  assert.deepEqual(policyLimit({error: 'bad_candidate', limit: 'active_per_actor', max: 6}), {limit: 'active_per_actor', current: null, max: 6}, 'current 가 없어도 한도는 한도');
+  assert.equal(policyLimit({error: 'bad_candidate', detail: 'device id "x" already exists; ids are never reused'}), null, '한도가 아닌 bad_candidate(옛 릴레이도 같은 모양)');
+  for (const bad of [null, undefined, {}, {limit: '', max: 48}, {limit: 'active_devices'}, {limit: 'active_devices', max: '48'}, {limit: 'active_devices', max: 0}, {limit: 7, max: 48}]) {
+    assert.equal(policyLimit(bad), null, JSON.stringify(bad));
+  }
 });

@@ -106,15 +106,23 @@ public final class URLSessionRelayTransport: RelayTransport {
         return url.path.hasPrefix("/cdn-cgi/access/login")
     }
 
-    /// 기기 셀프서비스 라우트(#574, devices.go)의 거부 매핑: 본문을 호출자가 써야 하는 둘 — 409 `stale_revision`(`revision` = 현재, 다시 서명)
-    /// · 403 `approval_rejected`(`detail` = 사유) — 만 `DevicePolicyRefusal` 로, 그 밖(401·404 옛 릴레이·409 device_exists·403 first_device_out_of_band
-    /// 등)은 `relayFailure` 그대로. 코드는 같은데 본문이 깨졌으면 `RelayError` 로 떨어진다.
+    /// 기기 셀프서비스 라우트(#574, devices.go)의 거부 매핑: 본문을 호출자가 써야 하는 셋 — 409 `stale_revision`(`revision` = 현재, 다시 서명)
+    /// · 403 `approval_rejected`(`detail` = 사유) · 400 `bad_candidate` + `limit`(정책 크기 한도, #1054) — 만 `DevicePolicyRefusal` 로, 그 밖(401·404 옛
+    /// 릴레이·409 device_exists·403 first_device_out_of_band·한도가 아닌 400 bad_candidate 등)은 `relayFailure` 그대로. 코드는 같은데 본문이 깨졌으면
+    /// `RelayError` 로 떨어진다.
     static func deviceRouteFailure(status: Int, data: Data) -> Error {
         let failure = relayFailure(status: status, data: data)
         guard case .refused(let code, _) = failure,
-              code == RelayErrorCode.staleRevision.rawValue || code == RelayErrorCode.approvalRejected.rawValue,
               let body = try? JSONDecoder().decode(RelayErrorBody.self, from: data) else { return failure }
-        return DevicePolicyRefusal(code: code, status: status, detail: body.detail, revision: body.revision)
+        switch code {
+        case RelayErrorCode.staleRevision.rawValue, RelayErrorCode.approvalRejected.rawValue:
+            return DevicePolicyRefusal(code: code, status: status, detail: body.detail, revision: body.revision)
+        case RelayErrorCode.badCandidate.rawValue:
+            guard let limit = body.limit, !limit.isEmpty, let max = body.max, max > 0 else { return failure }
+            return DevicePolicyRefusal(code: code, status: status, detail: body.detail, limit: limit, current: body.current, max: max)
+        default:
+            return failure
+        }
     }
 
     func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws -> T {
@@ -399,7 +407,7 @@ public final class URLSessionRelayTransport: RelayTransport {
 
     public func postDeviceApproval(_ evidence: DeviceApprovalEvidence) async throws -> DevicePolicyCommit {
         // devices.go handlePostApproval = devicepolicy.ApplyAddDevice + subject 바인딩. 409 stale_revision(revision) · 403 approval_rejected(detail)
-        // 는 DevicePolicyRefusal, 403 subject_mismatch/device_subject_mismatch · 400 은 RelayError.refused.
+        // · 400 bad_candidate + limit(정책 크기 한도, #1054) 는 DevicePolicyRefusal, 403 subject_mismatch/device_subject_mismatch · 그 밖 400 은 RelayError.refused.
         try decode(DevicePolicyCommit.self, await performDeviceRoute(try postDeviceApprovalRequest(evidence)))
     }
 

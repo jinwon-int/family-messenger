@@ -137,13 +137,25 @@ pub struct MlsCandidate {
 }
 
 /// 셀프서비스 라우트의 거절(값으로 — 다음 행동은 상태코드·코드로 정한다). `code`·`detail` 은 봉투가 아니면(옛 릴레이의 bare 404) 빈값,
-/// `revision` 은 409 `stale_revision` 의 현재 revision.
+/// `revision` 은 409 `stale_revision` 의 현재 revision, `limit` 은 400 `bad_candidate` 가 정책 크기 한도 때문일 때(#1054).
 #[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
 pub struct MlsRefusal {
     pub status: u16,
     pub code: String,
     pub detail: String,
     pub revision: Option<i64>,
+    /// 옛 릴레이·한도가 아닌 거절은 None. 바인딩 쪽 생성자에는 기본값 None 으로 붙는다.
+    #[uniffi(default = None)]
+    pub limit: Option<MlsPolicyLimit>,
+}
+
+/// 정책 크기 한도(#1054, server devices.go policyFailure): 한도 이름(`active_devices` · `active_per_actor` · `device_records`),
+/// 거부된 수(릴레이가 안 주면 0), 한도. 개수만 — 화면이 어느 한도인지 말할 수 있게.
+#[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
+pub struct MlsPolicyLimit {
+    pub name: String,
+    pub current: u32,
+    pub max: u32,
 }
 
 /// `POST /v2/devices/candidates` 의 결과: 201 = 형제 기기의 승인을 기다린다(`expires_at` 5분 전에 다시 올린다) ·
@@ -177,7 +189,13 @@ pub const LOBBY_METHODS: &[&str] = &["policy_fingerprint", "sign_approval", "sig
 pub const APPROVAL_ACCEPTANCE: &str = "trusted-device-fingerprint";
 
 fn refusal(r: api::Refusal) -> MlsRefusal {
-    MlsRefusal { status: r.status, code: r.code, detail: r.detail, revision: r.revision }
+    MlsRefusal {
+        status: r.status,
+        code: r.code,
+        detail: r.detail,
+        revision: r.revision,
+        limit: r.limit.map(|l| MlsPolicyLimit { name: l.name, current: l.current, max: l.max }),
+    }
 }
 
 /// 파사드 `frame_evidence`(`u32le n ‖ canonical ‖ 64B 서명`) → 서명 lowercase hex(웹 `device.js signatureOf` 와 같은 추출).

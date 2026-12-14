@@ -416,6 +416,8 @@ final class InMemoryRelay: RelayTransport, RelayControl {
     var subject = "sub-test"
     /// false = 기기 저장소 없는 릴레이: /v2/me 는 subject 만, 셀프서비스 라우트는 404 not_found.
     var deviceStore = true
+    /// 정책의 전체 활성 기기 한도 대역(#1054, devicepolicy MaxActiveDevicesTotal): 넘치는 승인은 400 bad_candidate + limit.
+    var activeDeviceLimit: Int?
     private(set) var policyRevision: Int64 = 1
     private(set) var policyDevices: [PolicyDevice] = []
     private var candidates: [DeviceCandidate] = []
@@ -507,6 +509,11 @@ final class InMemoryRelay: RelayTransport, RelayControl {
             }
             guard evidence.signature.count == 128 else { throw DevicePolicyRefusal(code: "approval_rejected", status: 403, detail: "signature") }
             guard !policyDevices.contains(where: { $0.id == evidence.deviceId }) else { throw RelayError.refused(code: "bad_candidate", status: 400) }
+            let active = policyDevices.filter { $0.status == "active" }.count
+            if let limit = activeDeviceLimit, active + 1 > limit {
+                throw DevicePolicyRefusal(code: "bad_candidate", status: 400, detail: "too many active devices: \(active + 1) > \(limit)",
+                                          limit: "active_devices", current: active + 1, max: limit)
+            }
             policyDevices.append(PolicyDevice(id: evidence.deviceId, actor: evidence.actor, subject: subject, fingerprint: evidence.fingerprint,
                                               status: "active", acceptance: "trusted-device-fingerprint", roles: []))
             policyRevision += 1

@@ -399,7 +399,7 @@ runuser -u native-relay -- native-devices -device-state /var/lib/native-relay/po
 ```
 
 대상은 **활성** 기기여야 한다(tombstone에는 역할을 줄 수 없다 — `revoked` 오류). 활성 기기가 하나도 없으면 E1부터다(`-enroll-first`,
-첫 기기가 곧 registrar). 체인은 **최대 256 revision**(재생 기점부터 — 2026-11-24 #421 안 B로 64에서 상향, 컴팩션은 아래 d2 — 상향 판을 모든 릴레이 호스트에 배포한 뒤에만 64를 넘긴다, 옛 판은 그 체인을 열지 않는다)이고 경고는 192부터다. 셀프서비스로 revision이 전보다 빨리 는다 — `-inspect`의
+첫 기기가 곧 registrar). 체인은 **최대 256 revision**(재생 기점부터 — 2026-11-24 #421 안 B로 64에서 상향, 컴팩션은 아래 d2 — 상향 판을 모든 릴레이 호스트에 배포한 뒤에만 64를 넘긴다, 옛 판은 그 체인을 열지 않는다)이고 경고는 192부터다. 활성 기기는 전 actor 합 **최대 48대**(2026-12-14 #1054로 32에서 상향 — 상향 판을 모든 릴레이 호스트·`native-devices`에 배포한 뒤에만 33번째를 등록한다, 옛 판은 그 체인을 열지 않는다)이고 경고는 36부터, 사람(actor)당 활성 6대·기록(tombstone 포함) 96건이다. 셀프서비스로 revision이 전보다 빨리 는다 — `-inspect`의
 `revision`을 월 점검에 넣는다.
 
 ### d. 라우트 오류 — 사람이 가져오는 문구 ↔ 원인
@@ -413,6 +413,7 @@ runuser -u native-relay -- native-devices -device-state /var/lib/native-relay/po
 | 403 `subject_mismatch` | 증거·후보의 `subject`가 호출자 JWT와 다르다 | 다른 사람의 로그인 세션으로 올린 것 — 본인 세션에서 다시 |
 | 403 `device_subject_mismatch` | 승인 기기 또는 대상 기기가 호출자 subject 소유가 아니다(또는 폐기됨) | 자기 기기로만 승인·역할 변경 가능. 폐기된 기기면 새 기기 등록 |
 | 400 `bad_candidate` (`detail`) | 키·지문·역할 목록(`roles` 전체 목록 필수, 알 수 없는 역할)·중복 id 형태 오류 | 클라이언트 버그 가능성 — 번들 sha 확인(ND-4059) |
+| 400 `bad_candidate` + `limit` | 정책 크기 한도(#1054). `limit`: `active_devices` = 전 actor 활성 합(48) · `active_per_actor` = 한 사람의 활성(6) · `device_records` = tombstone 포함 기록(96). `current` = 거부된 수, `max` = 한도. 앱은 「기기 한도」 문구를 보인다 | 안 쓰는 기기를 E3(`-revoke`)로 정리한다. 전체 한도면 48 판이 모든 릴레이 호스트에 배포됐는지 먼저 확인. 기록 한도는 컴팩션(d2)으로 줄지 않는다(tombstone 유지) |
 | 404 (라우트 없음) | `-access-mode disabled` 또는 `-device-state` 없는 릴레이, 또는 #578 이전 바이너리 | 운영 릴레이에서 나오면 배포 상태(a) 확인. 웹은 운영자 모드로 조용히 폴백한다 |
 | 500 `device_policy_unavailable` | 체인을 읽지 못함(`pending-*` 잔재·링크 깨짐·권한) | 릴레이 전체가 쓰기 불가 상태다 — `DEVICES-V4.md` 「fail-closed와 CAS」, 스냅샷에서 복원 검토 |
 | 후보가 목록에 안 보임 | 후보 TTL **10분**(5분 전에 자동 재게시) 또는 승인 기기가 승인 자격이 없음(registrar 아님) | 새 기기 화면을 열어 두고 registrar 기기에서 본다 |

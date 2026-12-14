@@ -32,7 +32,7 @@ import {openRoomsLimited, currentFirst} from './room-open-pool.js';
 import {createStartupTiming, startupLine, readStartupNetwork, startupNetworkLine} from './startup-timing.js';
 import {createWatchLoop, DEFAULT_POLL_MS, SAFETY_POLL_MS} from './watch-loop.js';
 import {
-  canApprove, isSibling, candidatesFor, approvalArgs, approvalEvidence, rolesActions, nextRoles, rolesArgs, rolesEvidence, recordOf, canRechooseActor, enrollActorMismatch,
+  canApprove, isSibling, candidatesFor, approvalArgs, approvalEvidence, policyLimit, rolesActions, nextRoles, rolesArgs, rolesEvidence, recordOf, canRechooseActor, enrollActorMismatch,
   siblingInviteRooms, enrollModeFrom, readSiblingQueue, writeSiblingQueue, enqueueSiblingInvites, splitSiblingQueue, isRetryableInviteError,
   siblingInviteTurn, SIBLING_INVITE_TTL_MS,
   siblingDevices, siblingRescanTurn, rescanDue, readRescanState, writeRescanState, rescanOff, setRescanOff,
@@ -782,6 +782,8 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
           if (base === null) { await refreshMe(); base = app.me?.policy_revision ?? null; }
           continue;
         }
+        const limit = r.status === 400 ? policyLimit(r.body) : null;
+        if (limit) throw new Error(strings.candidates.limit(limit.limit, limit.max));
         throw new Error(strings.candidates.rejected(r.body?.detail || relay.describe(r.status, r.body)));
       }
     } catch (error) { c.message = error.message; logLine(`${c.device_id} 승인 실패: ${error.message}`); throw error; }

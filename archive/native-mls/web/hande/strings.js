@@ -654,6 +654,13 @@ export const strings = {
     mismatch: '릴레이가 전한 지문이 서명키와 맞지 않습니다 — 승인하지 않았습니다. 그 기기에서 다시 요청하게 하세요.',
     approved: (device) => `${device} 기기를 체인에 올렸습니다. 참여 중인 대화방에 자동으로 초대합니다.`,
     rejected: (detail) => `릴레이가 승인을 거절했습니다: ${detail}`,
+    // 400 bad_candidate + limit(#1054): 정책 크기 한도. 앱에는 기기 폐기 화면이 없어 운영자에게 정리를 부탁한다.
+    // iOS Strings.candidateLimit · Android Strings.candidateLimit 과 같은 문장.
+    limit: (limit, max) => ({
+      active_devices: `가족 전체 기기 수가 한도(최대 ${max}대)에 닿아 승인하지 못했습니다. 쓰지 않는 기기를 정리해 달라고 운영자에게 요청하세요.`,
+      active_per_actor: `한 사람이 쓸 수 있는 기기 수(최대 ${max}대)가 다 차서 승인하지 못했습니다. 쓰지 않는 기기를 폐기해 달라고 운영자에게 요청하세요.`,
+      device_records: `기기 기록 수가 한도(최대 ${max}건)에 닿아 승인하지 못했습니다. 운영자에게 알려 주세요.`,
+    })[limit] ?? `릴레이의 기기 한도(${limit}, 최대 ${max})에 닿아 승인하지 못했습니다. 운영자에게 알려 주세요.`,
     stale: '체인이 먼저 바뀌어 다시 서명합니다…',
     signFailed: (detail) => `서명을 만들지 못했습니다: ${detail}`,
     siblingInvited: (device, room) => `${device} 기기를 「${room}」 대화방에 초대했습니다.`,

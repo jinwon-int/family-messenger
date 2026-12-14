@@ -53,8 +53,14 @@ const (
 	// records (tombstones) do not count (#421): they must stay in the set so an id
 	// or signing key is never reused and every approved_by still resolves, but
 	// counting them froze enrollment once 11 revocations filled the old 32-record
-	// cap (2026-11-06, rev 44).
-	MaxActiveDevicesTotal = 32
+	// cap (2026-11-06, rev 44). Raised 32 → 48 on 2026-12-14 (#1054): 24 of 32
+	// were active and only one of them was idle, so retiring devices could not
+	// make room. One-way for a live chain once it holds a 33rd active device: a
+	// binary built with 32 rejects that chain on replay (validateDeviceSet runs on
+	// every revision), so every relay host that may serve or restore it (standby
+	// included) and native-devices must run this value first, and older relay
+	// binaries kept for rollback stop being usable from then on.
+	MaxActiveDevicesTotal = 48
 	// MaxDeviceRecords bounds the whole set, tombstones included. 96 worst-case
 	// records (every identifier at its maximum length, approved_by and roles
 	// present) still encode under MaxDevicePolicyBytes — pinned by
