@@ -78,12 +78,15 @@ enum ActorName {
 protocol ActorStoring: AnyObject {
     var actor: String? { get }
     func save(_ actor: String)
+    /// #1031 B: 등록 전 「이름 다시 입력」 — 저장된 이름을 지운다(다음 시작이 이름 화면). 기기 ID 에서 읽는 길은 `wipe.identity` 가 끊는다.
+    func clear()
 }
 
 final class InMemoryActorStore: ActorStoring {
     private(set) var actor: String?
     init(_ actor: String?) { self.actor = actor }
     func save(_ actor: String) { self.actor = actor }
+    func clear() { actor = nil }
 }
 
 /// 앱(live): 기기 ID 와 같은 defaults(App Group). 저장된 actor 가 없어도 기존 기기 ID 가 있으면 거기서 actor 를 읽는다 —
@@ -101,4 +104,10 @@ final class DefaultsActorStore: ActorStoring {
     }
 
     func save(_ actor: String) { defaults.set(actor, forKey: Self.key) }
+
+    /// 스코프 키와 함께 옛 스코프 없는 키도 지운다(`DeviceIdentity.reset` 과 같은 이유 — 이관 경로가 옛 값을 되살리지 못하게).
+    func clear() {
+        defaults.removeObject(forKey: Self.key)
+        defaults.base.removeObject(forKey: Self.key)
+    }
 }

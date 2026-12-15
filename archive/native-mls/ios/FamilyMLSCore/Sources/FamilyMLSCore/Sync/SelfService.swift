@@ -209,6 +209,15 @@ public enum SelfService {
         return .operatorFlow
     }
 
+    /// #1031 B(웹 `canRechooseActor`, #1021): 등록 화면에서 이름(actor)을 다시 고를 수 있나 — 이 기기 ID 가 체인에 오른 적이 없다고
+    /// **확인될 때만**. 릴레이가 `devices` 를 주고(체인을 아는 릴레이), 거기에 이 기기 기록이 없고(활성·폐기 어느 쪽도 아님), 승인을 기다리는
+    /// 모드(운영자·형제 기기)일 때. 409(`idTaken`)·폐기·옛 릴레이(`devices` 없음)·`/v2/me` 실패(nil)는 false — 그때는 「이 기기 지우기」
+    /// (같은 이름, 새 ID — #290)만 남는다.
+    public static func canRechooseActor(_ me: MeResponse?, device: DeviceID, mode: EnrollMode) -> Bool {
+        guard mode != .idTaken, !device.isEmpty, me?.devices != nil else { return false }
+        return record(of: me, device: device) == nil
+    }
+
     // MARK: - 파사드 프레임 · 표시
 
     /// 파사드 출력 `u32le(n) ‖ canonical payload(n바이트) ‖ Ed25519 서명(64)` → 서명 lowercase hex(128자). 웹 `signatureOf` 와 동일.

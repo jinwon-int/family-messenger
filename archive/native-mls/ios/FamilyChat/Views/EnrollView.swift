@@ -4,6 +4,7 @@
 // 디자인 2차-A(§A2 ④ 상태 2): 진행 막대 4/4 + 제목 + 1줄 + 「자세히」(모드별 긴 안내) + 지문 1열 8행(승인 시트와 같은 행·번호) + 기기 ID 모노 +
 // 「운영자 승인을 기다리는 중」(점 3개 고정 — 움직이면 일하는 중을 암시, #601) + 「등록 정보 공유」(보조) + 「등록 확인」 링크.
 // 옛 대기 문구의 기술값 「(403 device_subject_mismatch)」는 화면에서 뺐다(`Strings.enrollDiagnosticToken` — 진단 기록 몫).
+// #1031 B: 체인에 오른 적 없는 기기면 「이름 다시 입력」 링크(확인 창 → 이름·기기 ID 를 지우고 이름 화면, 로그인은 남김 — 웹 #1023).
 import SwiftUI
 import FamilyMLSCore
 
@@ -11,6 +12,10 @@ struct EnrollView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.hande) private var p
     @State private var registrationJSON: String = ""
+    // #1031 B: 등록 전 「이름 다시 입력」 — 확인 창 · 진행 중 · 하지 못한 사유.
+    @State private var confirmRechoose = false
+    @State private var rechooseBusy = false
+    @State private var rechooseMessage: String?
 
     var body: some View {
         OnboardingScreen(step: 4, title: Strings.enrollTitle) {
@@ -55,9 +60,42 @@ struct EnrollView: View {
                 Button(Strings.enrolledButton) { Task { await model.refresh() } }
                     .buttonStyle(HandeLinkButtonStyle())
                     .frame(minHeight: 44)
+                // #1031 B: 체인에 오른 적 없는 기기만(`AppModel.canRechooseActor`) — 잘못 넣은 이름을 등록 전에 고친다.
+                if model.canRechooseActor {
+                    Button(Strings.rechooseButton) { rechooseMessage = nil; confirmRechoose = true }
+                        .buttonStyle(HandeLinkButtonStyle())
+                        .frame(minHeight: 44)
+                        .disabled(rechooseBusy)
+                        .accessibilityIdentifier("enroll-rechoose")
+                }
+                if let rechooseMessage {
+                    Text(rechooseMessage)
+                        .font(.system(size: 13))
+                        .foregroundStyle(p.warn)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .onAppear { registrationJSON = model.registrationJSON() }
+        .confirmationDialog(Strings.rechooseTitle, isPresented: $confirmRechoose, titleVisibility: .visible) {
+            Button(Strings.rechooseConfirm, role: .destructive) { Task { await rechoose() } }
+            Button(Strings.close, role: .cancel) {}
+        } message: {
+            Text(Strings.rechooseWarning(ActorName.of(deviceId: model.deviceId) ?? ""))
+        }
+    }
+
+    /// 확인 창의 「지우고 이름 다시 입력」 — 모델이 `/v2/me` 로 다시 판정한다. 하지 못하면 사유 한 줄(성공하면 화면이 이름 화면으로 바뀐다).
+    private func rechoose() async {
+        rechooseBusy = true
+        defer { rechooseBusy = false }
+        do {
+            try await model.rechooseActor()
+        } catch AppModel.RechooseError.unavailable {
+            rechooseMessage = Strings.rechooseUnavailable
+        } catch {
+            rechooseMessage = Strings.wipeFailed("\(error)")
+        }
     }
 
     private var deviceIdCaption: some View {

@@ -143,6 +143,23 @@ final class SelfServiceTests: XCTestCase {
         XCTAssertEqual(SelfService.enrollMode(afterPost: RelayError.network("down")), .operatorFlow)
     }
 
+    /// #1031 B: 웹 `canRechooseActor`(#1021, self-service.test.mjs)와 같은 사례 — 체인에 오른 적 없다고 확인된 기기만.
+    func testCanRechooseActorOnlyWhenTheChainHasNoRecordOfThisDevice() {
+        let mine = "mother-iphone-111111"
+        // 같은 사람의 다른 기기만 체인에 있다(이름을 잘못 넣어 승인 카드가 뜨지 않는 경우) · 첫 기기(체인이 비어 있음)
+        XCTAssertTrue(SelfService.canRechooseActor(me(dev("mom-iphone-aaaaaa")), device: mine, mode: .sibling))
+        XCTAssertTrue(SelfService.canRechooseActor(MeResponse(subject: "sub-1", policyRevision: 7, devices: []), device: mine, mode: .operatorFlow))
+        // 이 기기 기록이 체인에 있으면 상태와 무관하게 안 된다
+        XCTAssertFalse(SelfService.canRechooseActor(me(dev(mine)), device: mine, mode: .operatorFlow))
+        XCTAssertFalse(SelfService.canRechooseActor(me(dev(mine, status: "revoked")), device: mine, mode: .operatorFlow))
+        // 409(idTaken)는 기록이 안 보여도 안 된다(다른 주체의 같은 ID 일 수 있다)
+        XCTAssertFalse(SelfService.canRechooseActor(me(dev("mom-iphone-aaaaaa")), device: mine, mode: .idTaken))
+        // 옛 릴레이(subject 만) · /v2/me 없음(nil) · 기기 ID 없음(시작 전) — 확인할 수 없으면 닫는다
+        XCTAssertFalse(SelfService.canRechooseActor(MeResponse(subject: "sub-1"), device: mine, mode: .operatorFlow))
+        XCTAssertFalse(SelfService.canRechooseActor(nil, device: mine, mode: .operatorFlow))
+        XCTAssertFalse(SelfService.canRechooseActor(me(dev("mom-iphone-aaaaaa")), device: "", mode: .sibling))
+    }
+
     func testSiblingInviteQueueMergesAndSplitsByTTL() {
         var q = SiblingInviteQueue().enqueued(target: "mom-pc-1", rooms: ["family", "family"], now: Date(timeIntervalSince1970: 1))
         XCTAssertEqual(q.entries, [SiblingInviteQueue.Entry(target: "mom-pc-1", rooms: ["family"], since: 1)])
