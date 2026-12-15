@@ -367,7 +367,7 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
         }
         when (val phase = ui.phase) {
             Phase.Setup -> SetupScreen(hub.settings, hub::discover) { hub.start() }
-            is Phase.WaitingEnrollment -> EnrollScreen(ui, phase, onSettings = { showSettings = true }, onWipe = wipe) { hub.retryEnrollment(scope) }
+            is Phase.WaitingEnrollment -> EnrollScreen(ui, phase, onSettings = { showSettings = true }, onWipe = wipe, onRechoose = { hub.rechooseActor(scope) }) { hub.retryEnrollment(scope) }
             Phase.NeedsLogin -> {
                 val context = LocalContext.current
                 LoginScreen(hub.settings, ui, onGoogle = { hub.beginLogin(context) }, onSaved = { hub.reconfigure(scope) }, onSettings = { showSettings = true }, onNoticeShown = hub::clearNotice)
@@ -501,7 +501,17 @@ private fun shareText(context: Context, text: String, onFailed: () -> Unit) {
  * 반경 28(`shapes.extraLarge`) · 면 surfaceContainerHigh #1C2136(낮불 흰 면) · 제목 24/500 · 본문 15 · TextButton 「취소」/「지우기」(위험 쪽은 주의 글자색). 「지우기」가 기본 포커스를 받지 않는다.
  */
 @Composable
-internal fun WipeConfirmDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun WipeConfirmDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) =
+    DangerConfirmDialog(Strings.wipeDialogTitle, Strings.wipeDialogBody, Strings.wipeDialogConfirm, onConfirm, onDismiss)
+
+/** #1031 B: 등록 대기 화면의 「이름 다시 입력」 확인 — 「이 기기 지우기」와 같은 모양(웹 `strings.rechoose` 와 같은 문장). */
+@Composable
+internal fun RechooseConfirmDialog(actor: String, onConfirm: () -> Unit, onDismiss: () -> Unit) =
+    DangerConfirmDialog(Strings.rechooseDialogTitle, Strings.rechooseDialogBody(actor), Strings.rechooseDialogConfirm, onConfirm, onDismiss)
+
+/** 되돌릴 수 없는 일의 확인(3차-A: M3 `AlertDialog` 반경 28 · `surfaceContainerHigh` · TextButton 「취소」/위험 색 확인). */
+@Composable
+private fun DangerConfirmDialog(title: String, body: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val colors = LocalHandeColors.current
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -509,10 +519,10 @@ internal fun WipeConfirmDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         titleContentColor = colors.ink,
         textContentColor = colors.inkDim,
-        title = { Text(Strings.wipeDialogTitle, fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium) },
-        text = { Text(Strings.wipeDialogBody, fontSize = 15.sp, lineHeight = 23.sp) },
+        title = { Text(title, fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium) },
+        text = { Text(body, fontSize = 15.sp, lineHeight = 23.sp) },
         confirmButton = {
-            TextButton(onClick = onConfirm, colors = ButtonDefaults.textButtonColors(contentColor = colors.warnText)) { Text(Strings.wipeDialogConfirm) }
+            TextButton(onClick = onConfirm, colors = ButtonDefaults.textButtonColors(contentColor = colors.warnText)) { Text(confirm) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = if (colors.isDay) colors.ink else colors.ember)) { Text(Strings.cancel) }
@@ -572,7 +582,8 @@ fun SetupScreen(settings: Settings, onDiscover: suspend (String) -> ServerDiscov
     val colors = LocalHandeColors.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var step by rememberSaveable { mutableStateOf(1) }
+    // #1031 B: 「이름 다시 입력」 뒤에는 서버가 남고 이름만 없다(서버는 이름과 함께만 저장되므로 이 조합은 그때뿐) — ② 이름부터, 뒤로 가면 ① 서버.
+    var step by rememberSaveable { mutableStateOf(if (settings.relayUrl != null && settings.actor == null) 2 else 1) }
     var server by rememberSaveable { mutableStateOf(settings.relayUrl ?: "") }
     var actor by rememberSaveable { mutableStateOf(settings.actor ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -724,13 +735,14 @@ fun LoginScreen(settings: Settings, ui: HubUi, onGoogle: () -> Unit, onSaved: ()
  * ID_TAKEN(409 `device_exists`, #574 후속)에는 「이 기기 지우기 / 새 ID로 다시 시작」 — 설정 화면의 「이 기기 지우기」와 같은 확인 대화상자·같은 동작(`onWipe`).
  */
 @Composable
-fun EnrollScreen(ui: HubUi, phase: Phase.WaitingEnrollment, onSettings: () -> Unit, onWipe: () -> Unit, onRetry: () -> Unit) {
+fun EnrollScreen(ui: HubUi, phase: Phase.WaitingEnrollment, onSettings: () -> Unit, onWipe: () -> Unit, onRechoose: () -> Unit, onRetry: () -> Unit) {
     val colors = LocalHandeColors.current
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var toast by remember { mutableStateOf<String?>(null) }
     var operatorShown by rememberSaveable { mutableStateOf(false) }
     var confirmWipe by rememberSaveable { mutableStateOf(false) }
+    var confirmRechoose by rememberSaveable { mutableStateOf(false) }
     val mode = phase.mode
     val json = phase.json
     val detail = when (mode) {
@@ -757,6 +769,10 @@ fun EnrollScreen(ui: HubUi, phase: Phase.WaitingEnrollment, onSettings: () -> Un
                 ) { shareText(context, json) { copyJson() } }
             }
             LinkButton(Strings.enrolledButton, Modifier.align(Alignment.CenterHorizontally), onClick = onRetry)
+            // #1031 B: 체인에 오른 적 없는 기기만(`HubUi.rechoose`, 허브가 누를 때 `/v2/me` 로 다시 판정) — 잘못 넣은 이름을 등록 전에 고친다.
+            if (ui.rechoose && mode != SelfService.EnrollMode.ID_TAKEN) {
+                LinkButton(Strings.rechooseButton, Modifier.align(Alignment.CenterHorizontally)) { confirmRechoose = true }
+            }
         },
     ) {
         DetailDisclosure(hint = Strings.enrollStepLine, detail = detail, hintSize = 15.sp)
@@ -782,6 +798,9 @@ fun EnrollScreen(ui: HubUi, phase: Phase.WaitingEnrollment, onSettings: () -> Un
         }
     }
     if (confirmWipe) WipeConfirmDialog(onConfirm = { confirmWipe = false; onWipe() }, onDismiss = { confirmWipe = false })
+    if (confirmRechoose) RechooseConfirmDialog(
+        actor = ui.deviceId?.substringBefore('-') ?: "", onConfirm = { confirmRechoose = false; onRechoose() }, onDismiss = { confirmRechoose = false },
+    )
 }
 
 // ---- 새 기기 승인(2차-A §A1) ----

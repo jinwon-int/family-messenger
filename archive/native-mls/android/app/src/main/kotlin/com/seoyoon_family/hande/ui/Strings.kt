@@ -349,7 +349,11 @@ object Strings {
     const val actorStepLabel = "운영자가 정해 준 영문 이름"
     const val actorStepPlaceholder = "영문 이름"
     const val actorStepHint = "한 번 정하면 바꿀 수 없어요."
-    const val actorStepDetail = "영문 소문자로 시작, 소문자·숫자 2~16자(예: mom, dad, jiyu). 이 기기 ID가 이 이름으로 만들어집니다. 바꾸려면 앱을 지우고 새 기기로 다시 등록합니다."
+    /**
+     * #1031 B: 웹 #1023 `actorDetail` 과 같은 앞부분(등록 전 「이름 다시 입력」). 등록 뒤는 Android 의 실제 동작대로 — 설정의 「이 기기 지우기」가
+     * 이름까지 지우므로 그것으로 지우고 새 기기로 다시 등록한다(웹·iOS 는 지우기가 이름을 남긴다).
+     */
+    const val actorStepDetail = "영문 소문자로 시작, 소문자·숫자 2~16자(예: mom, dad, jiyu). 이 기기 ID가 이 이름으로 만들어집니다. 잘못 넣었으면 등록되기 전까지는 등록 화면의 「이름 다시 입력」으로 고칠 수 있습니다. 등록된 뒤에 바꾸려면 설정의 「이 기기 지우기」로 지우고 새 기기로 다시 등록합니다."
     /** 형식 오류 — 판정은 `Settings.validActor` 그대로, 화면에는 이 한 줄. */
     const val actorStepInvalid = "영문 소문자·숫자 2~16자로 써 주세요"
 
@@ -478,6 +482,15 @@ object Strings {
     const val wipeDialogTitle = "이 기기를 지울까요?"
     const val wipeDialogBody = "이 기기의 키와 대화가 모두 지워집니다. 다시 쓰려면 새 기기로 등록하고 다른 기기에서 승인받아야 해요."
     const val wipeDialogConfirm = "지우기"
+
+    // #1031 B: 등록 전 「이름 다시 입력」 — 체인에 오른 적 없는 기기의 등록 대기 화면에만(웹 #1021 `strings.rechoose` · iOS `Strings.rechoose*` 와 같은 문장).
+    const val rechooseButton = "이름 다시 입력"
+    const val rechooseDialogTitle = "이름 다시 입력"
+    fun rechooseDialogBody(actor: String) =
+        "지금 이름($actor)을 지우고 이름 입력 화면으로 돌아갑니다.\n• 이 기기는 아직 등록되지 않아 잃는 대화가 없습니다.\n• 기기 ID 와 지문이 새로 만들어집니다. 운영자에게 등록 정보를 이미 보냈다면 새 등록 정보를 다시 전달하세요.\n계속할까요?"
+    const val rechooseDialogConfirm = "지우고 이름 다시 입력"
+    const val rechooseDone = "지웠습니다. 이름을 다시 입력하세요."
+    const val rechooseUnavailable = "지금은 이름을 다시 입력할 수 없습니다 — 이 기기가 이미 등록됐거나 등록 여부를 확인하지 못했습니다. 잠시 뒤 다시 시도하세요."
     /** 낮불 목록의 안 읽음 알약(먹 면 + 종이 글자) — 밤의 주황 점과 같은 뜻(`unread`). */
     const val newPostPill = unread
 

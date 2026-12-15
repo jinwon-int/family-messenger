@@ -77,6 +77,19 @@ object SelfService {
     /** /v2/me 의 내 기기 기록(없으면 null — 옛 릴레이거나 아직 체인에 없는 기기). */
     fun recordOf(me: MlsMe?, device: String): MlsMeDevice? = me?.devices?.firstOrNull { it.deviceId == device }
 
+    /**
+     * #1031 B(웹 `canRechooseActor`, #1021 · iOS `SelfService.canRechooseActor`): 등록 화면에서 이름(actor)을 다시 고를 수 있나 —
+     * 이 기기 ID 가 체인에 오른 적이 없다고 **확인될 때만**. 릴레이가 내 기기 목록을 주고, 거기에 이 기기 기록이 없고(활성·폐기 어느 쪽도
+     * 아님), 모드가 OPERATOR·SIBLING 일 때. 「목록을 준다」 = 정책 revision 이 있고 목록이 비지 않음 — 서버(`me.go`)는 빈 `devices` 를
+     * 생략하고 코어는 없는 목록을 빈 목록으로 읽으므로, 웹 `Array.isArray(me.devices)` · iOS `devices != nil` 과 같은 조건이다.
+     * ID_TAKEN(409)·옛 릴레이(revision 없음)·`/v2/me` 없음(null)은 false — 그때는 「이 기기 지우기」만 남는다.
+     */
+    fun canRechooseActor(me: MlsMe?, device: String, mode: EnrollMode): Boolean {
+        if (mode == EnrollMode.ID_TAKEN || device.isEmpty() || me == null) return false
+        if (me.policyRevision == null || me.devices.isEmpty()) return false
+        return recordOf(me, device) == null
+    }
+
     /** 이 actor 에 활성 registrar 가 하나라도 있나(devicepolicy.HasRegistrar). */
     fun actorHasRegistrar(me: MlsMe?, actor: String): Boolean = selfServiceActorHasRegistrar(me, actor)
 

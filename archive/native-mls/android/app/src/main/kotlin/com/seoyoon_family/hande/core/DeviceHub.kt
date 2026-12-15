@@ -127,6 +127,11 @@ data class HubUi(
      * 설정 「내 봇」은 내가 주인인 봇(`Nicknames.ownedBots`). v1 릴레이면 빈 표. 같은 표가 `AgentActors.nicknameOwners` 에도 있다(알림 제목).
      */
     val nicknameOwners: Map<String, String> = emptyMap(),
+    /**
+     * 등록 대기 화면에 「이름 다시 입력」을 보일까(#1031 B) — 마지막 `/v2/me` 와 지금 모드로 판정(`SelfService.canRechooseActor`, 등록 틱마다).
+     * 누르면 허브가 `/v2/me` 를 다시 받아 한 번 더 판정한다(`DeviceHub.rechooseActor`).
+     */
+    val rechoose: Boolean = false,
 )
 
 class DeviceHub(context: Context, val settings: Settings, private val sealer: KeystoreSealer) {
@@ -449,6 +454,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
             if (ticks % 3 == 0) probe()
             // 등록 대기(#574): 아직 403 이면 `/v2/me`(subject·내 기록) 와 후보 게시.
             if (_ui.value.phase is Phase.WaitingEnrollment) enrollTick(l)
+            publishRechoose(l) // #1031 B: 등록 대기 화면의 「이름 다시 입력」(마지막 /v2/me · 지금 모드)
             return@withLock
         }
         if (me == null || ticks % ME_EVERY_TICKS == 1) refreshMe(l)
@@ -824,6 +830,13 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
                 _ui.update { it.copy(phase = Phase.WaitingEnrollment(enrollmentJson(), mode, null), connecting = false) }
             }
         }
+    }
+
+    /** #1031 B: 등록 대기 화면의 「이름 다시 입력」 표시를 마지막 `/v2/me` · 지금 모드로 맞춘다(등록 대기가 아니면 끈다). 허브 mutex 안에서만. */
+    private fun publishRechoose(l: MlsLobby) {
+        val waiting = _ui.value.phase as? Phase.WaitingEnrollment
+        val can = waiting != null && SelfService.canRechooseActor(me, l.identity(), waiting.mode)
+        if (_ui.value.rechoose != can) _ui.update { it.copy(rechoose = can) }
     }
 
     /** 우편함(틱마다, 이 기기가 승인할 수 있을 때만): 내 actor 의 후보만, 「무시」한 것(`Settings.dismissedCandidates`, 후보 TTL 뒤 만료)은 뺀다. */
@@ -1413,29 +1426,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
     fun wipeDevice(scope: CoroutineScope) = scope.launch(Dispatchers.IO) {
         loop.stop()
         mutex.withLock {
-            Log.i(TAG, "wipe: closing ${rooms.size} rooms + lobby, deleting local state")
-            rooms.values.forEach { h -> runCatching { h.room.close() }.onFailure { e -> Log.w(TAG, "wipe: close ${h.name}: $e") } }
-            rooms.clear()
-            welcomeRetried.clear()
-            runCatching { lobby?.close() }.onFailure { e -> Log.w(TAG, "wipe: close lobby: $e") }
-            lobby = null
-            lobbyStore = null
-            me = null; meUnsupported = false; selfServiceUnsupported = false; nextPostAt = 0L
-            candidates = emptyList(); candidateRevision = null
-            busy.clear(); candidateMessages.clear()
-            outgoing.clear()
-            ticks = 0
-            fullSweepAt = null; auxAt = null
-            runCatching { db.wipe() }.onFailure { e -> Log.w(TAG, "wipe: messages.db: $e") }
-            if (!dir.deleteRecursively()) Log.w(TAG, "wipe: some files under ${dir.name} could not be deleted")
-            dir.mkdirs()
-            orderScope.coroutineContext.cancelChildren()
-            roomOrder.clear()
-            nicknameSync.clear() // #1077: 메모리 표·이름 표시도 기본 표로(도는 GET·PUT 의 응답은 버린다)
-            // #904 D: 릴레이의 푸시 등록을 지운다 — 릴레이 주소·기기 ID·세션 값이 아직 있을 때. 실패해도 지우기는 계속한다.
-            pushScope.coroutineContext.cancelChildren()
-            runCatching { push.unregister() }.onFailure { e -> Log.w(TAG, "wipe: push unregister: $e") }
-            pushToken = null; pushTokenAskedAt = 0L
+            discardDeviceLocked("wipe")
             settings.wipe()
             linkPreviews.clear()
             AttachmentThumbs.clear() // #698 C2: 메모리의 첨부 썸네일
@@ -1444,6 +1435,74 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
             Log.i(TAG, "wipe: done → setup")
             runCatching { onDeviceWiped?.invoke() }.onFailure { e -> Log.w(TAG, "wipe: push token: $e") }
         }
+    }
+
+    /**
+     * 「이 기기 지우기」·「이름 다시 입력」(#1031 B) 공통: 로비·방 객체를 닫고 메모리 상태 · `messages.db` · `files/mls` 를 지우고, 릴레이의 푸시
+     * 등록을 지운다(릴레이 주소·기기 ID·세션 값이 아직 있을 때 — 그래서 설정보다 먼저). 설정·Keystore 는 부른 쪽이 정한다. 허브 mutex 안에서만.
+     */
+    private fun discardDeviceLocked(tag: String) {
+        Log.i(TAG, "$tag: closing ${rooms.size} rooms + lobby, deleting local state")
+        rooms.values.forEach { h -> runCatching { h.room.close() }.onFailure { e -> Log.w(TAG, "$tag: close ${h.name}: $e") } }
+        rooms.clear()
+        welcomeRetried.clear()
+        runCatching { lobby?.close() }.onFailure { e -> Log.w(TAG, "$tag: close lobby: $e") }
+        lobby = null
+        lobbyStore = null
+        me = null; meUnsupported = false; selfServiceUnsupported = false; nextPostAt = 0L
+        candidates = emptyList(); candidateRevision = null
+        busy.clear(); candidateMessages.clear()
+        outgoing.clear()
+        ticks = 0
+        fullSweepAt = null; auxAt = null
+        runCatching { db.wipe() }.onFailure { e -> Log.w(TAG, "$tag: messages.db: $e") }
+        if (!dir.deleteRecursively()) Log.w(TAG, "$tag: some files under ${dir.name} could not be deleted")
+        dir.mkdirs()
+        orderScope.coroutineContext.cancelChildren()
+        roomOrder.clear()
+        nicknameSync.clear() // #1077: 메모리 표·이름 표시도 기본 표로(도는 GET·PUT 의 응답은 버린다)
+        // #904 D: 릴레이의 푸시 등록을 지운다 — 릴레이 주소·기기 ID·세션 값이 아직 있을 때. 실패해도 지우기는 계속한다.
+        pushScope.coroutineContext.cancelChildren()
+        runCatching { push.unregister() }.onFailure { e -> Log.w(TAG, "$tag: push unregister: $e") }
+        pushToken = null; pushTokenAskedAt = 0L
+    }
+
+    /**
+     * 등록 전 「이름 다시 입력」(#1031 B · 웹 #1021·#1023 · iOS `AppModel.rechooseActor`). 「이 기기 지우기」는 이름까지 지우지만 버튼이 설정 화면과
+     * ID 사용 불가(409) 대기 화면에만 있고 서버·세션까지 지운다. 이것은 **체인에 오른 적 없는 기기**의 일반 등록 대기 화면에서: 누르는 순간 `/v2/me` 를
+     * 새로 받아 다시 판정하고(그 사이 승인됐을 수 있다), 받지 못하거나 체인에 기록이 있으면 아무것도 지우지 않고 알림 한 줄. 판정이 맞으면 같은 mutex
+     * 안에서 루프를 멈추고(틱이 끼지 않게) 「이 기기 지우기」와 같은 로컬 정리를 한 뒤, 설정은 기기에 묶인 값만 지운다(`Settings.forgetDevice` —
+     * 서버 주소·봉인된 세션 값·화면 설정은 남기고, 그래서 Keystore 봉인 키도 남긴다). 처음 설정의 ② 이름부터 다시 — 이름을 고르면 `start` 가 새 ID 로
+     * 연다. 릴레이에 새로 보내는 것은 없다(푸시 해제만 최선 노력) — 우편함의 옛 후보는 TTL(10분)로 사라진다.
+     */
+    fun rechooseActor(scope: CoroutineScope) = scope.launch(Dispatchers.IO) {
+        val done = mutex.withLock {
+            val l = lobby
+            val waiting = _ui.value.phase as? Phase.WaitingEnrollment
+            if (l == null || waiting == null) return@withLock false
+            val info = try {
+                l.me()
+            } catch (e: Exception) {
+                Log.w(TAG, "rechoose: /v2/me failed ($e) — not done")
+                return@withLock false
+            }
+            me = info
+            if (!SelfService.canRechooseActor(info, l.identity(), waiting.mode)) {
+                Log.i(TAG, "rechoose: this device is on the chain or the relay cannot tell — not done")
+                publishRechoose(l)
+                return@withLock false
+            }
+            loop.stop() // 루프는 이 mutex 를 기다리거나 대기 중이다 — 취소되어 옛 신원으로 다시 틱을 돌지 않는다
+            discardDeviceLocked("rechoose")
+            settings.forgetDevice()
+            linkPreviews.clear()
+            AttachmentThumbs.clear()
+            _ui.value = HubUi(phase = Phase.Setup, server = serverLabel(), notice = Strings.rechooseDone)
+            Log.i(TAG, "rechoose: done → setup (name)")
+            runCatching { onDeviceWiped?.invoke() }.onFailure { e -> Log.w(TAG, "rechoose: push token: $e") }
+            true
+        }
+        if (!done) notice(Strings.rechooseUnavailable)
     }
 
     /**

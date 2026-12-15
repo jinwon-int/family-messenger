@@ -19,7 +19,10 @@ class Settings(context: Context, private val sealer: KeystoreSealer) : RoomOrder
         get() = prefs.getString("server_name", null)?.takeIf { it.isNotBlank() }
         set(value) { if (value.isNullOrBlank()) prefs.edit().remove("server_name").apply() else prefs.edit().putString("server_name", value.trim()).apply() }
 
-    /** 가족 운영자가 정해 준 영문 이름(소문자 시작, 영문 소문자·숫자 2~16자). 한 번 정하면 바꿀 수 없다(기기 ID 의 일부). */
+    /**
+     * 가족 운영자가 정해 준 영문 이름(소문자 시작, 영문 소문자·숫자 2~16자). 등록된 뒤에는 바꿀 수 없다(기기 ID 의 일부) —
+     * 등록 전에는 「이름 다시 입력」(#1031 B, [forgetDevice])으로 다시 고른다.
+     */
     var actor: String?
         get() = prefs.getString("actor", null)?.takeIf { it.isNotBlank() }
         set(value) { prefs.edit().putString("actor", value).apply() }
@@ -161,6 +164,25 @@ class Settings(context: Context, private val sealer: KeystoreSealer) : RoomOrder
      * `commit()` — 지운 뒤 바로 처음 설정으로 가므로 디스크 반영을 기다린다. 다음 `deviceSuffix` 는 새 난수 = 새 기기.
      */
     fun wipe() { prefs.edit().clear().commit() }
+
+    /**
+     * 등록 전 「이름 다시 입력」(#1031 B): **기기에 묶인 값만** 지운다 — 이름·기기 ID 접미·로그인 state·초대 대기열·「무시」한 후보·읽음 위치·
+     * 방 순서·푸시 등록 기록 등. 같은 사람·같은 서버이므로 [RechoosePrefs.KEEP](서버 주소·이름 표시·봉인된 세션 값·화면 설정·릴레이 공통 표)는
+     * 그대로 둔다 — 남길 목록을 적는 방식이라 나중에 생기는 기기별 키는 기본으로 지워진다. 봉인된 세션 값은 봉인본을 그대로 옮긴다
+     * (Keystore 봉인 키는 허브가 남긴다). `commit()` — 지운 뒤 바로 처음 설정의 ② 이름으로 간다. Editor 는 `clear` 를 put 보다 먼저 적용한다.
+     */
+    fun forgetDevice() {
+        val edit = prefs.edit().clear()
+        for ((key, value) in RechoosePrefs.kept(prefs.all)) when (value) {
+            is String -> edit.putString(key, value)
+            is Boolean -> edit.putBoolean(key, value)
+            is Long -> edit.putLong(key, value)
+            is Int -> edit.putInt(key, value)
+            is Float -> edit.putFloat(key, value)
+            is Set<*> -> edit.putStringSet(key, value.filterIsInstance<String>().toSet())
+        }
+        edit.commit()
+    }
 
     companion object {
         private val ACTOR = Regex("^[a-z][a-z0-9]{1,15}$")
