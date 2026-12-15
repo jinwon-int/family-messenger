@@ -8,6 +8,7 @@
 //   - #584: 기기 ID·사용자 이름·자격증명은 **서버별 스코프**(`ServerScope` — defaults 키 접미·Keychain account). 봉인 키는 스코프 없음.
 //   - #1077: 사람 닉네임 표(릴레이 `GET /v2/nicknames` 의 마지막 값) → App Group 서버 스코프 defaults `hande.nicknames`. **앱만 쓰고**
 //     (`AppModel` 이 표를 채택할 때, 메인 액터 하나) NSE 는 알림 제목에 읽기만 한다 — `hande.shareTargets`(#643)와 같은 단일 작성자 규칙.
+//     v1.1: 봇 주인 표(`owners`)도 같은 규칙으로 `hande.nicknameOwners` 에 둔다(주인 있는 봇만 알림 제목에 주인이 정한 이름).
 // App Group 이 없으면(무서명 시뮬레이터·CI) 모두 앱 전용으로 폴백한다 — 이때 NSE 는 대체 알림만 보인다.
 // 비밀값(쿠키·봉인 키)은 Keychain 에만, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`(NSE 가 잠금 화면에서 읽는다), iCloud 동기화 금지.
 import Foundation
@@ -63,6 +64,23 @@ enum SharedStorage {
     static func writeNicknames(_ table: [String: String], to defaults: ScopedDefaults?) {
         guard let defaults else { return }
         if table.isEmpty { defaults.removeObject(forKey: nicknamesKey) } else { defaults.set(table, forKey: nicknamesKey) }
+    }
+
+    /// #1077 v1.1 봇 주인 표 키(봇 actor → 주인 actor, 릴레이 GET 의 `owners`) — 닉네임 표와 같은 서버 스코프 defaults·같은 단일 작성자 규칙.
+    /// NSE 는 이 표에 있는 봇만 알림 제목에 주인이 정한 이름을 쓴다.
+    static let nicknameOwnersKey = "hande.nicknameOwners"
+
+    /// #1077 v1.1: 캐시된 봇 주인 표(앱 시작·NSE 알림 제목). 없거나 깨졌으면 빈 표, actor 형식이 아니거나 자기 소유인 항목은 버린다
+    /// (`Nickname.sanitizedOwners`).
+    static func readNicknameOwners(_ defaults: ScopedDefaults?) -> [String: String] {
+        guard let raw = defaults?.dictionary(forKey: nicknameOwnersKey) else { return [:] }
+        return Nickname.sanitizedOwners(raw.compactMapValues { $0 as? String })
+    }
+
+    /// #1077 v1.1: 봇 주인 표를 캐시에 쓴다 — **앱만** 부른다. 빈 표(v1 릴레이·주인 없음)는 키를 지운다.
+    static func writeNicknameOwners(_ owners: [String: String], to defaults: ScopedDefaults?) {
+        guard let defaults else { return }
+        if owners.isEmpty { defaults.removeObject(forKey: nicknameOwnersKey) } else { defaults.set(owners, forKey: nicknameOwnersKey) }
     }
 
     /// "이 기기 지우기": 기기 ID 를 suite·standard 양쪽에서 지운다. actor 는 지우지 않는다(같은 사용자의 새 기기).

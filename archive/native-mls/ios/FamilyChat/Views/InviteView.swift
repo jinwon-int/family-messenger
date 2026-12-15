@@ -90,6 +90,7 @@ struct InviteView: View {
             .onAppear(perform: loadPeople)
             // #1077: 창이 열린 사이 닉네임 표가 바뀌면(GET·내 저장) 명단 이름도 다시.
             .onChange(of: model.nicknames) { _ in loadPeople() }
+            .onChange(of: model.nicknameOwners) { _ in loadPeople() }   // v1.1: 봇 주인 표만 바뀌어도(봇 이름)
         }
     }
 

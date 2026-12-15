@@ -190,6 +190,10 @@ final class NicknameSyncTests: XCTestCase {
         do { _ = try await Old().putNickname(device: "d", nickname: "엄마"); XCTFail("expected 404") } catch {
             XCTAssertEqual(NicknameSync.SaveFailure.classify(error), .unsupported)
         }
+        // v1.1 주인 경로도 기본 구현은 404 → `.unsupported`(판정기는 끄지 않는다 — testOwnedPutFailuresKeepTheSessionOn).
+        do { _ = try await Old().putActorNickname(device: "d", actor: "dungae", nickname: "x"); XCTFail("expected 404") } catch {
+            XCTAssertEqual(NicknameSync.SaveFailure.classifyOwned(error), .unsupported)
+        }
     }
 
     // MARK: - 판정
@@ -260,5 +264,148 @@ final class NicknameSyncTests: XCTestCase {
         XCTAssertEqual(Nickname.sanitized(["mom": "엄마", "bad actor": "x", "dad": " 아빠", "kid": "", "jiyu": "지유"]), ["mom": "엄마", "jiyu": "지유"])
         XCTAssertTrue(Nickname.isRelayIdentifier("Owner_1-x"))
         XCTAssertFalse(Nickname.isRelayIdentifier("엄마"))
+    }
+
+    // MARK: - v1.1 봇 닉네임은 봇 주인이 (릴레이 owners · 웹 nicknames.js 와 같은 규칙)
+
+    private let wave = "\u{1F30A}"
+    private let mask = "\u{1F3AD}"
+
+    /// `owners` 는 v1.1 릴레이만 준다: 없거나 객체가 아니면 nil, 양쪽 actor 형식·자기 소유 아님·문자열 값만(웹 `parseOwners`).
+    func testListDecodesOwnersLikeTheWeb() throws {
+        let t = transport()
+        XCTAssertNil(try t.decode(NicknameList.self, Data(#"{"nicknames":{},"updated_at":0}"#.utf8)).owners, "v1 relay")
+        for bad in [#""x""#, #"[]"#, #"null"#, #"3"#] {
+            let json = #"{"nicknames":{},"owners":"# + bad + "}"
+            XCTAssertNil(try t.decode(NicknameList.self, Data(json.utf8)).owners, bad)
+        }
+        let json = #"{"nicknames":{"dungae":"파도"},"updated_at":9,"owners":{"dungae":"owner","bad id":"owner","sanghyang":"jungin","x":"x","y":3,"z":"no owner","w":null}}"#
+        let list = try t.decode(NicknameList.self, Data(json.utf8))
+        XCTAssertEqual(list, NicknameList(nicknames: ["dungae": "파도"], updatedAt: 9, owners: ["dungae": "owner", "sanghyang": "jungin"]))
+        XCTAssertEqual(try t.decode(NicknameList.self, Data(#"{"nicknames":{},"owners":{}}"#.utf8)).owners, [:], "empty object ≠ missing")
+        XCTAssertNotEqual(NicknameList(nicknames: [:], updatedAt: 0, owners: [:]), .empty)
+    }
+
+    func testSanitizedOwnersAndOwnedBots() {
+        XCTAssertEqual(Nickname.sanitizedOwners(["dungae": "owner", "bad id": "owner", "sogyo": "bad owner", "x": "x", "card": "jungin"]),
+                       ["dungae": "owner", "card": "jungin"])
+        let owners = ["sogyo": "owner", "dungae": "owner", "sanghyang": "jungin"]
+        XCTAssertEqual(Nickname.ownedBots(owners, owner: "owner"), ["dungae", "sogyo"], "actor order")
+        XCTAssertEqual(Nickname.ownedBots(owners, owner: "jungin"), ["sanghyang"])
+        XCTAssertEqual(Nickname.ownedBots(owners, owner: "mom"), [])
+        XCTAssertEqual(Nickname.ownedBots(owners, owner: nil), [])
+        XCTAssertEqual(Nickname.ownedBots(owners, owner: ""), [])
+        XCTAssertEqual(Nickname.ownedBots([:], owner: "owner"), [])
+    }
+
+    /// 봇 이름의 릴레이 값은 `owners` 에 있는 봇만(주인이 정했을 때만) — 주인 없는 봇의 값(v1 에서 봇이 스스로 넣었을 수 있음)은 무시.
+    func testOwnedNameOnlyForOwnedActors() {
+        let nicknames = ["dungae": "파도\(wave)", "jingun": "가짜", "mom": "엄마"]
+        let owners = ["dungae": "owner", "sogyo": "owner"]
+        XCTAssertEqual(Nickname.ownedName("dungae", nicknames: nicknames, owners: owners), "파도\(wave)")
+        XCTAssertNil(Nickname.ownedName("jingun", nicknames: nicknames, owners: owners), "not owned → fixed table")
+        XCTAssertNil(Nickname.ownedName("sogyo", nicknames: nicknames, owners: owners), "owned but not renamed yet")
+        XCTAssertNil(Nickname.ownedName("dungae", nicknames: nicknames, owners: [:]), "v1 relay (no owners)")
+    }
+
+    /// 봇 이름을 바꿀 때 「자기」는 그 봇: 그 봇의 고정 이름은 겹침이 아니고, 다른 봇·사람·닉네임 이름은 겹침이다. 사람에게는 종전과 같다.
+    func testTakenByFixedTablesExcludesTheBotsOwnFixedName() {
+        let agents = ["dungae": "가면\(mask)", "jingun": "별\u{2733}\u{FE0F}"]
+        let services = ["card": "\u{1F4B3} 카드 알림"]
+        let tables = [agents, services]
+        func taken(_ name: String, _ me: String, _ nicknames: [String: String] = [:]) -> String? {
+            Nickname.takenBy(name, selfActor: me, nicknames: nicknames, fixedTables: tables, people: people)
+        }
+        XCTAssertNil(taken("가면\(mask)", "dungae"), "the bot's own fixed name")
+        XCTAssertEqual(taken("별\u{2733}", "dungae"), "별\u{2733}\u{FE0F}", "another bot's fixed name")
+        XCTAssertNil(taken("\u{1F4B3} 카드 알림", "card"))
+        let ownerName = people["owner"] ?? ""
+        XCTAssertEqual(taken(ownerName, "dungae"), ownerName, "a person's built-in name")
+        XCTAssertEqual(taken("엄마", "dungae", ["mom": "엄마"]), "엄마")
+        XCTAssertNil(taken("파도", "dungae", ["dungae": "파도"]), "the bot's own current nickname")
+        XCTAssertEqual(taken("파도", "sogyo", ["dungae": "파도"]), "파도", "another bot's owner-set name")
+        // 사람(selfActor 가 고정 표에 없음)에게는 fixedNames 판과 같은 답.
+        for (name, me) in [("가면\(mask)", "mom"), ("\u{1F4B3} 카드 알림", "mom"), (ownerName, "owner"), ("새 이름", "mom")] {
+            XCTAssertEqual(taken(name, me),
+                           Nickname.takenBy(name, selfActor: me, nicknames: [:], fixedNames: tables.flatMap { $0.values }, people: people), name)
+        }
+    }
+
+    func testActorPutRequestMatchesContract() throws {
+        let request = try transport(.bearer("jwt-x")).putActorNicknameRequest(device: "owner-iphone-1", actor: "dungae", nickname: "가면\(mask)")
+        XCTAssertEqual(request.httpMethod, "PUT")
+        XCTAssertEqual(request.url?.absoluteString, "https://relay.example.com/v2/actors/dungae/nickname")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Cf-Access-Jwt-Assertion"), "jwt-x")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(request.httpBody)) as? [String: Any])
+        XCTAssertEqual(object["device"] as? String, "owner-iphone-1")
+        XCTAssertEqual(object["nickname"] as? String, "가면\(mask)")
+        XCTAssertEqual(Set(object.keys), ["device", "nickname"])
+        let clear = try transport().putActorNicknameRequest(device: "d", actor: "dungae", nickname: "")
+        let cleared = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(clear.httpBody)) as? [String: Any])
+        XCTAssertEqual(cleared["nickname"] as? String, "", "clearing still sends the key")
+        // 경로 한 마디로 인코딩(식별자가 아니면 릴레이가 400 bad_identifier — 경로를 벗어나지 않게).
+        XCTAssertEqual(NicknameEntry.actorRoutePath("a/b?c"), "/v2/actors/a%2Fb%3Fc/nickname")
+        let based = try transport(base: URL(string: "https://example.com/relay/")!).putActorNicknameRequest(device: "d", actor: "sogyo", nickname: "x")
+        XCTAssertEqual(based.url?.absoluteString, "https://example.com/relay/v2/actors/sogyo/nickname")
+    }
+
+    func testActorPutResponseMapping() throws {
+        let t = transport()
+        XCTAssertEqual(try t.nicknamePutResult(status: 200, data: Data(#"{"actor":"dungae","nickname":"파도","updated_at":4}"#.utf8)),
+                       .saved(NicknameEntry(actor: "dungae", nickname: "파도", updatedAt: 4)))
+        XCTAssertThrowsError(try t.nicknamePutResult(status: 403, data: Data(#"{"error":"not_owner","detail":"actor mom is not the owner of dungae"}"#.utf8))) {
+            XCTAssertEqual($0 as? RelayError, .refused(code: "not_owner", status: 403))
+            XCTAssertEqual(NicknameSync.SaveFailure.classifyOwned($0), .notOwner)
+            XCTAssertEqual(NicknameSync.SaveFailure.classify($0), .rejected("403 not_owner"), "the people route never sees not_owner")
+        }
+        XCTAssertThrowsError(try t.nicknamePutResult(status: 403, data: Data(#"{"error":"owned_actor"}"#.utf8))) {
+            XCTAssertEqual(NicknameSync.SaveFailure.classifyOwned($0), .rejected("403 owned_actor"))
+        }
+        XCTAssertEqual(RelayErrorCode(rawValue: "not_owner"), .notOwner)
+        XCTAssertEqual(RelayErrorCode(rawValue: "owned_actor"), .ownedActor)
+    }
+
+    /// 주인 표는 GET 마다 통째로 채택: 같으면 nil, `owners` 없는 응답(v1 릴레이)은 빈 표 — 닉네임 표가 같아도 주인 표만 바뀌면 값이 나온다.
+    func testFetchedOwnersAdoptsTheWholeTableAndMissingIsEmpty() {
+        let sync = NicknameSync()
+        let owned = NicknameList(nicknames: [:], updatedAt: 0, owners: ["dungae": "owner"])
+        XCTAssertEqual(sync.fetchedOwners(owned, current: [:]), ["dungae": "owner"])
+        XCTAssertNil(sync.fetchedOwners(owned, current: ["dungae": "owner"]))
+        XCTAssertNil(sync.fetched(owned, current: [:]), "the nickname table itself did not change")
+        XCTAssertEqual(sync.fetchedOwners(.empty, current: ["dungae": "owner"]), [:], "v1 relay → no owned bots")
+        XCTAssertNil(sync.fetchedOwners(.empty, current: [:]))
+        XCTAssertEqual(sync.fetchedOwners(NicknameList(nicknames: [:], updatedAt: 0, owners: ["dungae": "jungin"]), current: ["dungae": "owner"]),
+                       ["dungae": "jungin"], "owner changed")
+    }
+
+    /// 주인 경로 200: 그 봇의 칸만 바꾼다(""면 지운다) — 응답 actor 가 그 봇이 아니면 거절(웹 `saveOwned`). 400 은 invalid.
+    func testOwnedPutFinishedAppliesTheBotAndRejectsAnotherActor() {
+        let sync = NicknameSync()
+        let current = ["mom": "엄마", "dungae": "파도"]
+        XCTAssertEqual(sync.ownedPutFinished(.saved(NicknameEntry(actor: "dungae", nickname: "가면", updatedAt: 7)), actor: "dungae",
+                                             nickname: "가면", current: current),
+                       .success(NicknameSync.Saved(actor: "dungae", nickname: "가면", table: ["mom": "엄마", "dungae": "가면"])))
+        XCTAssertEqual(sync.ownedPutFinished(.saved(NicknameEntry(actor: "dungae", nickname: "", updatedAt: 8)), actor: "dungae",
+                                             nickname: "", current: current),
+                       .success(NicknameSync.Saved(actor: "dungae", nickname: "", table: ["mom": "엄마"])))
+        XCTAssertEqual(sync.ownedPutFinished(.saved(NicknameEntry(actor: "sogyo", nickname: "x", updatedAt: 9)), actor: "dungae",
+                                             nickname: "x", current: current),
+                       .failure(.rejected("200")))
+        XCTAssertEqual(sync.ownedPutFinished(.invalid(detail: "leading or trailing space"), actor: "dungae", nickname: "x", current: current),
+                       .failure(.invalid("leading or trailing space")))
+    }
+
+    /// 주인 경로 실패 분류: not-owner · unsupported(404) · invalid 는 결과로, 그 밖은 rejected/network — 어느 것도 이 세션의 GET 을 끄지 않는다.
+    func testOwnedPutFailuresKeepTheSessionOn() {
+        var sync = NicknameSync()
+        XCTAssertEqual(sync.ownedPutFailed(RelayError.refused(code: "not_owner", status: 403)), .notOwner)
+        XCTAssertEqual(sync.ownedPutFailed(RelayError.refused(code: "http_404", status: 404)), .unsupported)
+        XCTAssertEqual(sync.ownedPutFailed(RelayError.refused(code: "actor_owners_unavailable", status: 500)), .rejected("500 actor_owners_unavailable"))
+        XCTAssertEqual(sync.ownedPutFailed(RelayError.refused(code: "bad_identifier", status: 400)), .rejected("400 bad_identifier"))
+        XCTAssertEqual(sync.ownedPutFailed(RelayError.network("offline")), .network("offline"))
+        XCTAssertEqual(sync.ownedPutFailed(RelayError.decoding("x")), .rejected("200"))
+        XCTAssertFalse(sync.unsupported, "owner-route 404 does not turn the people sync off")
+        XCTAssertTrue(sync.beginFetch(now: t0))
     }
 }

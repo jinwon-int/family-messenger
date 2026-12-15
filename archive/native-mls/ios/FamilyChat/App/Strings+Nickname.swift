@@ -11,6 +11,9 @@ extension Strings {
     static let nicknameEdit = "바꾸기"
     static let nicknameRowHint = "가족 모두의 한데에 이 이름으로 보여요."
     static let nicknameRowUnsupported = "이 서버는 아직 닉네임 바꾸기를 지원하지 않아요."
+    // #1077 v1.1: 설정 「내 봇」 칸 — 내가 주인인 봇(릴레이 owners)의 이름 바꾸기(웹 strings.settings2.myBots·myBotsHint).
+    static let myBotsSection = "내 봇"
+    static let myBotsHint = "내가 주인인 봇이에요. 바꾼 이름은 가족 모두의 한데에 보여요."
 
     // 닉네임 바꾸기 시트(웹 strings.nickname)
     static let nicknameTitle = "닉네임 바꾸기"
@@ -38,6 +41,13 @@ extension Strings {
     static func nicknameInvalid(_ detail: String) -> String { "서버가 닉네임 형식을 받지 않았어요\(detail.isEmpty ? "" : ": \(detail)")." }
     static func nicknameRejected(_ detail: String) -> String { "서버가 닉네임을 저장하지 않았어요\(detail.isEmpty ? "" : ": \(detail)")." }
 
+    // #1077 v1.1: 봇 이름 바꾸기(주인만) — 같은 시트를 봇 문구로 연다(웹 strings.nickname.botTitle·botHint·botPlaceholder·botSaved·notOwner).
+    static func botNicknameTitle(_ name: String) -> String { "「\(name)」 이름 바꾸기" }
+    static let botNicknameHint = "가족 모두의 한데에 이 봇이 이 이름으로 보여요. 1~20자, 한글·영문·이모지를 쓸 수 있어요. 봇의 영문 이름(actor)은 바뀌지 않습니다."
+    static let botNicknamePlaceholder = "예: 등애🎭"
+    static func botNicknameSaved(_ name: String) -> String { "봇 이름을 「\(name)」 이름으로 바꿨어요." }
+    static let nicknameNotOwner = "이 봇의 주인만 이름을 바꿀 수 있어요."
+
     /// PUT 실패 → 시트 안 한 줄(웹 app.js `openNickname` 의 `failure`).
     static func nicknameFailure(_ failure: NicknameSync.SaveFailure) -> String {
         switch failure {
@@ -45,6 +55,7 @@ extension Strings {
         case .network: return nicknameNetwork
         case .invalid(let detail): return nicknameInvalid(detail)
         case .rejected(let detail): return nicknameRejected(detail)
+        case .notOwner: return nicknameNotOwner
         }
     }
 
@@ -57,5 +68,11 @@ extension Strings {
         case .taken(let name): return nicknameTaken(name)
         case .failed(let failure): return nicknameFailure(failure)
         }
+    }
+
+    /// 봇 이름 저장·되돌리기 결과 → 문구. 저장만 봇 문장(웹 `botSaved`), 나머지는 `nicknameOutcome` 과 같다(되돌리기 = 그 봇의 고정 이름).
+    static func botNicknameOutcome(_ result: AppModel.NicknameSaveResult) -> String {
+        if case .saved(let name) = result { return botNicknameSaved(name) }
+        return nicknameOutcome(result)
     }
 }

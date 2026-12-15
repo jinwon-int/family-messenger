@@ -13,6 +13,13 @@
 //   4. 404 → 이 세션은 기본 표만. 네트워크 오류·그 밖의 거부 → 다음 주기에 다시.
 // 문자 규칙은 릴레이 `nicknameProblem` 과 같다(바뀌면 릴레이·웹·안드로이드와 함께 고친다). 앞뒤 공백 판정은 릴레이(Go `strings.TrimSpace`)
 // 와 같은 Unicode White_Space 집합이다 — 거부되는 이름은 웹과 같고, 거부 이유 토큰만 경계 문자(U+0085·U+FEFF)에서 웹과 다를 수 있다.
+//
+// v1.1(#1077 「봇 닉네임은 봇 소유자가」, server/actor_owners.go · DEVICES-V4 같은 절 — 웹 nicknames.js 와 같은 규칙):
+//   GET 200 에 `"owners":{<봇 actor>:<주인 actor>}` 가 붙을 수 있다(운영자 파일이 있는 v1.1 릴레이만). 소유된 봇의 닉네임은 **지금 주인이
+//   쓴 값만** 목록에 나온다. 클라이언트는 `owners` 에 있는 봇만 그 닉네임을 봇 이름으로 쓴다(`Nickname.ownedName`) — `owners` 가 없는
+//   v1 릴레이에서는 봇이 스스로 넣은 값일 수 있으니 고정 이름 표 그대로.
+//   PUT /v2/actors/{actor}/nickname {"device","nickname"} → 200 {"actor","nickname","updated_at"}(주인만). 403 not_owner = 주인 아님,
+//       400 bad_nickname, 404 = 주인 경로 없는 릴레이(사람 닉네임 동기화는 그대로 둔다). "" = 지움. 봇 자신의 PUT /v2/me/nickname 은 403 owned_actor.
 import Foundation
 
 public enum Nickname {
@@ -103,6 +110,35 @@ public enum Nickname {
         return (fixedNames + others(people) + others(nicknames)).first { shape($0) == target }
     }
 
+    /// `takenBy` 의 v1.1 판: 고정 이름을 actor 표(`fixedTables` — 에이전트 표, 알림 봇 표 순)로 받아 **`selfActor` 자신의 고정 이름은 빼고**
+    /// 본다(웹 `nameTakenBy` — 봇 이름을 바꿀 때 「자기」는 그 봇이라, 그 봇의 고정 이름으로 되돌려 쓰는 것은 겹침이 아니다). 사람에게는
+    /// 고정 표에 자기 칸이 없으므로 `takenBy(fixedNames:)` 와 같다. 순서는 고정 표들 → 기본 표 → 닉네임, 각 표 안은 actor 순으로 첫 것.
+    public static func takenBy(_ name: String, selfActor: String, nicknames: [String: String],
+                               fixedTables: [[String: String]], people: [String: String]) -> String? {
+        let target = shape(name)
+        func others(_ table: [String: String]) -> [String] {
+            table.filter { $0.key != selfActor }.sorted { $0.key < $1.key }.map(\.value)
+        }
+        return (fixedTables.flatMap(others) + others(people) + others(nicknames)).first { shape($0) == target }
+    }
+
+    /// v1.1 봇 주인 표 거르기(웹 `parseOwners`): 양쪽이 actor 형식이고 자기 소유가 아닌 항목만 남긴다.
+    public static func sanitizedOwners(_ table: [String: String]) -> [String: String] {
+        table.filter { isRelayIdentifier($0.key) && isRelayIdentifier($0.value) && $0.key != $0.value }
+    }
+
+    /// v1.1: `owner` 가 주인인 봇 actor 목록(actor 순, 웹 `ownedBots`). `owner` 가 없거나 비었으면 빈 목록.
+    public static func ownedBots(_ owners: [String: String], owner: String?) -> [String] {
+        guard let owner, !owner.isEmpty else { return [] }
+        return owners.filter { $0.value == owner }.map(\.key).sorted()
+    }
+
+    /// v1.1: 봇의 주인이 정한 이름(웹 `botName` 의 첫 단계) — `owners` 에 있는 actor 일 때만 그 닉네임, 아니면 nil(고정 이름 표로).
+    /// 주인이 아직 이름을 정하지 않았어도 nil 이다.
+    public static func ownedName(_ actor: String, nicknames: [String: String], owners: [String: String]) -> String? {
+        owners[actor] == nil ? nil : nicknames[actor]
+    }
+
     /// actor 형식(릴레이 `validIdentifier` `[A-Za-z0-9_-]{1,64}`) — 이 밖의 키는 받은 표·캐시에서 버린다.
     public static func isRelayIdentifier(_ actor: String) -> Bool {
         RoomOrderSync.isValidRoomID(actor)
@@ -116,6 +152,8 @@ public enum Nickname {
 
 /// `GET /v2/nicknames` 의 200 본문. 디코드는 웹 `parseNicknames` 와 같다: `nicknames` 가 객체가 아니면(없음·null·배열·문자열) 실패,
 /// actor 형식이 아니거나 값이 문자열이 아니거나 규칙에 맞지 않는 항목은 버린다. `updated_at` 은 정수가 아니면 0.
+/// v1.1 `owners`(봇 actor → 주인 actor): 객체가 아니면(없음·null·배열·문자열) nil, 값이 문자열이 아니거나 양쪽 actor 형식이 아니거나 자기
+/// 소유인 항목은 버린다(웹 `parseOwners`).
 public struct NicknameList: Equatable, Sendable, Decodable {
     public static let routePath = "/v2/nicknames"
     /// 저장된 적 없음(릴레이 기본값).
@@ -123,12 +161,14 @@ public struct NicknameList: Equatable, Sendable, Decodable {
 
     public var nicknames: [String: String]
     public var updatedAt: Int64
+    /// v1.1: 봇 주인 표. nil = 릴레이가 주지 않았다(v1 릴레이·운영자 파일 없음·못 읽음) — 앱은 빈 표로 채택한다.
+    public var owners: [String: String]?
 
-    public init(nicknames: [String: String], updatedAt: Int64) {
-        self.nicknames = nicknames; self.updatedAt = updatedAt
+    public init(nicknames: [String: String], updatedAt: Int64, owners: [String: String]? = nil) {
+        self.nicknames = nicknames; self.updatedAt = updatedAt; self.owners = owners
     }
 
-    enum CodingKeys: String, CodingKey { case nicknames; case updatedAt = "updated_at" }
+    enum CodingKeys: String, CodingKey { case nicknames; case updatedAt = "updated_at"; case owners }
 
     private struct AnyKey: CodingKey {
         var stringValue: String
@@ -147,12 +187,28 @@ public struct NicknameList: Equatable, Sendable, Decodable {
         }
         nicknames = Nickname.sanitized(table)
         updatedAt = (try? c.decodeIfPresent(Int64.self, forKey: .updatedAt)) ?? 0
+        if let rawOwners = try? c.nestedContainer(keyedBy: AnyKey.self, forKey: .owners) {
+            var ownerTable: [String: String] = [:]
+            for key in rawOwners.allKeys {
+                guard let owner = try? rawOwners.decode(String.self, forKey: key) else { continue }
+                ownerTable[key.stringValue] = owner
+            }
+            owners = Nickname.sanitizedOwners(ownerTable)
+        } else {
+            owners = nil
+        }
     }
 }
 
-/// `PUT /v2/me/nickname` 의 200 본문. `actor` 는 릴레이 식별자 형식이어야 한다(아니면 디코드 실패 = 거부로 본다).
+/// `PUT /v2/me/nickname`(·v1.1 `PUT /v2/actors/{actor}/nickname`)의 200 본문. `actor` 는 릴레이 식별자 형식이어야 한다(아니면 디코드
+/// 실패 = 거부로 본다).
 public struct NicknameEntry: Equatable, Sendable, Decodable {
     public static let routePath = "/v2/me/nickname"
+
+    /// v1.1 주인 경로 `PUT /v2/actors/{actor}/nickname` — actor 는 경로 한 마디로 인코딩한다(식별자 형식이면 그대로).
+    public static func actorRoutePath(_ actor: String) -> String {
+        "/v2/actors/" + URLSessionRelayTransport.pathComponent(actor) + "/nickname"
+    }
 
     public var actor: String
     public var nickname: String
@@ -175,7 +231,7 @@ public struct NicknameEntry: Equatable, Sendable, Decodable {
     }
 }
 
-/// `PUT /v2/me/nickname` 본문. `nickname: ""` = 지우기.
+/// `PUT /v2/me/nickname`(·v1.1 `PUT /v2/actors/{actor}/nickname`) 본문. `nickname: ""` = 지우기.
 public struct NicknamePut: Equatable, Sendable, Encodable {
     public var device: DeviceID
     public var nickname: String
@@ -206,16 +262,26 @@ public struct NicknameSync: Equatable, Sendable {
         }
     }
 
-    /// PUT 실패 — 화면 문구를 고르는 이유(웹 `save` 의 `reason` 과 같은 넷).
+    /// PUT 실패 — 화면 문구를 고르는 이유(웹 `save`·`saveOwned` 의 `reason` 과 같다: 넷 + v1.1 주인 경로의 `not-owner`).
     public enum SaveFailure: Error, Equatable, Sendable {
         /// 릴레이에 닿지 않았다.
         case network(String)
-        /// 404 — 이 릴레이는 닉네임을 모른다(이 세션은 기본 표만).
+        /// 404 — 이 릴레이는 닉네임(주인 경로면 봇 주인 경로)을 모른다.
         case unsupported
         /// 400 `bad_nickname` — 릴레이가 이름 규칙으로 거부(`detail`).
         case invalid(String)
         /// 그 밖의 거부(`<status> <code>` — 웹 `rejected` 의 detail 과 같은 모양).
         case rejected(String)
+        /// v1.1 주인 경로의 403 `not_owner` — 이 기기 사용자는 그 봇의 (지금) 주인이 아니다.
+        case notOwner
+
+        /// v1.1 주인 경로(`PUT /v2/actors/{actor}/nickname`)가 던진 오류: 403 `not_owner` → `.notOwner`, 그 밖은 `classify` 와 같다.
+        public static func classifyOwned(_ error: Error) -> SaveFailure {
+            if case .refused(let code, let status)? = error as? RelayError, status == 403, code == RelayErrorCode.notOwner.rawValue {
+                return .notOwner
+            }
+            return classify(error)
+        }
 
         public static func classify(_ error: Error) -> SaveFailure {
             guard let relay = error as? RelayError else { return .network("\(error)") }
@@ -294,5 +360,35 @@ public struct NicknameSync: Equatable, Sendable {
         let failure = SaveFailure.classify(error)
         if failure == .unsupported { unsupported = true }
         return failure
+    }
+
+    // MARK: v1.1 봇 닉네임은 봇 주인이
+
+    /// GET 200 의 봇 주인 표를 통째로 채택한다 — `owners` 가 없는 응답(v1 릴레이·운영자 파일 없음·못 읽음)은 빈 표(웹 `adopt(…, owners ?? {})`).
+    /// 지금 표와 같으면 nil — 다시 그리거나 쓰지 않는다. 닉네임 표가 같아도 주인 표만 바뀌면 값이 나온다(봇 이름이 달라지므로 다시 그린다).
+    public func fetchedOwners(_ list: NicknameList, current: [String: String]) -> [String: String]? {
+        let next = list.owners ?? [:]
+        return next == current ? nil : next
+    }
+
+    /// 주인 경로 PUT 응답: 200 이고 응답 actor 가 보낸 봇이면 그 봇의 칸을 보낸 값으로 바꾼 표(""면 그 칸을 지운다), 응답 actor 가 다르면
+    /// `.rejected("200")`(웹 `saveOwned`: `body.actor !== target` → rejected), 400 `bad_nickname` → `.invalid`.
+    public func ownedPutFinished(_ result: NicknamePutResult, actor target: String, nickname: String,
+                                 current: [String: String]) -> Result<Saved, SaveFailure> {
+        switch result {
+        case .invalid(let detail):
+            return .failure(.invalid(detail))
+        case .saved(let entry):
+            guard entry.actor == target else { return .failure(.rejected("200")) }
+            var table = current
+            table[target] = nickname.isEmpty ? nil : nickname
+            return .success(Saved(actor: target, nickname: nickname, table: table))
+        }
+    }
+
+    /// 주인 경로 PUT 이 던졌다(403 `not_owner` → `.notOwner`). 404(주인 경로 없는 릴레이)는 `.unsupported` 지만 **이 세션을 끄지 않는다** —
+    /// 사람 닉네임 동기화(GET·내 PUT)는 그대로 돈다(웹 `saveOwned` 의 404).
+    public func ownedPutFailed(_ error: Error) -> SaveFailure {
+        SaveFailure.classifyOwned(error)
     }
 }

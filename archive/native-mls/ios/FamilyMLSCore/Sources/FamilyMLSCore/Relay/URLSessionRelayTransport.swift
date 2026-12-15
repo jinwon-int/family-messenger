@@ -508,6 +508,12 @@ public final class URLSessionRelayTransport: RelayTransport {
         return try nicknamePutResult(status: status, data: data)
     }
 
+    public func putActorNickname(device: DeviceID, actor: String, nickname: String) async throws -> NicknamePutResult {
+        // #1077 v1.1: 응답 매핑은 내 닉네임 PUT 과 같다(2xx · 400 bad_nickname · 그 밖 relayFailure — 403 not_owner 는 code "not_owner").
+        let (status, data) = try await exchange(try putActorNicknameRequest(device: device, actor: actor, nickname: nickname))
+        return try nicknamePutResult(status: status, data: data)
+    }
+
     /// GET /v2/nicknames?device= — 다른 라우트와 같은 인증 헤더(makeRequest).
     func nicknamesRequest(device: DeviceID) throws -> URLRequest {
         try makeRequest(method: "GET", path: NicknameList.routePath, query: [URLQueryItem(name: "device", value: device)])
@@ -515,6 +521,12 @@ public final class URLSessionRelayTransport: RelayTransport {
 
     func putNicknameRequest(device: DeviceID, nickname: String) throws -> URLRequest {
         try makeRequest(method: "PUT", path: NicknameEntry.routePath,
+                        body: try JSONEncoder().encode(NicknamePut(device: device, nickname: nickname)))
+    }
+
+    /// PUT /v2/actors/{actor}/nickname — 본문은 내 닉네임 PUT 과 같은 `{device, nickname}`(#1077 v1.1).
+    func putActorNicknameRequest(device: DeviceID, actor: String, nickname: String) throws -> URLRequest {
+        try makeRequest(method: "PUT", path: NicknameEntry.actorRoutePath(actor),
                         body: try JSONEncoder().encode(NicknamePut(device: device, nickname: nickname)))
     }
 

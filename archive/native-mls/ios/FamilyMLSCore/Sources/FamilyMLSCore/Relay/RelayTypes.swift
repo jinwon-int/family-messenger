@@ -220,6 +220,10 @@ public enum RelayErrorCode: String {
     /// #1077 nickname v1: `PUT /v2/me/nickname` 의 이름이 규칙(앞뒤 공백·1~20 코드포인트·금지 문자·보이는 글자)에 맞지 않다(`detail` = 이유
     /// → `NicknamePutResult.invalid`).
     case badNickname = "bad_nickname"
+    /// #1077 v1.1: `PUT /v2/actors/{actor}/nickname` 를 그 봇의 주인이 아닌 기기가 보냈다(→ `NicknameSync.SaveFailure.notOwner`).
+    case notOwner = "not_owner"
+    /// #1077 v1.1: 소유된 봇 actor 의 기기가 `PUT /v2/me/nickname` 을 보냈다 — 봇은 자기 이름을 못 바꾼다.
+    case ownedActor = "owned_actor"
 }
 
 public enum RelayError: Error, Equatable {
