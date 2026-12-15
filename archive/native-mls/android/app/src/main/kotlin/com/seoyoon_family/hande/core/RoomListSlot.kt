@@ -3,15 +3,23 @@
 // §7.1(#954): 답변 필요 = 열린 카드(`answer`) 또는 카드가 없을 때의 직접 답변(`ask`, `AgentChoices.roomAsk`).
 // §9.4(#1009): 둘 다 방의 가장 최근 질문에서 온다(마지막 글이 아닐 수 있다) — 자리의 우선순위는 그대로, 사라지는 때만 바뀌었다.
 // 4차 1a(#954 ⑤): status 줄은 상태 열(「작업 중」 WORKING ·「대기 중」 WAITING)과 미리보기 내용(`detail` — `Bash: ls` · `PR #963 CI`)으로 나눈다.
+// #954 4번(#1058): 열린 허락 요청(`approval`)도 「답변 필요」 자리다 — 웹 `roomPreviewSlot` 의 `answer.kind === 'approval'`.
 package com.seoyoon_family.hande.core
 
 object RoomListSlot {
     enum class Kind { HALTED, NOT_JOINED, ANSWER, WORKING, WAITING, PREVIEW }
 
-    fun kind(halted: Boolean, joined: Boolean, working: String?, answer: AgentChoices.RoomAnswer?, ask: String? = null): Kind = when {
+    fun kind(
+        halted: Boolean,
+        joined: Boolean,
+        working: String?,
+        answer: AgentChoices.RoomAnswer?,
+        ask: String? = null,
+        approval: AgentChoices.Turn.Approval? = null,
+    ): Kind = when {
         halted -> Kind.HALTED
         !joined -> Kind.NOT_JOINED
-        answer != null || ask != null -> Kind.ANSWER
+        answer != null || ask != null || approval != null -> Kind.ANSWER
         else -> when (ActivityLine.of(working)?.kind) {
             null -> Kind.PREVIEW
             ActivityLine.Kind.WAITING -> Kind.WAITING

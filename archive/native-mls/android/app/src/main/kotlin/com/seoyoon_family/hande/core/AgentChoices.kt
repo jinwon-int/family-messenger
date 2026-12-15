@@ -72,6 +72,12 @@ data class AgentChoices(
 
         /** 직접 답변 줄(§7.1 · §9.3 `roomAsk`) — 첫 질문 한 줄. */
         data class Ask(override val index: Int, override val seq: Long, val ask: String) : Turn()
+
+        /**
+         * 열린 허락 요청(#1058 · #954 4번, 웹 `openTurns` 의 `kind: 'approval'`) — 질문이 아니라 [AgentApproval.states] 의 open 이다.
+         * `label` = 3줄 요청이면 `내용:` 줄, 아니면 머리줄 요약([AgentApproval.Request.label]). §10 질문이 아니다(`multi` = false).
+         */
+        data class Approval(override val index: Int, override val seq: Long, val number: Long, val label: String) : Turn()
     }
 
     companion object {
@@ -492,7 +498,8 @@ data class AgentChoices(
         fun roomAsk(messages: List<MessageUi>): String? {
             val first = AgentChoicesMulti.openTurns(messages).firstOrNull() ?: return null
             (first.turn as? Turn.Ask)?.let { return it.ask }
-            if (first.multi) return null
+            // §7.2(#1058): 가장 오래된 차례가 허락 요청이면 직접 답변이 아니다(웹 `roomAskNeeded` — 그 글에 `ask` 가 없다).
+            if (first.multi || first.turn is Turn.Approval) return null
             val at = latestQuestion(messages)
             return if (at < 0) null else askAt(messages, at)
         }

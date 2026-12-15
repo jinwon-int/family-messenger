@@ -475,6 +475,8 @@ export const strings = {
     answerPreview: ({mode, count, number, label}) => `${mode === 'many' ? '여러 개 선택' : '하나만 선택'} · ${count}개 · ${number}. ${label}`,
     // §7.1(#954): 직접 답변 — 방향안 1a 「직접 답변 · 정부24 신청내역의 처리 상태를 알려 주세요.」
     askPreview: (question) => `직접 답변 · ${question}`,
+    // #954 4번 · #1058: 열린 허락 요청 — 「허락 요청 #3 · 기기를 방에 초대」(3줄 요청이면 `내용:` 줄, 아니면 머리줄 요약). 도크 한 줄도 같은 글.
+    approvalPreview: ({number, label}) => (label ? `허락 요청 #${number} · ${label}` : `허락 요청 #${number}`),
     // 4차 1a(#954 ⑤) 목록 관제판: 상태 열 · 「내 차례」 모음 · 왼쪽 표지 종류(보조기기용).
     working: '작업 중',
     waiting: '대기 중',

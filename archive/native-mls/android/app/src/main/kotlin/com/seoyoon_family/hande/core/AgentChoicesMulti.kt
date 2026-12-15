@@ -251,7 +251,7 @@ object AgentChoicesMulti {
     data class OpenTurn(val turn: AgentChoices.Turn, val multi: Boolean, val stale: Boolean)
 
     /**
-     * 방의 열린 차례 목록 — 오래된 것 먼저(웹 `openTurns` · iOS `openTurns`). 방 목록 「답변 필요 N」·미리보기(가장 오래된 것)·도크·직접 답변 카드가 함께 쓴다.
+     * 방의 열린 차례 목록 — 오래된 것 먼저(웹 `openTurns` · iOS `openTurns`). 열린 허락 요청(`Turn.Approval`, §7.2)도 든다. 방 목록 「답변 필요 N」·미리보기(가장 오래된 것)·도크·직접 답변 카드가 함께 쓴다.
      * §10 질문은 여럿일 수 있고, 시작 시점 전의 질문(§9)이 열려 있으면 그것 하나뿐이다(그 뒤에 질문이 없으므로 §10 질문과 함께 열리지 않는다).
      * 요약은 §7·§7.1 그대로(대표 항목 = 첫 권장, 없으면 1번 · 직접 답변 첫 질문 한 줄). `now` 는 epoch 밀리초.
      */
@@ -274,6 +274,8 @@ object AgentChoicesMulti {
         if (at >= 0 && !inMulti(messages[at])) {
             AgentChoices.legacyTurn(messages, at)?.let { turns += OpenTurn(it, multi = false, stale = stale(messages[at])) }
         }
+        // #1058 · #954 4번(규격 §7.2): 열린 허락 요청도 「내 차례」 — 질문 규칙과 따로 [AgentApproval.openTurns] 의 open 만 더한다(웹 `openTurns` 와 같다).
+        for (approval in AgentApproval.openTurns(messages)) turns += OpenTurn(approval, multi = false, stale = stale(messages[approval.index]))
         return turns.sortedBy { it.turn.index }
     }
 }

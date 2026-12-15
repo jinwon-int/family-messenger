@@ -1,0 +1,614 @@
+{
+ "_comment": "허락 카드(#1058) · 「내 차례」의 허락 요청(#954 4번) 공유 벡터 — 웹 agent-approval.js/agent-choices.js openTurns, Android core/AgentApproval.kt/AgentChoices.openTurn 이 같은 답을 내야 한다. 판정은 iOS FamilyMLSCore AgentApproval 과 같다. entries 의 index 는 이 배열 위치다.",
+ "request": [
+  {
+   "name": "unstructured request (summary only)",
+   "body": "⚠️ 승인 필요 #12: 방 명령 room_create · mode=silent · room=test-rs\n답장: 「승인 12」 또는 「거절 12」 (owner 만)",
+   "expected": {
+    "number": 12,
+    "summary": "방 명령 room_create · mode=silent · room=test-rs",
+    "target": null,
+    "detail": null,
+    "impact": null,
+    "structured": false
+   }
+  },
+  {
+   "name": "three card lines",
+   "body": "⚠️ 승인 필요 #3: 방 명령 room_invite · device=example-iphone-000000 · room=family\n대상: 방 family · 기기 example-iphone-000000\n내용: 기기를 방에 초대\n영향: 초대된 기기가 이 방의 이후 대화를 읽고 쓸 수 있습니다. 내보내기로 되돌릴 수 있습니다.\n답장: 「승인 3」 또는 「거절 3」 (owner 만)",
+   "expected": {
+    "number": 3,
+    "summary": "방 명령 room_invite · device=example-iphone-000000 · room=family",
+    "target": "방 family · 기기 example-iphone-000000",
+    "detail": "기기를 방에 초대",
+    "impact": "초대된 기기가 이 방의 이후 대화를 읽고 쓸 수 있습니다. 내보내기로 되돌릴 수 있습니다.",
+    "structured": true
+   }
+  },
+  {
+   "name": "lines after the reply line are ignored",
+   "body": "⚠️ 승인 필요 #5: 요약\n답장: 「승인 5」\n대상: 늦은 줄",
+   "expected": {
+    "number": 5,
+    "summary": "요약",
+    "target": null,
+    "detail": null,
+    "impact": null,
+    "structured": false
+   }
+  },
+  {
+   "name": "first of a repeated label wins, empty value is absent",
+   "body": "⚠️ 승인 필요 #6: 요약\n대상:   \n대상: 첫 값\n대상: 둘째 값\n답장: x",
+   "expected": {
+    "number": 6,
+    "summary": "요약",
+    "target": "첫 값",
+    "detail": null,
+    "impact": null,
+    "structured": true
+   }
+  },
+  {
+   "name": "no number",
+   "body": "⚠️ 승인 필요 #: 요약",
+   "expected": null
+  },
+  {
+   "name": "plain sentence",
+   "body": "승인 필요한 일은 없습니다",
+   "expected": null
+  }
+ ],
+ "resolution": [
+  {
+   "name": "allowed",
+   "body": "승인 #1: 허용했습니다.",
+   "expected": {
+    "number": 1,
+    "allowed": true
+   }
+  },
+  {
+   "name": "denied",
+   "body": "승인 #3: 거절했습니다.",
+   "expected": {
+    "number": 3,
+    "allowed": false
+   }
+  },
+  {
+   "name": "no number",
+   "body": "승인 #x: 허용했습니다.",
+   "expected": null
+  },
+  {
+   "name": "unknown outcome",
+   "body": "승인 #2: 확인했습니다.",
+   "expected": null
+  }
+ ],
+ "reply": [
+  {
+   "name": "approve with spaces",
+   "body": " 승인 1 ",
+   "expected": {
+    "number": 1,
+    "allowed": true
+   }
+  },
+  {
+   "name": "deny with hash",
+   "body": "거절 #2",
+   "expected": {
+    "number": 2,
+    "allowed": false
+   }
+  },
+  {
+   "name": "english approve",
+   "body": "approve 4",
+   "expected": {
+    "number": 4,
+    "allowed": true
+   }
+  },
+  {
+   "name": "english deny any case",
+   "body": "Deny 5",
+   "expected": {
+    "number": 5,
+    "allowed": false
+   }
+  },
+  {
+   "name": "words instead of a number",
+   "body": "승인 해줘",
+   "expected": null
+  },
+  {
+   "name": "zero",
+   "body": "승인 0",
+   "expected": null
+  },
+  {
+   "name": "trailing words",
+   "body": "승인 1 부탁",
+   "expected": null
+  }
+ ],
+ "compose": [
+  {
+   "number": 3,
+   "allow": true,
+   "expected": "승인 3"
+  },
+  {
+   "number": 3,
+   "allow": false,
+   "expected": "거절 3"
+  }
+ ],
+ "turns": [
+  {
+   "name": "single open request (three lines → 내용)",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "⚠️ 승인 필요 #3: 방 명령 room_invite · device=example-iphone-000000 · room=family\n대상: 방 family · 기기 example-iphone-000000\n내용: 기기를 방에 초대\n영향: 초대된 기기가 이 방의 이후 대화를 읽고 쓸 수 있습니다. 내보내기로 되돌릴 수 있습니다.\n답장: 「승인 3」 또는 「거절 3」 (owner 만)",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "first": {
+     "kind": "approval",
+     "index": 0,
+     "number": 3,
+     "label": "기기를 방에 초대"
+    },
+    "approvals": [
+     {
+      "kind": "approval",
+      "index": 0,
+      "number": 3,
+      "label": "기기를 방에 초대"
+     }
+    ]
+   }
+  },
+  {
+   "name": "unstructured request → summary",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "⚠️ 승인 필요 #12: 방 명령 room_create · mode=silent · room=test-rs\n답장: 「승인 12」 또는 「거절 12」 (owner 만)",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "first": {
+     "kind": "approval",
+     "index": 0,
+     "number": 12,
+     "label": "방 명령 room_create · mode=silent · room=test-rs"
+    },
+    "approvals": [
+     {
+      "kind": "approval",
+      "index": 0,
+      "number": 12,
+      "label": "방 명령 room_create · mode=silent · room=test-rs"
+     }
+    ]
+   }
+  },
+  {
+   "name": "owner allow reply closes the turn",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "⚠️ 승인 필요 #3: 방 명령 room_invite · device=example-iphone-000000 · room=family\n대상: 방 family · 기기 example-iphone-000000\n내용: 기기를 방에 초대\n영향: 초대된 기기가 이 방의 이후 대화를 읽고 쓸 수 있습니다. 내보내기로 되돌릴 수 있습니다.\n답장: 「승인 3」 또는 「거절 3」 (owner 만)",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "승인 3",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "expected": {
+    "first": null,
+    "approvals": []
+   }
+  },
+  {
+   "name": "owner deny reply closes the turn",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "⚠️ 승인 필요 #3: 방 명령 room_invite · device=example-iphone-000000 · room=family\n대상: 방 family · 기기 example-iphone-000000\n내용: 기기를 방에 초대\n영향: 초대된 기기가 이 방의 이후 대화를 읽고 쓸 수 있습니다. 내보내기로 되돌릴 수 있습니다.\n답장: 「승인 3」 또는 「거절 3」 (owner 만)",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "거절 #3",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "expected": {
+    "first": null,
+    "approvals": []
+   }
+  },
+  {
+   "name": "reply to another number keeps it open",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "⚠️ 승인 필요 #3: 방 명령 room_invite · device=example-iphone-000000 · room=family\n대상: 방 family · 기기 example-iphone-000000\n내용: 기기를 방에 초대\n영향: 초대된 기기가 이 방의 이후 대화를 읽고 쓸 수 있습니다. 내보내기로 되돌릴 수 있습니다.\n답장: 「승인 3」 또는 「거절 3」 (owner 만)",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "승인 4",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "expected": {
+    "first": {
+     "kind": "approval",
+     "index": 0,
+     "number": 3,
+     "label": "기기를 방에 초대"
+    },
+    "approvals": [
+     {
+      "kind": "approval",
+      "index": 0,
+      "number": 3,
+      "label": "기기를 방에 초대"
+     }
+    ]
+   }
+  },
+  {
+   "name": "my other message keeps it open",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "⚠️ 승인 필요 #3: 방 명령 room_invite · device=example-iphone-000000 · room=family\n대상: 방 family · 기기 example-iphone-000000\n내용: 기기를 방에 초대\n영향: 초대된 기기가 이 방의 이후 대화를 읽고 쓸 수 있습니다. 내보내기로 되돌릴 수 있습니다.\n답장: 「승인 3」 또는 「거절 3」 (owner 만)",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "잠깐만요",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "expected": {
+    "first": {
+     "kind": "approval",
+     "index": 0,
+     "number": 3,
+     "label": "기기를 방에 초대"
+    },
+    "approvals": [
+     {
+      "kind": "approval",
+      "index": 0,
+      "number": 3,
+      "label": "기기를 방에 초대"
+     }
+    ]
+   }
+  },
+  {
+   "name": "my attachment keeps it open",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "⚠️ 승인 필요 #3: 방 명령 room_invite · device=example-iphone-000000 · room=family\n대상: 방 family · 기기 example-iphone-000000\n내용: 기기를 방에 초대\n영향: 초대된 기기가 이 방의 이후 대화를 읽고 쓸 수 있습니다. 내보내기로 되돌릴 수 있습니다.\n답장: 「승인 3」 또는 「거절 3」 (owner 만)",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "attachment",
+     "body": "photo.jpg",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    }
+   ],
+   "expected": {
+    "first": {
+     "kind": "approval",
+     "index": 0,
+     "number": 3,
+     "label": "기기를 방에 초대"
+    },
+    "approvals": [
+     {
+      "kind": "approval",
+      "index": 0,
+      "number": 3,
+      "label": "기기를 방에 초대"
+     }
+    ]
+   }
+  },
+  {
+   "name": "bot resolution closes it",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "⚠️ 승인 필요 #3: 방 명령 room_invite · device=example-iphone-000000 · room=family\n대상: 방 family · 기기 example-iphone-000000\n내용: 기기를 방에 초대\n영향: 초대된 기기가 이 방의 이후 대화를 읽고 쓸 수 있습니다. 내보내기로 되돌릴 수 있습니다.\n답장: 「승인 3」 또는 「거절 3」 (owner 만)",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "승인 3",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true
+    },
+    {
+     "kind": "text",
+     "body": "승인 #3: 허용했습니다.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "first": null,
+    "approvals": []
+   }
+  },
+  {
+   "name": "any later agent text ends the turn",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "⚠️ 승인 필요 #3: 방 명령 room_invite · device=example-iphone-000000 · room=family\n대상: 방 family · 기기 example-iphone-000000\n내용: 기기를 방에 초대\n영향: 초대된 기기가 이 방의 이후 대화를 읽고 쓸 수 있습니다. 내보내기로 되돌릴 수 있습니다.\n답장: 「승인 3」 또는 「거절 3」 (owner 만)",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "작업을 마쳤습니다.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "first": null,
+    "approvals": []
+   }
+  },
+  {
+   "name": "same number asked again: only the newer request",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "⚠️ 승인 필요 #3: 방 명령 room_invite · device=example-iphone-000000 · room=family\n대상: 방 family · 기기 example-iphone-000000\n내용: 기기를 방에 초대\n영향: 초대된 기기가 이 방의 이후 대화를 읽고 쓸 수 있습니다. 내보내기로 되돌릴 수 있습니다.\n답장: 「승인 3」 또는 「거절 3」 (owner 만)",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "⚠️ 승인 필요 #3: 방 명령 room_invite · device=example-iphone-000000 · room=family\n대상: 방 family · 기기 example-iphone-000000\n내용: 기기를 방에 초대\n영향: 초대된 기기가 이 방의 이후 대화를 읽고 쓸 수 있습니다. 내보내기로 되돌릴 수 있습니다.\n답장: 「승인 3」 또는 「거절 3」 (owner 만)",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "first": {
+     "kind": "approval",
+     "index": 1,
+     "number": 3,
+     "label": "기기를 방에 초대"
+    },
+    "approvals": [
+     {
+      "kind": "approval",
+      "index": 1,
+      "number": 3,
+      "label": "기기를 방에 초대"
+     }
+    ]
+   }
+  },
+  {
+   "name": "two open requests, oldest first",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "⚠️ 승인 필요 #3: 방 명령 room_invite · device=example-iphone-000000 · room=family\n대상: 방 family · 기기 example-iphone-000000\n내용: 기기를 방에 초대\n영향: 초대된 기기가 이 방의 이후 대화를 읽고 쓸 수 있습니다. 내보내기로 되돌릴 수 있습니다.\n답장: 「승인 3」 또는 「거절 3」 (owner 만)",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "⚠️ 승인 필요 #4: 방 명령 room_mode · mode=alert · room=news\n대상: 방 news\n내용: 방 알림 방식을 alert 로 바꿈\n영향: 방 구성원이 받는 알림 방식이 바뀝니다. 다시 바꿔 되돌릴 수 있습니다.\n답장: 「승인 4」 또는 「거절 4」 (owner 만)",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "first": {
+     "kind": "approval",
+     "index": 0,
+     "number": 3,
+     "label": "기기를 방에 초대"
+    },
+    "approvals": [
+     {
+      "kind": "approval",
+      "index": 0,
+      "number": 3,
+      "label": "기기를 방에 초대"
+     },
+     {
+      "kind": "approval",
+      "index": 1,
+      "number": 4,
+      "label": "방 알림 방식을 alert 로 바꿈"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a person writing the request text is not a request",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "⚠️ 승인 필요 #3: 방 명령 room_invite · device=example-iphone-000000 · room=family\n대상: 방 family · 기기 example-iphone-000000\n내용: 기기를 방에 초대\n영향: 초대된 기기가 이 방의 이후 대화를 읽고 쓸 수 있습니다. 내보내기로 되돌릴 수 있습니다.\n답장: 「승인 3」 또는 「거절 3」 (owner 만)",
+     "isAgent": false,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "first": null,
+    "approvals": []
+   }
+  },
+  {
+   "name": "a service bot writing the request text is not a request",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "⚠️ 승인 필요 #3: 방 명령 room_invite · device=example-iphone-000000 · room=family\n대상: 방 family · 기기 example-iphone-000000\n내용: 기기를 방에 초대\n영향: 초대된 기기가 이 방의 이후 대화를 읽고 쓸 수 있습니다. 내보내기로 되돌릴 수 있습니다.\n답장: 「승인 3」 또는 「거절 3」 (owner 만)",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "first": null,
+    "approvals": []
+   }
+  },
+  {
+   "name": "open choice card before the request: card first",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "고르세요\n\n**[답변 필요]** 하나만 선택\n1. 앱 먼저\n2. (권장) 웹부터 구현",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "⚠️ 승인 필요 #3: 방 명령 room_invite · device=example-iphone-000000 · room=family\n대상: 방 family · 기기 example-iphone-000000\n내용: 기기를 방에 초대\n영향: 초대된 기기가 이 방의 이후 대화를 읽고 쓸 수 있습니다. 내보내기로 되돌릴 수 있습니다.\n답장: 「승인 3」 또는 「거절 3」 (owner 만)",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "first": {
+     "kind": "choice",
+     "index": 0
+    },
+    "approvals": [
+     {
+      "kind": "approval",
+      "index": 1,
+      "number": 3,
+      "label": "기기를 방에 초대"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a later choice card ends the request (agent text)",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "⚠️ 승인 필요 #3: 방 명령 room_invite · device=example-iphone-000000 · room=family\n대상: 방 family · 기기 example-iphone-000000\n내용: 기기를 방에 초대\n영향: 초대된 기기가 이 방의 이후 대화를 읽고 쓸 수 있습니다. 내보내기로 되돌릴 수 있습니다.\n답장: 「승인 3」 또는 「거절 3」 (owner 만)",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "고르세요\n\n**[답변 필요]** 하나만 선택\n1. 앱 먼저\n2. (권장) 웹부터 구현",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "first": {
+     "kind": "choice",
+     "index": 1
+    },
+    "approvals": []
+   }
+  },
+  {
+   "name": "open direct answer before the request: ask first",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "정리했습니다.\n\n**[직접 답변]** 서버 주소를 알려 주세요.",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    },
+    {
+     "kind": "text",
+     "body": "⚠️ 승인 필요 #3: 방 명령 room_invite · device=example-iphone-000000 · room=family\n대상: 방 family · 기기 example-iphone-000000\n내용: 기기를 방에 초대\n영향: 초대된 기기가 이 방의 이후 대화를 읽고 쓸 수 있습니다. 내보내기로 되돌릴 수 있습니다.\n답장: 「승인 3」 또는 「거절 3」 (owner 만)",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false
+    }
+   ],
+   "expected": {
+    "first": {
+     "kind": "ask",
+     "index": 0
+    },
+    "approvals": [
+     {
+      "kind": "approval",
+      "index": 1,
+      "number": 3,
+      "label": "기기를 방에 초대"
+     }
+    ]
+   }
+  }
+ ]
+}
