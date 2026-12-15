@@ -37,7 +37,8 @@ object PushNotifier {
         ensureChannel(context)
         val (title, text) = when (notice) {
             // #1077: 사람은 릴레이 닉네임 → 기본 표 → actor. 표는 허브가 만들어질 때 `Settings.nicknames` 캐시에서 채운 `AgentActors.nicknames`
-            // (FCM 깨움도 같은 프로세스 — `awaitPush` 가 허브를 먼저 만든다).
+            // (FCM 깨움도 같은 프로세스 — `awaitPush` 가 허브를 먼저 만든다). v1.1: 봇(에이전트·알림 봇)은 주인이 정한 이름(주인 표
+            // `AgentActors.nicknameOwners` — `Settings.nicknameOwners` 캐시에 있을 때만) → 고정 이름. 방 이름(아래 subText)도 같은 규칙.
             is PushWake.Notice.Message -> AgentActors.displayName(notice.sender) to notice.text
             else -> Strings.pushGenericTitle to Strings.pushGenericBody
         }

@@ -13,7 +13,10 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 class NicknameSyncTest {
-    private class MemStore(override var nicknames: Map<String, String> = emptyMap()) : NicknameSync.Store
+    private class MemStore(
+        override var nicknames: Map<String, String> = emptyMap(),
+        override var nicknameOwners: Map<String, String> = emptyMap(),
+    ) : NicknameSync.Store
 
     private data class Call(val method: String, val url: String, val body: String?)
 
@@ -215,6 +218,88 @@ class NicknameSyncTest {
         assertEquals(mapOf("mom" to "엄마"), store.nicknames, "지운 뒤에 옛 응답을 저장하지 않는다(prefs 는 Settings.wipe 가 지운다)")
         relay.onCall = null
         assertTrue(e.isDue(), "지운 뒤 새 기기는 바로 묻는다")
+    }
+
+    // ---- v1.1: 봇 닉네임은 봇 주인이(릴레이 owners) — 웹 nicknames.test.mjs 의 sync.pull owners · sync.saveOwned 와 같은 경우 ----
+
+    @Test fun pullAdoptsOwnersAndRedrawsWhenOnlyOwnersChange() {
+        val store = MemStore()
+        val e = engine(store)
+        relay.reply(200, """{"nicknames":{},"updated_at":0,"owners":{"dungae":"owner"}}""")
+        assertEquals(NicknameSync.Pull.ADOPTED, e.pull(force = true), "닉네임 표는 같아도 주인 표가 바뀌면 채택")
+        assertEquals(mapOf("dungae" to "owner"), e.owners)
+        assertEquals(mapOf("dungae" to "owner"), store.nicknameOwners, "이 기기에 둔다(오프라인 시작·알림 제목)")
+        assertEquals(1, changes.size, "주인 표만 바뀌어도 다시 그린다")
+        relay.reply(200, """{"nicknames":{},"updated_at":0,"owners":{"dungae":"owner"}}""")
+        assertEquals(NicknameSync.Pull.SAME, e.pull(force = true))
+        assertEquals(1, changes.size)
+        relay.reply(200, """{"nicknames":{},"updated_at":0}""") // v1 릴레이(owners 없음) → 빈 주인 표
+        assertEquals(NicknameSync.Pull.ADOPTED, e.pull(force = true))
+        assertEquals(emptyMap<String, String>(), e.owners)
+        assertEquals(emptyMap<String, String>(), store.nicknameOwners)
+        assertEquals(2, changes.size)
+        assertEquals(emptyMap<String, String>(), e.table, "닉네임 표는 그대로")
+    }
+
+    @Test fun startsFromTheCachedOwners() {
+        val e = engine(MemStore(nicknameOwners = mapOf("dungae" to "owner")))
+        assertEquals(mapOf("dungae" to "owner"), e.owners, "네트워크 전에도 지난 주인 표로 그린다")
+        assertTrue(relay.calls.isEmpty())
+    }
+
+    @Test fun saveOwnedAppliesTheBotActorAndClearRemovesIt() {
+        val store = MemStore(mapOf("mom" to "엄마"), mapOf("dungae" to "mom"))
+        val e = engine(store)
+        relay.reply(200, """{"actor":"dungae","nickname":"바다봇🎭","updated_at":7}""")
+        assertEquals(NicknameSync.SaveResult.Saved("dungae", "바다봇🎭"), e.saveOwned("dungae", "바다봇🎭"))
+        assertEquals(Call("PUT", "$RELAY/v2/actors/dungae/nickname", """{"device":"$DEVICE","nickname":"바다봇🎭"}"""), relay.calls.last())
+        assertEquals(mapOf("mom" to "엄마", "dungae" to "바다봇🎭"), e.table, "다른 actor 닉네임은 그대로")
+        assertEquals(e.table, store.nicknames)
+        assertEquals(mapOf("dungae" to "mom"), e.owners, "PUT 은 주인 표를 건드리지 않는다")
+
+        relay.reply(200, """{"actor":"dungae","nickname":"","updated_at":8}""")
+        assertEquals(NicknameSync.SaveResult.Saved("dungae", ""), e.saveOwned("dungae", ""))
+        assertEquals("""{"device":"$DEVICE","nickname":""}""", relay.calls.last().body)
+        assertEquals(mapOf("mom" to "엄마"), e.table, "지우면 그 봇은 고정 이름")
+        assertEquals(mapOf("mom" to "엄마"), store.nicknames)
+        assertEquals(2, changes.size)
+    }
+
+    @Test fun saveOwnedFailureReasons() {
+        val e = engine(MemStore())
+        relay.reply(403, """{"error":"not_owner","detail":"actor mom is not the owner of dungae"}""")
+        assertEquals(NicknameSync.SaveResult.NotOwner("actor mom is not the owner of dungae"), e.saveOwned("dungae", "a"))
+        relay.reply(404, "404 page not found")
+        assertEquals(NicknameSync.SaveResult.Unsupported, e.saveOwned("dungae", "a"))
+        assertTrue(e.supported, "주인 경로 404 는 사람 닉네임 동기화를 끄지 않는다")
+        assertTrue(e.isDue())
+        relay.reply(400, """{"error":"bad_nickname","detail":"leading or trailing space"}""")
+        assertEquals(NicknameSync.SaveResult.Invalid("leading or trailing space"), e.saveOwned("dungae", "a"))
+        relay.reply(500, """{"error":"actor_owners_unavailable"}""")
+        assertEquals(NicknameSync.SaveResult.Rejected("500 actor_owners_unavailable"), e.saveOwned("dungae", "a"))
+        relay.reply(403, """{"error":"device_subject_mismatch"}""")
+        assertEquals(NicknameSync.SaveResult.Rejected("403 device_subject_mismatch"), e.saveOwned("dungae", "a"), "not_owner 가 아닌 403 은 거절")
+        relay.reply(200, """{"actor":"sogyo","nickname":"x","updated_at":9}""")
+        assertEquals(NicknameSync.SaveResult.Rejected("200"), e.saveOwned("dungae", "a"), "응답 actor 가 그 봇이 아니면 거절")
+        relay.noResponse()
+        assertEquals(NicknameSync.SaveResult.Network, e.saveOwned("dungae", "a"))
+        assertEquals(7, relay.calls.size)
+        assertEquals(emptyMap<String, String>(), e.table)
+        assertTrue(changes.isEmpty())
+    }
+
+    @Test fun saveOwnedSendsNothingBeforeTheDeviceIsKnown() {
+        val e = NicknameSync(MemStore(), relayUrl = { RELAY }, device = { null }, http = relay::send, now = { clock })
+        assertEquals(NicknameSync.SaveResult.Network, e.saveOwned("dungae", "x"))
+        assertTrue(relay.calls.isEmpty())
+    }
+
+    @Test fun wipeClearsTheOwnersToo() {
+        val store = MemStore(nicknameOwners = mapOf("dungae" to "mom"))
+        val e = engine(store)
+        e.clear()
+        assertEquals(emptyMap<String, String>(), e.owners)
+        assertEquals(listOf(emptyMap<String, String>()), changes, "봇 이름도 고정 표로 다시 그린다")
     }
 
     private companion object {

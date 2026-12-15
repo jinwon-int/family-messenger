@@ -449,14 +449,27 @@ object Strings {
     const val nicknameNetwork = "서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."
     fun nicknameInvalid(detail: String) = "서버가 닉네임 형식을 받지 않았어요${if (detail.isNotEmpty()) ": $detail" else ""}."
     fun nicknameRejected(detail: String) = "서버가 닉네임을 저장하지 않았어요${if (detail.isNotEmpty()) ": $detail" else ""}."
-    /** 저장 실패 → 대화상자 안에 보일 문구(웹 app.js `failure`). 저장됐으면 null. */
+    /** 저장 실패 → 대화상자 안에 보일 문구(웹 app.js `failure`). 저장됐으면 null. 사람·봇 이름 저장이 같이 쓴다. */
     fun nicknameFailure(result: NicknameSync.SaveResult): String? = when (result) {
         is NicknameSync.SaveResult.Saved -> null
         NicknameSync.SaveResult.Unsupported -> nicknameUnsupported
         NicknameSync.SaveResult.Network -> nicknameNetwork
         is NicknameSync.SaveResult.Invalid -> nicknameInvalid(result.detail)
+        is NicknameSync.SaveResult.NotOwner -> nicknameNotOwner
         is NicknameSync.SaveResult.Rejected -> nicknameRejected(result.detail)
     }
+
+    // ---- 봇 이름(#1077 v1.1 봇 닉네임은 봇 주인이) — 웹 strings.js `settings2.myBots…` · `nickname.bot…` · `nickname.notOwner` 와 같은 말 ----
+    /** 설정 「내 봇」 칸: 내가 주인인 봇(릴레이 `owners`)마다 지금 이름 + 「바꾸기」(`nicknameEdit`). 없으면 칸이 없다. */
+    const val settingsMyBots = "내 봇"
+    const val myBotsHint = "내가 주인인 봇이에요. 바꾼 이름은 가족 모두의 한데에 보여요."
+    /** 같은 「닉네임 바꾸기」 대화상자를 봇 문구로 연다 — 제목은 그 봇의 기본 이름(고정 표). */
+    fun botNicknameTitle(name: String) = "「${name}」 이름 바꾸기"
+    const val botNicknameHint = "가족 모두의 한데에 이 봇이 이 이름으로 보여요. 1~20자, 한글·영문·이모지를 쓸 수 있어요. 봇의 영문 이름(actor)은 바뀌지 않습니다."
+    const val botNicknamePlaceholder = "예: 등애🎭"
+    fun botNicknameSaved(name: String) = "봇 이름을 「${name}」 이름으로 바꿨어요."
+    /** 403 `not_owner` — 주인이 바뀌었거나 주인이 아닌 기기. */
+    const val nicknameNotOwner = "이 봇의 주인만 이름을 바꿀 수 있어요."
 
     // ---- 한데 디자인 3차-A(2026-10-31, Android Material 3 관용구) · 2차-B 낮불 세부
     /** 등록되면 목록 위 M3 Snackbar 한 줄(허브의 `enrolledNow` 알림을 이 문구로 보인다). */

@@ -4,6 +4,10 @@
 //   · 문자 규칙은 릴레이 `nicknameProblem` 과 같다(바뀌면 릴레이·웹·iOS 와 함께 고친다). 위반 이유 토큰은 웹과 같은 다섯 가지.
 //   · 겹침 검사(사칭 방지)는 클라이언트만 한다 — 릴레이는 이름을 견주지 않는다.
 //   · 사람에게만 쓴다 — 에이전트·알림 봇 이름은 `AgentActors` 고정 표(이름 우선순위는 `AgentActors.personName`).
+//   · v1.1(봇 닉네임은 봇 주인이 — 릴레이 server/actor_owners.go · DEVICES-V4.md 「봇 닉네임은 봇 소유자가」): GET 에
+//     `owners: {봇 actor: 주인 actor}` 가 붙으면 그 봇들의 이름은 주인이 정한 릴레이 값(`AgentActors.botName`), 주인은
+//     `PUT /v2/actors/{actor}/nickname {device, nickname}` 으로 바꾼다(403 not_owner = 주인 아님, 404 = 주인 경로 없는 릴레이).
+//     `owners` 가 없으면(v1 릴레이) 봇 이름은 고정 표 그대로(웹 `nicknames.js` parseOwners · ownedBots 와 같은 뜻).
 // 보이지 않는 문자는 소스에 그대로 두지 않는다(편집기·리뷰에서 안 보인다) — 코드포인트 숫자로만 적는다.
 // android.* 없음 — JVM 단위 테스트(`NicknamesTest`).
 package com.seoyoon_family.hande.core
@@ -15,6 +19,9 @@ object Nicknames {
     const val MAX = 20
     const val GET_PATH = "/v2/nicknames"
     const val PUT_PATH = "/v2/me/nickname"
+    /** v1.1 봇 주인 저장 경로 `/v2/actors/{actor}/nickname` 의 앞·뒤. */
+    const val ACTOR_PATH = "/v2/actors/"
+    const val ACTOR_NICKNAME_SUFFIX = "/nickname"
     /** actor 형식(릴레이 `validIdentifier`) — 이 밖의 키는 받은 표에서 버린다. */
     private val IDENTIFIER = Regex("^[A-Za-z0-9_-]{1,64}$")
 
@@ -101,33 +108,59 @@ object Nicknames {
 
     /**
      * 다른 참여자와 겹치는 이름인가(웹 `nameTakenBy`) — 에이전트·알림 봇·다른 사람(기본 표 또는 지금 닉네임) 이름과 같으면 그 이름, 아니면 null.
-     * 자기 자신([selfActor])의 기본 이름·닉네임은 겹침이 아니다. 클라이언트에서만 막는다(사칭 방지 — 릴레이는 이름을 모른다).
+     * 자기 자신([selfActor] — 사람이면 나, 봇 이름을 바꿀 때는 그 봇)의 기본 이름·닉네임은 겹침이 아니다. 클라이언트에서만 막는다
+     * (사칭 방지 — 릴레이는 이름을 모른다).
      */
     fun takenBy(name: String, selfActor: String, nicknames: Map<String, String>): String? {
         val wanted = shape(name)
-        val others = AgentActors.NAMES.values.asSequence() +
-            AgentActors.SERVICE_NAMES.values.asSequence() +
+        val others = AgentActors.NAMES.asSequence().filter { it.key != selfActor }.map { it.value } +
+            AgentActors.SERVICE_NAMES.asSequence().filter { it.key != selfActor }.map { it.value } +
             AgentActors.PEOPLE.asSequence().filter { it.key != selfActor }.map { it.value } +
             nicknames.asSequence().filter { it.key != selfActor }.map { it.value }
         return others.firstOrNull { shape(it) == wanted }
     }
 
-    // ---- 받은 표 · 이 기기 캐시(Settings `nicknames`) — 둘 다 JSON 객체 {actor: 닉네임} ----
+    // ---- 받은 표 · 이 기기 캐시(Settings `nicknames` · v1.1 `nicknameOwners`) — 모두 JSON 객체 {actor: 닉네임} · {봇: 주인} ----
 
-    /** 받은 표. `updatedAt` = 릴레이의 가장 최근 변경(Unix 초, 모르면 0) — 표시·판정에는 쓰지 않는다. */
-    data class Table(val nicknames: Map<String, String>, val updatedAt: Long)
+    /**
+     * 받은 표. `updatedAt` = 릴레이의 가장 최근 변경(Unix 초, 모르면 0) — 표시·판정에는 쓰지 않는다.
+     * `owners` = 봇 actor → 주인 actor(v1.1 릴레이만 준다 — 없으면 null, [parseOwners]).
+     */
+    data class Table(val nicknames: Map<String, String>, val updatedAt: Long, val owners: Map<String, String>? = null)
 
     /** 응답 본문 상한 — 가족 전체 표(actor 64자 + 닉네임 80바이트)가 넉넉히 들어간다. */
     private const val MAX_BODY_CHARS = 256 * 1024
 
     /**
      * `GET` 200 본문 → 표. `nicknames` 가 객체가 아니면 null. actor 형식이 아니거나 규칙에 맞지 않는 항목은 버린다
-     * (릴레이가 이미 거른 값이지만 화면에 그릴 문자열이라 한 번 더 막는다 — 웹 `parseNicknames`).
+     * (릴레이가 이미 거른 값이지만 화면에 그릴 문자열이라 한 번 더 막는다 — 웹 `parseNicknames`). `owners` 는 v1.1 릴레이만 준다.
      */
     fun parse(json: String): Table? {
         val doc = document(json) as? Map<*, *> ?: return null
         val raw = doc["nicknames"] as? Map<*, *> ?: return null
-        return Table(clean(raw), wholeNumber(doc["updated_at"]) ?: 0L)
+        return Table(clean(raw), wholeNumber(doc["updated_at"]) ?: 0L, parseOwners(doc["owners"]))
+    }
+
+    /** `{봇 actor: 주인 actor}` 표 거르기(웹 `parseOwners`) — 양쪽이 actor 형식인 항목만, 자기 소유는 버린다. 객체가 아니면 null. */
+    fun parseOwners(raw: Any?): Map<String, String>? {
+        val map = raw as? Map<*, *> ?: return null
+        val out = LinkedHashMap<String, String>()
+        for ((actor, owner) in map) {
+            if (actor is String && IDENTIFIER.matches(actor) && owner is String && IDENTIFIER.matches(owner) && owner != actor) out[actor] = owner
+        }
+        return out
+    }
+
+    /** 이 기기에 둔 마지막 봇 주인 표(`Settings.nicknameOwners`, [encode] 형식) 문자열 → 표. 없거나 깨졌으면 빈 표. */
+    fun decodeOwners(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return parseOwners(document(raw)) ?: emptyMap()
+    }
+
+    /** 주인 표에서 [owner] 가 주인인 봇 actor 목록(정렬 — 웹 `ownedBots`). 주인을 모르면 빈 목록. */
+    fun ownedBots(owners: Map<String, String>, owner: String?): List<String> {
+        if (owner.isNullOrEmpty()) return emptyList()
+        return owners.filterValues { it == owner }.keys.sorted()
     }
 
     /** 이 기기에 둔 마지막 표(`Settings.nicknames`) 문자열 → 표. 없거나 깨졌으면 빈 표. */
@@ -160,13 +193,17 @@ object Nicknames {
         return d.toLong()
     }
 
-    // ---- 릴레이 계약 v1 ----
+    // ---- 릴레이 계약 v1 · v1.1(봇 주인) ----
 
     /** `<relay>/v2/nicknames?device=<id>` — http(s) 릴레이가 아니면 null. */
     fun getUrl(relayUrl: String, device: String): String? =
         base(relayUrl)?.let { "$it$GET_PATH?device=" + java.net.URLEncoder.encode(device, "UTF-8") }
 
     fun putUrl(relayUrl: String): String? = base(relayUrl)?.let { it + PUT_PATH }
+
+    /** v1.1 봇 주인 저장 `<relay>/v2/actors/<actor>/nickname`(본문은 [putBody] 와 같다) — http(s) 릴레이가 아니면 null. */
+    fun actorPutUrl(relayUrl: String, actor: String): String? =
+        base(relayUrl)?.let { it + ACTOR_PATH + java.net.URLEncoder.encode(actor, "UTF-8") + ACTOR_NICKNAME_SUFFIX }
 
     private fun base(relayUrl: String): String? {
         val b = relayUrl.trim().trimEnd('/')

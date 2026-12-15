@@ -130,6 +130,58 @@ class NicknamesTest {
         assertEquals(null to null, Nicknames.errorOf("404 page not found"))
     }
 
+    // ---- v1.1: 봇 닉네임은 봇 주인이(릴레이 owners) — 웹 nicknames.test.mjs 의 parseOwners · ownedBots · nameTakenBy 경우들 ----
+
+    @Test fun parseOwnersKeepsIdentifierPairsAndDropsSelfOwnership() {
+        assertNull(Nicknames.parseOwners(null))
+        assertNull(Nicknames.parseOwners(emptyList<Any>()))
+        assertNull(Nicknames.parseOwners("x"))
+        assertEquals(
+            mapOf("dungae" to "owner", "sanghyang" to "jungin"),
+            Nicknames.parseOwners(mapOf("dungae" to "owner", "bad id" to "owner", "sanghyang" to "jungin", "x" to "x", "y" to 3, "z" to "no owner")),
+        )
+        assertEquals(
+            Nicknames.Table(mapOf("dungae" to "바다봇🎭"), 9L, mapOf("dungae" to "owner")),
+            Nicknames.parse("""{"nicknames":{"dungae":"바다봇🎭"},"updated_at":9,"owners":{"dungae":"owner"}}"""),
+        )
+        assertNull(Nicknames.parse("""{"nicknames":{},"owners":"x"}""")?.owners, "객체가 아닌 owners 는 없는 것과 같다")
+        assertNull(Nicknames.parse("""{"nicknames":{}}""")?.owners, "v1 릴레이")
+        assertEquals(emptyMap<String, String>(), Nicknames.parse("""{"nicknames":{},"owners":{}}""")?.owners, "빈 owners 는 빈 표(null 아님)")
+    }
+
+    @Test fun ownersCacheRoundTripAndOwnedBots() {
+        assertEquals(emptyMap<String, String>(), Nicknames.decodeOwners(null))
+        assertEquals(emptyMap<String, String>(), Nicknames.decodeOwners(""))
+        val owners = mapOf("sogyo" to "owner", "dungae" to "owner", "sanghyang" to "jungin")
+        assertEquals(owners, Nicknames.decodeOwners(Nicknames.encode(owners)))
+        assertEquals(emptyMap<String, String>(), Nicknames.decodeOwners("{nope"))
+        assertEquals(emptyMap<String, String>(), Nicknames.decodeOwners("[]"))
+        assertEquals(mapOf("dungae" to "owner"), Nicknames.decodeOwners("""{"dungae":"owner","x":"x"}"""), "캐시도 같은 규칙으로 거른다")
+        assertEquals(listOf("dungae", "sogyo"), Nicknames.ownedBots(owners, "owner"), "주인별 정렬 목록")
+        assertEquals(listOf("sanghyang"), Nicknames.ownedBots(owners, "jungin"))
+        assertEquals(emptyList<String>(), Nicknames.ownedBots(owners, "mom"))
+        assertEquals(emptyList<String>(), Nicknames.ownedBots(owners, null))
+        assertEquals(emptyList<String>(), Nicknames.ownedBots(owners, ""))
+    }
+
+    @Test fun takenByIgnoresTheBotsOwnFixedNameWhenRenamingABot() {
+        val dungae = AgentActors.NAMES.getValue("dungae")
+        val jingun = AgentActors.NAMES.getValue("jingun")
+        assertNull(Nicknames.takenBy(dungae, "dungae", emptyMap()), "그 봇의 고정 이름은 겹침이 아니다")
+        assertEquals(jingun, Nicknames.takenBy(jingun, "dungae", emptyMap()), "다른 봇 이름은 겹침")
+        assertEquals(dungae, Nicknames.takenBy(dungae, "mom", emptyMap()), "사람에게는 여전히 겹침")
+        val card = AgentActors.SERVICE_NAMES.getValue("card")
+        assertNull(Nicknames.takenBy(card, "card", emptyMap()))
+        assertEquals(card, Nicknames.takenBy(card, "fleet", emptyMap()))
+        assertEquals("엄마", Nicknames.takenBy("엄마", "dungae", mapOf("mom" to "엄마")), "사람 닉네임과도 겹치면 안 된다")
+        assertNull(Nicknames.takenBy("바다봇", "dungae", mapOf("dungae" to "바다봇")), "그 봇의 지금 닉네임")
+    }
+
+    @Test fun ownerContractUrl() {
+        assertEquals("$RELAY/v2/actors/dungae/nickname", Nicknames.actorPutUrl("$RELAY/", "dungae"))
+        assertNull(Nicknames.actorPutUrl("relay.example", "dungae"), "http(s) 가 아니면 보내지 않는다")
+    }
+
     private companion object {
         const val RELAY = "https://relay.example"
         const val DEVICE = "mom-android-a1b2c3"

@@ -135,6 +135,14 @@ class Settings(context: Context, private val sealer: KeystoreSealer) : RoomOrder
         get() = Nicknames.decode(prefs.getString("nicknames", null))
         set(value) { if (value.isEmpty()) prefs.edit().remove("nicknames").apply() else prefs.edit().putString("nicknames", Nicknames.encode(value)).apply() }
 
+    /**
+     * 마지막으로 받은 봇 주인 표(#1077 v1.1, 웹 localStorage `hande:nickname-owners` — 봇 actor → 주인 actor, `Nicknames.encode` 형식). 공개 값(릴레이가
+     * 가족 모두에게 내준다). 오프라인 시작·FCM 알림 제목도 주인이 정한 봇 이름으로 그린다. 비면 지운다(= 봇 이름은 모두 고정 표).
+     */
+    override var nicknameOwners: Map<String, String>
+        get() = Nicknames.decodeOwners(prefs.getString("nickname_owners", null))
+        set(value) { if (value.isEmpty()) prefs.edit().remove("nickname_owners").apply() else prefs.edit().putString("nickname_owners", Nicknames.encode(value)).apply() }
+
     // ---- 알림(#904 D) ----
     // 공개 값만: 릴레이에 올린 FCM 등록의 지문(sha256)·시각(`PushRegistration`) — 토큰 원문은 두지 않는다. `wipe()` 로 함께 지워진다.
 
@@ -149,7 +157,7 @@ class Settings(context: Context, private val sealer: KeystoreSealer) : RoomOrder
         set(value) { prefs.edit().putBoolean("notifications_asked", value).apply() }
 
     /**
-     * 이 기기 지우기(#584 Play 「계정 삭제」 앱 내 경로): 설정 전부(릴레이·이름·봉인된 세션 값·로그인 state·대기열·읽음 위치·방 순서·닉네임 표·**기기 ID 접미**)를 지운다.
+     * 이 기기 지우기(#584 Play 「계정 삭제」 앱 내 경로): 설정 전부(릴레이·이름·봉인된 세션 값·로그인 state·대기열·읽음 위치·방 순서·닉네임 표·봇 주인 표·**기기 ID 접미**)를 지운다.
      * `commit()` — 지운 뒤 바로 처음 설정으로 가므로 디스크 반영을 기다린다. 다음 `deviceSuffix` 는 새 난수 = 새 기기.
      */
     fun wipe() { prefs.edit().clear().commit() }

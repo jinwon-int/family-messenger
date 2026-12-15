@@ -23,15 +23,26 @@ object AgentActors {
     val PEOPLE: Map<String, String> = mapOf("owner" to "진원", "jungin" to "쩡이🍎")
 
     /**
-     * 릴레이 닉네임 표(#1077 nickname v1): 사람 actor → 그 사람이 앱에서 정한 이름. 허브(`DeviceHub`)가 `NicknameSync` 의 표를 넣는다 —
+     * 릴레이 닉네임 표(#1077 nickname v1): actor → 앱에서 정한 이름. 허브(`DeviceHub`)가 `NicknameSync` 의 표를 넣는다 —
      * 시작 때 이 기기에 둔 마지막 표, 그 뒤 GET 채택·내 저장. 프로세스 전역이라 FCM 깨움의 알림 제목(`PushNotifier`)도 같은 표를 본다.
-     * 사람에게만 쓴다 — 에이전트·알림 봇 actor 는 값이 있어도 고정 이름 그대로(웹 `strings.js` `nicknames` 와 같은 뜻).
+     * 사람은 자기가 정한 값. 에이전트·알림 봇은 **그 봇의 주인이 정한 값만** 쓴다(v1.1) — [nicknameOwners] 에 있는 actor 만. 주인 표가 없는
+     * v1 릴레이에서는 봇이 스스로 넣은 값일 수 있으니 고정 이름 그대로([botName] — 웹 `strings.js` `nicknames` 와 같은 뜻).
      */
     @Volatile var nicknames: Map<String, String> = emptyMap()
         private set
 
     /** 표를 바꾼다(복사해 둔다). */
     fun useNicknames(table: Map<String, String>) { nicknames = table.toMap() }
+
+    /**
+     * 봇 주인 표(#1077 v1.1, 릴레이 `owners`): 봇 actor → 주인 actor. 비어 있으면 봇 이름은 모두 고정 표. [nicknames] 와 같이 허브가 넣는다
+     * (시작 때 `Settings.nicknameOwners` 캐시 → 오프라인 시작·FCM 알림 제목도 주인이 정한 봇 이름).
+     */
+    @Volatile var nicknameOwners: Map<String, String> = emptyMap()
+        private set
+
+    /** 주인 표를 바꾼다(복사해 둔다). */
+    fun useNicknameOwners(table: Map<String, String>) { nicknameOwners = table.toMap() }
 
     /** 기기 ID 의 첫 마디(첫 `-` 앞). `-` 가 없으면 전체. */
     fun actorOf(device: String): String = device.substringBefore('-')
@@ -64,8 +75,12 @@ object AgentActors {
         "insta-news" to "📷 인스타 새 글",
     )
 
-    /** 보여 줄 방 이름(iOS `Strings.roomLabel`·웹 `roomLabel` 과 같은 규칙). 모르는 방은 ID 그대로. */
-    fun roomLabel(room: String): String = ROOM_NAMES[room] ?: NAMES[room] ?: room
+    /**
+     * 보여 줄 방 이름(iOS `Strings.roomLabel`·웹 `roomLabel` 과 같은 규칙). 노드 개인방은 그 봇 이름([botName] — 주인이 바꾼 이름이면 그것).
+     * 모르는 방은 ID 그대로. [table]·[owners] 는 화면이 Compose 상태로 넘길 때만 준다(기본 = 지금 프로세스 표).
+     */
+    fun roomLabel(room: String, table: Map<String, String> = nicknames, owners: Map<String, String> = nicknameOwners): String =
+        ROOM_NAMES[room] ?: if (room in NAMES) botName(room, table, owners) else room
 
     /** 봇 기기 → 노드 이름. 옛 `bot-<node>` 는 둘째 마디, 새 `<node>-<suffix>` 는 actor. 노드를 모르면 "". */
     fun agentNode(device: String): String {
@@ -74,23 +89,33 @@ object AgentActors {
         return device.substringAfter('-', "").substringBefore('-')
     }
 
-    /**
-     * 사람(또는 알림 봇) actor → 보여 줄 이름(웹 `personName`) — 사람 이름은 모두 여기를 지난다: 알림 봇은 고정 이름,
-     * 사람은 릴레이 닉네임 → 기본 표([PEOPLE]) → actor. [table] 은 화면이 Compose 상태로 넘길 때만 준다(기본 = 지금 [nicknames]).
-     */
-    fun personName(actor: String, table: Map<String, String> = nicknames): String =
-        SERVICE_NAMES[actor] ?: table[actor] ?: PEOPLE[actor] ?: actor
+    /** 봇의 기본 이름(고정 표 — 웹 `botDefaultName`): 에이전트 → 알림 봇 → actor. 「내 봇」 대화상자 제목·되돌리기 안내가 쓴다. */
+    fun botDefaultName(actor: String): String = NAMES[actor] ?: SERVICE_NAMES[actor] ?: actor
 
     /**
-     * 보낸 이 라벨(기기 종류 없이 — 웹 `participantName`): 에이전트는 노드 닉네임(모르면 노드 이름, 노드도 모르면 「봇」) — 릴레이 닉네임을
-     * 쓰지 않는다. 그 밖은 [personName](알림 봇 고정 이름 · 사람 닉네임 → 기본 표 → actor). 빈 기기 ID 는 "".
+     * 봇 actor → 보여 줄 이름(#1077 v1.1, 웹 `botName`): 주인이 정한 릴레이 닉네임([owners] 에 있을 때만) → 고정 표([botDefaultName]).
+     * [owners] 밖 봇의 릴레이 값(v1 릴레이에서 봇이 스스로 넣은 값 등)은 쓰지 않는다.
      */
-    fun displayName(device: String, table: Map<String, String> = nicknames): String {
+    fun botName(actor: String, table: Map<String, String> = nicknames, owners: Map<String, String> = nicknameOwners): String =
+        (if (actor in owners) table[actor] else null) ?: botDefaultName(actor)
+
+    /**
+     * 사람(또는 알림 봇) actor → 보여 줄 이름(웹 `personName`) — 사람 이름은 모두 여기를 지난다: 알림 봇은 [botName](주인이 정한 이름 → 고정 이름),
+     * 사람은 릴레이 닉네임 → 기본 표([PEOPLE]) → actor. [table]·[owners] 는 화면이 Compose 상태로 넘길 때만 준다(기본 = 지금 프로세스 표).
+     */
+    fun personName(actor: String, table: Map<String, String> = nicknames, owners: Map<String, String> = nicknameOwners): String =
+        if (actor in SERVICE_NAMES) botName(actor, table, owners) else table[actor] ?: PEOPLE[actor] ?: actor
+
+    /**
+     * 보낸 이 라벨(기기 종류 없이 — 웹 `participantName`): 에이전트는 [botName](주인이 정한 릴레이 닉네임 → 노드 닉네임 → 노드 이름, 노드도
+     * 모르면 「봇」). 그 밖은 [personName](알림 봇 [botName] · 사람 닉네임 → 기본 표 → actor). 빈 기기 ID 는 "".
+     */
+    fun displayName(device: String, table: Map<String, String> = nicknames, owners: Map<String, String> = nicknameOwners): String {
         if (device.isEmpty()) return ""
         if (isAgentDevice(device)) {
             val node = agentNode(device)
-            return if (node.isEmpty()) "봇" else NAMES[node] ?: node
+            return if (node.isEmpty()) "봇" else botName(node, table, owners)
         }
-        return personName(actorOf(device), table)
+        return personName(actorOf(device), table, owners)
     }
 }
