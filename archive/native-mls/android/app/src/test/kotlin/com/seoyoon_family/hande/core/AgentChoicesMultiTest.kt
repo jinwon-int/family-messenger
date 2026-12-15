@@ -117,6 +117,8 @@ class AgentChoicesMultiTest {
                         assertEquals("ask", want["kind"], "[$name] kind")
                         assertEquals(want["ask"] as String, t.ask, "[$name] ask")
                     }
+                    // §7.2(#1058): 허락 요청은 §10 질문이 아니다(`multi` = false) — 위 `filter { it.multi }` 를 지나면 안 된다.
+                    is AgentChoices.Turn.Approval -> fail("[$name] an approval turn is never a §10 question")
                 }
             }
             // 방 목록·도크의 한 개짜리 길(`openTurn`·`roomAnswer`·`roomAsk`)은 가장 오래된 열린 차례다(§10.6).
