@@ -19,8 +19,13 @@
 // wins (one field, no revision). The list is family-wide: everyone on this
 // relay already sees the others' actors in device ids, and a nickname stays
 // after its actor's devices are revoked so old messages keep their name.
-// Clients use it for people only; agent and service actors keep their fixed
-// names even if one of their devices stores a value here. Relay metadata
+// v1 clients use it for people only; agent and service actors keep their
+// fixed names even if one of their devices stores a value here. With
+// -actor-owners (v1.1, actor_owners.go) an owned actor (a bot) cannot write
+// its own nickname, its owner writes it through PUT
+// /v2/actors/{actor}/nickname, and the GET lists "owners" so clients name
+// those bots from the relay too. Every row records who wrote it (set_by).
+// Relay metadata
 // only — the sender of a message is still the MLS credential, a nickname only
 // changes the label. An older relay answers 404 and clients keep the table.
 package main
@@ -58,9 +63,12 @@ type nicknameEntry struct {
 }
 
 // nicknameList is the GET answer; Nicknames is never null on the wire.
+// Owners (v1.1, actor_owners.go) is present only with a readable
+// -actor-owners file: bot actor -> owner actor.
 type nicknameList struct {
 	Nicknames map[string]string `json:"nicknames"`
 	UpdatedAt int64             `json:"updated_at"`
+	Owners    map[string]string `json:"owners,omitempty"`
 }
 
 // nicknameRuneForbidden is the character rule shared with the clients:
@@ -149,7 +157,7 @@ func (s *relay) handlePutNickname(w http.ResponseWriter, req *http.Request) {
 	}
 	entry, err := s.writeNickname(put.Device, *put.Nickname)
 	if err != nil {
-		s.failActorRow(w, "nickname", "put", put.Device, err)
+		s.failNicknameRow(w, "put", put.Device, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, entry)
@@ -182,8 +190,10 @@ func (s *relay) handleGetNicknames(w http.ResponseWriter, req *http.Request) {
 	writeJSON(w, http.StatusOK, list)
 }
 
-// writeNickname upserts the actor's row. A clear keeps the row with an empty
-// nickname so the list's updated_at still moves on.
+// writeNickname upserts the caller actor's own row. With -actor-owners an
+// owned actor is refused (owned_actor); an unreadable owners file does not
+// block people — a bot value written meanwhile is stored with set_by = the
+// bot and never listed once the file names its owner.
 func (s *relay) writeNickname(device, nickname string) (nicknameEntry, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -191,10 +201,23 @@ func (s *relay) writeNickname(device, nickname string) (nicknameEntry, error) {
 	if err != nil {
 		return nicknameEntry{}, err
 	}
+	if s.owners != nil {
+		if owners, err := s.owners.snapshot(); err == nil {
+			if _, owned := owners[actor]; owned {
+				return nicknameEntry{}, ownedActor{Actor: actor}
+			}
+		}
+	}
+	return s.upsertNickname(actor, nickname, actor)
+}
+
+// upsertNickname writes actor's row (caller holds s.mu). A clear keeps the
+// row with an empty nickname so the list's updated_at still moves on.
+func (s *relay) upsertNickname(actor, nickname, setBy string) (nicknameEntry, error) {
 	entry := nicknameEntry{Actor: actor, Nickname: nickname, UpdatedAt: time.Now().Unix()}
-	if _, err := s.db.Exec(`INSERT INTO actor_nickname (actor, nickname, updated_at) VALUES (?, ?, ?)
-		ON CONFLICT(actor) DO UPDATE SET nickname = excluded.nickname, updated_at = excluded.updated_at`,
-		entry.Actor, entry.Nickname, entry.UpdatedAt); err != nil {
+	if _, err := s.db.Exec(`INSERT INTO actor_nickname (actor, nickname, updated_at, set_by) VALUES (?, ?, ?, ?)
+		ON CONFLICT(actor) DO UPDATE SET nickname = excluded.nickname, updated_at = excluded.updated_at, set_by = excluded.set_by`,
+		entry.Actor, entry.Nickname, entry.UpdatedAt, setBy); err != nil {
 		return nicknameEntry{}, err
 	}
 	return entry, nil
@@ -209,20 +232,30 @@ func (s *relay) readNicknames(device string) (nicknameList, error) {
 	if _, err := s.policyActor(device); err != nil {
 		return nicknameList{}, err
 	}
-	rows, err := s.db.Query(`SELECT actor, nickname, updated_at FROM actor_nickname`)
+	// v1.1: an owned actor's nickname is listed only when its current owner
+	// wrote it. An unreadable owners file (logged by snapshot) leaves
+	// "owners" out, so clients keep their fixed bot names.
+	var owners map[string]string
+	if s.owners != nil {
+		owners, _ = s.owners.snapshot()
+	}
+	rows, err := s.db.Query(`SELECT actor, nickname, updated_at, set_by FROM actor_nickname`)
 	if err != nil {
 		return nicknameList{}, err
 	}
 	defer rows.Close()
-	list := nicknameList{Nicknames: map[string]string{}}
+	list := nicknameList{Nicknames: map[string]string{}, Owners: owners}
 	for rows.Next() {
-		var actor, nickname string
+		var actor, nickname, setBy string
 		var updatedAt int64
-		if err := rows.Scan(&actor, &nickname, &updatedAt); err != nil {
+		if err := rows.Scan(&actor, &nickname, &updatedAt, &setBy); err != nil {
 			return nicknameList{}, err
 		}
 		if updatedAt > list.UpdatedAt {
 			list.UpdatedAt = updatedAt
+		}
+		if owner, owned := owners[actor]; owned && setBy != owner {
+			continue
 		}
 		if nickname != "" {
 			list.Nicknames[actor] = nickname

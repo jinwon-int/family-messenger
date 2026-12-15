@@ -277,6 +277,11 @@ func migrate(db *sql.DB) error {
 		{"mls_rooms", "founding_actors", "TEXT"},
 		// #904 G3: registrations made before FCM existed are all APNs.
 		{"push_devices", "platform", "TEXT NOT NULL DEFAULT 'apns'"},
+		// #1077 v1.1: who wrote the nickname (the actor itself, or its owner
+		// for an owned bot, actor_owners.go). Rows from before the column
+		// keep '' — a person's own value still lists, an owned actor's does
+		// not (its owner never wrote it).
+		{"actor_nickname", "set_by", "TEXT NOT NULL DEFAULT ''"},
 	} {
 		added, err := ensureColumn(db, c.table, c.column, c.decl)
 		if err != nil {
