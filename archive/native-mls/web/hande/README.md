@@ -17,7 +17,7 @@ matrix-js-sdk 없음, 빌드 도구·npm 의존 없음, 플레인 ES 모듈).
   index.html styles.css strings.js icons.js ui.js app.js main.js ← 화면·상태기계 (이 디렉터리; icons.js = 2차-B 고유 아이콘 14종, docs/design/icons/ui 경로 내장)
   keyboard.js shortcuts.js timeline-caret.js                     ← 키보드 판정·전역 단축키·캐럿 모드(패밀리챗 이식, #478)
   room-order.js                                                  ← 대화 목록 고정 순서(▲▼ 편집, 이 기기 localStorage — 패밀리챗 이식, #480 · 릴레이 room-order v1 동기화 #715)
-  nicknames.js                                                   ← 사람 닉네임(nickname v1 #1077): 규칙 검사·겹침 검사·localStorage 캐시·릴레이 동기화
+  nicknames.js                                                   ← 닉네임(#1077 v1 사람 · v1.1 봇 주인): 규칙 검사·겹침 검사·localStorage 캐시·릴레이 동기화
   read-seq.js                                                    ← 방별 「어디까지 봤나」·안 읽음 판정(iOS readSeq·Unread.isUnread 이식, #541)
   drafts.js composer-files.js                                    ← 방별 초안 영속화 · 붙여넣기/끌어다 놓기 첨부 파일 고르기(#480 B)
   last-sent.js                                                   ← 대화창 상단 「내 마지막 말」 바 순수 로직(패밀리챗 이식, #480 C)
@@ -165,6 +165,11 @@ PC·폰이 두 명으로 서지 않고 사람 행 아래에 기기 줄(종류 ·
   `hande:nicknames` 에 둔다(다음 시작은 그 표로 먼저 그림). 설정 → 「내 이름」 → 「바꾸기」 시트에서 저장하면 규칙(1~20자, 제어·bidi·
   보이지 않는 문자 금지 — 릴레이와 같은 규칙)과 겹침(에이전트·알림 봇·다른 사람 이름) 검사 뒤 `PUT /v2/me/nickname`, 응답으로 바로
   반영한다. 「기본 이름으로 되돌리기」는 `""` 를 보낸다. 404(옛 릴레이)면 그 세션은 기본 표만이고 설정에는 「지원 안 함」 안내.
+- 봇 이름(#1077 v1.1, 봇 닉네임은 봇 주인이): `GET /v2/nicknames` 에 `owners`(봇 actor → 주인 actor)가 있으면 그 봇들의 이름은
+  주인이 정한 릴레이 닉네임 → 고정 표 순(`strings.botName` — 에이전트 말풍선·입력중·개인방 이름·알림 봇). `owners` 에 없는 봇의
+  값과 `owners` 없는 릴레이(v1)에서는 고정 표 그대로. 주인 표는 localStorage `hande:nickname-owners`. 설정 → 「내 봇」(내가 주인인
+  봇만) → 「바꾸기」는 같은 시트를 봇 문구로 열고, 같은 규칙·겹침 검사(그 봇의 고정 이름은 겹침 아님) 뒤
+  `PUT /v2/actors/{actor}/nickname`. 403 `not_owner` 는 「주인만」 문구, 404 는 「지원 안 함」.
 - 행: 이름 옆 **N 배지**(안 읽은 방, 보조기기에는 "새 메시지" — 판정은 iOS 와 같은 readSeq: 마지막 글이 남의 글이고 이 기기가 본 seq 보다
   뒤일 때만. 본 위치는 localStorage `hande:readSeq:<device>:<room>` 라 새로고침 뒤 보관 이력이 다시 들어와도 배지가 켜지지 않는다, #541.
   **같은 사람의 다른 기기에서 읽은 것도 읽은 것**(#571 B): 방을 보면 `POST /v2/rooms/{room}/read {device, seq}` 로 릴레이에 알리고(`room.js markRead`,

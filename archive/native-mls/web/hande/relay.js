@@ -144,6 +144,13 @@ export function createRelay({fetch = globalThis.fetch.bind(globalThis), onOfflin
     return api('PUT', '/v2/me/nickname', {device, nickname});
   }
   /**
+   * v1.1(봇 닉네임은 봇 주인이, 릴레이 actor_owners.go): `PUT /v2/actors/{actor}/nickname {device, nickname}` → 200 {actor, nickname,
+   * updated_at} · 403 not_owner · 400 bad_nickname · 404(주인 경로 없는 릴레이). `""` = 지우기.
+   */
+  function putActorNickname(device, actor, nickname) {
+    return api('PUT', `/v2/actors/${encodeURIComponent(actor)}/nickname`, {device, nickname});
+  }
+  /**
    * GET /v2/watch(#755 2a, 릴레이 #424 `server/wait.go`): 여러 방을 요청 하나로 기다린다 — `after` 뒤에 행이 있는 방이 있으면 즉시,
    * 없으면 처음 바뀐 방(새 글·typing·읽음·알림·닫힘) 또는 `waitMs` 뒤 빈 결과.
    * @param {string} device
@@ -163,5 +170,5 @@ export function createRelay({fetch = globalThis.fetch.bind(globalThis), onOfflin
     }
     return {supported: true, changed: body.changed.filter(r => typeof r === 'string'), errors: body.errors && typeof body.errors === 'object' ? body.errors : {}};
   }
-  return {api, roomPath, describe, me, meInfo, blob, postBlob, getRoomOrder, putRoomOrder, getNicknames, putNickname, watch, get offline() { return offline; }};
+  return {api, roomPath, describe, me, meInfo, blob, postBlob, getRoomOrder, putRoomOrder, getNicknames, putNickname, putActorNickname, watch, get offline() { return offline; }};
 }
