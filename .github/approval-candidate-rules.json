@@ -1,0 +1,96 @@
+{
+ "schema": "ccc.approval-candidate-rules.v1",
+ "note": "Candidate tiers for the shadow recorder only (ccc-node#2974); nothing merges on them. Changing this file is L3.",
+ "categories": [
+  {
+   "name": "docs",
+   "tier": "L1",
+   "paths": [
+    "docs/**",
+    "**/*.md"
+   ],
+   "except": [
+    "**/AGENT*.md",
+    "**/STEWARD.md",
+    "**/CLAUDE.md",
+    "**/AGENTS.md",
+    "**/SKILL.md"
+   ]
+  },
+  {
+   "name": "tests",
+   "tier": "L1",
+   "paths": [
+    "tests/**",
+    "**/*Tests/**",
+    "**/tests/**",
+    "**/fixtures/**",
+    "**/*_test.go",
+    "**/src/test/**",
+    "**/src/androidTest/**",
+    "**/*.test.mjs",
+    "**/*.test.js",
+    "**/test_*.py"
+   ]
+  },
+  {
+   "name": "agent-behaviour-text",
+   "tier": "L2",
+   "paths": [
+    "**/AGENT*.md",
+    "**/STEWARD.md",
+    "**/CLAUDE.md",
+    "**/AGENTS.md",
+    "**/SKILL.md"
+   ]
+  },
+  {
+   "name": "app-code",
+   "tier": "L2",
+   "paths": [
+    "archive/native-mls/**",
+    "archive/experiments/**",
+    "web/**",
+    "scripts/**"
+   ],
+   "except": [
+    "archive/native-mls/bot/deploy/**",
+    "**/*.md",
+    "**/*Tests/**",
+    "**/tests/**",
+    "**/fixtures/**",
+    "**/*_test.go",
+    "**/src/test/**",
+    "**/src/androidTest/**",
+    "**/*.test.mjs",
+    "**/*.test.js",
+    "**/test_*.py"
+   ]
+  },
+  {
+   "name": "build-and-signing",
+   "tier": "L3",
+   "paths": [
+    "**/*.gradle",
+    "**/*.gradle.kts",
+    "**/gradle.properties",
+    "**/*.xcodeproj/**",
+    "**/project.yml",
+    "**/*.entitlements",
+    "**/Info.plist",
+    "**/AndroidManifest.xml",
+    "**/Package.swift",
+    "**/Cargo.toml",
+    "**/go.mod"
+   ]
+  },
+  {
+   "name": "deploy",
+   "tier": "L3",
+   "paths": [
+    "deploy/**",
+    "archive/native-mls/bot/deploy/**"
+   ]
+  }
+ ]
+}
