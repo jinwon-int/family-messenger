@@ -5,6 +5,8 @@
 // §6(#671 PR D): 명시 블록만 카드가 된다 — 머리줄 없는 끝 목록을 단서어로 추측하던 v1 판정은 없앴다.
 // §9(#1009): 질문은 답할 때까지 열려 있다 — 뒤에 에이전트의 일반 글·내 다른 말이 와도 닫히지 않고, 「답변 안 함」으로 닫는다.
 // 시작 시점(2026-12-10 00:00 KST) 전에 받은 글은 옛 §2(뒤에 글이 없을 때만 open)를 그대로 쓴다.
+// §10(#1039): §10 시작 시점(2026-12-13 00:00 KST) 이후의 에이전트 질문·알림 봇 질문은 방 전체를 한 번 훑어 정한다(`AgentChoicesMulti` — 여러 질문 열림 ·
+// 번호로 답 묶기). 이 파일의 §9 판정은 그 전의 에이전트 질문에만 쓴다. `cards`·`roomAnswer`·`roomAsk`·`openTurn` 은 둘을 합친 답이다.
 package com.seoyoon_family.hande.core
 
 import java.util.Locale
@@ -80,7 +82,7 @@ data class AgentChoices(
         private val SPACES = Regex("[ \\t]+")
 
         private fun spaceChar(c: Char) = c == ' ' || c == '\t'
-        private fun blankLine(line: String) = line.all { spaceChar(it) }
+        internal fun blankLine(line: String) = line.all { spaceChar(it) }
         private fun indentedLine(line: String) = line.startsWith("\t") || line.startsWith("  ")
 
         private fun cleanLabel(raw: String): String =
@@ -89,7 +91,7 @@ data class AgentChoices(
         private const val MAX_ITEMS = 9
         private val HEADERS = listOf("[답변 필요]", "[answer needed]") // 영문은 소문자로 비교
 
-        private fun isFenceLine(line: String) = line.trimStart { it == ' ' || it == '\t' }.startsWith("```")
+        internal fun isFenceLine(line: String) = line.trimStart { it == ' ' || it == '\t' }.startsWith("```")
         private fun asciiAlnum(c: Char) = c in 'a'..'z' || c in '0'..'9'
 
         /** 단어 `one`: 앞뒤가 ASCII 소문자·숫자가 아니다(이미 소문자로 바꾼 줄에서 본다 — JS `(^|[^a-z0-9])one([^a-z0-9]|$)`). */
@@ -329,7 +331,7 @@ data class AgentChoices(
         }
 
         /** 인용 줄(§9.2): 왼쪽 스페이스·탭 뒤 `>` 로 시작하는 줄. */
-        private fun quoteLine(line: String) = line.trimStart { spaceChar(it) }.startsWith(">")
+        internal fun quoteLine(line: String) = line.trimStart { spaceChar(it) }.startsWith(">")
 
         /**
          * 내 글이 「답변 안 함」인가(§9.2 — 공유 벡터 `dismiss`, 웹 `isDismissReply`): 먼저 글 **앞**의 인용 줄(`>` 로 시작)과 공백뿐인 줄을
@@ -347,7 +349,7 @@ data class AgentChoices(
         }
 
         /** 시각을 모르는 글(null)은 §9 로 본다 — 시각이 있고 시작 시점보다 앞설 때만 옛 규칙이다(§9.5). */
-        private fun isSticky(m: MessageUi): Boolean = m.receivedAtMs.let { it == null || it >= STICKY_SINCE_MS }
+        internal fun isSticky(m: MessageUi): Boolean = m.receivedAtMs.let { it == null || it >= STICKY_SINCE_MS }
 
         /** 내 텍스트 글(첨부·복호화 실패 줄 제외) — 답·「답변 안 함」 판정 대상. */
         private fun isMyText(m: MessageUi): Boolean = m.mine && !m.attachment && !m.undecryptable
@@ -358,7 +360,7 @@ data class AgentChoices(
          * 본문의 첫 「직접 답변」 줄(§8) 한 줄, 없으면 null: 스킬 줄(#834)을 뗀 본문의 마크다운 블록 중 첫 `Ask` 의 글을 연속 공백(스페이스·탭·줄바꿈)
          * 한 칸으로 줄인다(웹 `askOf`).
          */
-        private fun askOf(text: String): String? {
+        internal fun askOf(text: String): String? {
             val ask = AgentMarkdown.parseBlocks(AgentSkills.split(text).body)
                 .firstNotNullOfOrNull { it as? AgentMarkdown.Block.Ask } ?: return null
             return ask.text.replace(ASK_SPACES, " ").trim { it == ' ' }.ifEmpty { null }
@@ -374,7 +376,7 @@ data class AgentChoices(
          * 「질문」(§9.1) = 에이전트·알림 전용 서비스 봇의 텍스트 글 가운데 선택 카드(§5) 또는 「직접 답변」 줄(§8)이 든 글. 새 질문은 앞 질문을 대신한다.
          * 내 글·사람 글·첨부·복호화 실패 줄은 `[답변 필요]` 블록이나 `[직접 답변]` 줄이 있어도 질문이 아니다.
          */
-        private fun isQuestion(m: MessageUi): Boolean =
+        internal fun isQuestion(m: MessageUi): Boolean =
             isAgentText(m) && !m.undecryptable && maybeQuestion(m.text) && (parse(m.text) != null || askOf(m.text) != null)
 
         /**
@@ -397,10 +399,19 @@ data class AgentChoices(
          * 뒤의 글을 앞에서부터 차례로 보고 처음 맞는 줄에서 멈춘다: 새 질문 → closed(null) · 내 텍스트가 「답변 안 함」 → dismissed ·
          * 내 텍스트가 답 판정에 맞음 → answered · 그 밖(답이 아닌 내 글, 내 첨부, 에이전트·봇의 일반 글·첨부, 남의 글, 복호화 실패 줄)은 건너뛴다 ·
          * 끝까지 없으면 open. 답과 「답변 안 함」 가운데 먼저 온 것이 이긴다. 시작 시점 전의 글(§9.5)은 옛 §2([legacyCardAt]).
+         * §10(#1039): §10 질문(`AgentChoicesMulti.inMulti` — 시작 시점 이후 에이전트 질문 · 알림 봇 질문)은 방 전체를 한 번 훑은 결과(공유 벡터
+         * `multiState`)다 — superseded·closed 는 카드 없음(null). 여러 글이면 [cards] 가 훑기를 한 번만 한다.
          */
-        fun cardAt(messages: List<MessageUi>, index: Int): Card? {
+        fun cardAt(messages: List<MessageUi>, index: Int): Card? = cardAt(messages, index) { AgentChoicesMulti.simulate(messages) }
+
+        /** [cardAt] 본체 — `multi` 는 §10 질문일 때만 부른다(방 전체 훑기 결과, [cards] 는 한 번 계산해 나눠 쓴다). */
+        private fun cardAt(messages: List<MessageUi>, index: Int, multi: () -> Map<Int, AgentChoicesMulti.MultiResult>): Card? {
             val m = messages.getOrNull(index) ?: return null
             if (!isAgentText(m)) return null
+            if (AgentChoicesMulti.inMulti(m)) {
+                val choices = parse(m.text) ?: return null
+                return AgentChoicesMulti.multiCard(choices, multi()[index])
+            }
             if (!isSticky(m)) return legacyCardAt(messages, index)
             val choices = parse(m.text) ?: return null
             for (j in index + 1 until messages.size) {
@@ -432,7 +443,7 @@ data class AgentChoices(
          * 방의 가장 최근 질문 글의 위치(없으면 -1, 웹 `latestQuestion`). 열린 질문은 여기에만 생기므로 방당 많아야 하나다(§9.1).
          * 시작 시점 전의 글(§9.5)은 마지막 글일 때만 열릴 수 있다 — 질문이 아닌 옛 글을 만나면 그 앞은 더 훑지 않는다(옛 이력을 끝까지 거슬러 가지 않게).
          */
-        private fun latestQuestion(messages: List<MessageUi>): Int {
+        internal fun latestQuestion(messages: List<MessageUi>): Int {
             for (i in messages.indices.reversed()) {
                 val m = messages[i]
                 if (isQuestion(m)) return i
@@ -441,11 +452,15 @@ data class AgentChoices(
             return -1
         }
 
-        /** 가장 최근 질문 `messages[at]` 의 카드가 `open` 이면 그 요약(§7): 대표 항목 = 첫 권장 번호, 없으면 1번. */
-        private fun answerAt(messages: List<MessageUi>, at: Int): RoomAnswer? {
+        /** 가장 최근 질문 `messages[at]` 의 카드가 `open` 이면 그 요약(§7 — [summary]). */
+        internal fun answerAt(messages: List<MessageUi>, at: Int): RoomAnswer? {
             val card = cardAt(messages, at) ?: return null
             if (card.state != State.Open) return null
-            val choices = card.choices
+            return summary(card.choices)
+        }
+
+        /** §7 요약: 대표 항목 = 첫 권장 번호, 없으면 1번. 항목이 없으면 null. §10 열린 질문 목록(`AgentChoicesMulti.openTurns`)도 이 요약을 쓴다. */
+        internal fun summary(choices: AgentChoices): RoomAnswer? {
             val first = choices.items.firstOrNull() ?: return null
             val number = choices.recommendedNumbers.firstOrNull() ?: first.number
             val item = choices.items.firstOrNull { it.number == number } ?: first
@@ -453,7 +468,7 @@ data class AgentChoices(
         }
 
         /** 가장 최근 질문 `messages[at]` 에 「직접 답변」 줄이 있고 열려 있으면(§9.3) 첫 질문 한 줄. */
-        private fun askAt(messages: List<MessageUi>, at: Int): String? {
+        internal fun askAt(messages: List<MessageUi>, at: Int): String? {
             val ask = askOf(messages[at].text) ?: return null
             return if (askOpen(messages, at)) ask else null
         }
@@ -462,18 +477,22 @@ data class AgentChoices(
          * #870(규격 §7 · §9.4 — 공유 벡터 `stickyRoomList`, 웹 `roomAnswerNeeded` 와 같은 답): 방의 **가장 최근 질문** 글의 카드가 `open` 이면
          * 그 요약, 아니면 null. 열린 카드는 방당 최대 1개다. 오너가 답하거나(카드·손으로 친 번호) 「답변 안 함」을 보내거나 새 질문이 오면 null 이 된다 —
          * 에이전트의 일반 글·내 다른 말로는 사라지지 않는다.
+         * §10(#1039 §10.6): 열린 질문이 여럿이면 **가장 오래된** 것(`AgentChoicesMulti.openTurns` 의 첫째)이 선택 카드일 때의 요약.
          */
-        fun roomAnswer(messages: List<MessageUi>): RoomAnswer? {
-            val at = latestQuestion(messages)
-            return if (at < 0) null else answerAt(messages, at)
-        }
+        fun roomAnswer(messages: List<MessageUi>): RoomAnswer? =
+            (AgentChoicesMulti.openTurns(messages).firstOrNull()?.turn as? Turn.Choice)?.answer
 
         /**
          * §7.1 · §9.3(#954 — 공유 벡터 `stickyRoomListAsk`, 웹 `roomAskNeeded` 와 같은 답): 방의 가장 최근 질문 글(에이전트 또는 알림 전용 서비스 봇의
          * 텍스트 — 내 글 아님)에 「직접 답변」 줄(§8)이 있고 아직 열려 있으면 첫 질문 한 줄, 아니면 null. 내 글(텍스트·첨부 — 「답변 안 함」 포함)이
          * 오거나 새 질문이 오면 null 이 된다. 열린 카드(`roomAnswer`)가 먼저다 — 호출 쪽이 카드가 없을 때만 본다.
+         * §10(#1039): 가장 오래된 열린 차례가 직접 답변이면 그 질문. §9 질문은 같은 글의 카드와 따로 본다(카드가 먼저인 것은 호출 쪽 순서) —
+         * §10 질문은 카드가 있는 글이면 카드 질문 하나다(웹 `roomAskNeeded` · iOS `roomAsk` 와 같다).
          */
         fun roomAsk(messages: List<MessageUi>): String? {
+            val first = AgentChoicesMulti.openTurns(messages).firstOrNull() ?: return null
+            (first.turn as? Turn.Ask)?.let { return it.ask }
+            if (first.multi) return null
             val at = latestQuestion(messages)
             return if (at < 0) null else askAt(messages, at)
         }
@@ -482,10 +501,12 @@ data class AgentChoices(
          * 4차 1b(#954 ④, 웹 `openTurn` 과 같은 답): 방의 열린 「내 차례」 하나 — 새 판정은 없다. 열린 카드(§7 [roomAnswer])가 먼저,
          * 없으면 직접 답변(§7.1 [roomAsk]). 둘 다 가장 최근 질문 글에만 생기므로 방당 많아야 하나다(§9.1). 없으면 null.
          * `index`·`seq` 는 그 질문 글의 것이다 — 마지막 글이 아닐 수 있다(§9.4, 도크의 「질문으로 가기」가 그 말풍선으로 간다).
+         * §10(#1039 §10.6): 열린 차례가 여럿이면 가장 오래된 것. 목록 전체는 `AgentChoicesMulti.openTurns`.
          */
-        fun openTurn(messages: List<MessageUi>): Turn? {
-            val at = latestQuestion(messages)
-            if (at < 0) return null
+        fun openTurn(messages: List<MessageUi>): Turn? = AgentChoicesMulti.openTurns(messages).firstOrNull()?.turn
+
+        /** §9 판정(시작 시점 전 질문): 방의 가장 최근 질문 하나의 열린 차례 — 카드가 먼저, 없으면 직접 답변. `AgentChoicesMulti.openTurns` 가 쓴다. */
+        internal fun legacyTurn(messages: List<MessageUi>, at: Int): Turn? {
             val seq = messages[at].seq
             answerAt(messages, at)?.let { return Turn.Choice(at, seq, it) }
             val ask = askAt(messages, at) ?: return null
@@ -502,7 +523,10 @@ data class AgentChoices(
             return sent.sender.isNotEmpty() && !myDevice.isNullOrEmpty() && sent.sender != myDevice
         }
 
-        /** 타임라인 전체 → 글마다 카드(없거나 closed 면 null). 결과 크기 = `messages.size`. */
-        fun cards(messages: List<MessageUi>): List<Card?> = messages.indices.map { cardAt(messages, it) }
+        /** 타임라인 전체 → 글마다 카드(없거나 closed·superseded 면 null). 결과 크기 = `messages.size`. §10 훑기는 한 번만 한다. */
+        fun cards(messages: List<MessageUi>): List<Card?> {
+            val multi by lazy { AgentChoicesMulti.simulate(messages) }
+            return messages.indices.map { index -> cardAt(messages, index) { multi } }
+        }
     }
 }

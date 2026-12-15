@@ -266,6 +266,10 @@ object Strings {
     /** 「답변 안 함」으로 닫은 카드의 접힌 한 줄. */
     const val choiceDismissed = "— 답변 안 함"
     const val choiceDockJump = "질문으로 가기"
+    /** #1039(§10.1): 질문 관리번호 — 질문 글의 릴레이 seq(웹 strings.choices.qLabel · iOS Strings.questionNumber). 카드 머리·도크 줄. */
+    fun questionNumber(seq: Long): String = "Q$seq"
+    /** #1039(§10.6): 7일 넘게 열린 질문 — 도크에 표시만 한다(자동으로 닫지 않는다, 웹 strings.choices.stale · iOS Strings.turnStale). */
+    const val turnStale = "오래됨"
     /** 카드 머리의 종류: 「하나만 선택」/「여러 개 선택」 — 알림 전용 서비스 봇(플릿 알림)이 물으면 앞에 「알림 확인 · 」. */
     fun choiceKind(mode: AgentChoices.Mode, service: Boolean): String =
         (if (service) "$choiceAlertKind · " else "") + (if (mode == AgentChoices.Mode.MANY) choiceKindMany else choiceKindOne)
@@ -484,6 +488,8 @@ object Strings {
     // ---- #870(AGENT-CHOICES §7): 방 목록 「답변 필요」 — 웹 strings.rooms.answerBadge/answerPreview · iOS Strings+Agent 와 같은 말
     /** 가장 최근 질문의 `[답변 필요]` 카드가 열린 방(§9.4 — 답할 때까지 남는다) — 이름 옆 알약(에이전트 색 면 + 종이 글자). */
     const val answerNeededPill = "답변 필요"
+    /** #1039(§10.6): 열린 질문이 여럿이면 「답변 필요 N」(웹 strings.rooms.answerBadgeCount · iOS Strings.answerNeededPill(count:)). */
+    fun answerNeededCount(count: Int): String = if (count >= 2) "$answerNeededPill $count" else answerNeededPill
     /** 미리보기 자리의 질문 요약. 한 줄 말줄임이라 짧은 머리(모드·개수)를 앞에 둔다: 「하나만 선택 · 3개 · 1. (권장) A안」. */
     fun answerNeededPreview(a: AgentChoices.RoomAnswer): String =
         "${if (a.mode == AgentChoices.Mode.MANY) "여러 개 선택" else "하나만 선택"} · ${a.count}개 · ${a.number}. ${a.label}"

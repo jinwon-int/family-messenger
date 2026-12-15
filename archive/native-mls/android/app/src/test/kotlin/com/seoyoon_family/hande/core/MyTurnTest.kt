@@ -9,7 +9,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class MyTurnTest {
+    /** 에이전트 글은 §9 기간(§10.7 시작 시점 전)에 받은 글 — 이 파일은 §9 의 「방당 하나」를 고정한다(§10 여러 차례는 AgentChoicesMultiTest). */
     private fun agent(seq: Long, body: String) = MessageUi(seq = seq, sender = "bot-gongmyoung", text = body, mine = false)
+        .copy(receivedAtMs = AgentChoices.STICKY_SINCE_MS + seq)
     private fun mine(seq: Long, body: String, device: String = "owner-iphone-27a879") = MessageUi(seq = seq, sender = device, text = body, mine = true)
     /** §9.5 시작 시점 바로 전에 받은 글(옛 규칙으로 판정된다). */
     private fun old(m: MessageUi) = m.copy(receivedAtMs = AgentChoices.STICKY_SINCE_MS - 1)

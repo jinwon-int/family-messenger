@@ -169,6 +169,15 @@ class StringsTest {
         assertEquals(true, AgentChoices.isDismiss(AgentChoices.DISMISS_TEXT))
     }
 
+    /** #1039(§10.1 · §10.6): 관리번호 · 「답변 필요 N」 · 「오래됨」 — 웹 strings.choices.qLabel · rooms.answerBadgeCount · choices.stale · iOS 와 같은 말. */
+    @Test fun questionNumberLabels() {
+        assertEquals("Q4821", Strings.questionNumber(4821))
+        assertEquals("답변 필요", Strings.answerNeededCount(1))
+        assertEquals("답변 필요 2", Strings.answerNeededCount(2))
+        assertEquals("답변 필요 3", Strings.answerNeededCount(3))
+        assertEquals("오래됨", Strings.turnStale)
+    }
+
     /** 4차 1a(#954 ⑤): 목록 관제판 — 웹 strings.rooms.working · waiting · turnTitle · turnHint · kindLabel · pending/halted/closed 와 같은 말. */
     @Test fun roomBoardLabels() {
         assertEquals("작업 중", Strings.roomWorking)

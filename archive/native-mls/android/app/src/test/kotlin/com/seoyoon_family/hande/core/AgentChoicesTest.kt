@@ -157,7 +157,12 @@ class AgentChoicesTest {
     }
 
     private val question = "어떻게 할까요?\n**[답변 필요]** 여러 개 선택 가능\n1. 유지\n2. (권장) 롤백\n3. 보류"
+    /**
+     * 에이전트 글은 §9 기간(§9.5 시작 시점 이후 · §10.7 시작 시점 전)에 받은 글로 둔다 — 이 파일은 §9 판정을 고정한다(§10 은 AgentChoicesMultiTest).
+     * 시각을 모르는 글은 §10 이다(§10.7). iOS 테스트의 기본 시각(`stickySince + seq`)과 같은 뜻.
+     */
     private fun agent(seq: Long, text: String = question) = MessageUi(seq, "gongmyoung-ab12", text, mine = false)
+        .copy(receivedAtMs = AgentChoices.STICKY_SINCE_MS + seq)
     private fun me(seq: Long, text: String, attachment: Boolean = false) = MessageUi(seq, "owner-cd34", text, mine = true, attachment = attachment)
     private fun person(seq: Long, text: String) = MessageUi(seq, "jungin-ef56", text, mine = false)
     /** §9.5 시작 시점 바로 전에 받은 글(옛 §2 규칙으로 판정된다). */

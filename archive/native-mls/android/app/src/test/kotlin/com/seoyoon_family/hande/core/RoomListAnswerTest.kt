@@ -121,11 +121,18 @@ class RoomListAnswerTest {
         assertEquals(RoomListSlot.Kind.NOT_JOINED, RoomListSlot.kind(halted = false, joined = false, working = null, answer = null, ask = "서버 주소?"))
     }
 
-    /** §7.1: 열린 카드가 먼저다 — 카드와 직접 답변이 한 글에 있으면 목록은 카드 요약(화면은 카드가 없을 때만 `roomAsk` 를 본다). */
+    /**
+     * §7.1: 열린 카드가 먼저다 — 카드와 직접 답변이 한 글에 있으면 목록은 카드 요약(화면은 카드가 없을 때만 `roomAsk` 를 본다).
+     * §9 질문(§10.7 시작 시점 전)은 같은 글의 직접 답변을 따로 본다. §10 질문은 카드가 있는 글이면 카드 질문 하나다(웹 `roomAskNeeded` · iOS `roomAsk`).
+     */
     @Test fun openCardWinsOverDirectAnswer() {
         val body = "**[직접 답변]** 서버 주소를 알려 주세요.\n\n[답변 필요] 하나만 선택\n1. (권장) A안\n2. B안"
         val messages = listOf(MessageUi(seq = 1L, sender = "bot-gongmyoung", text = body, mine = false))
-        assertEquals(AgentChoices.RoomAnswer(AgentChoices.Mode.ONE, 2, 1, "(권장) A안"), AgentChoices.roomAnswer(messages))
-        assertEquals("서버 주소를 알려 주세요.", AgentChoices.roomAsk(messages), "roomAsk alone still sees the ask")
+        val section9 = messages.map { it.copy(receivedAtMs = AgentChoices.STICKY_SINCE_MS) }
+        assertEquals(AgentChoices.RoomAnswer(AgentChoices.Mode.ONE, 2, 1, "(권장) A안"), AgentChoices.roomAnswer(section9))
+        assertEquals("서버 주소를 알려 주세요.", AgentChoices.roomAsk(section9), "roomAsk alone still sees the ask")
+        val section10 = listOf(section9[0].copy(receivedAtMs = AgentChoicesMulti.MULTI_SINCE_MS))
+        assertEquals(AgentChoices.RoomAnswer(AgentChoices.Mode.ONE, 2, 1, "(권장) A안"), AgentChoices.roomAnswer(section10))
+        assertNull(AgentChoices.roomAsk(section10), "§10: the card question is the only question of that message")
     }
 }

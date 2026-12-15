@@ -196,6 +196,7 @@ import com.seoyoon_family.hande.core.ActivityLine
 import com.seoyoon_family.hande.core.AgentActors
 import com.seoyoon_family.hande.core.AgentChoiceKeys
 import com.seoyoon_family.hande.core.AgentChoices
+import com.seoyoon_family.hande.core.AgentChoicesMulti
 import com.seoyoon_family.hande.core.AgentMarkdown
 import com.seoyoon_family.hande.core.AgentSkills
 import com.seoyoon_family.hande.core.AlertRefs
@@ -1245,10 +1246,12 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
     // 낮불 꺼진 자리 글자 = 보조 먹 #3A322B(1d #954 ⑦ — 재 #8A8178 은 종이 위 대비 부족). 구별은 점선 테두리 · 점선 표지 · 상태 알약이 한다.
     val textColor = if (closedDay) colors.inkDim else colors.ink
     // #870 · #1009(§9.4): 방의 가장 최근 질문이 아직 열려 있는가 — 마지막 글이 아니어도 답할 때까지 남는다(웹과 같은 판정).
-    // 저장된 글에서 계산하고 저장하지 않는다. 글 목록이 바뀔 때만 다시 센다(재구성마다 이력을 훑지 않게) — 한 번 거슬러 훑어 둘 다 얻는다.
-    val turn = remember(r.messages) { AgentChoices.openTurn(r.messages) }
+    // 저장된 글에서 계산하고 저장하지 않는다. 글 목록이 바뀔 때만 다시 센다(재구성마다 이력을 훑지 않게) — 한 번 훑어 둘 다 얻는다.
+    // #1039(§10.6): 열린 질문이 여럿일 수 있다 — 미리보기는 **가장 오래된** 것(묻힌 것이 먼저 보이게), 알약은 「답변 필요 N」(N ≥ 2).
+    val turns = remember(r.messages) { AgentChoicesMulti.openTurns(r.messages) }
+    val turn = turns.firstOrNull()?.turn
     val answer = (turn as? AgentChoices.Turn.Choice)?.answer
-    // §7.1(#954): 열린 카드가 없을 때만 「직접 답변」을 본다(웹 `roomAnswerNeeded ?? roomAskNeeded` 와 같은 순서 — `openTurn` 이 카드를 먼저 본다).
+    // §7.1(#954): 열린 카드가 없을 때만 「직접 답변」을 본다(웹 `roomAnswerNeeded ?? roomAskNeeded` 와 같은 순서). §10.6: 그 순서는 글 순서(가장 오래된 것)로 바뀐다.
     val ask = (turn as? AgentChoices.Turn.Ask)?.ask
     val slot = RoomListSlot.kind(halted = halted, joined = r.joined, working = r.working, answer = answer, ask = ask)
     // 4차 1a(#954 ⑤): 오른쪽 상태 열 한 칸 — 상태 알약 > 답변 필요 > 작업 중 > 새 글 > 대기 중(> 시각: Android 화면 모델에는 시각이 없다).
@@ -1320,7 +1323,7 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
                 } else Modifier,
             )
         }
-        RoomStatusCell(status, halted = r.halted, unread = r.unread)
+        RoomStatusCell(status, halted = r.halted, unread = r.unread, answerCount = turns.size)
     }
 }
 
@@ -1370,7 +1373,11 @@ private fun RoomMark(kind: RoomBoard.RoomKind, name: String, out: Boolean) {
  * 새 글(밤 주황 점 / 낮불 먹 알약 「새 글」) · 작업 중(파랑 ● + 글자) · 대기 중(파랑 ○ + 글자). 시각은 Android 화면 모델에 없어 그 밖에는 비운다.
  */
 @Composable
-private fun RoomStatusCell(status: RoomBoard.Status, halted: String?, unread: Boolean) {
+private fun RoomStatusCell(
+    status: RoomBoard.Status, halted: String?, unread: Boolean,
+    /** #1039(§10.6): 열린 질문 수 — 2 이상이면 알약이 「답변 필요 N」. */
+    answerCount: Int = 1,
+) {
     val colors = LocalHandeColors.current
     when (status) {
         RoomBoard.Status.STATE -> {
@@ -1384,11 +1391,12 @@ private fun RoomStatusCell(status: RoomBoard.Status, halted: String?, unread: Bo
         RoomBoard.Status.ANSWER -> {
             Spacer(Modifier.width(8.dp))
             // 안 읽음이 상태 열에 안 보일 때(답변 필요가 앞섬)도 보조기기에는 알린다(웹 visually-hidden unreadLabel).
-            val label = if (unread) "${Strings.answerNeededPill}, ${Strings.unread}" else Strings.answerNeededPill
+            val pill = Strings.answerNeededCount(answerCount)
+            val label = if (unread) "$pill, ${Strings.unread}" else pill
             Box(Modifier.clearAndSetSemantics { contentDescription = label }) {
                 // 낮불 1d(#954 ⑦): 먹 채움 알약(주황은 보내기·답 쓰기 버튼에만) · 밤은 불 채움.
-                if (colors.isDay) ListPill(Strings.answerNeededPill, fill = colors.ink, text = colors.bgTop)
-                else ListPill(Strings.answerNeededPill, fill = colors.ember, text = colors.onEmber)
+                if (colors.isDay) ListPill(pill, fill = colors.ink, text = colors.bgTop)
+                else ListPill(pill, fill = colors.ember, text = colors.onEmber)
             }
         }
         RoomBoard.Status.UNREAD -> {
@@ -1734,30 +1742,49 @@ fun RoomScreen(
     val ownerTable = LocalNicknameOwners.current
     val activityLines = remember(room.statuses, nameTable, ownerTable) { ActivityLine.lines(room.statuses) }
     val canChoose = halted == null && room.joined && live
-    // 4차 1b(#954 ④, 웹 `openTurn`): 방의 열린 「내 차례」 하나 — 직접 답변 카드와 입력창 위 도크가 쓴다. 꺼진 자리에는 없다(목록 「답변 필요」와 같다).
-    val turn = remember(room.messages, halted) { if (halted != null) null else AgentChoices.openTurn(room.messages) }
-    val askTurn = turn as? AgentChoices.Turn.Ask
-    // 도크: 차례 글(항목)이 타임라인 보이는 칸 밖일 때만. 아직 배치 전(보이는 항목 없음)이면 숨긴다.
+    // 4차 1b(#954 ④, 웹 `openTurn`) · #1039(§10.6, 웹·iOS `openTurns`): 방의 열린 「내 차례」 목록(오래된 것 먼저) — §10 질문은 여럿일 수 있고
+    // (카드 머리 `Q<seq>` · 답에 번호 인용), 시작 시점 전의 §9 질문은 하나뿐이다. 직접 답변 카드와 입력창 위 도크는 [dockTurns] 를 쓴다.
+    val openTurns = remember(room.messages) { AgentChoicesMulti.openTurns(room.messages) }
+    // 꺼진 자리에는 「내 차례」가 없다(목록 「답변 필요」와 같다) — 도크·직접 답변 카드가 쓴다.
+    val dockTurns = if (halted != null) emptyList<AgentChoicesMulti.OpenTurn>() else openTurns
+    // 도크: 차례 글(항목)이 타임라인 보이는 칸 밖인 차례만 줄로 쌓는다. 아직 배치 전(보이는 항목 없음)이면 숨긴다.
     // #1009(§9.4): `turn.index` 는 마지막 글이 아니라 그 질문 글의 위치다 — 뒤에 글이 쌓여 질문이 위로 밀려도 도크가 그 말풍선으로 데려간다.
-    val turnIndex = turn?.index
-    val dockShown by remember(turnIndex, listState) {
+    val turnIndices = dockTurns.map { it.turn.index }
+    val offscreenTurns by remember(turnIndices, listState) {
         derivedStateOf {
             val visible = listState.layoutInfo.visibleItemsInfo
-            turnIndex != null && visible.isNotEmpty() && visible.none { it.index == turnIndex }
+            if (visible.isEmpty()) emptySet<Int>() else turnIndices.filterTo(HashSet()) { index -> visible.none { it.index == index } }
         }
     }
+    // #1039(§10.6): 도크 줄 — 화면 밖 차례마다(오래된 것 먼저) 요약 · `Q<seq>`(§10 질문만) · 7일 넘으면 「오래됨」.
+    val dockRows = dockTurns.filter { it.turn.index in offscreenTurns }.map { open ->
+        TurnDockRow(
+            index = open.turn.index,
+            summary = when (val t = open.turn) {
+                is AgentChoices.Turn.Choice -> Strings.choiceDockChoice(t.answer)
+                is AgentChoices.Turn.Ask -> Strings.choiceDockAsk(t.ask)
+            },
+            number = open.turn.seq.takeIf { open.multi && it > 0 },
+            stale = open.stale,
+        )
+    }
+    /** 이 글(타임라인 위치 · seq)이 §10 질문의 열린 차례인가 — 카드 머리 `Q<seq>`, [보내기]·[답변 안 함]·「답 쓰기」가 번호 인용으로 보낸다(§10.3). */
+    fun multiTurn(index: Int, m: MessageUi): Boolean =
+        m.seq > 0 && openTurns.any { it.multi && it.turn.index == index && it.turn.seq == m.seq }
+    /**
+     * #1039(§10.3): §10 질문에 보내는 글 — `> 이름 #seq: 요약` + 빈 줄 + 본문(이름은 앱 답장과 같은 이름). §9 질문이면 null(호출 쪽이 지금 글을 보낸다).
+     */
+    fun numberedReply(index: Int, m: MessageUi, question: AgentChoicesMulti.QuotedQuestion, body: String): String? =
+        if (multiTurn(index, m)) AgentChoicesMulti.composeQuoted(AgentActors.displayName(m.sender), m.seq, question, body) else null
     // 「질문으로 가기」: 그 글로 스크롤하고, 카드가 있는 항목 아래끝이 칸 아래에 닿게 더 내린다(카드는 말풍선 아래에 붙는다).
-    val jumpToTurn: () -> Unit = {
-        val index = turnIndex
-        if (index != null) {
-            alertScope.launch {
-                listState.animateScrollToItem(index)
-                val info = listState.layoutInfo
-                val item = info.visibleItemsInfo.firstOrNull { it.index == index }
-                if (item != null) {
-                    val over = item.offset + item.size - (info.viewportEndOffset - info.afterContentPadding)
-                    if (over > 0) listState.animateScrollBy(over.toFloat())
-                }
+    val jumpToTurn: (Int) -> Unit = { index ->
+        alertScope.launch {
+            listState.animateScrollToItem(index)
+            val info = listState.layoutInfo
+            val item = info.visibleItemsInfo.firstOrNull { it.index == index }
+            if (item != null) {
+                val over = item.offset + item.size - (info.viewportEndOffset - info.afterContentPadding)
+                if (over > 0) listState.animateScrollBy(over.toFloat())
             }
         }
     }
@@ -1769,7 +1796,8 @@ fun RoomScreen(
     val sendDraft: () -> Unit = {
         // #1047: iOS 와 같은 규칙 — 끝 공백·줄바꿈만 걷고 앞 들여쓰기는 남긴다(예전에는 trim() 으로 앞까지 지웠다). 비면 보내지 않는다.
         HardwareKeys.outgoingText(draft)?.let { text ->
-            onSend(replying?.let { ReplyQuote.compose(it.name, it.seq, it.original, text) } ?: text)
+            // #1039(§10.3): §10 직접 답변 「답 쓰기」의 답장이면 요약을 `[직접 답변] 질문` 으로(`composeQuoted`, 공유 벡터 `quoteCompose`) — 그 질문의 번호가 따라간다.
+            onSend(replying?.let { target -> target.body(text) } ?: text)
             replying = null
             draft = ""
         }
@@ -1825,7 +1853,7 @@ fun RoomScreen(
         runCatching { composerFocus.requestFocus() }
     }
     /**
-     * 4차 1b(#954 ④, 웹 `quoteIntoDraft`) 직접 답변 카드 「답 쓰기」: 질문을 `> 질문` 한 줄로 작성창 맨 앞에 인용한다 — 이미 있으면 두 번 넣지 않는다.
+     * 4차 1b(#954 ④, 웹 `quoteIntoDraft`) 직접 답변 카드 「답 쓰기」(§9 질문): 질문을 `> 질문` 한 줄로 작성창 맨 앞에 인용한다 — 이미 있으면 두 번 넣지 않는다.
      * 커서는 글 끝, 작성창에 포커스. 답은 평소처럼 쓰고 보낸다.
      */
     fun quoteIntoDraft(question: String) {
@@ -1833,6 +1861,23 @@ fun RoomScreen(
         val quote = "> ${question.replace(TURN_QUOTE_SPACES, " ").trim()}\n"
         val next = if (draft.startsWith(quote)) draft else quote + draft
         setComposer(TextFieldValue(next, TextRange(next.length)))
+        keyCursor = null
+        selectingByKey = false
+        runCatching { composerFocus.requestFocus() }
+    }
+    /**
+     * #1039(§10.3 · §10.6, iOS `writeAnswer`) 직접 답변 카드 「답 쓰기」: §10 질문이면 답장 띠(「OO에게 답장」 — 앱 답장과 같은 미리보기 · 취소)를 띄워
+     * 보낼 때 `> 이름 #seq: [직접 답변] 질문` + 빈 줄을 붙인다(어느 질문의 답인지 번호가 따라간다). §9 질문은 지금처럼 `> 질문` 한 줄([quoteIntoDraft]).
+     */
+    fun writeAnswer(index: Int, m: MessageUi, question: String) {
+        if (!hasComposer) return
+        if (!multiTurn(index, m)) {
+            quoteIntoDraft(question)
+            return
+        }
+        replying = ReplyTarget(
+            name = AgentActors.displayName(m.sender), seq = m.seq, original = "[${Strings.choiceAskKind}] $question", askQuestion = question,
+        )
         keyCursor = null
         selectingByKey = false
         runCatching { composerFocus.requestFocus() }
@@ -1945,7 +1990,10 @@ fun RoomScreen(
         }
         return true
     }
-    /** 선택지 카드 Alt+1~9 · Alt+Enter(agent-choices-v1 §3.1). 처리했으면 true. open 카드는 방의 가장 최근 질문의 것뿐이다(§9.1 — 방당 많아야 하나). */
+    /**
+     * 선택지 카드 Alt+1~9 · Alt+Enter(agent-choices-v1 §3.1). 처리했으면 true. 대상은 열린 선택 카드 가운데 **가장 최근** 것 하나(§10.6 — §10 에서는
+     * 열린 카드가 여럿일 수 있다). §10 질문이면 Alt+Enter 도 [보내기]처럼 번호 인용으로 보낸다(§10.3).
+     */
     fun choiceKey(event: KeyEvent): Boolean {
         val index = choiceCards.indexOfLast { it?.state == AgentChoices.State.Open }
         val card = choiceCards.getOrNull(index) ?: return false
@@ -1957,7 +2005,11 @@ fun RoomScreen(
         if (event.isRepeat()) return true
         when (decided) {
             is AgentChoiceKeys.Action.Toggle -> choicePicks[m.seq] = AgentChoices.toggle(picked, decided.number, card.choices.mode)
-            AgentChoiceKeys.Action.Send -> sendChoice(m.seq, AgentChoices.compose(picked, card.choices.items.map { it.label }))
+            AgentChoiceKeys.Action.Send -> {
+                val text = AgentChoices.compose(picked, card.choices.items.map { it.label })
+                val question = AgentChoicesMulti.QuotedQuestion.Choice(card.choices.mode, card.choices.items.size)
+                sendChoice(m.seq, numberedReply(index, m, question, text) ?: text)
+            }
         }
         return true
     }
@@ -2014,8 +2066,10 @@ fun RoomScreen(
             ) {
                 itemsIndexed(room.messages, key = { _, m -> "${m.sender}-${m.seq}" }) { i, m ->
                     val card = choiceCards.getOrNull(i)
-                    // 4차 1b(#954 ④): 선택 카드가 없는 가장 최근 질문 글(에이전트·알림 봇)의 「직접 답변」 → 「내 차례」 카드(답 쓰기).
-                    val ask = if (card == null && askTurn != null && askTurn.index == i && askTurn.seq == m.seq) askTurn else null
+                    // 4차 1b(#954 ④): 선택 카드가 없는 열린 질문 글(에이전트·알림 봇)의 「직접 답변」 → 「내 차례」 카드(답 쓰기). §10 에서는 여럿일 수 있다.
+                    val ask = if (card == null) dockTurns.firstNotNullOfOrNull { (it.turn as? AgentChoices.Turn.Ask)?.takeIf { t -> t.index == i && t.seq == m.seq } } else null
+                    // #1039(§10.1 · §10.6): §10 질문의 열린 차례면 카드 머리에 관리번호 `Q<seq>`, 답·「답변 안 함」은 번호 인용(§10.3).
+                    val number = m.seq.takeIf { multiTurn(i, m) }
                     val onAttachment = if (m.attachment) openAttachment?.let { open -> { open(m) } } else null
                     // #698 C2: 사진 첨부는 말풍선에 썸네일(보이는 행만 받아 디코드, 메모리 LRU 만).
                     val thumb = if (m.attachment && onAttachmentPreview != null && onOpenAttachment != null) {
@@ -2038,17 +2092,27 @@ fun RoomScreen(
                     if (card != null) {
                         Column(Modifier.fillMaxWidth()) {
                             row()
+                            val question = AgentChoicesMulti.QuotedQuestion.Choice(card.choices.mode, card.choices.items.size)
                             AgentChoicesCard(
                                 m, card, enabled = canChoose && choiceSending[m.seq] != true,
                                 picked = choicePicked(card, choicePicks[m.seq].orEmpty()), onPicked = { choicePicks[m.seq] = it },
-                                onSend = { text -> sendChoice(m.seq, text) },
+                                // #1039(§10.3): §10 질문이면 `> 이름 #seq: [답변 필요] 하나만 선택 · N개` + 빈 줄을 앞에 — 어느 질문의 답인지 번호가 따라간다.
+                                onSend = { text -> sendChoice(m.seq, numberedReply(i, m, question, text) ?: text) },
                                 // #1009(§9.2): [답변 안 함] — 질문 인용 줄(종류·개수, 라벨 없음) + `답변 안 함` 을 [보내기]와 같은 길로 보낸다
                                 // (보내는 동안 카드 잠금). 인용 없이 나가면 에이전트가 지금 하던 일에 대한 말로 읽었다.
-                                onDismiss = { sendChoice(m.seq, AgentChoices.composeDismiss(card.choices.mode, card.choices.items.size)) },
+                                // #1039(§10.3): §10 질문이면 번호 붙은 인용(`> 이름 #seq: …` + 빈 줄 + `답변 안 함`) — 그 질문 하나만 닫는다.
+                                onDismiss = {
+                                    sendChoice(
+                                        m.seq,
+                                        numberedReply(i, m, question, AgentChoices.DISMISS_TEXT)
+                                            ?: AgentChoices.composeDismiss(card.choices.mode, card.choices.items.size),
+                                    )
+                                },
                                 sending = choiceSending[m.seq] == true,
                                 // 4차 1b: 답(또는 「답변 안 함」)이 이 기기가 아닌 내 다른 기기에서 왔으면 접힌 줄에 「다른 기기에서 보냄」.
                                 // #1009: 답은 바로 다음 글이 아닐 수 있다 — 카드가 준 그 글의 위치(`card.by`)를 본다(open 이면 null → false).
                                 elsewhere = AgentChoices.sentElsewhere(room.messages, card.by, ui.deviceId),
+                                number = number,
                             )
                         }
                     } else if (ask != null) {
@@ -2056,9 +2120,18 @@ fun RoomScreen(
                             row()
                             AskTurnCard(
                                 m, ask.ask, enabled = canChoose && choiceSending[m.seq] != true,
-                                onWrite = { quoteIntoDraft(ask.ask) },
+                                // #1039(§10.3): §10 질문은 답장 띠(번호 인용), §9 질문은 `> 질문` 한 줄 — `writeAnswer` 가 가른다.
+                                onWrite = { writeAnswer(i, m, ask.ask) },
                                 // #1009(§9.2 · §9.3): 직접 답변도 [답변 안 함] — 질문 인용 줄 + `답변 안 함`. 내 글이 오면 닫힌다. 선택 카드와 같은 전송·잠금 길.
-                                onDismiss = { sendChoice(m.seq, AgentChoices.composeDismissAsk(ask.ask)) },
+                                // #1039(§10.3): §10 질문이면 번호 붙은 인용 + 빈 줄 + `답변 안 함`.
+                                onDismiss = {
+                                    sendChoice(
+                                        m.seq,
+                                        numberedReply(i, m, AgentChoicesMulti.QuotedQuestion.Ask(ask.ask), AgentChoices.DISMISS_TEXT)
+                                            ?: AgentChoices.composeDismissAsk(ask.ask),
+                                    )
+                                },
+                                number = number,
                             )
                         }
                     } else {
@@ -2072,15 +2145,9 @@ fun RoomScreen(
                 // 입력 중(typing)은 Android 에 데이터가 없어 status 줄만 온다. 대화 글(itemsIndexed(room.messages))이 늘 맨 앞 — 도크·알림 이동의 항목 번호.
                 itemsIndexed(activityLines, key = { _, l -> l.key }) { i, l -> ActivityRow(l, first = i == 0) }
             }
-            // 4차 1b(#954 ④): 입력창 위 「내 차례」 도크 — 열린 카드·직접 답변 글이 화면 밖일 때만. 꺼진 자리에는 차례가 없다(`turn` = null).
-            val dockTurn = turn
-            if (dockShown && dockTurn != null && halted == null) {
-                val summary = when (dockTurn) {
-                    is AgentChoices.Turn.Choice -> Strings.choiceDockChoice(dockTurn.answer)
-                    is AgentChoices.Turn.Ask -> Strings.choiceDockAsk(dockTurn.ask)
-                }
-                TurnDock(summary, onJump = jumpToTurn)
-            }
+            // 4차 1b(#954 ④): 입력창 위 「내 차례」 도크 — 열린 카드·직접 답변 글이 화면 밖일 때만. 꺼진 자리에는 차례가 없다(`dockTurns` 가 빈다).
+            // #1039(§10.6): 화면 밖 차례가 여럿이면 줄을 쌓는다(오래된 것 먼저) — 줄마다 「질문으로 가기」.
+            if (dockRows.isNotEmpty()) TurnDock(dockRows, onJump = jumpToTurn)
             if (halted != null) {
                 HaltedBox(halted)
             } else if (!room.joined) {
@@ -2195,8 +2262,21 @@ private fun Composer(
     }
 }
 
-/** #880 답할 글: 보낸 이 이름 · 릴레이 seq(없으면 null) · 원문(인용 요약은 보낼 때 `ReplyQuote.compose` 가 만든다). */
-private data class ReplyTarget(val name: String, val seq: Long?, val original: String)
+/**
+ * #880 답할 글: 보낸 이 이름 · 릴레이 seq(없으면 null) · 원문(인용 요약은 보낼 때 `ReplyQuote.compose` 가 만든다).
+ * #1039(§10.3): [askQuestion] = §10 직접 답변 질문의 「답 쓰기」 — 보낼 때 요약을 `[직접 답변] <질문>` 으로 싣는다(`AgentChoicesMulti.composeQuoted`). null = 보통 답장.
+ */
+private data class ReplyTarget(val name: String, val seq: Long?, val original: String, val askQuestion: String? = null) {
+    /** 보낼 본문: 앞에 `> 이름 #seq: 요약` + 빈 줄. 직접 답변 「답 쓰기」면 요약이 `[직접 답변] 질문`(공유 벡터 `quoteCompose`). */
+    fun body(reply: String): String {
+        val ask = askQuestion
+        return if (ask != null && seq != null) {
+            AgentChoicesMulti.composeQuoted(name, seq, AgentChoicesMulti.QuotedQuestion.Ask(ask), reply)
+        } else {
+            ReplyQuote.compose(name, seq, original, reply)
+        }
+    }
+}
 
 /**
  * #880 말풍선 「밀어서 답장」(판정 `SwipeReply` — iOS 와 같은 수치): 왼쪽으로 밀면 말풍선이 손가락을 따라가고 오른쪽 끝에 답장 표시가 드러난다.
@@ -2845,6 +2925,8 @@ private fun AgentChoicesCard(
     sending: Boolean = false,
     /** 답 또는 「답변 안 함」(`card.by` 의 글)을 이 기기가 아닌 내 다른 기기에서 보냈다 — 접힌 줄 아래 꼬리말. */
     elsewhere: Boolean = false,
+    /** #1039(§10.6): §10 질문의 관리번호(질문 글 seq) — 머리에 `Q<seq>`. null = 표시 없음(§9 질문). */
+    number: Long? = null,
 ) {
     val colors = LocalHandeColors.current
     val choices = card.choices
@@ -2875,7 +2957,7 @@ private fun AgentChoicesCard(
             .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TurnHead(Strings.choiceKind(mode, service), if (service) Strings.choiceConfirmWho(name) else Strings.choiceChooseWho(name))
+        TurnHead(Strings.choiceKind(mode, service), if (service) Strings.choiceConfirmWho(name) else Strings.choiceChooseWho(name), number)
         Column(
             Modifier
                 .fillMaxWidth()
@@ -2974,9 +3056,12 @@ private fun TurnPill() {
     else ListPill(Strings.choiceTurn, fill = colors.ember, text = colors.onEmber)
 }
 
-/** 「내 차례」 머리: 차례 표지 · 종류 → 아래 줄 「누가 무엇을 기다립니다」(보조 글자). */
+/**
+ * 「내 차례」 머리: 차례 표지 · 종류 (· 관리번호) → 아래 줄 「누가 무엇을 기다립니다」(보조 글자).
+ * #1039(§10.6): [number] = §10 질문의 관리번호(질문 글의 릴레이 seq) — 종류 옆에 `Q<seq>`(보조 글자). null = 표시 없음(§9 질문).
+ */
 @Composable
-private fun TurnHead(kind: String, who: String?) {
+private fun TurnHead(kind: String, who: String?, number: Long? = null) {
     val colors = LocalHandeColors.current
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -2985,6 +3070,7 @@ private fun TurnHead(kind: String, who: String?) {
                 kind, Modifier.weight(1f, fill = false), color = colors.ink, fontWeight = FontWeight.SemiBold,
                 style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
+            if (number != null) QuestionNumber(number)
         }
         if (who != null) Text(who, color = colors.inkDim, style = MaterialTheme.typography.bodySmall)
     }
@@ -3048,7 +3134,11 @@ private fun TurnDismiss(enabled: Boolean, onClick: () -> Unit) {
  * #1009(§9.2 · §9.3): 「답 쓰기」 옆 [답변 안 함] — `답변 안 함` 한 줄을 내 글로 보낸다(내 글이 오면 직접 답변은 닫힌다). 보내는 동안 대화방이 `enabled` 를 끈다.
  */
 @Composable
-private fun AskTurnCard(m: MessageUi, question: String, enabled: Boolean, onWrite: () -> Unit, onDismiss: () -> Unit) {
+private fun AskTurnCard(
+    m: MessageUi, question: String, enabled: Boolean, onWrite: () -> Unit, onDismiss: () -> Unit,
+    /** #1039(§10.6): §10 질문의 관리번호 — 머리에 `Q<seq>`. null = §9 질문. */
+    number: Long? = null,
+) {
     val colors = LocalHandeColors.current
     Column(
         Modifier
@@ -3058,7 +3148,7 @@ private fun AskTurnCard(m: MessageUi, question: String, enabled: Boolean, onWrit
             .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TurnHead(Strings.choiceAskKind, Strings.choiceAskWho(AgentActors.displayName(m.sender, LocalNicknames.current, LocalNicknameOwners.current)))
+        TurnHead(Strings.choiceAskKind, Strings.choiceAskWho(AgentActors.displayName(m.sender, LocalNicknames.current, LocalNicknameOwners.current)), number)
         Text(
             question, color = colors.ink, fontWeight = FontWeight.Bold, textDecoration = TextDecoration.Underline,
             style = MaterialTheme.typography.bodyLarge,
@@ -3071,12 +3161,23 @@ private fun AskTurnCard(m: MessageUi, question: String, enabled: Boolean, onWrit
     }
 }
 
+/** #1039(§10.1 · §10.6): 질문 관리번호 `Q<seq>` — 카드 머리·도크 줄의 보조 글자(웹 `.turn-q` · iOS `turn-q`, 12 굵게). */
+@Composable
+private fun QuestionNumber(seq: Long) {
+    val colors = LocalHandeColors.current
+    Text(Strings.questionNumber(seq), color = colors.inkDim, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+}
+
+/** 도크 한 줄(#1039 §10.6): 그 질문 글의 타임라인 위치(「질문으로 가기」) · 요약 · 관리번호(§10 질문만) · 7일 넘음(「오래됨」). */
+private data class TurnDockRow(val index: Int, val summary: String, val number: Long? = null, val stale: Boolean = false)
+
 /**
  * 입력창 위 「내 차례」 도크(4차 1b · #954 ④, 웹 `turnDock`): 열린 카드·직접 답변 글이 타임라인 화면 밖일 때만 대화방이 그린다.
- * 차례 표지 + 한 줄 요약(말줄임) + 「질문으로 가기」(그 글로 스크롤).
+ * 차례 표지 + 줄마다 요약(말줄임) + 「질문으로 가기」(그 글로 스크롤). #1039(§10.6): 화면 밖 차례가 여럿이면 줄을 쌓는다(오래된 것 먼저) —
+ * 줄 앞에 `Q<seq>`(§10 질문만), 7일이 지난 질문은 「오래됨」(표시만 — 자동으로 닫지 않는다).
  */
 @Composable
-private fun TurnDock(summary: String, onJump: () -> Unit) {
+private fun TurnDock(rows: List<TurnDockRow>, onJump: (Int) -> Unit) {
     val colors = LocalHandeColors.current
     val shape = RoundedCornerShape(14.dp)
     Row(
@@ -3091,11 +3192,20 @@ private fun TurnDock(summary: String, onJump: () -> Unit) {
             )
             .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
     ) {
-        TurnPill()
-        Text(summary, Modifier.weight(1f), color = colors.ink, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        TextButton(onClick = onJump, colors = ButtonDefaults.textButtonColors(contentColor = colors.agentText)) { Text(Strings.choiceDockJump) }
+        // 표지는 첫 줄 가운데에 맞춘다(줄 높이 = 「질문으로 가기」 버튼 최소 높이 40) — 한 줄이면 예전과 같은 자리.
+        Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.Center) { TurnPill() }
+        Column(Modifier.weight(1f)) {
+            for (row in rows) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    row.number?.let { QuestionNumber(it) }
+                    Text(row.summary, Modifier.weight(1f), color = colors.ink, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (row.stale) StatePill(Strings.turnStale, line = colors.inkDim, text = colors.inkDim)
+                    TextButton(onClick = { onJump(row.index) }, colors = ButtonDefaults.textButtonColors(contentColor = colors.agentText)) { Text(Strings.choiceDockJump) }
+                }
+            }
+        }
     }
 }
 
