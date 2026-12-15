@@ -91,6 +91,57 @@ class AgentActorsTest {
         assertEquals("mom", AgentActors.displayName("mom-android-aaaaaa"))
     }
 
+    /**
+     * #1077 v1.1: 봇(에이전트·알림 봇)은 주인 표(릴레이 `owners`)에 있을 때만 릴레이 닉네임, 없으면 고정 이름 — 웹 `botName`·`personName`·
+     * `participantName`·`roomLabel` 과 같은 경우들. 사람은 그대로(v1).
+     */
+    @Test fun botNamesUseTheRelayNicknameOnlyWhenOwned() {
+        val table = mapOf("dungae" to "바다봇🌊", "jingun" to "가짜 이름", "card" to "카드봇", "mom" to "엄마")
+        val dungae = AgentActors.NAMES.getValue("dungae")
+        // 주인 표 없음(v1 릴레이): 봇은 모두 고정 이름
+        assertEquals(dungae, AgentActors.botName("dungae", table, emptyMap()))
+        assertEquals(dungae, AgentActors.displayName("dungae-a1b2c3", table, emptyMap()))
+        assertEquals(dungae, AgentActors.roomLabel("dungae", table, emptyMap()))
+        assertEquals(AgentActors.SERVICE_NAMES.getValue("card"), AgentActors.personName("card", table, emptyMap()))
+        // 주인 표에 dungae·card·sogyo
+        val owners = mapOf("dungae" to "owner", "card" to "owner", "sogyo" to "owner")
+        assertEquals("바다봇🌊", AgentActors.botName("dungae", table, owners))
+        assertEquals("바다봇🌊", AgentActors.displayName("dungae-a1b2c3", table, owners))
+        assertEquals("바다봇🌊", AgentActors.displayName("bot-dungae", table, owners), "옛 bot-<node> 도 같은 봇")
+        assertEquals("바다봇🌊", AgentActors.roomLabel("dungae", table, owners), "노드 개인방 이름")
+        assertEquals("카드봇", AgentActors.personName("card", table, owners))
+        assertEquals("카드봇", AgentActors.displayName("card-bot", table, owners))
+        assertEquals(AgentActors.NAMES.getValue("jingun"), AgentActors.botName("jingun", table, owners), "주인 없는 봇의 값은 무시")
+        assertEquals(AgentActors.NAMES.getValue("sogyo"), AgentActors.botName("sogyo", table, owners), "주인은 있지만 아직 안 바꿈")
+        assertEquals(dungae, AgentActors.botDefaultName("dungae"))
+        assertEquals(AgentActors.SERVICE_NAMES.getValue("card"), AgentActors.botDefaultName("card"))
+        assertEquals("zz", AgentActors.botDefaultName("zz"))
+        assertEquals("엄마", AgentActors.personName("mom", table, owners), "사람은 그대로")
+        assertEquals("🏠 가족", AgentActors.roomLabel("family", table, owners))
+        assertEquals(
+            AgentActors.roomLabel("family-acc", emptyMap(), emptyMap()),
+            AgentActors.roomLabel("family-acc", mapOf("gongmyoung" to "x"), mapOf("gongmyoung" to "owner")), "고정 방 이름표가 먼저",
+        )
+        assertEquals("constructor", AgentActors.roomLabel("constructor", table, owners))
+    }
+
+    /** 표를 넘기지 않는 곳(알림 제목 `PushNotifier` · 방 이름 subText)은 허브가 넣은 프로세스 표·주인 표를 쓴다. */
+    @Test fun botNameDefaultsToTheProcessTables() {
+        try {
+            AgentActors.useNicknames(mapOf("dungae" to "바다봇🌊", "card" to "카드봇"))
+            assertEquals(AgentActors.NAMES.getValue("dungae"), AgentActors.displayName("dungae-a1b2c3"), "주인 표가 비면 고정 이름")
+            AgentActors.useNicknameOwners(mapOf("dungae" to "owner", "card" to "owner"))
+            assertEquals("바다봇🌊", AgentActors.displayName("dungae-a1b2c3"))
+            assertEquals("바다봇🌊", AgentActors.roomLabel("dungae"))
+            assertEquals("카드봇", AgentActors.displayName("card-bot"))
+            assertEquals("카드봇", AgentActors.personName("card"))
+        } finally {
+            AgentActors.useNicknames(emptyMap())
+            AgentActors.useNicknameOwners(emptyMap())
+        }
+        assertEquals(AgentActors.NAMES.getValue("dungae"), AgentActors.displayName("dungae-a1b2c3"))
+    }
+
     // 방 이름 = iOS `Strings.roomNames`·웹 `roomNames` 와 같은 표(오너 2026-11-06: 「대화방명 닉네임도 아이폰이랑 맞춰줘」).
     @Test fun roomLabelMatchesIosAndWeb() {
         assertEquals("🏠 가족", AgentActors.roomLabel("family"))

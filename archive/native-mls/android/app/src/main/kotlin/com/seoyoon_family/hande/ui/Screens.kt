@@ -220,6 +220,7 @@ import com.seoyoon_family.hande.core.ReplyQuote
 import com.seoyoon_family.hande.core.SwipeReply
 import com.seoyoon_family.hande.core.LoginLauncher
 import com.seoyoon_family.hande.core.MessageUi
+import com.seoyoon_family.hande.core.Nicknames
 import com.seoyoon_family.hande.core.OutgoingUi
 import com.seoyoon_family.hande.core.Phase
 import com.seoyoon_family.hande.core.PhotoSwipePage
@@ -269,10 +270,20 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 사람 닉네임 표(#1077 nickname v1, `HubUi.nicknames`) — 보낸 이 이름을 그리는 곳(`AgentActors.displayName(device, LocalNicknames.current)`)이
+ * 닉네임 표(#1077 nickname v1, `HubUi.nicknames`) — 보낸 이 이름을 그리는 곳(`AgentActors.displayName(device, LocalNicknames.current, …)`)이
  * 표가 바뀌면(다른 기기에서 바꿈·내가 저장) 다시 그려지게 Compose 상태로 내려 준다. 화면 밖(알림 제목)은 같은 표를 `AgentActors.nicknames` 에서 읽는다.
  */
 val LocalNicknames = compositionLocalOf<Map<String, String>> { AgentActors.nicknames }
+
+/**
+ * 봇 주인 표(#1077 v1.1, `HubUi.nicknameOwners` — 봇 actor → 주인 actor). 여기 있는 봇만 [LocalNicknames] 의 값으로 그린다(`AgentActors.botName`):
+ * 에이전트 말풍선 이름·개인방 이름·알림 봇 이름. 주인 표만 바뀌어도 다시 그려지게 Compose 상태로 내려 준다.
+ */
+val LocalNicknameOwners = compositionLocalOf<Map<String, String>> { AgentActors.nicknameOwners }
+
+/** 방 이름(`AgentActors.roomLabel`) — 노드 개인방은 봇 이름이라 닉네임·주인 표가 바뀌면 다시 그려지게 Compose 상태로 읽는다(#1077 v1.1). */
+@Composable
+private fun roomTitle(room: String): String = AgentActors.roomLabel(room, LocalNicknames.current, LocalNicknameOwners.current)
 
 /**
  * 뿌리: 모닥불 배경(`CampfireBackground`) 위에 화면 하나. `themeMode`/`onThemeMode` 는 설정의 「화면」(밤/낮불) —
@@ -314,22 +325,36 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
     // 「이 기기 지우기」: 설정 화면과 등록 대기(409 `device_exists`, #574 후속)의 버튼이 같은 동작 — 열린 화면을 닫고 허브가 지운 뒤 처음 설정으로.
     val wipe: () -> Unit = { showSettings = false; openRoom = null; showDevices = false; approveId = null; hub.wipeDevice(scope) }
 
-    // #1077: 사람 닉네임 표를 화면 전체에 — 보낸 이 이름이 표가 바뀌면 다시 그려진다(`LocalNicknames`).
-    CompositionLocalProvider(LocalNicknames provides ui.nicknames) {
+    // #1077: 닉네임 표를 화면 전체에 — 보낸 이 이름이 표가 바뀌면 다시 그려진다(`LocalNicknames`). v1.1: 봇 주인 표도(`LocalNicknameOwners`).
+    CompositionLocalProvider(LocalNicknames provides ui.nicknames, LocalNicknameOwners provides ui.nicknameOwners) {
     CampfireBackground {
         if (settingsOpen) {
             val onDevices: (() -> Unit)? = if (ui.phase is Phase.Ready) ({ showSettings = false; openRoom = null; showDevices = true }) else null
             // #1077 「내 이름」: 이름(actor)이 정해진 기기만. 저장·되돌리기는 세션이 확인된 뒤(Ready)에만 — 그 전에는 「바꾸기」 없음.
             val myActor = hub.settings.actor
-            val myName = myActor?.let { MyNameUi(AgentActors.personName(it, ui.nicknames), custom = it in ui.nicknames, supported = ui.nicknameSupported) }
+            val myName = myActor?.let { MyNameUi(AgentActors.personName(it, ui.nicknames, ui.nicknameOwners), custom = it in ui.nicknames, supported = ui.nicknameSupported) }
             val onSaveNickname: (suspend (String) -> String?)? = if (ui.phase is Phase.Ready) hub::changeNickname else null
             val onResetNickname: (suspend () -> String?)? = if (ui.phase is Phase.Ready) hub::resetNickname else null
+            // #1077 v1.1 「내 봇」: 내가 주인인 봇(릴레이 owners)만. 릴레이가 닉네임을 모르면(404) 칸 없음(웹과 같다). 저장은 Ready 에서만.
+            val myBots: List<BotNameUi> = if (myActor != null && ui.nicknameSupported) {
+                Nicknames.ownedBots(ui.nicknameOwners, myActor).map { actor ->
+                    BotNameUi(
+                        actor, name = AgentActors.botName(actor, ui.nicknames, ui.nicknameOwners), defaultName = AgentActors.botDefaultName(actor),
+                        custom = actor in ui.nicknames,
+                    )
+                }
+            } else {
+                emptyList()
+            }
+            val onSaveBotNickname: (suspend (String, String) -> String?)? = if (ui.phase is Phase.Ready) hub::changeBotNickname else null
+            val onResetBotNickname: (suspend (String) -> String?)? = if (ui.phase is Phase.Ready) hub::resetBotNickname else null
             SettingsScreen(
                 ui, onBack = { showSettings = false }, onWipe = wipe, onNoticeShown = hub::clearNotice, themeMode = themeMode, onThemeMode = onThemeMode,
                 relayHost = hub.settings.relayUrl?.substringAfter("://")?.substringBefore('/'), onDevices = onDevices,
                 onSiblingRescan = if (ui.phase is Phase.Ready) hub::setSiblingRescan else null,
                 arrowStep = arrowStep, onArrowStep = { arrowStep = it; hub.settings.arrowScrollStep = it.raw },
                 myName = myName, onSaveNickname = onSaveNickname, onResetNickname = onResetNickname,
+                myBots = myBots, onSaveBotNickname = onSaveBotNickname, onResetBotNickname = onResetBotNickname,
             )
             return@CampfireBackground
         }
@@ -1165,7 +1190,7 @@ private fun OrderRow(r: RoomUi, isFirst: Boolean, canUp: Boolean, canDown: Boole
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                AgentActors.roomLabel(r.room), color = if (closedDay) colors.ash else colors.ink, fontSize = 17.sp, lineHeight = 22.sp,
+                roomTitle(r.room), color = if (closedDay) colors.ash else colors.ink, fontSize = 17.sp, lineHeight = 22.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             val note = when {
@@ -1257,13 +1282,13 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
             .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RoomMark(kind, AgentActors.roomLabel(r.room), out = halted)
+        RoomMark(kind, roomTitle(r.room), out = halted)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             // 자리 점은 이름 옆에(오너 2026-10-31, iOS `CampfireCard` 와 같다): 맨 아래 줄을 점만 차지하지 않게. 이름이 길면 이름이 줄고 점은 그대로.
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    AgentActors.roomLabel(r.room), color = textColor, fontSize = 17.sp, lineHeight = 22.sp,
+                    roomTitle(r.room), color = textColor, fontSize = 17.sp, lineHeight = 22.sp,
                     fontWeight = if (day && r.unread) FontWeight.ExtraBold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
@@ -1466,7 +1491,7 @@ private fun TurnRooms(rooms: List<RoomUi>, current: String?, onOpen: (String) ->
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(AgentActors.roomLabel(room.room), color = colors.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                    Text(roomTitle(room.room), color = colors.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -1704,7 +1729,10 @@ fun RoomScreen(
     // #1009(§9): 카드는 답하거나 「답변 안 함」을 보내거나 새 질문이 올 때까지 열려 있다 — 열린 카드가 마지막 글이 아닐 수 있다.
     val choiceCards = remember(room.messages) { AgentChoices.cards(room.messages) }
     // 4차 1a(#954 ⑥) 활동 줄: status 줄(오래된 것부터) — 개수는 room.statuses 와 같다(맨 아래 따라가기 계산 그대로).
-    val activityLines = remember(room.statuses) { ActivityLine.lines(room.statuses) }
+    // #1077 v1.1: status 줄 이름은 봇 이름(주인이 바꿀 수 있다) — 표가 바뀌면 다시 만든다(`ActivityLine` 은 허브가 먼저 바꾼 프로세스 표를 읽는다).
+    val nameTable = LocalNicknames.current
+    val ownerTable = LocalNicknameOwners.current
+    val activityLines = remember(room.statuses, nameTable, ownerTable) { ActivityLine.lines(room.statuses) }
     val canChoose = halted == null && room.joined && live
     // 4차 1b(#954 ④, 웹 `openTurn`): 방의 열린 「내 차례」 하나 — 직접 답변 카드와 입력창 위 도크가 쓴다. 꺼진 자리에는 없다(목록 「답변 필요」와 같다).
     val turn = remember(room.messages, halted) { if (halted != null) null else AgentChoices.openTurn(room.messages) }
@@ -1961,7 +1989,7 @@ fun RoomScreen(
             HandeTopBar(
                 title = {
                     Column {
-                        Text(if (ui.connecting) Strings.connecting else AgentActors.roomLabel(room.room), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (ui.connecting) Strings.connecting else roomTitle(room.room), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (halted != null) Text(Strings.halted, color = colors.inkDim, fontSize = 12.sp)
                     }
                 },
@@ -2341,7 +2369,8 @@ private fun MessageRow(
     var reportCollapsed by rememberSaveable(m.seq) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalAlignment = if (m.mine) Alignment.End else Alignment.Start) {
         if (!m.mine) {
-            val name = AgentActors.displayName(m.sender, LocalNicknames.current) // #1077: 사람은 릴레이 닉네임 → 기본 표 → actor
+            // #1077: 사람은 릴레이 닉네임 → 기본 표 → actor. v1.1: 봇은 주인이 정한 이름(주인 표에 있을 때만) → 고정 이름.
+            val name = AgentActors.displayName(m.sender, LocalNicknames.current, LocalNicknameOwners.current)
             Row(Modifier.padding(start = 4.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 SeatDot(agent, 7.dp)
                 Spacer(Modifier.width(4.dp))
@@ -2836,7 +2865,7 @@ private fun AgentChoicesCard(
     val one = mode == AgentChoices.Mode.ONE
     val active = enabled
     val service = AgentActors.isServiceDevice(m.sender)
-    val name = AgentActors.displayName(m.sender, LocalNicknames.current)
+    val name = AgentActors.displayName(m.sender, LocalNicknames.current, LocalNicknameOwners.current)
     val group = RoundedCornerShape(14.dp)
     Column(
         Modifier
@@ -3029,7 +3058,7 @@ private fun AskTurnCard(m: MessageUi, question: String, enabled: Boolean, onWrit
             .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TurnHead(Strings.choiceAskKind, Strings.choiceAskWho(AgentActors.displayName(m.sender, LocalNicknames.current)))
+        TurnHead(Strings.choiceAskKind, Strings.choiceAskWho(AgentActors.displayName(m.sender, LocalNicknames.current, LocalNicknameOwners.current)))
         Text(
             question, color = colors.ink, fontWeight = FontWeight.Bold, textDecoration = TextDecoration.Underline,
             style = MaterialTheme.typography.bodyLarge,

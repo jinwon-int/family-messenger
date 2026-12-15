@@ -122,6 +122,11 @@ data class HubUi(
     val nicknames: Map<String, String> = emptyMap(),
     /** 릴레이가 닉네임을 아는가(#1077) — 옛 릴레이(404)면 false: 설정에 「바꾸기」 대신 「지원 안 함」 안내. */
     val nicknameSupported: Boolean = true,
+    /**
+     * 봇 주인 표(#1077 v1.1 — 봇 actor → 주인 actor, `NicknameSync.owners`). 여기 있는 봇만 릴레이 닉네임으로 그린다(`AgentActors.botName`),
+     * 설정 「내 봇」은 내가 주인인 봇(`Nicknames.ownedBots`). v1 릴레이면 빈 표. 같은 표가 `AgentActors.nicknameOwners` 에도 있다(알림 제목).
+     */
+    val nicknameOwners: Map<String, String> = emptyMap(),
 )
 
 class DeviceHub(context: Context, val settings: Settings, private val sealer: KeystoreSealer) {
@@ -152,6 +157,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
     /**
      * 사람 닉네임(#1077 nickname v1): 가족 전체 표(`GET /v2/nicknames`)와 내 닉네임 저장(`PUT /v2/me/nickname`) — 규칙은 `NicknameSync`·`Nicknames`.
      * 표는 `Settings.nicknames` 에 캐시해 오프라인 시작·FCM 깨움의 알림 제목(같은 프로세스 — `AgentActors.nicknames`)이 먼저 쓴다.
+     * v1.1: 봇 주인 표(`owners`)도 같이 — `Settings.nicknameOwners` 캐시 · `AgentActors.nicknameOwners`, 주인의 봇 이름 저장은 `PUT /v2/actors/{actor}/nickname`.
      * 네트워크는 순서 동기화와 같은 `orderScope`(IO) · 같은 인증 헤더. GET·PUT 의 한 줄 실행은 `NicknameSync` 가 지킨다.
      */
     private val nicknameSync = NicknameSync(
@@ -159,10 +165,14 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
         http = ::orderHttp, now = { SystemClock.elapsedRealtime() }, log = { Log.i(TAG, it) },
     ).also { sync ->
         AgentActors.useNicknames(sync.table)
-        _ui.update { it.copy(nicknames = sync.table) }
+        AgentActors.useNicknameOwners(sync.owners)
+        _ui.update { it.copy(nicknames = sync.table, nicknameOwners = sync.owners) }
         sync.onChange = { table ->
+            // 주인 표만 바뀌어도 온다(v1.1) — 둘 다 넣고 다시 그린다. 전역 표를 먼저 바꿔 다시 그리는 화면이 새 표를 읽게 한다.
+            val owners = sync.owners
             AgentActors.useNicknames(table)
-            _ui.update { it.copy(nicknames = table, nicknameSupported = sync.supported) }
+            AgentActors.useNicknameOwners(owners)
+            _ui.update { it.copy(nicknames = table, nicknameOwners = owners, nicknameSupported = sync.supported) }
         }
     }
     /**
@@ -625,6 +635,37 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
         val r = withContext(Dispatchers.IO) { nicknameSync.save(value) }
         _ui.update { it.copy(nicknameSupported = nicknameSync.supported) }
         return r
+    }
+
+    // ---- 봇 이름(#1077 v1.1 봇 닉네임은 봇 주인이) ----
+
+    /**
+     * 설정 「내 봇」 → 「바꾸기」 저장(웹 app.js `openBotNickname` 의 onSave 와 같은 순서): 앞뒤 공백 걷기 → 규칙(`Nicknames.problem`) →
+     * 겹침(`Nicknames.takenBy` — 「자기」는 그 봇이라 그 봇의 고정 이름은 겹침이 아니다) → `PUT /v2/actors/{actor}/nickname`.
+     * 실패면 대화상자 안에 보일 문구(403 `not_owner` 는 「주인만」), 저장했으면 null(결과 문구는 알림 줄). 주인 판정은 릴레이가 한다.
+     */
+    suspend fun changeBotNickname(actor: String, input: String): String? {
+        if (settings.actor == null) return Strings.nicknameNetwork
+        val value = Nicknames.normalize(input)
+        Nicknames.problem(value)?.let { return Strings.nicknameProblem(it) }
+        Nicknames.takenBy(value, actor, nicknameSync.table)?.let { return Strings.nicknameTaken(it) }
+        Strings.nicknameFailure(saveBotNickname(actor, value))?.let { return it }
+        notice(Strings.botNicknameSaved(value))
+        return null
+    }
+
+    /** 「기본 이름으로 되돌리기」(봇): `""` 를 보낸다 → 그 봇은 고정 이름. 실패면 대화상자 안에 보일 문구, 되돌렸으면 null. */
+    suspend fun resetBotNickname(actor: String): String? {
+        if (settings.actor == null) return Strings.nicknameNetwork
+        Strings.nicknameFailure(saveBotNickname(actor, ""))?.let { return it }
+        notice(Strings.nicknameResetDone(AgentActors.botDefaultName(actor)))
+        return null
+    }
+
+    /** 주인 경로 PUT 하나(IO). 세션 확인 전(#766 B)이면 보내지 않는다. 404(주인 경로 없음)여도 사람 닉네임 동기화는 그대로다. */
+    private suspend fun saveBotNickname(actor: String, value: String): NicknameSync.SaveResult {
+        if (!live()) return NicknameSync.SaveResult.Network
+        return withContext(Dispatchers.IO) { nicknameSync.saveOwned(actor, value) }
     }
 
     // ---- 알림(#904 D) ----

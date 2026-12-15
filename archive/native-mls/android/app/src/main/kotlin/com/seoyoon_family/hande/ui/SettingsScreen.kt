@@ -1,6 +1,7 @@
 // 설정 화면(#1047 B-2 1단계 — `Screens.kt` 에서 그대로 옮김, 동작 무변경). 앱바·알림 조각은 `ScreenChrome.kt`.
 //   「이 기기 지우기」 확인(`WipeConfirmDialog`)·정책 링크 열기(`openPolicy`)는 등록 대기·처음 설정도 같이 써서 `Screens.kt` 에 남는다(`internal`).
 // #1077 nickname v1: 맨 위 「내 이름」 칸 + 「닉네임 바꾸기」 대화상자(웹 설정 시트 「내 이름」 · `openNicknameSheet` 와 같은 말·같은 순서).
+// #1077 v1.1: 그 아래 「내 봇」 칸(내가 주인인 봇만 — 릴레이 `owners`) → 같은 대화상자를 봇 문구로(웹 `botsSection` · `openBotNickname`).
 package com.seoyoon_family.hande.ui
 
 import androidx.compose.foundation.background
@@ -75,6 +76,12 @@ import kotlinx.coroutines.launch
 data class MyNameUi(val name: String, val custom: Boolean, val supported: Boolean)
 
 /**
+ * 설정 「내 봇」(#1077 v1.1) 한 줄 — 내가 주인인 봇(릴레이 `owners`, `Nicknames.ownedBots`). `name` = 지금 보이는 이름(`AgentActors.botName`) ·
+ * `defaultName` = 고정 이름(대화상자 제목) · `custom` = 주인이 정한 릴레이 닉네임이 있다(「기본 이름으로 되돌리기」를 보인다).
+ */
+data class BotNameUi(val actor: String, val name: String, val defaultName: String, val custom: Boolean)
+
+/**
  * 설정(#584 Play 출시 → 2차-A 재배치): (#1077 내 이름 — 닉네임 + 「바꾸기」) → 서버(이름 · 모노 호스트; 「바꾸기」는 Android 에 서버 변경 동작이 없어 표시만) → 화면(밤/낮불 칩 + 힌트) →
  * 이 기기(기기 ID + 「복사」 · 「운영자용 정보」 접힘: 지문·로비 키·키 보관·릴레이) → 기기 관리(「내 기기」, Ready 일 때만) → 위험 구역(「이 기기 지우기」 하나만, 확인 대화상자 →
  * `DeviceHub.wipeDevice`) → 정보(개인정보처리방침 · 데이터 삭제 안내 — `BuildConfig` 링크 · 버전 모노). 계정(로그아웃)·알림은 Android 에 없어 두지 않는다.
@@ -93,6 +100,11 @@ fun SettingsScreen(
     /** 「닉네임 바꾸기」 저장·되돌리기: 실패면 대화상자 안에 보일 문구, 됐으면 null. null 이면(세션 확인 전) 「바꾸기」 없음. */
     onSaveNickname: (suspend (String) -> String?)? = null,
     onResetNickname: (suspend () -> String?)? = null,
+    /** #1077 v1.1 「내 봇」 — 내가 주인인 봇(비면 칸 없음). */
+    myBots: List<BotNameUi> = emptyList(),
+    /** 봇 이름 저장(봇 actor, 값)·되돌리기(봇 actor): 실패면 대화상자 안에 보일 문구, 됐으면 null. null 이면(세션 확인 전) 「바꾸기」 없음. */
+    onSaveBotNickname: (suspend (String, String) -> String?)? = null,
+    onResetBotNickname: (suspend (String) -> String?)? = null,
 ) {
     val colors = LocalHandeColors.current
     val context = LocalContext.current
@@ -102,6 +114,8 @@ fun SettingsScreen(
     var linkError by remember { mutableStateOf<String?>(null) }
     var toast by remember { mutableStateOf<String?>(null) }
     var editingName by rememberSaveable { mutableStateOf(false) }
+    // 「바꾸기」를 누른 봇 actor(#1077 v1.1) — 대화상자가 열려 있는 동안만.
+    var editingBot by rememberSaveable { mutableStateOf<String?>(null) }
     val isDay = themeMode == HandeThemeMode.DAY
     Scaffold(
         containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground,
@@ -128,6 +142,24 @@ fun SettingsScreen(
                     }
                     Text(
                         if (myName.supported) Strings.nicknameRowHint else Strings.nicknameRowUnsupported,
+                        Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp), color = colors.inkDim, fontSize = 13.sp, lineHeight = 19.sp,
+                    )
+                }
+            }
+            // #1077 v1.1 내 봇(웹 설정 시트 「내 봇」): 내가 주인인 봇마다 지금 이름 + 「바꾸기」. 없으면(v1 릴레이·주인 아님) 칸이 없다.
+            if (myBots.isNotEmpty()) {
+                Column {
+                    SectionHeader(Strings.settingsMyBots)
+                    SectionCard {
+                        myBots.forEachIndexed { i, bot ->
+                            SectionRow(divider = i > 0) {
+                                Text(bot.name, Modifier.weight(1f), color = colors.ink, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (onSaveBotNickname != null) LinkButton(Strings.nicknameEdit, onClick = { editingBot = bot.actor })
+                            }
+                        }
+                    }
+                    Text(
+                        Strings.myBotsHint,
                         Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp), color = colors.inkDim, fontSize = 13.sp, lineHeight = 19.sp,
                     )
                 }
@@ -272,6 +304,18 @@ fun SettingsScreen(
             onReset = if (myName.custom) onResetNickname else null, onDismiss = { editingName = false },
         )
     }
+    // #1077 v1.1: 봇 이름 — 같은 대화상자를 봇 문구로(제목 「<기본 이름>」 이름 바꾸기). 그 사이 주인 표에서 빠진 봇이면 열지 않는다.
+    val botActor = editingBot
+    val bot = botActor?.let { a -> myBots.firstOrNull { it.actor == a } }
+    val saveBot = onSaveBotNickname
+    if (bot != null && saveBot != null) {
+        val resetBot = onResetBotNickname
+        NicknameDialog(
+            current = bot.name, custom = bot.custom, onSave = { value -> saveBot(bot.actor, value) },
+            onReset = if (bot.custom && resetBot != null) suspend { resetBot(bot.actor) } else null, onDismiss = { editingBot = null },
+            title = Strings.botNicknameTitle(bot.defaultName), hint = Strings.botNicknameHint, placeholder = Strings.botNicknamePlaceholder,
+        )
+    }
 }
 
 private enum class NicknameBusy { SAVE, RESET }
@@ -280,10 +324,12 @@ private enum class NicknameBusy { SAVE, RESET }
  * 「닉네임 바꾸기」(#1077, 웹 `openNicknameSheet`): 안내 + 입력 칸(지금 릴레이 닉네임이 있으면 그 값, 없으면 빈 칸) + 「기본 이름으로 되돌리기」(`custom` 일 때만)
  * + 「저장」/「취소」. 3차-A 관용구대로 바텀시트 대신 M3 `AlertDialog`(반경 28). 검사·저장은 허브(`DeviceHub.changeNickname`) — 실패하면 그 문구를
  * 입력 칸 아래 오류로 보이고 대화상자는 남는다. 성공하면 닫고 결과 문구는 허브 알림 줄(Snackbar)이 띄운다. 도는 동안은 닫지 않는다.
+ * [title]·[hint]·[placeholder] 를 주면 그 문구로(v1.1 봇 이름 바꾸기 — 같은 대화상자, 저장은 `DeviceHub.changeBotNickname`), 안 주면 사람 닉네임 문구.
  */
 @Composable
 private fun NicknameDialog(
     current: String, custom: Boolean, onSave: suspend (String) -> String?, onReset: (suspend () -> String?)?, onDismiss: () -> Unit,
+    title: String = Strings.nicknameTitle, hint: String = Strings.nicknameSheetHint, placeholder: String = Strings.nicknamePlaceholder,
 ) {
     val colors = LocalHandeColors.current
     val scope = rememberCoroutineScope()
@@ -309,12 +355,12 @@ private fun NicknameDialog(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         titleContentColor = colors.ink,
         textContentColor = colors.inkDim,
-        title = { Text(Strings.nicknameTitle, fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium) },
+        title = { Text(title, fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text(Strings.nicknameSheetHint, fontSize = 15.sp, lineHeight = 23.sp)
+                Text(hint, fontSize = 15.sp, lineHeight = 23.sp)
                 HandeOutlinedField(
-                    value, { value = it; error = null }, label = Strings.nicknameField, placeholder = Strings.nicknamePlaceholder,
+                    value, { value = it; error = null }, label = Strings.nicknameField, placeholder = placeholder,
                     error = error, enabled = busy == null, onDone = submit,
                 )
                 if (onReset != null) {

@@ -72,6 +72,22 @@ class StringsTest {
             Strings.nicknameFailure(NicknameSync.SaveResult.Rejected("403 device_subject_mismatch")))
     }
 
+    /** #1077 v1.1 「내 봇」 — 웹 strings.js `settings2.myBots…` · `nickname.botTitle`·`botHint`·`botPlaceholder`·`botSaved`·`notOwner` 와 같은 말. */
+    @Test fun botNicknameLines() {
+        assertEquals("내 봇", Strings.settingsMyBots)
+        assertEquals("내가 주인인 봇이에요. 바꾼 이름은 가족 모두의 한데에 보여요.", Strings.myBotsHint)
+        assertEquals("「알림봇」 이름 바꾸기", Strings.botNicknameTitle("알림봇"))
+        assertEquals(
+            "가족 모두의 한데에 이 봇이 이 이름으로 보여요. 1~20자, 한글·영문·이모지를 쓸 수 있어요. 봇의 영문 이름(actor)은 바뀌지 않습니다.",
+            Strings.botNicknameHint,
+        )
+        assertEquals("봇 이름을 「바다봇」 이름으로 바꿨어요.", Strings.botNicknameSaved("바다봇"))
+        assertEquals("이 봇의 주인만 이름을 바꿀 수 있어요.", Strings.nicknameNotOwner)
+        assertEquals("이 봇의 주인만 이름을 바꿀 수 있어요.",
+            Strings.nicknameFailure(NicknameSync.SaveResult.NotOwner("actor mom is not the owner of dungae")))
+        assertNull(Strings.nicknameFailure(NicknameSync.SaveResult.Saved("dungae", "바다봇")))
+    }
+
     /** #549 · #715 순서 편집 — iOS `Strings.orderUp`/`orderDown`/`orderPinTop` 와 같은 말. */
     @Test fun roomOrderLabels() {
         assertEquals("zz-room 위로", Strings.orderUp("zz-room"), "모르는 방은 ID 그대로")
