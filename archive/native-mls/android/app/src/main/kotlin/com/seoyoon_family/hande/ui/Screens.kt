@@ -180,6 +180,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -194,6 +195,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.seoyoon_family.hande.BuildConfig
 import com.seoyoon_family.hande.core.ActivityLine
 import com.seoyoon_family.hande.core.AgentActors
+import com.seoyoon_family.hande.core.AgentApproval
 import com.seoyoon_family.hande.core.AgentChoiceKeys
 import com.seoyoon_family.hande.core.AgentChoices
 import com.seoyoon_family.hande.core.AgentChoicesMulti
@@ -1272,7 +1274,9 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
     val answer = (turn as? AgentChoices.Turn.Choice)?.answer
     // §7.1(#954): 열린 카드가 없을 때만 「직접 답변」을 본다(웹 `roomAnswerNeeded ?? roomAskNeeded` 와 같은 순서). §10.6: 그 순서는 글 순서(가장 오래된 것)로 바뀐다.
     val ask = (turn as? AgentChoices.Turn.Ask)?.ask
-    val slot = RoomListSlot.kind(halted = halted, joined = r.joined, working = r.working, answer = answer, ask = ask)
+    // #954 4번(#1058, 규격 §7.2): 열린 허락 요청도 「답변 필요」 — 가장 오래된 차례가 허락 요청이면 「허락 요청 #n · 내용」.
+    val approval = turn as? AgentChoices.Turn.Approval
+    val slot = RoomListSlot.kind(halted = halted, joined = r.joined, working = r.working, answer = answer, ask = ask, approval = approval)
     // 4차 1a(#954 ⑤): 오른쪽 상태 열 한 칸 — 상태 알약 > 답변 필요 > 작업 중 > 새 글 > 대기 중(> 시각: Android 화면 모델에는 시각이 없다).
     val status = RoomBoard.statusKind(slot, r.unread)
     // 왼쪽 표지 종류(웹 app.js `kind`): 명단이 화면 모델에 없어 좌석 점처럼 보관된 글의 보낸 이로 가늠한다.
@@ -1322,7 +1326,11 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
             val preview = when (slot) {
                 RoomListSlot.Kind.HALTED -> if (r.halted == "room_closed") Strings.roomClosedPreview else "${Strings.halted} · ${r.halted}"
                 RoomListSlot.Kind.NOT_JOINED -> Strings.notJoined
-                RoomListSlot.Kind.ANSWER -> if (answer != null) Strings.answerNeededPreview(answer) else Strings.askNeededPreview(ask.orEmpty())
+                RoomListSlot.Kind.ANSWER -> when {
+                    approval != null -> Strings.approvalNeededPreview(approval.number, approval.label)
+                    answer != null -> Strings.answerNeededPreview(answer)
+                    else -> Strings.askNeededPreview(ask.orEmpty())
+                }
                 RoomListSlot.Kind.WORKING, RoomListSlot.Kind.WAITING -> RoomListSlot.detail(r.working).ifEmpty { lastText }
                 RoomListSlot.Kind.PREVIEW -> lastText
             }
@@ -1338,7 +1346,13 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
                 },
                 fontWeight = if (workingShown || answerShown) FontWeight.SemiBold else FontWeight.Normal,
                 modifier = if (answerShown) {
-                    Modifier.semantics { contentDescription = if (answer != null) Strings.answerNeededA11y(answer) else Strings.askNeededA11y(ask.orEmpty()) }
+                    Modifier.semantics {
+                        contentDescription = when {
+                            approval != null -> Strings.approvalNeededA11y(approval.number, approval.label)
+                            answer != null -> Strings.answerNeededA11y(answer)
+                            else -> Strings.askNeededA11y(ask.orEmpty())
+                        }
+                    }
                 } else Modifier,
             )
         }
@@ -1764,6 +1778,9 @@ fun RoomScreen(
     // 4차 1b(#954 ④, 웹 `openTurn`) · #1039(§10.6, 웹·iOS `openTurns`): 방의 열린 「내 차례」 목록(오래된 것 먼저) — §10 질문은 여럿일 수 있고
     // (카드 머리 `Q<seq>` · 답에 번호 인용), 시작 시점 전의 §9 질문은 하나뿐이다. 직접 답변 카드와 입력창 위 도크는 [dockTurns] 를 쓴다.
     val openTurns = remember(room.messages) { AgentChoicesMulti.openTurns(room.messages) }
+    // 허락 카드(#1058, 웹 `approvalStatesOf`): 에이전트의 `⚠️ 승인 필요 #n` 글 자리에 말풍선 대신 카드(open/answered/allowed/denied/closed).
+    // 열린 요청은 위 `openTurns` 에도 든다(§7.2 — 방 목록 「답변 필요」·도크).
+    val approvalStates = remember(room.messages) { AgentApproval.states(room.messages) }
     // 꺼진 자리에는 「내 차례」가 없다(목록 「답변 필요」와 같다) — 도크·직접 답변 카드가 쓴다.
     val dockTurns = if (halted != null) emptyList<AgentChoicesMulti.OpenTurn>() else openTurns
     // 도크: 차례 글(항목)이 타임라인 보이는 칸 밖인 차례만 줄로 쌓는다. 아직 배치 전(보이는 항목 없음)이면 숨긴다.
@@ -1782,6 +1799,7 @@ fun RoomScreen(
             summary = when (val t = open.turn) {
                 is AgentChoices.Turn.Choice -> Strings.choiceDockChoice(t.answer)
                 is AgentChoices.Turn.Ask -> Strings.choiceDockAsk(t.ask)
+                is AgentChoices.Turn.Approval -> Strings.approvalNeededPreview(t.number, t.label)
             },
             number = open.turn.seq.takeIf { open.multi && it > 0 },
             stale = open.stale,
@@ -2089,6 +2107,7 @@ fun RoomScreen(
                     val ask = if (card == null) dockTurns.firstNotNullOfOrNull { (it.turn as? AgentChoices.Turn.Ask)?.takeIf { t -> t.index == i && t.seq == m.seq } } else null
                     // #1039(§10.1 · §10.6): §10 질문의 열린 차례면 카드 머리에 관리번호 `Q<seq>`, 답·「답변 안 함」은 번호 인용(§10.3).
                     val number = m.seq.takeIf { multiTurn(i, m) }
+                    val approval = if (card == null && ask == null) approvalStates[i] else null
                     val onAttachment = if (m.attachment) openAttachment?.let { open -> { open(m) } } else null
                     // #698 C2: 사진 첨부는 말풍선에 썸네일(보이는 행만 받아 디코드, 메모리 LRU 만).
                     val thumb = if (m.attachment && onAttachmentPreview != null && onOpenAttachment != null) {
@@ -2134,6 +2153,13 @@ fun RoomScreen(
                                 number = number,
                             )
                         }
+                    } else if (approval != null) {
+                        // 웹 bubble(`body = null`)과 같이 요청 글은 카드로만 보인다. 버튼은 `승인 n`/`거절 n` 을 선택 카드와 같은 전송·잠금 길로 보낸다
+                        // (번호 인용 없이 — 봇 parse_approval_reply 는 `> ` 로 시작하는 글을 승인 명령으로 보지 않는다, 규격 §10.3).
+                        ApprovalCard(
+                            m, approval, enabled = canChoose && choiceSending[m.seq] != true,
+                            onDecide = { allow -> sendChoice(m.seq, AgentApproval.compose(approval.request.number, allow)) },
+                        )
                     } else if (ask != null) {
                         Column(Modifier.fillMaxWidth()) {
                             row()
@@ -3127,7 +3153,11 @@ private fun TurnAction(text: String, enabled: Boolean, modifier: Modifier = Modi
  * 꺼진 자리) 주 버튼과 같이 꺼진다. 접근성 라벨은 「답하지 않고 이 질문 닫기」.
  */
 @Composable
-private fun TurnDismiss(enabled: Boolean, onClick: () -> Unit) {
+private fun TurnDismiss(enabled: Boolean, onClick: () -> Unit) = TurnQuiet(Strings.choiceDismiss, Strings.choiceDismissLabel, enabled, onClick)
+
+/** 「내 차례」의 조용한 선 버튼(면 없이 선 + 보조 글자, 높이 48 · 반경 16) — [TurnDismiss] 와 허락 카드의 [거절]이 같은 모양을 쓴다. */
+@Composable
+private fun TurnQuiet(text: String, description: String, enabled: Boolean, onClick: () -> Unit) {
     val colors = LocalHandeColors.current
     val shape = RoundedCornerShape(16.dp)
     Box(
@@ -3136,12 +3166,12 @@ private fun TurnDismiss(enabled: Boolean, onClick: () -> Unit) {
             .clip(shape)
             .border(colors.lineWidth, if (enabled) colors.stroke else colors.disabledStroke, shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = Strings.choiceDismissLabel }
+            .semantics { contentDescription = description }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            Strings.choiceDismiss, color = if (enabled) colors.inkDim else colors.disabledText, fontWeight = FontWeight.SemiBold,
+            text, color = if (enabled) colors.inkDim else colors.disabledText, fontWeight = FontWeight.SemiBold,
             maxLines = 1, softWrap = false,
         )
     }
@@ -3189,6 +3219,81 @@ private fun QuestionNumber(seq: Long) {
 
 /** 도크 한 줄(#1039 §10.6): 그 질문 글의 타임라인 위치(「질문으로 가기」) · 요약 · 관리번호(§10 질문만) · 7일 넘음(「오래됨」). */
 private data class TurnDockRow(val index: Int, val summary: String, val number: Long? = null, val stale: Boolean = false)
+
+/**
+ * 허락 카드(#1058, 웹 `approvalCard` · iOS `ApprovalCard`): 에이전트의 `⚠️ 승인 필요 #n` 요청 글 자리에 말풍선 대신 그린다.
+ * 머리(open 이면 「내 차례」 표지) 「<이름>이 허락을 구합니다 · #n」 → 대상·내용·영향(3줄 요청일 때, 아니면 「내용」 한 줄 = 요약) →
+ * open 이면 [허락] [거절], 아니면 상태 한 줄(answered = 처리 기다리는 중 · allowed · denied · closed).
+ * 버튼은 손으로 친 답장과 같은 `승인 n`/`거절 n` 글을 보낸다 — 보낸 글이 타임라인에 오면 answered, 봇의 처리 글이 오면 allowed/denied.
+ * 보내는 동안 대화방이 `enabled` 를 끈다(선택 카드와 같은 10초 잠금).
+ */
+@Composable
+private fun ApprovalCard(m: MessageUi, status: AgentApproval.Status, enabled: Boolean, onDecide: (Boolean) -> Unit) {
+    val colors = LocalHandeColors.current
+    val req = status.request
+    val open = status.state == AgentApproval.State.OPEN
+    val name = AgentActors.displayName(m.sender, LocalNicknames.current, LocalNicknameOwners.current)
+    Column(
+        Modifier
+            .fillMaxWidth(0.82f)
+            .padding(top = 6.dp)
+            .turnCardFrame(colors, false)
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (open) TurnPill()
+            Text(
+                Strings.approvalTitle(name), Modifier.weight(1f, fill = false).semantics { heading() }, color = colors.ink,
+                fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            Text(Strings.approvalNumber(req.number), color = colors.inkDim, style = MaterialTheme.typography.bodySmall)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (req.structured) {
+                req.target?.let { ApprovalLine(Strings.approvalTarget, it) }
+                ApprovalLine(Strings.approvalSummary, req.detail ?: req.summary)
+                req.impact?.let { ApprovalLine(Strings.approvalImpact, it) }
+            } else if (req.summary.isNotEmpty()) {
+                ApprovalLine(Strings.approvalSummary, req.summary)
+            }
+        }
+        if (open) {
+            TurnActions {
+                TurnAction(
+                    Strings.approvalAllow, enabled = enabled,
+                    modifier = Modifier.weight(1f).semantics { contentDescription = Strings.approvalAllowLabel(req.number) },
+                    onClick = { onDecide(true) },
+                )
+                TurnQuiet(Strings.approvalDeny, Strings.approvalDenyLabel(req.number), enabled = enabled, onClick = { onDecide(false) })
+            }
+        } else {
+            Text(
+                when (status.state) {
+                    AgentApproval.State.ANSWERED -> Strings.approvalSending
+                    AgentApproval.State.ALLOWED -> Strings.approvalAllowed
+                    AgentApproval.State.DENIED -> Strings.approvalDenied
+                    else -> Strings.approvalClosed
+                },
+                color = colors.inkDim, style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+/** 허락 카드 한 줄: 머리말(보조 글자·굵게) + 실제 공백 한 칸 + 값 — 복사·화면 낭독기에서 「대상방 …」처럼 붙지 않게(웹 `.approval-row`). */
+@Composable
+private fun ApprovalLine(label: String, value: String) {
+    val colors = LocalHandeColors.current
+    Text(
+        buildAnnotatedString {
+            withStyle(SpanStyle(color = colors.inkDim, fontWeight = FontWeight.SemiBold)) { append(label) }
+            append(" ")
+            append(value)
+        },
+        color = colors.ink, style = MaterialTheme.typography.bodyMedium,
+    )
+}
 
 /**
  * 입력창 위 「내 차례」 도크(4차 1b · #954 ④, 웹 `turnDock`): 열린 카드·직접 답변 글이 타임라인 화면 밖일 때만 대화방이 그린다.

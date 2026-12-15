@@ -340,13 +340,15 @@ function fireMark(level, size = 26) {
 /**
  * 방 행 미리보기 자리(#870, AGENT-CHOICES §7): 답변 필요 > status-v1 Working/Waiting 줄(#560) > 원래 미리보기.
  * 꺼진 자리(정지·닫힘)는 늘 원래 미리보기다. 순수 함수 — DOM 없는 CI 테스트용.
- * 답변 필요는 열린 카드(`{mode, count, number, label}`)와 직접 답변(`{ask}`, §7.1 · #954) 두 모양이다.
- * @param {{state?: string, preview?: string, working?: string|null, answer?: {mode: string, count: number, number: number, label: string}|{ask: string}|null}} room
+ * 답변 필요는 열린 카드(`{mode, count, number, label}`)·직접 답변(`{ask}`, §7.1 · #954)·허락 요청(`{kind: 'approval', number, label}`, #954 4번 · #1058) 세 모양이다.
+ * 허락 요청도 `label` 을 가지므로 카드보다 먼저 본다.
+ * @param {{state?: string, preview?: string, working?: string|null, answer?: {mode: string, count: number, number: number, label: string}|{ask: string}|{kind: 'approval', number: number, label: string}|null}} room
  * @returns {{kind: 'answer'|'working'|'preview', text: string}}
  */
 export function roomPreviewSlot(room) {
   const out = room.state === 'halted' || room.state === 'closed';
   const fallback = room.preview || (out ? strings.rooms.closedPreview : strings.rooms.noMessages);
+  if (!out && room.answer?.kind === 'approval') return { kind: 'answer', text: strings.rooms.approvalPreview(room.answer) };
   if (!out && room.answer && typeof room.answer.label === 'string') return { kind: 'answer', text: strings.rooms.answerPreview(room.answer) };
   if (!out && room.answer && typeof room.answer.ask === 'string' && room.answer.ask) return { kind: 'answer', text: strings.rooms.askPreview(room.answer.ask) };
   // 4차 1a(#954 ⑤): status 줄은 상태 열(「작업 중」·「대기 중」)과 미리보기 내용(`Bash: ls` · `PR #963 CI`)으로 나눈다. 내용이 없으면 원래 미리보기.
@@ -1577,7 +1579,8 @@ function turnDock(turns) {
   if (list.length === 0) return null;
   const t = strings.choices;
   const rows = list.map((turn) => {
-    const summary = turn.kind === 'ask' ? strings.rooms.askPreview(turn.ask) : t.dockChoice(turn);
+    const summary = turn.kind === 'ask' ? strings.rooms.askPreview(turn.ask)
+      : turn.kind === 'approval' ? strings.rooms.approvalPreview(turn) : t.dockChoice(turn);
     const q = turn.multi && Number.isSafeInteger(turn.seq) && turn.seq > 0 ? t.qLabel(turn.seq) : null;
     const row = el('div', { class: 'turn-dock-row', 'data-testid': 'turn-dock-row', 'data-turn-key': turn.key, hidden: true },
       q ? el('span', { class: 'turn-q', 'data-testid': 'turn-dock-q' }, q) : null,

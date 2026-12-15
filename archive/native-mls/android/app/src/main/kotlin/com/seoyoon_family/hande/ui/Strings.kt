@@ -511,6 +511,26 @@ object Strings {
     /** §7.1(#954): 카드 없이 「직접 답변」으로 물은 방 — 웹 `strings.rooms.askPreview` 와 같은 글 「직접 답변 · 질문」. */
     fun askNeededPreview(question: String): String = "$directAnswerLabel · $question"
     fun askNeededA11y(question: String): String = "$answerNeededPill, ${askNeededPreview(question)}"
+    /** #954 4번 · #1058: 열린 허락 요청 — 웹 `strings.rooms.approvalPreview` 와 같은 글 「허락 요청 #3 · 기기를 방에 초대」. 도크 한 줄도 같은 글. */
+    fun approvalNeededPreview(number: Long, label: String): String = if (label.isEmpty()) "허락 요청 #$number" else "허락 요청 #$number · $label"
+    fun approvalNeededA11y(number: Long, label: String): String = "$answerNeededPill, ${approvalNeededPreview(number, label)}"
+
+    // 허락 카드(#1058, 웹 strings.js `approval.*` · iOS Strings.approval* 와 같은 문구): 에이전트 봇의 `⚠️ 승인 필요 #n` 요청.
+    // 버튼은 「승인 n」/「거절 n」 글을 보낸다(`AgentApproval.compose`).
+    const val approvalRegion = "허락 요청"
+    fun approvalTitle(name: String): String = if (name.isEmpty()) "허락을 구합니다" else "$name${subjectParticle(name)} 허락을 구합니다"
+    fun approvalNumber(n: Long): String = "#$n"
+    const val approvalTarget = "대상"
+    const val approvalSummary = "내용"
+    const val approvalImpact = "영향"
+    const val approvalAllow = "허락"
+    const val approvalDeny = "거절"
+    fun approvalAllowLabel(n: Long): String = "허락 — 「승인 $n」 보내기"
+    fun approvalDenyLabel(n: Long): String = "거절 — 「거절 $n」 보내기"
+    const val approvalSending = "답을 보냈습니다 · 처리 기다리는 중"
+    const val approvalAllowed = "허락했습니다"
+    const val approvalDenied = "거절했습니다"
+    const val approvalClosed = "더는 답할 수 없는 요청입니다"
 
     // ---- 목록 관제판(리디자인 4차 1a · #954 ⑤) — 웹 strings.rooms.working · waiting · turnTitle · turnHint · kindLabel 과 같은 말
     const val roomWorking = "작업 중"

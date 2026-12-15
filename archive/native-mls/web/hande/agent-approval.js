@@ -80,6 +80,14 @@ export function approvalReply(body) {
   return null;
 }
 
+/**
+ * 방 목록 「답변 필요」·도크 한 줄의 내용(#954 4번): 3줄 요청이면 `내용:` 줄, 아니면 머리줄 요약. 공유 벡터 `agent-approval-vectors.json` `turns` 의 `label`.
+ * @param {ReturnType<typeof approvalRequest>} req
+ */
+export function approvalLabel(req) {
+  return req?.detail ?? req?.summary ?? '';
+}
+
 /** 카드의 「허락」·「거절」 버튼이 보내는 글 — 손으로 친 답장과 같다(iOS Strings.approvalReply). */
 export function composeApprovalReply(number, allow) {
   return allow ? `승인 ${number}` : `거절 ${number}`;

@@ -237,6 +237,20 @@ v2 는 에이전트가 머리줄로 표시한 블록을 그대로 카드로 만�
 - **플랫폼**: 웹 먼저(`roomAskNeeded` · `roomPreviewSlot` · `strings.rooms.askPreview`). iOS Core · Android 는 같은 벡터 `roomListAsk` 로 뒤따른다
   — 그 전까지 두 앱 목록에서는 직접 답변 방에 알약이 없다. §7 벡터 `roomList` 는 바꾸지 않았다(그 묶음은 §9.6 에 따라 뒤에 지웠다).
 
+### 7.2 허락 요청도 「답변 필요」 (#954 결정 4 · #1058)
+
+§7.1 이 미뤄 둔 허락 카드를 붙인다. 허락 요청은 이 규격의 질문(§5 선택 카드 · §8 직접 답변)이 **아니다** — 판정과 상태는 허락 카드
+(웹 `agent-approval.js` · iOS `AgentApproval` · Android `AgentApproval`, 공유 벡터 `tests/fixtures/agent-approval-vectors.json`)를 그대로 쓴다.
+
+- **차례**: 상태가 `open` 인 허락 요청(`⚠️ 승인 필요 #n` — 에이전트 글. 답장 `승인 n`/`거절 n` · 봇의 처리 글 · 에이전트의 다른 글이 오면 닫힌다)을
+  「내 차례」에 더한다 — `{kind: 'approval', number, label}`. `label` = 요청에 `내용:` 줄이 있으면 그 값, 없으면 머리줄 요약.
+  질문 규칙(§9 · §10)은 바뀌지 않는다: 허락 요청은 질문을 대신하지도 닫지도 않고, `multi`(§10)가 아니다.
+- **순서**: 질문 차례와 함께 **가장 오래된 것 먼저**(§10.6 과 같다). 방 목록 미리보기 자리 · 도크 첫 줄 · 「답변 필요 N」의 N 이 이 순서를 따른다.
+- **표시**: §7 과 같은 「답변 필요」 알약 + 미리보기 자리 `허락 요청 #<n> · <label>`(한 줄 말줄임). 도크 한 줄도 같은 글이다.
+- **사라짐**: 요청이 `open` 이 아니게 되면(답장을 보냄 · 처리 글 · 에이전트의 다른 글) 사라진다.
+- **플랫폼**: 웹 `openTurns` · `roomPreviewSlot` · `turnDock` · `strings.rooms.approvalPreview`, Android `AgentChoicesMulti.openTurns` · `RoomListSlot` ·
+  `Strings.approvalNeededPreview`(공유 벡터 `turns`). iOS 는 같은 벡터로 뒤따른다 — 그 전까지 iOS 목록에서는 허락 요청 방에 알약이 없다.
+
 ## 8. 「직접 답변」 줄 — 선택지 없는 필수 질문 강조 (#913)
 
 오너 지시(2026-11-29): 「답변 필요 같은 정해진 문항이 주어지는 게 아닌, 작업 진행에 필수적이고 중요한데 그런 문항이 주어지지 않는 답에 대해

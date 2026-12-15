@@ -10,6 +10,7 @@
 // 순수 함수(DOM 없음) — node --test 로 검증한다.
 
 import {parseBlocks, splitSkills} from './agent-markdown.js';
+import {approvalLabel, approvalStatesOf} from './agent-approval.js';
 
 const ITEM = /^ {0,3}([0-9]{1,2})[.)][ \t]+([^ \t\n][^\n]*)$/;
 const FENCE = /^[ \t]*```/;
@@ -410,7 +411,10 @@ function choiceSummary(choices) {
  * 방의 열린 「내 차례」 목록(규격 §10.6 — 오래된 것 먼저). 방 목록 「답변 필요 N」·미리보기(가장 오래된 것)·도크·직접 답변 카드가 함께 쓴다.
  *   {kind: 'choice', key, index, seq, multi, mode, count, number, label, stale} — 열린 선택 카드
  *   {kind: 'ask', key, index, seq, multi, ask, stale}                           — 열린 직접 답변
- * `multi` = §10 질문(번호로 답한다 — §10.3). 시작 시점 전의 질문(§9)이 열려 있으면 그것 하나뿐이다(§10.2).
+ *   {kind: 'approval', key, index, seq, multi, number, label, stale}             — 열린 허락 요청(#1058 · #954 4번, agent-approval.js)
+ * `multi` = §10 질문(번호로 답한다 — §10.3). 시작 시점 전의 질문(§9)이 열려 있으면 그것 하나뿐이다(§10.2). 허락 요청은 늘 false.
+ * 허락 요청은 질문이 아니다 — 질문 규칙(§9 · §10)과 따로 [approvalStatesOf] 의 `open` 만 더한다(답장 `승인 n`/`거절 n` 을 보내거나 처리 글·
+ * 에이전트의 다른 글이 오면 닫힌다). 공유 벡터 `agent-approval-vectors.json` `turns`.
  * `stale` = 질문 시각과 now 의 차가 7일 이상(§10.6, 자동으로 닫지 않는다). 시각을 모르면 false.
  * @param {{key:string, kind:string, body:string, isAgent:boolean, isService?:boolean, isMe:boolean, ts?:number, seq?:number, sender?:string}[]} entries
  * @param {number} [now] 밀리초
@@ -434,6 +438,12 @@ export function openTurns(entries, now = Date.now(), isMine = (e) => Boolean(e?.
       const ask = askOf(entries[at]);
       if (ask !== null && askOpen(entries, at, isMine)) push(at, {kind: 'ask', ask}, false);
     }
+  }
+  // #1058 · #954 4번: 열린 허락 요청도 「내 차례」 — 방 목록 「답변 필요」·도크가 함께 본다.
+  for (const [index, st] of approvalStatesOf(entries)) {
+    if (st.state !== 'open') continue;
+    const e = entries[index];
+    turns.push({kind: 'approval', key: e.key, index, seq: seqOf(e), multi: false, number: st.request.number, label: approvalLabel(st.request), stale: stale(e)});
   }
   return turns.sort((a, b) => a.index - b.index);
 }
@@ -465,11 +475,12 @@ export function roomAskNeeded(entries) {
 
 /**
  * 방의 열린 「내 차례」 하나 — 가장 오래된 것(§10.6). 없으면 null. 목록 전체는 [openTurns].
- *   {kind: 'choice', key, mode, count, number, label} · {kind: 'ask', key, ask}
+ *   {kind: 'choice', key, mode, count, number, label} · {kind: 'ask', key, ask} · {kind: 'approval', key, number, label}
  */
 export function openTurn(entries) {
   const turn = openTurns(entries)[0];
   if (!turn) return null;
+  if (turn.kind === 'approval') return {kind: 'approval', key: turn.key, number: turn.number, label: turn.label};
   return turn.kind === 'choice'
     ? {kind: 'choice', key: turn.key, mode: turn.mode, count: turn.count, number: turn.number, label: turn.label}
     : {kind: 'ask', key: turn.key, ask: turn.ask};
