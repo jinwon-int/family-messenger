@@ -49,7 +49,7 @@ struct HaltedRoomsView: View {
                     }
                     // 방마다 한 장 — 사유 한 문장 + 다음 할 일 + 보고·지우기·다시 참여 준비.
                     ForEach(model.haltedRooms, id: \.room) { record in
-                        HaltedRoomCard(room: record.room, reason: record.haltedReason ?? "", heading: Strings.roomLabel(record.room))
+                        HaltedRoomCard(room: record.room, reason: record.haltedReason ?? "", heading: model.personNames.roomLabel(record.room))
                     }
                     .padding(.top, 8)
                 }

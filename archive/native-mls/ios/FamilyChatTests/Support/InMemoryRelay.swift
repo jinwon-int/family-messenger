@@ -236,7 +236,12 @@ final class InMemoryRelay: RelayTransport, RelayControl {
     // 같이 기기 ID 접두(실 릴레이는 정책 체인 기록). 기본 꺼짐 = 라우트 없는 옛 릴레이(404 http_404) — 다른 테스트의 바퀴가 그대로이도록.
 
     var nicknameRoute = false
+    /// #1077 v1.1 운영자 파일 `-actor-owners` 대역(봇 actor → 주인 actor). nil = 파일 없음 — GET 에 `owners` 가 없고 주인 경로는 404.
+    /// 있으면 소유된 봇의 닉네임은 **지금 주인이 쓴 값만** GET 에 나오고(`set_by`), 그 봇 기기의 `PUT /v2/me/nickname` 은 403 owned_actor.
+    var nicknameOwners: [String: String]?
     private var nicknameTable: [String: String] = [:]
+    /// v1.1 `actor_nickname.set_by` — 그 칸을 마지막으로 쓴 actor(사람 자신·봇 자신·봇 주인).
+    private var nicknameSetBy: [String: String] = [:]
     private var nicknameUpdatedAt: Int64 = 0
     private var nicknameErrors: [RelayError] = []
     private var nicknameHold: (() async -> Void)?
@@ -244,15 +249,23 @@ final class InMemoryRelay: RelayTransport, RelayControl {
     private(set) var nicknameGets = 0
     /// 테스트 관찰: 받은 PUT(순서대로, 거부 포함).
     private(set) var nicknamePuts: [NicknamePut] = []
+    /// 테스트 관찰: 받은 주인 경로 PUT(v1.1, 순서대로, 거부 포함).
+    private(set) var actorNicknamePuts: [ActorNicknamePut] = []
+    struct ActorNicknamePut: Equatable {
+        let actor: String
+        let device: DeviceID
+        let nickname: String
+    }
     /// 테스트 관찰: 끝난 왕복 순서("get" · "put") — GET·PUT 이 한 줄로 갔는지.
     private(set) var nicknameLog: [String] = []
     /// 결함 주입: 다음 GET·PUT 들이 이 오류로 실패한다.
     func failNextNicknameCalls(_ errors: [RelayError]) { lock.withLock { nicknameErrors += errors } }
     /// 결함 주입: 다음 GET 하나가 표를 읽은 **뒤** 응답하기 전에 이것을 기다린다(늦게 끝나는 GET).
     func holdNextNicknameGet(_ hold: @escaping () async -> Void) { lock.withLock { nicknameHold = hold } }
-    /// 테스트 시드: 그 사람의 다른 기기(웹 등)가 저장했다 / 지웠다(nil).
-    func setNickname(actor: String, _ nickname: String?) {
-        lock.withLock { nicknameTable[actor] = nickname; nicknameUpdatedAt += 1 }
+    /// 테스트 시드: 그 사람의 다른 기기(웹 등)가 저장했다 / 지웠다(nil). `by` = 쓴 actor(v1.1 `set_by`, 기본 = 그 actor 자신 — 봇이
+    /// 스스로 쓴 값). 봇 주인이 쓴 값은 `by: <주인>`.
+    func setNickname(actor: String, _ nickname: String?, by: String? = nil) {
+        lock.withLock { nicknameTable[actor] = nickname; nicknameSetBy[actor] = by ?? actor; nicknameUpdatedAt += 1 }
     }
     func nicknameState() -> [String: String] { lock.withLock { nicknameTable } }
 
@@ -264,7 +277,12 @@ final class InMemoryRelay: RelayTransport, RelayControl {
             if !nicknameErrors.isEmpty { throw nicknameErrors.removeFirst() }
             let hold = nicknameHold
             nicknameHold = nil
-            return (NicknameList(nicknames: nicknameTable, updatedAt: nicknameUpdatedAt), hold)
+            var visible = nicknameTable
+            if let owners = nicknameOwners {
+                // v1.1: 소유된 봇의 값은 지금 주인이 쓴 것만(봇이 스스로 쓴 값·이전 주인의 값은 저장은 남고 안 나온다).
+                for (bot, owner) in owners where nicknameSetBy[bot] != owner { visible[bot] = nil }
+            }
+            return (NicknameList(nicknames: visible, updatedAt: nicknameUpdatedAt, owners: nicknameOwners), hold)
         }
         if let hold { await hold() }
         lock.withLock { nicknameLog.append("get") }
@@ -279,8 +297,30 @@ final class InMemoryRelay: RelayTransport, RelayControl {
             if !nicknameErrors.isEmpty { throw nicknameErrors.removeFirst() }
             if !nickname.isEmpty, let problem = Nickname.problem(nickname) { return .invalid(detail: problem.rawValue) }
             let actor = MessageRecord.actor(of: device)
+            // v1.1: 소유된 봇은 자기 이름을 못 바꾼다.
+            if nicknameOwners?[actor] != nil { throw RelayError.refused(code: "owned_actor", status: 403) }
             nicknameUpdatedAt += 1
             nicknameTable[actor] = nickname.isEmpty ? nil : nickname
+            nicknameSetBy[actor] = actor
+            nicknameLog.append("put")
+            return .saved(NicknameEntry(actor: actor, nickname: nickname, updatedAt: nicknameUpdatedAt))
+        }
+    }
+
+    /// #1077 v1.1 주인 경로(server/actor_owners.go): 그 기기의 actor 가 `nicknameOwners[actor]` 일 때만 200, 아니면 403 not_owner.
+    /// 운영자 파일이 없으면(`nicknameOwners == nil`) 또는 닉네임 라우트가 없으면 404.
+    func putActorNickname(device: DeviceID, actor: String, nickname: String) async throws -> NicknamePutResult {
+        try checkUp()
+        return try lock.withLock {
+            guard nicknameRoute, let owners = nicknameOwners else { throw RelayError.refused(code: "http_404", status: 404) }
+            actorNicknamePuts.append(ActorNicknamePut(actor: actor, device: device, nickname: nickname))
+            if !nicknameErrors.isEmpty { throw nicknameErrors.removeFirst() }
+            let me = MessageRecord.actor(of: device)
+            guard owners[actor] == me else { throw RelayError.refused(code: "not_owner", status: 403) }
+            if !nickname.isEmpty, let problem = Nickname.problem(nickname) { return .invalid(detail: problem.rawValue) }
+            nicknameUpdatedAt += 1
+            nicknameTable[actor] = nickname.isEmpty ? nil : nickname
+            nicknameSetBy[actor] = me
             nicknameLog.append("put")
             return .saved(NicknameEntry(actor: actor, nickname: nickname, updatedAt: nicknameUpdatedAt))
         }

@@ -6,6 +6,7 @@
 // #584: 서버는 App Group `hande.server`(앱이 적은 선택) → 빌드 기본값 `FamilyChatRelayURL` 순으로 읽고(앱과 같은 `ServerStore.resolve`),
 // 그 서버 스코프 `servers/<id>/` 가 아직 없으면(업데이트 뒤 앱 첫 실행 전) 만들지 않고 대체 알림만 낸다.
 // #1077: 알림 제목의 사람 이름은 앱이 같은 서버 스코프 defaults `hande.nicknames` 에 써 둔 릴레이 닉네임 표를 읽어 정한다(NSE 는 쓰지 않는다).
+// v1.1: 봇은 같은 스코프 `hande.nicknameOwners`(봇 주인 표)에 있을 때만 주인이 정한 이름.
 //
 // 전달 경로는 셋이고 OnceFlag 로 한 번만 나간다: 처리 결과 · 기한(25 s) 대체 · serviceExtensionTimeWillExpire 대체.
 // 시작하자마자 내용 자체를 대체 문구로 바꿔 두므로, 어느 경로든 빈 알림이나 loc-key 원문은 나가지 않는다.
@@ -88,6 +89,8 @@ enum NSEEnvironment {
             cursors: database,
             agentActors: NotificationProcessor.agentActors(from: value("FamilyChatAgentActors")),
             // #1077: 앱이 써 둔 사람 닉네임 표(같은 서버 스코프) — 읽기만.
-            nicknames: { SharedStorage.readNicknames(SharedStorage.scopedDefaults(appGroup: group, scope: scope)) })
+            nicknames: { SharedStorage.readNicknames(SharedStorage.scopedDefaults(appGroup: group, scope: scope)) },
+            // #1077 v1.1: 앱이 써 둔 봇 주인 표(같은 서버 스코프) — 읽기만. 이 표에 있는 봇만 주인이 정한 이름.
+            nicknameOwners: { SharedStorage.readNicknameOwners(SharedStorage.scopedDefaults(appGroup: group, scope: scope)) })
     }
 }

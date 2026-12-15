@@ -5,7 +5,8 @@
 //   CryptoKit 에 기대지 않는다 — Linux 스모크의 대역 SHA256 은 짧은 입력을 그대로 돌려줘 모든 `https://…` 가 한 스코프로
 //   뭉쳤다(CI 2026-10-29). 값은 플랫폼과 무관하게 같아야 한다(디렉터리·키 이름이 되므로 한 번 정하면 바꾸지 않는다).
 //   - 파일: `<base>/servers/<id>/{mls/, messages.db}`               (`directory(in:)`)
-//   - App Group UserDefaults: `<키>.<id>`  — 기기 ID·사용자 이름·#1077 사람 닉네임 표(`hande.nicknames`, 앱만 쓰고 NSE 는 읽기)
+//   - App Group UserDefaults: `<키>.<id>`  — 기기 ID·사용자 이름·#1077 사람 닉네임 표(`hande.nicknames`)·v1.1 봇 주인 표
+//                                          (`hande.nicknameOwners`) — 닉네임 두 표는 앱만 쓰고 NSE 는 읽기
 //                                          (`defaults(_:)` → `ScopedDefaults`)
 //   - 앱 전용 UserDefaults: `<키>.<id>`     — 푸시 등록 기록·읽음 위치·방 순서
 //   - Keychain 자격증명: service `familychat.relay-credential`, account `v1.<id>`   (`keychainAccount`)

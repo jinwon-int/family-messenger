@@ -124,7 +124,7 @@ struct RoomListView: View {
             let turnIds = turnRoomIds
             if !turnIds.isEmpty {
                 Section {
-                    TurnRoomsStrip(rooms: turnIds) { navigator.open($0) }
+                    TurnRoomsStrip(rooms: turnIds, names: model.personNames) { navigator.open($0) }
                         .listRowInsets(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 14))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
@@ -189,7 +189,7 @@ struct RoomListView: View {
                         // 방은 열리지 않는다. 꺼진 자리는 60% 흐림 + 고정 불가.
                         OrderRow(room: room, isFirst: orderedIds.first == room.room,
                                  steps: OrderStepButtons(room: room.room, ids: orderedIds) { delta in stepRoom(room.room, by: delta) },
-                                 onPin: { pinToTop(room.room) })
+                                 onPin: { pinToTop(room.room) }, names: model.personNames)
                     } else {
                         // 오너 2026-10-31: List 안 NavigationLink 는 행 오른쪽에 「>」를 붙여 카드가 그만큼 좁아진다 —
                         // 평범한 버튼으로 같은 경로(navigator.open = path [room])를 열어 표시를 없애고 카드를 오른쪽 끝까지 쓴다.
@@ -388,6 +388,7 @@ struct CampfireCard: View {
     /// 4차 1a(#954 ⑤): 왼쪽 표지 종류(`RoomBoard.kind`).
     var kind: RoomBoard.Kind = .person
     /// #1077: 미리보기 보낸이 이름 규칙(`AppModel.personNames`). 닉네임 표가 바뀌면 이 값이 달라져 카드가 다시 그려진다.
+    /// v1.1: 방 이름(노드 개인방 = 주인이 정한 봇 이름)도 이것으로.
     var names: PersonNames = .builtIn
     @Environment(\.hande) private var p
 
@@ -405,7 +406,7 @@ struct CampfireCard: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            RoomMark(kind: kind, initial: RoomBoard.initial(Strings.roomLabel(room.room)), out: out)
+            RoomMark(kind: kind, initial: RoomBoard.initial(names.roomLabel(room.room)), out: out)
             VStack(alignment: .leading, spacing: 5) {
                 nameRow
                 previewText
@@ -427,7 +428,7 @@ struct CampfireCard: View {
 
     private var nameRow: some View {
         HStack(spacing: 8) {
-            Text(Strings.roomLabel(room.room)).font(nameFont).foregroundStyle(out ? mutedText : p.ink)
+            Text(names.roomLabel(room.room)).font(nameFont).foregroundStyle(out ? mutedText : p.ink)
                 .lineLimit(1).truncationMode(.tail)
             if muted && !out {
                 Image(systemName: "bell.slash").font(.caption).foregroundStyle(p.inkDim)
@@ -620,6 +621,8 @@ struct RoomStatusCell: View {
 /// 개수는 쓰지 않는다. 버튼은 가로로 밀어 본다(웹은 줄바꿈).
 struct TurnRoomsStrip: View {
     let rooms: [RoomID]
+    /// #1077 v1.1: 방 이름 규칙(노드 개인방 = 주인이 정한 봇 이름).
+    var names: PersonNames = .builtIn
     let open: (RoomID) -> Void
     @Environment(\.hande) private var p
 
@@ -651,7 +654,7 @@ struct TurnRoomsStrip: View {
 
     private func roomButton(_ room: RoomID) -> some View {
         Button { open(room) } label: {
-            Text(Strings.roomLabel(room))
+            Text(names.roomLabel(room))
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(p.ink)
                 .lineLimit(1)
@@ -703,6 +706,8 @@ struct OrderRow: View {
     let isFirst: Bool
     let steps: OrderStepButtons
     let onPin: () -> Void
+    /// #1077 v1.1: 방 이름 규칙(노드 개인방 = 주인이 정한 봇 이름 — 목록 카드와 같은 이름).
+    var names: PersonNames = .builtIn
     @Environment(\.hande) private var p
 
     private var out: Bool { room.haltedReason != nil }
@@ -714,7 +719,7 @@ struct OrderRow: View {
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(Strings.roomLabel(room.room)).font(.system(size: 17, weight: .semibold)).foregroundStyle(p.ink)
+                Text(names.roomLabel(room.room)).font(.system(size: 17, weight: .semibold)).foregroundStyle(p.ink)
                     .lineLimit(1).truncationMode(.tail)
                 if let note {
                     Text(note).font(.system(size: 13)).foregroundStyle(p.inkDim).lineLimit(1)
@@ -789,7 +794,7 @@ struct LobbyInviteRow: View {
         if case .some(.failed(let tries, _)) = state { return tries }
         return 0
     }
-    private var label: String { Strings.roomLabel(room) }
+    private var label: String { model.personNames.roomLabel(room) }   // #1077 v1.1
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {

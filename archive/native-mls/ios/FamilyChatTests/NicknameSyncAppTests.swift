@@ -1,6 +1,8 @@
 // #1077 nickname v1 — AppModel 배선: 첫 바퀴 GET 채택 + App Group 캐시 · 캐시로 오프라인 시작 · 60초 간격 · 다른 기기의 변경/지움 채택 ·
 // 404 세션 끄기 · 저장(응답 actor 즉시 반영)·되돌리기 · 보내기 전 규칙·겹침 검사 · 실패 보고 · GET·PUT 한 줄(늦은 GET 이 방금 저장한 이름을
 // 덮지 않음) · 이름 우선순위(`PersonNames`)와 NSE 알림 제목(앱이 쓴 캐시를 읽기만). 판정 자체는 Core `NicknameSyncTests`(Linux).
+// v1.1(봇 닉네임은 봇 주인이): 봇 주인 표 채택·캐시(주인 표만 바뀌어도) · 「내 봇」 · 주인 경로 저장·되돌리기·실패(not-owner·unsupported 는
+// 사람 동기화를 끄지 않음) · 주인 있는 봇만 릴레이 이름(말풍선·방 이름·NSE 알림 제목).
 // Linux 스모크 복사 목록에 있다 — 화면 전용 소스(Strings+Agent·Strings+Nickname)는 쓰지 않는다. 보이지 않는 문자는 `\u{…}` 로만.
 import XCTest
 import FamilyMLSCore
@@ -328,5 +330,208 @@ final class NicknameSyncAppTests: XCTestCase {
         XCTAssertEqual(title("gongmyoung-bot"), Strings.agentNames["gongmyoung"])
         XCTAssertEqual(title("card-bot"), Strings.serviceNames["card"])
         XCTAssertEqual(title("dad-pc"), "dad")
+    }
+
+    // MARK: - v1.1 봇 닉네임은 봇 주인이
+
+    private let wave = "\u{1F30A}"
+
+    /// GET 의 `owners` 를 채택해 화면(`personNames`)·캐시(NSE·다음 시작)에 쓴다. 주인 표에 있는 봇만 릴레이 이름 — 주인 없는 봇의 값은 무시.
+    /// 닉네임 표가 그대로여도 주인 표만 바뀌면 다시 채택하고, `owners` 없는 응답(v1 릴레이)은 빈 표(봇은 모두 고정 이름 · 「내 봇」 없음).
+    func testOwnersAreAdoptedAndCachedAndOnlyOwnedBotsUseRelayNames() async throws {
+        let relay = InMemoryRelay(); relay.nicknameRoute = true
+        relay.nicknameOwners = ["dungae": "owner", "card": "owner", "sanghyang": "jungin"]
+        relay.setNickname(actor: "dungae", "파도\(wave)", by: "owner")
+        relay.setNickname(actor: "jingun", "가짜", by: "jingun")   // 주인 없는 봇이 스스로 넣은 값
+        let clock = Clock()
+        let cache = try makeCache()
+        let model = try await readyModel(relay: relay, clock: clock, cache: cache)
+        let dungae = try XCTUnwrap(Strings.agentNames["dungae"])
+        let jingun = try XCTUnwrap(Strings.agentNames["jingun"])
+        XCTAssertEqual(model.nicknameOwners, ["dungae": "owner", "card": "owner", "sanghyang": "jungin"])
+        XCTAssertEqual(SharedStorage.readNicknameOwners(cache), model.nicknameOwners)
+        XCTAssertEqual(model.nicknames, ["dungae": "파도\(wave)", "jingun": "가짜"])
+        XCTAssertEqual(model.personNames.participant(device: "dungae-bot"), "파도\(wave)")
+        XCTAssertEqual(model.personNames.participant(device: "bot-dungae"), "파도\(wave)", "old bot device id")
+        XCTAssertEqual(model.personNames.roomLabel("dungae"), "파도\(wave)", "the bot's personal room")
+        XCTAssertEqual(model.personNames.participant(device: "jingun-bot"), jingun, "not owned → fixed name")
+        XCTAssertEqual(model.personNames.roomLabel("jingun"), jingun)
+        XCTAssertEqual(model.personNames.person("card"), Strings.serviceNames["card"], "owned but not renamed yet")
+        XCTAssertEqual(model.myBots, ["card", "dungae"], "only bots I (owner) own, actor order")
+        XCTAssertEqual(model.botName("dungae"), "파도\(wave)")
+        XCTAssertTrue(model.hasCustomBotNickname("dungae"))
+        XCTAssertFalse(model.hasCustomBotNickname("card"))
+
+        // 주인 표만 바뀌었다(닉네임 표는 그대로) — 그래도 채택한다: dungae 는 이제 주인 없는 봇이라 값이 남아도 고정 이름.
+        relay.nicknameOwners = ["card": "owner"]
+        clock.now += 60
+        await model.refresh()
+        await model.nicknamesSettled()
+        XCTAssertEqual(relay.nicknameGets, 2)
+        XCTAssertEqual(model.nicknames, ["dungae": "파도\(wave)", "jingun": "가짜"], "the nickname table itself did not change")
+        XCTAssertEqual(model.nicknameOwners, ["card": "owner"])
+        XCTAssertEqual(SharedStorage.readNicknameOwners(cache), ["card": "owner"])
+        XCTAssertEqual(model.personNames.participant(device: "dungae-bot"), dungae)
+        XCTAssertEqual(model.myBots, ["card"])
+
+        // v1 릴레이(owners 없음): 빈 표 — 캐시 키도 지운다.
+        relay.nicknameOwners = nil
+        clock.now += 60
+        await model.refresh()
+        await model.nicknamesSettled()
+        XCTAssertEqual(model.nicknameOwners, [:])
+        XCTAssertEqual(SharedStorage.readNicknameOwners(cache), [:])
+        XCTAssertEqual(model.myBots, [])
+        XCTAssertNil(model.lastError)
+    }
+
+    /// 캐시된 봇 주인 표로 오프라인 시작 — 첫 GET 전에도 주인이 정한 봇 이름(깨진 항목·자기 소유는 버린다).
+    func testCachedOwnersAreUsedBeforeTheFirstGet() async throws {
+        let relay = InMemoryRelay()   // 404
+        let cache = try makeCache()
+        SharedStorage.writeNicknames(["dungae": "파도\(wave)"], to: cache)
+        SharedStorage.writeNicknameOwners(["dungae": "owner", "bad id": "owner", "x": "x"], to: cache)
+        let model = try await makeModel(relay: relay, clock: Clock(), cache: cache)
+        XCTAssertEqual(model.nicknameOwners, ["dungae": "owner"])
+        XCTAssertEqual(model.personNames.participant(device: "dungae-bot"), "파도\(wave)")
+        await ready(model)
+        XCTAssertTrue(model.nicknamesUnsupported)
+        XCTAssertEqual(model.myBots, [], "no 「내 봇」 while the relay has no nickname route")
+        XCTAssertEqual(SharedStorage.readNicknameOwners(cache), ["dungae": "owner"], "404 does not wipe the cache")
+    }
+
+    /// 「내 봇」 → 저장: 사람과 같은 규칙·겹침 검사(그 봇 자신의 고정 이름은 겹침 아님) 뒤 주인 경로 PUT, 응답으로 그 봇의 칸을 바로 바꾸고
+    /// 캐시에 쓴다(GET 을 더 하지 않는다). 되돌리기는 "" → 그 봇의 고정 이름.
+    func testOwnerRenamesAndResetsABot() async throws {
+        let relay = InMemoryRelay(); relay.nicknameRoute = true
+        relay.nicknameOwners = ["dungae": "owner"]
+        relay.setNickname(actor: "mom", "엄마")
+        let cache = try makeCache()
+        let model = try await readyModel(relay: relay, cache: cache)
+        let dungae = try XCTUnwrap(Strings.agentNames["dungae"])
+        let jingun = try XCTUnwrap(Strings.agentNames["jingun"])
+        let jungin = try XCTUnwrap(Strings.peopleNames["jungin"])
+        let cases: [(String, AppModel.NicknameSaveResult)] = [
+            ("   ", .problem(.empty)),
+            ("가\u{202E}", .problem(.char)),
+            (jingun, .taken(jingun)),
+            (jungin, .taken(jungin)),
+            ("엄마", .taken("엄마")),
+        ]
+        for (input, want) in cases {
+            let got = await model.saveBotNickname("dungae", input)
+            XCTAssertEqual(got, want, input)
+        }
+        XCTAssertTrue(relay.actorNicknamePuts.isEmpty, "nothing was sent")
+
+        let own = await model.saveBotNickname("dungae", dungae)
+        XCTAssertEqual(own, .saved(dungae), "the bot's own fixed name is not a collision")
+        let saved = await model.saveBotNickname("dungae", " 파도\(wave) ")
+        XCTAssertEqual(saved, .saved("파도\(wave)"))
+        XCTAssertEqual(relay.actorNicknamePuts.last, InMemoryRelay.ActorNicknamePut(actor: "dungae", device: "owner-iphone-abc123", nickname: "파도\(wave)"))
+        XCTAssertTrue(relay.nicknamePuts.isEmpty, "not my own nickname route")
+        XCTAssertEqual(model.nicknames, ["mom": "엄마", "dungae": "파도\(wave)"])
+        XCTAssertEqual(model.botName("dungae"), "파도\(wave)")
+        XCTAssertEqual(model.personNames.participant(device: "dungae-bot"), "파도\(wave)")
+        XCTAssertEqual(model.myName, Strings.peopleNames["owner"], "my own name is untouched")
+        XCTAssertEqual(SharedStorage.readNicknames(cache), model.nicknames)
+        XCTAssertEqual(relay.nicknameGets, 1, "the PUT answer is applied without another GET")
+
+        let reset = await model.resetBotNickname("dungae")
+        XCTAssertEqual(reset, .reset(dungae))
+        XCTAssertEqual(relay.actorNicknamePuts.last?.nickname, "")
+        XCTAssertEqual(model.nicknames, ["mom": "엄마"])
+        XCTAssertEqual(model.botName("dungae"), dungae)
+        XCTAssertFalse(model.hasCustomBotNickname("dungae"))
+    }
+
+    /// 주인 경로 실패: 403 not_owner → `.notOwner`, 주인 경로 없는 릴레이(404) → `.unsupported` 이지만 **사람 닉네임 동기화는 그대로**
+    /// (`nicknamesUnsupported` 아님, 내 닉네임 저장은 된다), 닿지 않음 → `.network`. 표·화면 오류는 그대로.
+    func testBotRenameFailuresKeepThePeopleSyncOn() async throws {
+        let relay = InMemoryRelay(); relay.nicknameRoute = true
+        relay.nicknameOwners = ["dungae": "owner", "sanghyang": "jungin"]
+        let model = try await readyModel(relay: relay)
+        let notMine = await model.saveBotNickname("sanghyang", "파도")
+        XCTAssertEqual(notMine, .failed(.notOwner))
+        relay.failNextNicknameCalls([.network("offline")])
+        let offline = await model.saveBotNickname("dungae", "파도")
+        XCTAssertEqual(offline, .failed(.network("offline")))
+        relay.nicknameOwners = nil   // 운영자 파일이 빠졌다 → 주인 경로 404
+        let gone = await model.saveBotNickname("dungae", "파도")
+        XCTAssertEqual(gone, .failed(.unsupported))
+        XCTAssertFalse(model.nicknamesUnsupported, "owner-route 404 does not turn the people sync off")
+        XCTAssertEqual(model.nicknames, [:])
+        XCTAssertNil(model.lastError)
+        let mine = await model.saveNickname("엄마")
+        XCTAssertEqual(mine, .saved("엄마"))
+        XCTAssertEqual(relay.actorNicknamePuts.count, 2, "the 404 relay never received the third PUT")
+    }
+
+    /// 순수 규칙: 봇은 주인 표에 있고 이름을 정했을 때만 릴레이 값, 사람은 종전 그대로. 겹침 검사의 「자기」가 봇이면 그 봇의 고정 이름은 빠진다.
+    func testPersonNamesBotPrecedence() async throws {
+        let dungae = try XCTUnwrap(Strings.agentNames["dungae"])
+        let card = try XCTUnwrap(Strings.serviceNames["card"])
+        let names = PersonNames(nicknames: ["owner": "엄마", "dungae": "파도", "card": "카드봇", "claude": "클로드", "jingun": "가짜"],
+                                owners: ["dungae": "owner", "card": "owner", "claude": "owner", "sogyo": "jungin"], agentActors: ["claude"])
+        XCTAssertEqual(names.bot("dungae"), "파도")
+        XCTAssertEqual(names.person("dungae"), "파도")
+        XCTAssertEqual(names.person("card"), "카드봇")
+        XCTAssertEqual(names.participant(device: "card-bot"), "카드봇")
+        XCTAssertEqual(names.participant(device: "claude-bot-01"), "클로드", "FC_AGENT_ACTORS bot owned too")
+        XCTAssertEqual(names.person("jingun"), Strings.agentNames["jingun"], "not owned → fixed")
+        XCTAssertEqual(names.person("sogyo"), Strings.agentNames["sogyo"], "owned but not renamed")
+        XCTAssertEqual(names.person("owner"), "엄마", "people unchanged")
+        XCTAssertEqual(names.roomLabel("dungae"), "파도")
+        XCTAssertEqual(names.roomLabel("family"), Strings.roomNames["family"])
+        XCTAssertEqual(names.roomLabel("family-acc"), Strings.roomNames["family-acc"], "room table first")
+        XCTAssertEqual(names.roomLabel("test-room"), "test-room")
+        XCTAssertEqual(names.ownedBots(of: "owner"), ["card", "claude", "dungae"])
+        XCTAssertEqual(names.ownedBots(of: nil), [])
+        XCTAssertEqual(PersonNames.botDefaultName("dungae"), dungae)
+        XCTAssertEqual(PersonNames.botDefaultName("card"), card)
+        XCTAssertEqual(PersonNames.botDefaultName("claude"), "claude")
+        XCTAssertNil(names.takenBy(dungae, selfActor: "dungae"))
+        XCTAssertEqual(names.takenBy(dungae, selfActor: "sogyo"), dungae)
+        XCTAssertNil(names.takenBy(card, selfActor: "card"))
+        XCTAssertEqual(names.takenBy("파도", selfActor: "sogyo"), "파도")
+        // 주인 표 없이(v1 릴레이)는 종전과 같다.
+        let v1 = PersonNames(nicknames: names.nicknames, agentActors: ["claude"])
+        XCTAssertEqual(v1.person("dungae"), dungae)
+        XCTAssertEqual(v1.participant(device: "bot-dungae"), dungae)
+        XCTAssertEqual(v1.roomLabel("dungae"), Strings.roomLabel("dungae"))
+        XCTAssertEqual(v1.person("claude"), "claude")
+    }
+
+    /// NSE 알림 제목: 앱이 캐시에 쓴 닉네임 표 + 봇 주인 표를 읽어, 주인 있는 봇만 주인이 정한 이름(옛·새 봇 기기 ID 모두).
+    func testNotificationTitleUsesOwnerSetNamesOnlyForOwnedBots() async throws {
+        let relay = InMemoryRelay(); relay.nicknameRoute = true
+        relay.nicknameOwners = ["dungae": "owner"]
+        relay.setNickname(actor: "dungae", "파도\(wave)", by: "owner")
+        relay.setNickname(actor: "gongmyoung", "가짜 이름")
+        relay.setNickname(actor: "mom", "엄마")
+        let cache = try makeCache()
+        _ = try await readyModel(relay: relay, cache: cache)
+        let environment = NotificationProcessor.Environment(
+            identity: { "owner-iphone-abc123" }, credential: { nil }, makeTransport: { _ in nil },
+            engineFactory: FakeFactory(), stateStore: InMemoryStateStore(), messages: InMemoryMessageStore(),
+            outbox: InMemoryOutboxStore(), cursors: InMemoryCursorStore(),
+            agentActors: ["bot", "dungae", "gongmyoung"], nicknames: { SharedStorage.readNicknames(cache) },
+            nicknameOwners: { SharedStorage.readNicknameOwners(cache) })
+        let processor = NotificationProcessor(environment)
+        func title(_ device: DeviceID) -> String? {
+            processor.content(for: MessageRecord(room: "dungae", seq: 5, senderDevice: device, clientId: "c", kind: .text, body: "응",
+                                                 attachment: nil, receivedAt: Date(), decryptedBy: .nse))?.title
+        }
+        XCTAssertEqual(title("dungae-bot"), "파도\(wave)")
+        XCTAssertEqual(title("bot-dungae"), "파도\(wave)")
+        XCTAssertEqual(title("gongmyoung-bot"), Strings.agentNames["gongmyoung"], "not owned → fixed name")
+        XCTAssertEqual(title("mom-iphone-1"), "엄마")
+        // 주인 표를 읽지 않는 옛 환경(기본값)은 고정 이름.
+        var legacy = environment
+        legacy.nicknameOwners = { [:] }
+        let old = NotificationProcessor(legacy).content(for: MessageRecord(room: "dungae", seq: 6, senderDevice: "dungae-bot", clientId: "c2",
+                                                                            kind: .text, body: "응", attachment: nil, receivedAt: Date(),
+                                                                            decryptedBy: .nse))
+        XCTAssertEqual(old?.title, Strings.agentNames["dungae"])
     }
 }

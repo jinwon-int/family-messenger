@@ -347,6 +347,9 @@ final class AppModel: ObservableObject {
     /// #1077 nickname v1: 릴레이의 사람 닉네임 표(actor → 닉네임) — 마지막으로 받은 값. 시작할 때 App Group 캐시에서 읽고, GET(≥60초 간격)·
     /// 내 PUT 응답으로 바뀐다. 화면은 `personNames` 로 쓴다(사람에게만 — 에이전트·알림 봇은 고정 이름).
     @Published private(set) var nicknames: [String: String] = [:]
+    /// #1077 v1.1: 봇 주인 표(봇 actor → 주인 actor, 릴레이 GET 의 `owners`) — 이 표에 있는 봇만 주인이 정한 닉네임을 쓴다(`personNames.bot`).
+    /// 시작할 때 App Group 캐시에서 읽고 GET 마다 통째로 바꾼다(`owners` 없는 v1 릴레이 → 빈 표 = 봇은 모두 고정 이름). 설정 「내 봇」도 이 표.
+    @Published private(set) var nicknameOwners: [String: String] = [:]
     /// #1077: 이 릴레이는 닉네임을 모른다(404) — 설정 「내 이름」이 「바꾸기」 대신 안내를 보인다. 로그인·서버 전환마다 다시 묻는다.
     @Published private(set) var nicknamesUnsupported = false
     /// #1077: 이 세션(로그인 한 번)의 닉네임 동기화 판정(Core `NicknameSync` — 404·60초 간격).
@@ -438,8 +441,9 @@ final class AppModel: ObservableObject {
         self.push = PushRegistrar(dependencies.push)
         self.localPrefs = LocalPrefs(defaults: dependencies.localDefaults)
         self.startup = StartupTiming(origin: dependencies.uptime())
-        // #1077: 지난번 받은 닉네임 표로 먼저 그린다(오프라인 시작) — 다음 GET 이 바꾼다.
+        // #1077: 지난번 받은 닉네임 표로 먼저 그린다(오프라인 시작) — 다음 GET 이 바꾼다. v1.1 봇 주인 표도 같은 캐시에서.
         self.nicknames = SharedStorage.readNicknames(dependencies.nicknameCache)
+        self.nicknameOwners = SharedStorage.readNicknameOwners(dependencies.nicknameCache)
     }
 
     // MARK: - 수명주기
@@ -573,6 +577,7 @@ final class AppModel: ObservableObject {
         localPrefs = LocalPrefs(defaults: deps.localDefaults)
         // #1077: 닉네임은 릴레이마다 다르다 — 새 스코프의 캐시로(서버가 없으면 빈 표).
         publish(\.nicknames, SharedStorage.readNicknames(deps.nicknameCache))
+        publish(\.nicknameOwners, SharedStorage.readNicknameOwners(deps.nicknameCache))
         // #643: 새 스코프의 defaults 에 다시 쓴다(스코프마다 따로).
         publishedShareTargets = nil
         publishShareTargets()
@@ -2694,8 +2699,11 @@ final class AppModel: ObservableObject {
         case failed(NicknameSync.SaveFailure)
     }
 
-    /// 화면·알림이 쓰는 이름 규칙 — 지금 닉네임 표 + 이 빌드의 에이전트 actor(`FC_AGENT_ACTORS`). 사람만 닉네임을 쓴다.
-    var personNames: PersonNames { PersonNames(nicknames: nicknames, agentActors: deps.agentRoster.actors) }
+    /// 화면·알림이 쓰는 이름 규칙 — 지금 닉네임 표 + 봇 주인 표(v1.1) + 이 빌드의 에이전트 actor(`FC_AGENT_ACTORS`). 사람은 닉네임,
+    /// 봇은 주인 표에 있을 때만 주인이 정한 닉네임을 쓴다.
+    var personNames: PersonNames {
+        PersonNames(nicknames: nicknames, owners: nicknameOwners, agentActors: deps.agentRoster.actors)
+    }
 
     /// 설정 「내 이름」: 이 기기 사용자(actor). nil = 아직 이름을 고르지 않았다.
     var nicknameActor: String? { myActor }
@@ -2751,6 +2759,60 @@ final class AppModel: ObservableObject {
         }.value
     }
 
+    // MARK: 내 봇 (#1077 v1.1 봇 닉네임은 봇 주인이 — 웹 app.js `openBotNickname`·nicknames.js `saveOwned`)
+
+    /// 설정 「내 봇」: 내가 주인인 봇 actor(봇 주인 표, actor 순). 릴레이가 닉네임을 모르면(404) 없다 — 웹처럼 칸 자체가 안 보인다.
+    var myBots: [String] { nicknamesUnsupported ? [] : personNames.ownedBots(of: myActor) }
+
+    /// 「내 봇」 행·시트: 지금 보이는 봇 이름(주인이 정한 이름 → 고정 이름).
+    func botName(_ actor: String) -> String { personNames.bot(actor) }
+
+    /// 그 봇 이름이 릴레이 닉네임이다 — 시트가 지금 값을 채우고 「기본 이름으로 되돌리기」를 보인다(웹 `custom`).
+    func hasCustomBotNickname(_ actor: String) -> Bool { nicknames[actor] != nil }
+
+    /// 「저장」(봇): 사람 닉네임과 같은 규칙·겹침 검사 — 겹침의 「자기」는 그 봇이라 그 봇의 고정 이름은 겹침이 아니다 — 뒤
+    /// `PUT /v2/actors/{actor}/nickname`(GET·내 PUT 과 한 줄). 성공하면 그 봇의 칸을 바로 바꾸고 캐시에 쓴다.
+    func saveBotNickname(_ actor: String, _ input: String) async -> NicknameSaveResult {
+        let value = Nickname.normalize(input)
+        if let problem = Nickname.problem(value) { return .problem(problem) }
+        if let taken = personNames.takenBy(value, selfActor: actor) { return .taken(taken) }
+        return await putBotNickname(actor, value)
+    }
+
+    /// 「기본 이름으로 되돌리기」(봇): `nickname: ""` — 이름은 그 봇의 고정 이름으로 돌아간다.
+    func resetBotNickname(_ actor: String) async -> NicknameSaveResult {
+        await putBotNickname(actor, "")
+    }
+
+    /// 주인 경로 PUT. 403 `not_owner` → `.failed(.notOwner)`, 404(주인 경로 없는 릴레이) → `.failed(.unsupported)` — 어느 것도 사람
+    /// 닉네임 동기화를 끄지 않는다(`nicknamesUnsupported` 는 그대로).
+    private func putBotNickname(_ actor: String, _ value: String) async -> NicknameSaveResult {
+        if nicknameSync.unsupported { return .failed(.unsupported) }
+        guard let transport, !deviceId.isEmpty else { return .failed(.network("not logged in")) }
+        let device = deviceId, session = nicknameSession
+        return await nicknameRun { () -> NicknameSaveResult in
+            guard self.nicknameSession == session else { return .failed(.network("session ended")) }
+            do {
+                let result = try await transport.putActorNickname(device: device, actor: actor, nickname: value)
+                guard self.nicknameSession == session else { return .failed(.network("session ended")) }
+                switch self.nicknameSync.ownedPutFinished(result, actor: actor, nickname: value, current: self.nicknames) {
+                case .success(let saved):
+                    self.adoptNicknames(saved.table)
+                    self.record(value.isEmpty ? "nickname: bot \(actor) reset to the built-in name" : "nickname: bot \(actor) saved")
+                    return value.isEmpty ? .reset(PersonNames.botDefaultName(actor)) : .saved(value)
+                case .failure(let failure):
+                    self.record("nickname: bot PUT refused: \(failure)")
+                    return .failed(failure)
+                }
+            } catch {
+                guard self.nicknameSession == session else { return .failed(.network("session ended")) }
+                let failure = self.nicknameSync.ownedPutFailed(error)
+                self.record("nickname: bot PUT failed: \(failure)")
+                return .failed(failure)
+            }
+        }.value
+    }
+
     /// 지금 묻는다: 전송·기기 ID 가 있고, 준비(또는 정지 표시) 상태이고, 릴레이에 닿고, 앞으로(백그라운드 아님) — 그리고 판정기가 허락할 때
     /// (404 아님 · 마지막 GET 뒤 60초). 동기화 바퀴가 방 목록을 다시 읽을 때마다 부른다(웹: 목록 새로고침마다 `pull()`, 간격은 판정기가).
     private func syncNicknamesIfDue() {
@@ -2763,6 +2825,11 @@ final class AppModel: ObservableObject {
             do {
                 let list = try await transport.nicknames(device: device)
                 guard self.nicknameSession == session else { return }   // 그 사이 로그아웃·재로그인·서버 전환
+                // v1.1: 봇 주인 표도 통째로(없으면 빈 표) — 닉네임 표가 같아도 주인 표만 바뀌면 봇 이름이 달라지므로 게시한다.
+                if let owners = self.nicknameSync.fetchedOwners(list, current: self.nicknameOwners) {
+                    self.adoptNicknameOwners(owners)
+                    self.record("nickname: adopted bot owners (\(owners.count) bots)")
+                }
                 if let table = self.nicknameSync.fetched(list, current: self.nicknames) {
                     self.adoptNicknames(table)
                     self.record("nickname: adopted relay table (\(table.count) people)")
@@ -2786,6 +2853,13 @@ final class AppModel: ObservableObject {
         guard table != nicknames else { return }
         nicknames = table
         SharedStorage.writeNicknames(table, to: deps.nicknameCache)
+    }
+
+    /// #1077 v1.1: 새 봇 주인 표를 쓴다 — 화면(게시) + App Group 캐시(NSE 알림 제목·다음 시작). 같으면 아무것도 하지 않는다. 쓰는 곳은 여기 하나.
+    private func adoptNicknameOwners(_ owners: [String: String]) {
+        guard owners != nicknameOwners else { return }
+        nicknameOwners = owners
+        SharedStorage.writeNicknameOwners(owners, to: deps.nicknameCache)
     }
 
     /// GET·PUT 을 한 줄로 세운다: 앞 왕복이 끝난 뒤 시작한다(결과는 반환 Task 로).

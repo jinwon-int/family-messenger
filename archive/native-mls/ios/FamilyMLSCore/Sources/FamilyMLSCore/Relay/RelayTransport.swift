@@ -101,6 +101,10 @@ public protocol RelayTransport: AnyObject {
     /// PUT /v2/me/nickname `{device, nickname}` → 200 `.saved`(actor = 그 기기의 정책 체인 actor) · 400 `bad_nickname` `.invalid(detail)`.
     /// `nickname: ""` = 지움. 그 밖의 거부(403 `device_subject_mismatch` 등)는 `RelayError` 로 던진다.
     func putNickname(device: DeviceID, nickname: String) async throws -> NicknamePutResult
+    /// #1077 v1.1(server/actor_owners.go): PUT /v2/actors/{actor}/nickname `{device, nickname}` — 봇 주인이 그 봇의 이름을 바꾼다.
+    /// 200 `.saved`(actor = 그 봇) · 400 `bad_nickname` `.invalid(detail)`. 403 `not_owner`(주인 아님)·404(주인 경로 없는 릴레이) 등
+    /// 그 밖의 거부는 `RelayError` 로 던진다. `nickname: ""` = 지움. 기본 구현은 404.
+    func putActorNickname(device: DeviceID, actor: String, nickname: String) async throws -> NicknamePutResult
 }
 
 /// blob 업로드 응답(server/blobs.go `blobResponse`). `created` = 201(새로 저장), false = 200(이미 있음).
@@ -180,6 +184,9 @@ public extension RelayTransport {
         throw RelayError.refused(code: "not_found", status: 404)
     }
     func putNickname(device: DeviceID, nickname: String) async throws -> NicknamePutResult {
+        throw RelayError.refused(code: "not_found", status: 404)
+    }
+    func putActorNickname(device: DeviceID, actor: String, nickname: String) async throws -> NicknamePutResult {
         throw RelayError.refused(code: "not_found", status: 404)
     }
 }

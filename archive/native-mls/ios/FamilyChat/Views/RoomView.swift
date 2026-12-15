@@ -391,14 +391,14 @@ struct RoomView: View {
         .background(keyboardShortcuts)
         .background(AgentChoiceKeyCommands(card: openChoiceKeyCard, perform: choiceKey))
         .handeToast($toast)
-        .navigationTitle(Strings.roomLabel(room))
+        .navigationTitle(model.personNames.roomLabel(room))   // #1077 v1.1: 노드 개인방은 주인이 정한 봇 이름
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             // 오너 2026-11-19: 바 가운데에는 방 이름 한 줄만(자리 요약 줄 「●●● 가족 · ● 불지기」는 없앴다 — 대화 칸을 위까지).
             // 제목 칸이 길면 UIKit 이 칸을 옆으로 밀어 방 이름이 화면 가운데에서 벗어난다. 꺼진 자리·연결 중은 작성창 자리 안내·경고 배너가 알린다.
             // 입력 중(#562 「타닥타닥…」)은 리디자인 4차 1a(#954 ⑥)부터 머리글이 아니라 타임라인 맨 아래 활동 줄(「쩡이 입력 중」)에 있다.
             ToolbarItem(placement: .principal) {
-                Text(Strings.roomLabel(room)).font(.headline).foregroundStyle(p.ink).lineLimit(1)
+                Text(model.personNames.roomLabel(room)).font(.headline).foregroundStyle(p.ink).lineLimit(1)
             }
             // 오너 2026-11-19: 우측 아이콘(💬 · 🔔 · 초대)은 **한 항목 안의 좁은 HStack** — 따로 둔 ToolbarItem 셋은 시스템 간격이 넓어
             // 오른쪽이 길어지고, 그만큼 제목(방 이름)이 가운데에서 밀렸다. 칸 규격은 `Hande.toolbarIconWidth`·`toolbarIconSpacing`(목록과 같음).
@@ -1500,7 +1500,8 @@ struct MessageRow: View {
     }
 
     @ViewBuilder private var agentRow: some View {
-        let name = AgentRoster.displayName(device: message.senderDevice, names: Strings.agentNames)
+        // #1077 v1.1: 주인이 정한 봇 이름(주인 표에 있는 봇만) → 노드 닉네임 — 말풍선 이름줄과 같은 `PersonNames`.
+        let name = names.participant(device: message.senderDevice)
         if let request = AgentApproval.request(in: message.body) {
             ApprovalCard(name: name, request: request, state: approval ?? .closed, enabled: canAnswer, time: time) { allow in
                 decide(request.number, allow)
