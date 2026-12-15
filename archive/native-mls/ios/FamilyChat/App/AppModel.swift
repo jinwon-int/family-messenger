@@ -672,24 +672,78 @@ final class AppModel: ObservableObject {
         let device = deviceId
         let previous = transport
         try await serial.run {
-            // #389: 옛 서명키로 만든 로비 키를 먼저 거둔다 — 남겨 두면 초대한 쪽은 "초대됨"인데 새 신원은 그 Welcome 을 열 수 없다(TTL 30일).
-            // 최선 노력: 오프라인·세션 만료·로비 없는 릴레이(404)여도 리셋은 계속한다(남은 키는 TTL 로 사라진다).
-            if let previous, !device.isEmpty { _ = try? await previous.deleteLobbyKeyPackages(device: device) }
-            await self.push.unregister(device: device, transport: previous)
-            self.pushStatus = self.push.status
-            if let actor = self.deps.actorStore.actor { self.deps.actorStore.save(actor) }
-            self.credential = nil
-            self.transport = nil
-            // #574: 옛 기기 ID 의 초대 대기열·후보·체인 보기도 버린다(새 ID 는 새 대기열).
-            self.deps.siblingQueue.save(SiblingInviteQueue(), device: device)
-            self.deps.siblingRescan.save(SiblingRescan.State(), device: device)
-            self.discardRuntimeState()
-            try self.deps.wipe.storage()
-            self.localPrefs.clearDrafts()
-            AttachmentSizeMemory.shared.clear()   // #647: 잰 사진 크기(blob·방 키)도 대화 기록과 함께
-            self.deps.wipe.identity()
-            self.deviceId = ""; self.fingerprint = ""
-            self.lastError = nil
+            try await self.discardDeviceLocked(device: device, previous: previous, keepActor: true)
+            self.phase = .starting
+            await self.bootstrap()
+        }
+    }
+
+    /// 「이 기기 지우기」·「이름 다시 입력」(#1031 B) 공통 ①~⑤ — `serial` 안에서만 부른다. `keepActor` 면 이름을 명시 저장하고(②),
+    /// 아니면 기기 ID 를 지운 **뒤에** 이름도 지운다(저장소 삭제가 실패하면 이름은 그대로 — 기기 ID 에서 다시 읽힌다).
+    private func discardDeviceLocked(device: DeviceID, previous: RelayTransport?, keepActor: Bool) async throws {
+        // #389: 옛 서명키로 만든 로비 키를 먼저 거둔다 — 남겨 두면 초대한 쪽은 "초대됨"인데 새 신원은 그 Welcome 을 열 수 없다(TTL 30일).
+        // 최선 노력: 오프라인·세션 만료·로비 없는 릴레이(404)여도 리셋은 계속한다(남은 키는 TTL 로 사라진다).
+        if let previous, !device.isEmpty { _ = try? await previous.deleteLobbyKeyPackages(device: device) }
+        await push.unregister(device: device, transport: previous)
+        pushStatus = push.status
+        if keepActor, let actor = deps.actorStore.actor { deps.actorStore.save(actor) }
+        credential = nil
+        transport = nil
+        // #574: 옛 기기 ID 의 초대 대기열·후보·체인 보기도 버린다(새 ID 는 새 대기열).
+        deps.siblingQueue.save(SiblingInviteQueue(), device: device)
+        deps.siblingRescan.save(SiblingRescan.State(), device: device)
+        discardRuntimeState()
+        try deps.wipe.storage()
+        localPrefs.clearDrafts()
+        AttachmentSizeMemory.shared.clear()   // #647: 잰 사진 크기(blob·방 키)도 대화 기록과 함께
+        deps.wipe.identity()
+        if !keepActor { deps.actorStore.clear() }
+        deviceId = ""; fingerprint = ""
+        lastError = nil
+    }
+
+    // MARK: - 등록 전 「이름 다시 입력」(#1031 B, 웹 #1021·#1023)
+
+    enum RechooseError: Error, Equatable {
+        /// 이 기기가 체인에 있거나(활성·폐기) 확인할 수 없다(`/v2/me` 실패·옛 릴레이·409·로그인 없음) — 아무것도 지우지 않았다.
+        case unavailable
+    }
+
+    /// 등록 대기 화면에 「이름 다시 입력」을 보일까 — 체인에 오른 적 없다고 확인된 기기만(`SelfService.canRechooseActor`).
+    var canRechooseActor: Bool {
+        phase == .needsEnrollment && SelfService.canRechooseActor(me, device: deviceId, mode: enrollment.mode)
+    }
+
+    /// 등록 전 기기의 이름(actor) 다시 고르기. 「이 기기 지우기」는 이름을 남기므로(②, 웹과 같은 설계) 이름을 잘못 넣으면 앱을 지웠다 다시
+    /// 설치해야 했다. 누르는 순간 `/v2/me` 를 새로 받아 다시 판정하고(그 사이 승인됐을 수 있다), 받지 못하거나 체인에 기록이 있으면 하지 않는다
+    /// (`RechooseError.unavailable`). 하면 「이 기기 지우기」의 ①~⑤ 에 더해 이름까지 지우고 이름 화면(`.needsActor`)으로 간다.
+    /// 로그인은 남긴다 — 같은 사람·같은 계정이고(웹도 로그인 쿠키는 그대로), 이름을 고르면 저장된 세션으로 바로 등록 화면이 된다.
+    /// 릴레이에는 아무것도 보내지 않는다(로비 키 거둠·푸시 해제는 「이 기기 지우기」와 같은 최선 노력) — 우편함의 옛 후보는 TTL(10분)로 사라진다.
+    /// 체인에 오른 기기의 「이 기기 지우기」(같은 이름, 새 ID — #290 ID 재사용 금지)는 바꾸지 않는다.
+    func rechooseActor() async throws {
+        guard phase == .needsEnrollment else { throw RechooseError.unavailable }
+        let device = deviceId
+        try await serial.run {
+            guard self.phase == .needsEnrollment, self.deviceId == device, let transport = self.transport else { throw RechooseError.unavailable }
+            let info: MeResponse
+            do {
+                info = try await transport.me()
+            } catch {
+                self.record("rechoose: /v2/me failed (\(Self.brief(error))) — not done")
+                throw RechooseError.unavailable
+            }
+            if info != self.me { self.me = info }
+            guard SelfService.canRechooseActor(info, device: device, mode: self.enrollment.mode) else {
+                self.record("rechoose: this device is on the chain or the relay cannot tell — not done")
+                throw RechooseError.unavailable
+            }
+            let session = self.credential
+            do {
+                // ③ 이 세션 자격증명을 지운다(didSet → Keychain 삭제) — 같은 사람이므로 성공·실패와 무관하게 저장소에는 되돌린다.
+                // 이름을 고르면 `bootstrap` 이 저장된 세션을 읽어 로그인한다(앱을 다시 연 것과 같은 길).
+                defer { if let session { try? self.deps.credentials.save(session) } }
+                try await self.discardDeviceLocked(device: device, previous: transport, keepActor: false)
+            }
             self.phase = .starting
             await self.bootstrap()
         }

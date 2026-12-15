@@ -55,6 +55,19 @@ final class OnboardingDesignTests: XCTestCase {
         XCTAssertFalse(Strings.actorInvalid.isEmpty, "모델이 쓰는 옛 문구는 유지")
     }
 
+    /// #1031 B: 이름 화면 안내가 실제 동작과 맞는다(등록 전 「이름 다시 입력」, 등록 뒤에는 「이 기기 지우기」도 이름을 남김) — 웹 #1023 과 같은 뜻.
+    func testActorDetailAndRechooseCopyMatchTheBehaviour() {
+        XCTAssertTrue(Strings.actorStepDetail.contains("「\(Strings.rechooseButton)」"))
+        XCTAssertTrue(Strings.actorStepDetail.contains("이름은 그대로"))
+        XCTAssertFalse(Strings.actorStepDetail.contains("앱을 지우고"), "앱을 지웠다 다시 설치할 필요가 없어졌다")
+        XCTAssertEqual(Strings.rechooseButton, "이름 다시 입력")
+        let warning = Strings.rechooseWarning("mother")
+        XCTAssertTrue(warning.contains("지금 이름(mother)"))
+        XCTAssertTrue(warning.contains("잃는 대화가 없습니다"))
+        XCTAssertTrue(warning.contains("새 등록 정보를 다시 전달"))
+        XCTAssertFalse(Strings.rechooseUnavailable.contains("\n"))
+    }
+
     /// 등록 대기 문구에서 기술값(403 device_subject_mismatch)은 빠지고 진단 토큰으로만 남는다. 형제 기기 모드는 만료 시각(HH:mm)만.
     func testEnrollWaitingCopyHasNoTechnicalToken() {
         XCTAssertFalse(Strings.enrollWaitingOperator.contains("403"))

@@ -32,7 +32,8 @@ extension Strings {
     static let actorStepLabel = "운영자가 정해 준 영문 이름"
     static let actorStepPlaceholder = "영문 이름"
     static let actorStepHint = "한 번 정하면 바꿀 수 없어요."
-    static let actorStepDetail = "영문 소문자로 시작, 소문자·숫자 2~16자(예: mom, dad, jiyu). 이 기기 ID가 이 이름으로 만들어집니다. 바꾸려면 앱을 지우고 새 기기로 다시 등록합니다."
+    /// #1031 B: 웹 `onboarding.actorDetail`(#1023)과 같은 뜻 — iOS 는 이름 다음이 로그인이라 「다음 화면」 대신 「등록 화면」.
+    static let actorStepDetail = "영문 소문자로 시작, 소문자·숫자 2~16자(예: mom, dad, jiyu). 이 기기 ID가 이 이름으로 만들어집니다. 잘못 넣었으면 등록되기 전까지는 등록 화면의 「이름 다시 입력」으로 고칠 수 있습니다. 등록된 뒤에는 바꿀 수 없습니다(「이 기기 지우기」를 해도 이름은 그대로입니다)."
     /// 형식 오류 — 모델 값은 `Strings.actorInvalid` 그대로, 화면에는 이 한 줄.
     static let actorStepInvalid = "영문 소문자·숫자 2~16자로 써 주세요"
 
@@ -47,6 +48,20 @@ extension Strings {
     static func enrollWaitingSiblingUntil(_ at: Date) -> String { "\(enrollWaitingSibling) · \(clockLabel(at))까지" }
     /// 옛 대기 문구의 기술값 — 화면에는 내지 않는다(진단 기록 몫).
     static let enrollDiagnosticToken = "403 device_subject_mismatch"
+    // #1031 B: 등록 전 「이름 다시 입력」(웹 #1021 `strings.rechoose`와 같은 뜻) — 체인에 오른 적 없는 기기의 등록 화면에만.
+    // 「이 기기 지우기」와 달리 이름까지 지운다.
+    static let rechooseButton = "이름 다시 입력"
+    static let rechooseTitle = "이름 다시 입력"
+    static func rechooseWarning(_ actor: String) -> String {
+        """
+        지금 이름(\(actor))을 지우고 이름 입력 화면으로 돌아갑니다.
+        • 이 기기는 아직 등록되지 않아 잃는 대화가 없습니다.
+        • 기기 ID 와 지문이 새로 만들어집니다. 운영자에게 등록 정보를 이미 보냈다면 새 등록 정보를 다시 전달하세요.
+        계속할까요?
+        """
+    }
+    static let rechooseConfirm = "지우고 이름 다시 입력"
+    static let rechooseUnavailable = "지금은 이름을 다시 입력할 수 없습니다 — 이 기기가 이미 등록됐거나 등록 여부를 확인하지 못했습니다. 잠시 뒤 다시 시도하세요."
     /// 키 생성 중(용어표: 키 생성 중 = 불을 피우는 중…).
     static let kindlingTitle = "불을 피우는 중…"
     static let kindlingBody = "암호 키를 만들고 있어요"

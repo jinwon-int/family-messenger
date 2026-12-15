@@ -27,6 +27,12 @@ Core `SVGPathData` 가 호 `A/a`·매끈한 3차 `S/s` 를 베지어로 읽는�
 (형제 기기가 보낸 로비 Welcome 은 가족 기기도 자동 수락). 설정 → 「내 기기」가 체인의 내 기기와 등록 기기(registrar) 부여/해제(`sign_roles`)를
 보인다. 판정은 `FamilyMLSCore/Sync/SelfService.swift`(웹 `self-service.js` 와 동일), 와이어는 CONTRACTS.md §2.3.
 
+이름을 잘못 넣었을 때(#1031 B, 웹 #1021·#1023과 같은 설계): 「이 기기 지우기」는 이름(actor)을 남기고 새 기기 ID 만 만든다(`wipeDevice` ②).
+그래서 등록 대기 화면에 **「이름 다시 입력」**을 둔다 — 이 기기 ID 가 체인에 오른 적이 없다고 `/v2/me` 로 확인될 때만(`SelfService.canRechooseActor`:
+`devices` 가 있고 이 기기 기록이 없고 409 `idTaken` 이 아님). 누르면 확인 창 → `/v2/me` 를 다시 받아 판정 → 「이 기기 지우기」와 같은 정리에 더해
+이름까지 지우고 이름 화면으로(`AppModel.rechooseActor`). 로그인 세션은 남겨 이름을 고르면 바로 등록 화면이 된다. 체인에 오른 기기·폐기·409·
+`devices` 를 주지 않는 옛 릴레이에서는 링크가 없다.
+
 ## 온보딩 — 서버 선택(#584 PR 2, 2026-10-29)
 
 한데 iOS 는 App Store 공개 앱을 전제로 한다(Element 의 홈서버 선택과 같은 구조). 릴레이 주소는 더 이상 빌드 시점 상수가 아니다.
