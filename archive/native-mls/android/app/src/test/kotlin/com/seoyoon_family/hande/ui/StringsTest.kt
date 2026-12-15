@@ -9,7 +9,9 @@ import com.seoyoon_family.hande.core.Nicknames
 import com.seoyoon_family.hande.core.RoomBoard
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class StringsTest {
     @Test fun candidateTimesShowOnlyWhatIsKnown() {
@@ -206,5 +208,19 @@ class StringsTest {
         assertEquals("접기", Strings.reportCollapse)
         assertEquals("펼치기", Strings.reportExpand)
         assertEquals("코드 5줄", Strings.reportCode(5))
+    }
+
+    /** #1031 B: 이름 안내가 실제 동작과 맞고(등록 전 「이름 다시 입력」), 확인 창은 웹 `strings.rechoose` · iOS 와 같은 문장. */
+    @Test fun actorDetailAndRechooseCopyMatchTheBehaviour() {
+        assertTrue(Strings.actorStepDetail.contains("「${Strings.rechooseButton}」"))
+        assertTrue(Strings.actorStepDetail.contains("「이 기기 지우기」로 지우고 새 기기로 다시 등록"), "Android 의 지우기는 이름까지 지운다")
+        assertFalse(Strings.actorStepDetail.contains("앱을 지우고"))
+        assertEquals("이름 다시 입력", Strings.rechooseButton)
+        assertEquals(
+            "지금 이름(mother)을 지우고 이름 입력 화면으로 돌아갑니다.\n• 이 기기는 아직 등록되지 않아 잃는 대화가 없습니다.\n" +
+                "• 기기 ID 와 지문이 새로 만들어집니다. 운영자에게 등록 정보를 이미 보냈다면 새 등록 정보를 다시 전달하세요.\n계속할까요?",
+            Strings.rechooseDialogBody("mother"),
+        )
+        assertFalse(Strings.rechooseUnavailable.contains("\n"))
     }
 }

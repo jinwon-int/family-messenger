@@ -111,6 +111,25 @@ class SelfServiceTest {
         assertEquals(SelfService.EnrollMode.OPERATOR, SelfService.enrollModeFrom(500, "device_policy_unavailable"))
     }
 
+    /** #1031 B: 웹 `canRechooseActor`(#1021, self-service.test.mjs) · iOS 와 같은 사례 — 체인에 오른 적 없다고 확인된 기기만. */
+    @Test fun canRechooseActorOnlyWhenTheChainHasNoRecordOfThisDevice() {
+        val mine = "mother-android-111111"
+        // 같은 사람의 다른 기기만 체인에 있다(이름을 잘못 넣어 승인 카드가 뜨지 않는 경우)
+        assertTrue(SelfService.canRechooseActor(me(dev("mom-iphone-aaaaaa")), mine, SelfService.EnrollMode.SIBLING))
+        assertTrue(SelfService.canRechooseActor(me(dev("mom-iphone-aaaaaa")), mine, SelfService.EnrollMode.OPERATOR))
+        // 이 기기 기록이 체인에 있으면 상태와 무관하게 안 된다
+        assertFalse(SelfService.canRechooseActor(me(dev(mine)), mine, SelfService.EnrollMode.OPERATOR))
+        assertFalse(SelfService.canRechooseActor(me(dev("mom-iphone-aaaaaa"), dev(mine, status = "revoked")), mine, SelfService.EnrollMode.OPERATOR))
+        // 409(ID_TAKEN)는 기록이 안 보여도 안 된다(다른 주체의 같은 ID 일 수 있다)
+        assertFalse(SelfService.canRechooseActor(me(dev("mom-iphone-aaaaaa")), mine, SelfService.EnrollMode.ID_TAKEN))
+        // 옛 릴레이(revision 없음) · /v2/me 없음(null) · 기기 ID 없음 — 확인할 수 없으면 닫는다
+        assertFalse(SelfService.canRechooseActor(me(dev("mom-iphone-aaaaaa"), revision = null), mine, SelfService.EnrollMode.SIBLING))
+        assertFalse(SelfService.canRechooseActor(null, mine, SelfService.EnrollMode.OPERATOR))
+        assertFalse(SelfService.canRechooseActor(me(dev("mom-iphone-aaaaaa")), "", SelfService.EnrollMode.SIBLING))
+        // 서버는 빈 devices 를 생략한다(웹·iOS 는 목록 없음 = false) — 코어가 빈 목록으로 읽어도 같은 답
+        assertFalse(SelfService.canRechooseActor(me(), mine, SelfService.EnrollMode.OPERATOR))
+    }
+
     @Test fun repostFiveMinutesBeforeExpiry() {
         assertEquals(600_000L - 300_000L, SelfService.nextPostAt(600_000L, 10L))
         assertEquals(10L + 300_000L, SelfService.nextPostAt(null, 10L))
