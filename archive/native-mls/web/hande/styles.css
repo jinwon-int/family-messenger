@@ -353,6 +353,178 @@ html[data-theme="day"] {
   --bubble-failed-line: #A8321C;
   --bubble-failed-w: 2px;
 }
+
+/* ---------- office — 사무용 업무 화면(표·목록 중심) 느낌의 밝은 테마, 웹 전용 ----------
+ * 낮불과 같은 토큰을 전부 선언한다(tests/office-theme.test.mjs 가 짝을 검사). 「시스템 따라가기」 대상이 아니라 설정에서 고를 때만 켜진다.
+ * 흰 바탕 · 회색 목록(#DCDCDC) · 파란 목록 머리 상자(#1C75BC) · 남색 주 버튼(#004B8F) · 1px 연한 선 · 각진 말풍선 · 그림자 없음. */
+html[data-theme="office"] {
+  color-scheme: light;
+  --bg: #FFFFFF;
+  --bg-glow: none;
+  --bg-image: none;
+  --surface: #FFFFFF;
+  --surface-2: #F1F3F5;
+  --surface-solid: #FFFFFF;
+  --text: #333333;
+  --text-2: #5B5A5A;
+  --text-3: #767676;
+  --line: #EAEAEA;
+  --line-strong: #C7C7C7;
+  --line-w: 1px;
+  --ember: #1C75BC;
+  --ember-deep: #004B8F;
+  --on-ember: #FFFFFF;
+  --brand: #004B8F;
+  --brand-strong: #003A70;
+  --brand-soft: #F1F8FF;
+  --brand-text: #005DAB;
+  --on-brand: #FFFFFF;
+  --person: #333333;
+  --cream: #333333;
+  --agent: #005DAB;
+  --agent-text: #005DAB;
+  --agent-soft: #FFFFFF;
+  --agent-fill: #FFFFFF;
+  --agent-stroke: #7BB7EA;
+  --agent-border-style: dashed;
+  --agent-dot-radius: 1px;
+  --agent-dot-rotate: 45deg;
+  --warn: #E00000;
+  --warn-soft: #FFFFFF;
+  --danger: #E00000;
+  --danger-soft: #FFFFFF;
+  --ash: #767676;
+  --ash-soft: #FFFFFF;
+  --focus: #1C75BC;
+  --focus-ring: 0 0 0 2px #1C75BC;
+  --input-focus-line: #1C75BC;
+  --button-line: #C7C7C7;
+  --bubble-me: #F1F8FF;
+  --bubble-me-text: #333333;
+  --bubble-me-line: #CFE3F7;
+  --ok: #1C75BC;
+  --ok-soft: #FFFFFF;
+  --unread: #1C75BC;
+  --on-unread: #FFFFFF;
+  --backdrop: rgba(0, 0, 0, 0.35);
+  --backdrop-blur: none;
+  --card-blur: none;
+  --code-bg: #F1F3F5;
+  --fingerprint-color: #333333;
+  --wordmark-color: #005DAB;
+  --wordmark-glow: none;
+  --room-bright-bg: #FFFFFF;
+  --room-bright-line: #C7C7C7;
+  --room-current-line: #1C75BC;
+  --invite-line: #1C75BC;
+  --pane-list-bg: #DCDCDC;
+  --dot-glow: none;
+  --ls-fg: #333333;
+  --ls-accent: #1C75BC;
+  --ls-bg: #FFFFFF;
+  --shadow-1: none;
+  --shadow-2: 0 2px 8px rgba(0, 0, 0, 0.15);
+  --ember-shadow: none;
+  --ember-fill: #FFFFFF;
+  --ember-fill-2: #F1F8FF;
+  --ember-line: #1C75BC;
+  --warn-fill: #FFFFFF;
+  --warn-fill-2: #FFFFFF;
+  --warn-line: #E00000;
+  --warn-line-2: #E00000;
+  --warn-text: #E00000;
+  --step-off: #DCDCDC;
+  --pill-bg: #FFFFFF;
+  --disabled-fg: #999999;
+  --cream-face: #FFFFFF;
+  --on-cream: #333333;
+  --log: #767676;
+  --ic-ember: #1C75BC;
+  --ic-ember-deep: #004B8F;
+  --ic-unlit: 1;
+  --ic-seat-circle: none;
+  --ic-seat-diamond: inline;
+  --fire-bg: transparent;
+  --fire-line: #1C75BC;
+  --fire-out-bg: transparent;
+  --fire-out-line: #999999;
+  --room-out-opacity: 1;
+  --room-out-line: #C7C7C7;
+  --room-out-style: dashed;
+  --room-out-text: #767676;
+  --unread-dot: none;
+  --unread-pill: inline-flex;
+  --tool-bg: #FFFFFF;
+  --tool-line: #C7C7C7;
+  --bell-dot: #E00000;
+  --bell-dot-ring: #FFFFFF;
+  --tick-bg: #1C75BC;
+  --tick-fg: #FFFFFF;
+  --tick-line: #1C75BC;
+  --tick-row-bg: #F1F8FF;
+  --tick-row-weight: 700;
+  --btn-primary-weight: 600;
+  --btn-disabled-style: solid;
+  --btn-disabled-line: #C7C7C7;
+  --btn-primary-disabled-bg: #F1F3F5;
+  --btn-secondary-disabled-bg: #F1F3F5;
+  --btn-secondary-disabled-line: #C7C7C7;
+  --btn-cream-disabled-bg: #F1F3F5;
+  --press: #E8EEF5;
+  --btn-danger-bg: #FFFFFF;
+  --btn-danger-line: #E00000;
+  --btn-danger-w: 1px;
+  --btn-danger-fg: #E00000;
+  --btn-danger-press-bg: #E00000;
+  --btn-danger-press-line: #E00000;
+  --btn-danger-press-fg: #FFFFFF;
+  --btn-danger-disabled-line: #C7C7C7;
+  --btn-danger-disabled-fg: #999999;
+  --cream-press: #E8EEF5;
+  --cream-line-w: 1px;
+  --input-focus-w: 2px;
+  --input-error-w: 2px;
+  --warn-box-w: 1px;
+  --warn-dot-size: 8px;
+  --warn-dot-radius: 50%;
+  --chip-on-bg: #1C75BC;
+  --chip-on-fg: #FFFFFF;
+  --chip-check: inline;
+  --link-underline: underline;
+  --section-weight: 700;
+  --danger-zone-w: 1px;
+  --danger-zone-bg: #FFFFFF;
+  --toast-bg: #333333;
+  --toast-fg: #FFFFFF;
+  --toast-line: transparent;
+  --banner-w: 1px;
+  --bubble-queued-bg: #FFFFFF;
+  --bubble-queued-fg: #5B5A5A;
+  --bubble-queued-line: #C7C7C7;
+  --bubble-queued-opacity: 1;
+  --bubble-failed-bg: #FFFFFF;
+  --bubble-failed-fg: #333333;
+  --bubble-failed-line: #E00000;
+  --bubble-failed-w: 1px;
+  --bubble-radius: 4px;
+  --bubble-tail: 4px;
+  --radius-s: 2px;
+  --radius: 3px;
+  --radius-l: 4px;
+}
+
+/* office: 대화 목록 = 회색 메뉴판 위 평평한 줄(카드 · 둥근 모서리 없음, 줄 사이 구분선),
+ * 선택된 대화방 = 연한 파랑 바탕 + 왼쪽 파란 선, 목록 머리 = 파란 상자에 흰 글자(로고 · 부제 · 도구 버튼),
+ * 입력창 · 보내기 · 아이콘 버튼은 각지게. 선택자 우선순위가 기본 규칙보다 높아 위치와 상관없이 이긴다. */
+html[data-theme="office"] ul.rooms { gap: 0; }
+html[data-theme="office"] .room-item { background: transparent; border-width: 0 0 1px; border-style: solid; border-color: #CDD2D9; border-radius: 0; box-shadow: none; }
+html[data-theme="office"] .room-item:hover { background: #E8EBEF; }
+html[data-theme="office"] .room-item[aria-current="true"] { background: var(--brand-soft); border-color: #CDD2D9; box-shadow: inset 3px 0 0 0 var(--room-current-line); }
+html[data-theme="office"] .room-item:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--room-current-line); }
+html[data-theme="office"] .pane-list .appbar { background: #1C75BC; color: #FFFFFF; }
+html[data-theme="office"] .pane-list .appbar .wordmark, html[data-theme="office"] .pane-list .appbar .subtitle { color: #FFFFFF; }
+html[data-theme="office"] .pane-list .appbar .tool { background: transparent; border-color: rgba(255, 255, 255, 0.7); color: #FFFFFF; border-radius: 2px; }
+html[data-theme="office"] button.icon, html[data-theme="office"] .composer button.primary, html[data-theme="office"] .composer textarea { border-radius: 2px; }
 @media (prefers-color-scheme: light) {
   html[data-theme="auto"] {
     color-scheme: light;

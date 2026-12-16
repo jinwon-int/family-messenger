@@ -1987,12 +1987,12 @@ export function openNotifySheet(root, { invites = [], candidates = [], notes = [
 }
 
 /**
- * 설정 「화면」(한데 디자인 1차 → 2차-A 칩 탭): 밤 · 낮불 · 시스템 — 라디오를 칩 탭(높이 36·반경 10)으로 입힌다. 고르면 바로 적용(theme.js).
- * testid theme-row · theme-night/day/auto 는 그대로. 아래 힌트는 고른 테마 설명 한 줄.
+ * 설정 「화면」(한데 디자인 1차 → 2차-A 칩 탭): 밤 · 낮불 · office · 시스템 — 라디오를 칩 탭(높이 36·반경 10)으로 입힌다. 고르면 바로 적용(theme.js).
+ * testid theme-row · theme-night/day/office/auto. 아래 힌트는 고른 테마 설명 한 줄.
  */
 function themeRow(theme, onTheme) {
   const t = strings.settings2;
-  const options = [['night', t.themeChipNight, t.themeNightHint], ['day', t.themeChipDay, t.themeDayHint], ['auto', t.themeChipAuto, t.themeAutoHint]];
+  const options = [['night', t.themeChipNight, t.themeNightHint], ['day', t.themeChipDay, t.themeDayHint], ['office', t.themeChipOffice, t.themeOfficeHint], ['auto', t.themeChipAuto, t.themeAutoHint]];
   const hint = el('p', { class: 'hint theme-hint' }, options.find(([value]) => value === theme)?.[2] ?? t.themeNightHint);
   return el('fieldset', { class: 'theme-row', 'data-testid': 'theme-row' },
     el('legend', { class: 'visually-hidden' }, strings.settings.theme),
