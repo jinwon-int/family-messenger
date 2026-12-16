@@ -419,9 +419,9 @@ html[data-theme="office"] {
   --invite-line: #1C75BC;
   --pane-list-bg: #DCDCDC;
   --dot-glow: none;
-  --ls-fg: #333333;
-  --ls-accent: #1C75BC;
-  --ls-bg: #FFFFFF;
+  --ls-fg: #333333; --ls-fg-2: #5B5A5A; --ls-fg-3: #767676;
+  --ls-accent: #1C75BC; --ls-accent-text: #005DAB; --ls-chip: #F1F3F5; --ls-chip-line: #C7C7C7;
+  --ls-bg: #FFFFFF; --ls-line: #C7C7C7; --ls-hover: #E8EBEF; --ls-toggle-bg: #FFFFFF;
   --shadow-1: none;
   --shadow-2: 0 2px 8px rgba(0, 0, 0, 0.15);
   --ember-shadow: none;
