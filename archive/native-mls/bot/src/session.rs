@@ -124,10 +124,39 @@ impl Mode {
 /// A commit this device POSTed and has not yet seen echoed back (#372 P2):
 /// the own echo is where `merge_pending` happens; an invite then sends its
 /// Welcome to `targets` at the new epoch.
+///
+/// #1047 A: it is on disk (`StateEnvelope::pending`) together with the group
+/// state that holds the pending commit, written before the commit leaves
+/// (ios-ffi `PendingInvite`, same rule): a restart between the POST and the
+/// echo still merges the commit and sends the Welcome. `seq` 0 = stopped
+/// before the relay answered the POST. After the merge it stays until its
+/// Welcome is posted (the group then no longer holds a pending commit).
 struct PendingCommit {
     seq: i64,
     welcome: Option<Vec<u8>>,
     targets: Vec<String>,
+}
+
+/// `PendingCommit` in the state file (#1047 A); the Welcome as base64.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct PendingOnDisk {
+    seq: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    welcome: Option<String>,
+    targets: Vec<String>,
+}
+
+impl PendingOnDisk {
+    fn of(pending: &PendingCommit) -> PendingOnDisk {
+        PendingOnDisk { seq: pending.seq, welcome: pending.welcome.as_deref().map(native_mls_host::b64::encode), targets: pending.targets.clone() }
+    }
+    fn load(self) -> Result<PendingCommit, BotError> {
+        let welcome = match self.welcome {
+            Some(text) => Some(native_mls_host::b64::decode(&text).map_err(|_| BotError::Local("state file corrupt"))?),
+            None => None,
+        };
+        Ok(PendingCommit { seq: self.seq, welcome, targets: self.targets })
+    }
 }
 
 /// On-disk envelope around the facade's `export_state` snapshot (M5 후속):
@@ -146,6 +175,11 @@ struct StateEnvelope {
     echoes: u64,
     /// `Device::export_state` JSON (identity-bound inside).
     state: serde_json::Value,
+    /// #1047 A: the own commit in flight (`PendingCommit`). Absent in files
+    /// written before it; a binary before it ignores the field (and loses the
+    /// Welcome on a restart, as it always did).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pending: Option<PendingOnDisk>,
 }
 
 const STATE_VERSION: u32 = 1;
@@ -157,6 +191,14 @@ const STATE_VERSION: u32 = 1;
 fn load_state(
     path: Option<&Path>, room: &str, device: &str,
 ) -> Result<Option<(Device, i64, i64, bool, u64)>, BotError> {
+    Ok(load_state_pending(path, room, device)?.map(|(dev, cursor, epoch, joined, echoes, _)| (dev, cursor, epoch, joined, echoes)))
+}
+
+/// `load_state` plus the own commit in flight (#1047 A — the steward's rooms).
+#[allow(clippy::type_complexity)]
+fn load_state_pending(
+    path: Option<&Path>, room: &str, device: &str,
+) -> Result<Option<(Device, i64, i64, bool, u64, Option<PendingCommit>)>, BotError> {
     let Some(path) = path else { return Ok(None) };
     let mut raw = match std::fs::read(path) {
         Ok(raw) => raw,
@@ -176,7 +218,8 @@ fn load_state(
     raw.zeroize();
     state.zeroize();
     let dev = imported.map_err(|_| BotError::Local("state import rejected"))?;
-    Ok(Some((dev, env.cursor, env.epoch, env.joined, env.echoes)))
+    let pending = env.pending.map(PendingOnDisk::load).transpose()?;
+    Ok(Some((dev, env.cursor, env.epoch, env.joined, env.echoes, pending)))
 }
 
 /// Atomic, durable write: the temp file is created 0600 from the start (no
@@ -186,6 +229,15 @@ fn load_state(
 fn persist_state(
     path: &Path, room: &str, device: &str, dev: &mut Device,
     cursor: i64, epoch: i64, joined: bool, echoes: u64,
+) -> Result<(), BotError> {
+    persist_state_pending(path, room, device, dev, cursor, epoch, joined, echoes, None)
+}
+
+/// `persist_state` with the own commit in flight (#1047 A, `flush`).
+#[allow(clippy::too_many_arguments)]
+fn persist_state_pending(
+    path: &Path, room: &str, device: &str, dev: &mut Device,
+    cursor: i64, epoch: i64, joined: bool, echoes: u64, pending: Option<&PendingCommit>,
 ) -> Result<(), BotError> {
     let mut bytes = dev.export_state(device).map_err(|_| BotError::Local("state export rejected"))?;
     let env = StateEnvelope {
@@ -197,6 +249,7 @@ fn persist_state(
         joined,
         echoes,
         state: serde_json::from_slice(&bytes).map_err(|_| BotError::Local("state export json"))?,
+        pending: pending.map(PendingOnDisk::of),
     };
     let mut raw = serde_json::to_vec(&env).map_err(|_| BotError::Local("state envelope json"))?;
     bytes.zeroize();
@@ -303,8 +356,8 @@ struct Ctx<'a> {
 /// room never holds group state) and mark the cursor acknowledgeable.
 fn flush(ctx: &Ctx, state: &mut RoomState) -> Result<(), BotError> {
     if let Some(path) = state.state_path.clone() {
-        let RoomState { sync, device, echoes, .. } = state;
-        persist_state(&path, &sync.room, ctx.own, device, sync.cursor, sync.epoch, sync.joined, *echoes)?;
+        let RoomState { sync, device, echoes, pending, .. } = state;
+        persist_state_pending(&path, &sync.room, ctx.own, device, sync.cursor, sync.epoch, sync.joined, *echoes, pending.as_ref())?;
     }
     state.dirty = false;
     state.acked = state.cursor;
@@ -1168,6 +1221,21 @@ impl room::RoomHost for BotRoom<'_, '_> {
     /// applies the commit that moved the epoch), never for this one.
     fn after_page(&mut self) -> Result<(), BotError> {
         let state = &mut *self.state;
+        // #1047 A: an own commit on record that the group no longer holds
+        // pending. Its echo is behind the cursor → it merged and a restart cut
+        // the Welcome off: send it now. Otherwise it never reached the relay
+        // and a foreign commit took the epoch (OpenMLS drops the own pending
+        // commit on that merge): its Welcome must not go out.
+        if let Some(seq) = state.pending.as_ref().filter(|_| !state.device.has_pending()).map(|p| p.seq) {
+            if seq > 0 && state.cursor >= seq {
+                send_welcome(self.ctx, state, seq);
+            } else if let Some(dropped) = state.pending.take() {
+                state.dirty = true;
+                emit(&serde_json::json!({
+                    "event": "own_commit_dropped", "room": state.room, "seq": seq, "targets": dropped.targets,
+                }));
+            }
+        }
         let due = std::mem::take(&mut state.retry);
         for (plaintext, attempts, notice) in due {
             let notice = notice.as_deref();
@@ -2397,7 +2465,9 @@ fn typing_round(ctx: &Ctx, keepalive: &mut TypingKeepalive, want: Result<(&str, 
 /// The relay echoed a commit this device POSTed: merge it, move the epoch,
 /// and (for an invite) send the Welcome to its targets at the new epoch.
 fn own_commit_echo(ctx: &Ctx, state: &mut RoomState, ev: &StoredRow, pending: PendingCommit) -> Result<(), BotError> {
-    if ev.seq != pending.seq {
+    // #1047 A: seq 0 = a restart cut the POST's answer off; the first own
+    // commit past the persisted cursor is the one the group holds pending.
+    if ev.seq != pending.seq && !(pending.seq == 0 && state.device.has_pending()) {
         // Not the commit we are waiting for (a duplicate-detected replay or an
         // older own commit): keep waiting.
         state.pending = Some(pending);
@@ -2407,6 +2477,7 @@ fn own_commit_echo(ctx: &Ctx, state: &mut RoomState, ev: &StoredRow, pending: Pe
         Ok(()) => {}
         Err(()) => {
             emit(&serde_json::json!({ "event": "own_commit_merge_rejected", "room": state.room, "seq": ev.seq }));
+            state.dirty = true;   // #1047 A: the dropped pending commit leaves the state file too
             return Ok(());
         }
     }
@@ -2414,24 +2485,38 @@ fn own_commit_echo(ctx: &Ctx, state: &mut RoomState, ev: &StoredRow, pending: Pe
     state.dirty = true;
     emit(&serde_json::json!({ "event": "own_commit_merged", "room": state.room, "seq": ev.seq, "epoch": state.epoch }));
     // The merged group state must be on disk before any Welcome derived from
-    // it reaches a peer (same rule as echo encrypts).
-    flush(ctx, state)?;
-    if let Some(welcome) = pending.welcome {
-        let client_id = format!("{}-welcome-{}", ctx.own, ev.seq);
-        let post = EventPost {
-            device: ctx.own, client_id: &client_id, kind: "welcome", epoch: state.epoch, revision: None,
-            group_id: &state.room, targets: pending.targets.clone(), members: Vec::new(), bytes: welcome,
-        };
-        match ctx.client.post_event(&state.room, &post) {
-            Ok(resp) => emit(&serde_json::json!({
-                "event": "welcome_sent", "room": state.room, "seq": resp.seq, "targets": pending.targets, "epoch": state.epoch,
-            })),
-            Err(err) => emit(&serde_json::json!({
-                "event": "welcome_failed", "room": state.room, "targets": pending.targets, "error": err.to_string(),
-            })),
-        }
+    // it reaches a peer (same rule as echo encrypts) — and, until it is
+    // posted, the Welcome with it (#1047 A: `after_page` sends it after a
+    // restart in between).
+    if pending.welcome.is_some() {
+        state.pending = Some(PendingCommit { seq: ev.seq, ..pending });
     }
+    flush(ctx, state)?;
+    send_welcome(ctx, state, ev.seq);
     Ok(())
+}
+
+/// Post a merged invite's Welcome (`state.pending`) to its targets at the
+/// current epoch and forget it — sent or failed (logged, as before #1047 A).
+/// The client id is the commit's seq, so a repeat after a restart is the
+/// relay's duplicate, not a second Welcome.
+fn send_welcome(ctx: &Ctx, state: &mut RoomState, seq: i64) {
+    let Some(pending) = state.pending.take() else { return };
+    state.dirty = true;
+    let Some(welcome) = pending.welcome else { return };
+    let client_id = format!("{}-welcome-{}", ctx.own, seq);
+    let post = EventPost {
+        device: ctx.own, client_id: &client_id, kind: "welcome", epoch: state.epoch, revision: None,
+        group_id: &state.room, targets: pending.targets.clone(), members: Vec::new(), bytes: welcome,
+    };
+    match ctx.client.post_event(&state.room, &post) {
+        Ok(resp) => emit(&serde_json::json!({
+            "event": "welcome_sent", "room": state.room, "seq": resp.seq, "targets": pending.targets, "epoch": state.epoch,
+        })),
+        Err(err) => emit(&serde_json::json!({
+            "event": "welcome_failed", "room": state.room, "targets": pending.targets, "error": err.to_string(),
+        })),
+    }
 }
 
 /// On-disk envelope around `Device::export_identity` (signer only, no group).
@@ -2557,12 +2642,12 @@ fn rooms_on_disk(dir: &Path) -> Result<Vec<String>, BotError> {
 
 fn load_room(dir: &Path, room: &str, device: &str) -> Result<RoomState, BotError> {
     let path = room_state_path(dir, room);
-    let (dev, cursor, epoch, joined, echoes) = load_state(Some(&path), room, device)?
+    let (dev, cursor, epoch, joined, echoes, pending) = load_state_pending(Some(&path), room, device)?
         .ok_or(BotError::Local("room state file vanished"))?;
     let halted = refused_marker_path(&path).exists();
     Ok(RoomState {
         sync: RoomSync { room: room.to_string(), cursor, epoch, joined, joinable: true, dirty: false, acked: cursor, ack_sent: 0, ack_disabled: false, halted, ..RoomSync::default() },
-        echoes, retry: VecDeque::new(), device: dev, state_path: Some(path), mode: read_mode(dir, room), pending: None, recent: Recent::default(), debate: debate::Debate::default(), relay_missing: false, scanned: 0,
+        echoes, retry: VecDeque::new(), device: dev, state_path: Some(path), mode: read_mode(dir, room), pending, recent: Recent::default(), debate: debate::Debate::default(), relay_missing: false, scanned: 0,
     })
 }
 
@@ -2742,9 +2827,22 @@ impl Steward {
                     device: &own, client_id: &client_id, kind: "commit", epoch: state.epoch, revision: None,
                     group_id: &cmd.room, targets: Vec::new(), members, bytes: commit,
                 };
+                // #1047 A: the pending commit (in the group state) and its
+                // Welcome reach disk before the commit leaves — a restart
+                // anywhere after the POST merges it on the echo and still
+                // sends the Welcome (ios-ffi `invite`, persist-before-bytes-leave).
+                state.pending = Some(PendingCommit { seq: 0, welcome, targets: vec![cmd.arg.clone()] });
+                if let Err(err) = flush(ctx, state) {
+                    state.pending = None;
+                    let _ = state.device.clear_pending();
+                    return Err(err);
+                }
                 match ctx.client.post_event(&cmd.room, &post) {
                     Ok(resp) => {
-                        state.pending = Some(PendingCommit { seq: resp.seq, welcome, targets: vec![cmd.arg.clone()] });
+                        if let Some(pending) = state.pending.as_mut() {
+                            pending.seq = resp.seq;
+                        }
+                        flush(ctx, state)?;
                         let mut out = serde_json::json!({
                             "op": cmd.op, "room": cmd.room, "target": cmd.arg, "seq": resp.seq, "epoch": resp.epoch,
                             "members": expected.iter().map(|m| m.id.clone()).collect::<Vec<_>>(),
@@ -2754,7 +2852,10 @@ impl Steward {
                         Ok(out)
                     }
                     Err(err) => {
+                        // Not on the relay: drop the commit and its Welcome, on disk too.
                         let _ = state.device.clear_pending();
+                        state.pending = None;
+                        flush(ctx, state)?;
                         Err(err)
                     }
                 }
@@ -4451,6 +4552,155 @@ for line in sys.stdin:
         assert!(seen[2].starts_with("POST /v2/rooms/family/events"), "{}", seen[2]);
         assert_eq!(seen[3], "GET /v2/rooms/two/keypackages?device=owner-pc&consumer=bot-1 HTTP/1.1");
         assert_eq!(seen[4], "GET /v2/lobby/keypackages?device=owner-pc&consumer=bot-1&room=two HTTP/1.1");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// #1047 A: the steward is restarted after its invite commit was POSTed
+    /// and before it read the relay's echo of it. The new process has only the
+    /// files; on the echo it must still merge its own commit (or its group
+    /// stays an epoch behind the room for good) and send the Welcome — the
+    /// invite consumed the target's key package, so a lost Welcome strands it.
+    #[test]
+    fn steward_invite_survives_a_restart_before_its_commit_echo() {
+        let dir = temp_dir("steward-restart");
+        let identity = dir.join("identity.json");
+        write_identity(&identity, "bot-1", &Device::new("bot-1").unwrap_or_else(|_| panic!("device new"))).expect("identity");
+        let mut peer = Device::new("owner-pc").unwrap_or_else(|_| panic!("peer"));
+        let kp = peer.key_package().expect("peer key package");
+        let kp_body = serde_json::json!({"ref": api::ref_hex(&kp), "bytes": crate::b64::encode(&kp), "expires_at": 0}).to_string();
+        let echo = r#"{"seq":1,"device":"bot-1","client_id":"bot-1-invite-0","kind":"commit","epoch":0,"bytes":"AQID","sha256":"00","created_at":1}"#;
+        let (base, server) = canned_relay_raw(vec![
+            (200, kp_body),
+            (200, r#"{"seq":1,"epoch":0,"revision":1,"duplicate":false}"#.into()),            // invite commit
+            (200, format!(r#"{{"epoch":1,"revision":1,"events":[{echo}],"first_seq":1}}"#)),  // first poll after the restart
+            (200, r#"{"seq":2,"epoch":1,"revision":2,"duplicate":false}"#.into()),            // welcome
+        ]);
+        let client = Client::with_access(&base, api::Access::None);
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let steward = Steward { device: "bot-1".into(), rooms_dir: dir.clone(), identity_file: identity.clone(), multi_agent: false };
+        let mut rooms = Vec::new();
+        steward.execute(&ctx, &mut rooms, &Command { op: "create".into(), room: "family".into(), arg: String::new() }).expect("create");
+        let out = steward.execute(&ctx, &mut rooms, &Command { op: "invite".into(), room: "family".into(), arg: "owner-pc".into() }).expect("invite");
+        assert_eq!(out["seq"], 1);
+        assert_eq!(rooms[0].device.epoch(), Some(0), "pending until the echo");
+
+        // The process dies here (deploy, crash, a fatal error in another room's
+        // poll); the next one resumes from the files alone.
+        drop(rooms);
+        let mut rooms = vec![load_room(&dir, "family", "bot-1").expect("room state reloads")];
+        poll_room(&ctx, &mut rooms[0], &mut None).unwrap_or_else(|e| panic!("poll after the restart: {e}"));
+        assert_eq!(rooms[0].device.epoch(), Some(1), "the restarted steward merges its own commit on the echo");
+        assert!(rooms[0].pending.is_none(), "nothing left pending once the Welcome is out");
+
+        let seen = server.join().expect("server thread");
+        assert_eq!(seen.len(), 4, "{seen:?}");
+        let post = &seen[3];
+        assert!(post.starts_with("POST /v2/rooms/family/events"), "{post}");
+        let body: serde_json::Value = serde_json::from_str(&post[post.find("\r\n\r\n").expect("body") + 4..]).expect("json body");
+        assert_eq!(body["kind"], "welcome");
+        assert_eq!(body["targets"], serde_json::json!(["owner-pc"]));
+        let welcome = crate::b64::decode(body["bytes"].as_str().expect("bytes")).expect("b64");
+        peer.join(&welcome).expect("the invited device joins from the Welcome");
+        let ct = encrypt_frame(&mut rooms[0].device, "family", "bot-1", b"after the restart").expect("encrypt");
+        let (sender, plaintext) = decrypt_frame(&mut peer, "family", &ct).expect("peer decrypts");
+        assert_eq!((sender.as_slice(), plaintext.as_slice()), (&b"bot-1"[..], &b"after the restart"[..]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// #1047 A, the other restart points of an invite, each from the files
+    /// alone: (a) before the relay answered the POST (`seq` 0 on disk) — the
+    /// first own commit echo is the pending one; (b) after the merge was
+    /// flushed and before the Welcome went out — the next page sends it; (c)
+    /// the pending commit is gone without its echo (a foreign commit took the
+    /// epoch) — its Welcome is dropped, never sent; (d) a refused POST leaves
+    /// nothing pending on disk.
+    #[test]
+    fn steward_pending_commit_on_disk_covers_each_restart_point() {
+        let dir = temp_dir("steward-restart-points");
+        let identity = dir.join("identity.json");
+        write_identity(&identity, "bot-1", &Device::new("bot-1").unwrap_or_else(|_| panic!("device new"))).expect("identity");
+        let mut peers: Vec<Device> = (0..4).map(|_| Device::new("owner-pc").unwrap_or_else(|_| panic!("peer"))).collect();
+        let kp_body = |peer: &mut Device| {
+            let kp = peer.key_package().expect("peer key package");
+            serde_json::json!({"ref": api::ref_hex(&kp), "bytes": crate::b64::encode(&kp), "expires_at": 0}).to_string()
+        };
+        let commit = || (200u16, r#"{"seq":1,"epoch":0,"revision":1,"duplicate":false}"#.to_string());
+        let welcome = || (200u16, r#"{"seq":2,"epoch":1,"revision":2,"duplicate":false}"#.to_string());
+        let echo = r#"{"seq":1,"device":"bot-1","client_id":"bot-1-invite-0","kind":"commit","epoch":0,"bytes":"AQID","sha256":"00","created_at":1}"#;
+        let (base, server) = canned_relay_raw(vec![
+            (200, kp_body(&mut peers[0])), commit(),                                          // a: invite
+            (200, format!(r#"{{"epoch":1,"revision":1,"events":[{echo}],"first_seq":1}}"#)),  // a: echo after the restart
+            welcome(),                                                                        // a: welcome
+            (200, kp_body(&mut peers[1])), commit(),                                          // b: invite
+            (200, r#"{"epoch":1,"revision":1,"events":[],"first_seq":1}"#.into()),            // b: page after the restart
+            welcome(),                                                                        // b: welcome
+            (200, kp_body(&mut peers[2])), commit(),                                          // c: invite
+            (200, r#"{"epoch":1,"revision":1,"events":[],"first_seq":1}"#.into()),            // c: page after the restart
+            (200, kp_body(&mut peers[3])),                                                    // d: invite
+            (409, r#"{"error":"cas_mismatch"}"#.into()),                                      // d: commit refused
+        ]);
+        let client = Client::with_access(&base, api::Access::None);
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let steward = Steward { device: "bot-1".into(), rooms_dir: dir.clone(), identity_file: identity.clone(), multi_agent: false };
+        let mut rooms = Vec::new();
+        for room in ["a", "b", "c", "d"] {
+            steward.execute(&ctx, &mut rooms, &Command { op: "create".into(), room: room.into(), arg: String::new() }).expect("create");
+        }
+        let invite = |rooms: &mut Vec<RoomState>, room: &str| {
+            steward.execute(&ctx, rooms, &Command { op: "invite".into(), room: room.into(), arg: "owner-pc".into() })
+        };
+
+        // (a) The disk as the POST left it: pending commit, Welcome, seq 0.
+        invite(&mut rooms, "a").expect("invite a");
+        rooms[0].pending.as_mut().expect("pending").seq = 0;
+        flush(&ctx, &mut rooms[0]).expect("flush");
+        rooms[0] = load_room(&dir, "a", "bot-1").expect("reload a");
+        assert!(rooms[0].pending.as_ref().is_some_and(|p| p.seq == 0 && p.welcome.is_some()) && rooms[0].device.has_pending());
+        poll_room(&ctx, &mut rooms[0], &mut None).unwrap_or_else(|e| panic!("poll a: {e}"));
+        assert_eq!(rooms[0].device.epoch(), Some(1), "(a) merged on the first own commit echo");
+        assert!(rooms[0].pending.is_none());
+
+        // (b) The disk as the merge left it: merged group, Welcome still to send.
+        invite(&mut rooms, "b").expect("invite b");
+        rooms[1].device.merge_pending().expect("merge");
+        (rooms[1].sync.cursor, rooms[1].sync.epoch) = (1, 1);
+        flush(&ctx, &mut rooms[1]).expect("flush");
+        rooms[1] = load_room(&dir, "b", "bot-1").expect("reload b");
+        assert!(rooms[1].pending.as_ref().is_some_and(|p| p.seq == 1) && !rooms[1].device.has_pending());
+        poll_room(&ctx, &mut rooms[1], &mut None).unwrap_or_else(|e| panic!("poll b: {e}"));
+        assert!(rooms[1].pending.is_none() && rooms[1].dirty, "(b) sent, and the record leaves the file at the round's flush");
+        flush(&ctx, &mut rooms[1]).expect("flush");
+        assert!(load_room(&dir, "b", "bot-1").expect("reload b").pending.is_none());
+
+        // (c) The group no longer holds the commit and its echo never came.
+        invite(&mut rooms, "c").expect("invite c");
+        rooms[2].device.clear_pending().expect("a foreign commit took the epoch");
+        rooms[2].pending.as_mut().expect("pending").seq = 0;
+        flush(&ctx, &mut rooms[2]).expect("flush");
+        rooms[2] = load_room(&dir, "c", "bot-1").expect("reload c");
+        poll_room(&ctx, &mut rooms[2], &mut None).unwrap_or_else(|e| panic!("poll c: {e}"));
+        assert!(rooms[2].pending.is_none() && rooms[2].dirty, "(c) dropped");
+        assert_eq!(rooms[2].device.epoch(), Some(0));
+
+        // (d) A refused POST: nothing pending, in memory or on disk.
+        assert!(invite(&mut rooms, "d").is_err());
+        assert!(rooms[3].pending.is_none() && !rooms[3].device.has_pending());
+        let reloaded = load_room(&dir, "d", "bot-1").expect("reload d");
+        assert!(reloaded.pending.is_none() && !reloaded.device.has_pending());
+
+        let seen = server.join().expect("server thread");
+        assert_eq!(seen.len(), 13, "(c) sent no Welcome: {seen:?}");
+        let welcome_of = |raw: &str| {
+            let body: serde_json::Value = serde_json::from_str(&raw[raw.find("\r\n\r\n").expect("body") + 4..]).expect("json body");
+            assert_eq!((body["kind"].as_str(), body["epoch"].as_i64()), (Some("welcome"), Some(1)), "{body}");
+            crate::b64::decode(body["bytes"].as_str().expect("bytes")).expect("b64")
+        };
+        for (peer, raw, room) in [(0, &seen[3], 0), (1, &seen[7], 1)] {
+            peers[peer].join(&welcome_of(raw)).expect("the invited device joins");
+            let name = rooms[room].room.clone();
+            let ct = encrypt_frame(&mut rooms[room].device, &name, "bot-1", b"hi").expect("encrypt");
+            assert_eq!(decrypt_frame(&mut peers[peer], &name, &ct).expect("peer decrypts").1, b"hi".to_vec());
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
