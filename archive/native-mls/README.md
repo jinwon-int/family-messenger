@@ -1,7 +1,18 @@
-# archive/native-mls — 독자 MLS 전달층 (v1 제거, v2는 #177 M1)
+# archive/native-mls — 「한데」 운영 트리 (독자 MLS 전달층 v2)
 
-**상태:** 병행 개발(2026-09-21 결정 E → 재설계 [#177](https://github.com/jinwon-int/family-messenger/issues/177)).
-운영 전달층은 Matrix다. 트리 개요는 [archive/README.md](../README.md).
+**상태:** 운영 중. 「한데」의 운영 전달층이 이 트리다(릴레이 · 봇 · 웹 · iOS · Android).
+에이전트 채팅은 [2026-10-19 결정](../../docs/DECISION-2026-10-19-AGENT-CHAT-TO-HANDE.md)대로 Matrix에서 한데로 옮겼고
+(전제조건 추적 [#420](https://github.com/jinwon-int/family-messenger/issues/420) 완료), 가족도 Matrix 대신 한데만 쓴다
+(2026-11-13 오너 확인, [#787](https://github.com/jinwon-int/family-messenger/issues/787)). 남은 Matrix 구성요소의 퇴역은 #787 등 별도 이슈에서 진행한다.
+
+이 트리는 결정 E(2026-09-21)로 main에 복원된 뒤 재설계 [#177](https://github.com/jinwon-int/family-messenger/issues/177)로 v2를 새로 만든 것이다.
+경로 이름 `archive/`는 그 시절의 흔적이다. 운영 트리를 `archive/` 밖으로 옮기는 일은
+[#1047](https://github.com/jinwon-int/family-messenger/issues/1047) B-7의 다음 단계다(B 작업이 끝난 뒤).
+
+- 구성: `server/` 한데 릴레이(Go, 아래 v2 계약) · `bot/` 에이전트 봇(Rust) · `web/hande/` 한데 웹 · `ios/`(+ Rust 파사드 `ios-ffi/`) ·
+  `android/` · `host-core/` 봇과 파사드가 함께 쓰는 Rust 코어 · `tests/` 스모크와 공유 벡터. MLS 파사드 크레이트는 `../experiments/openmls-browser/`다.
+- CI: `native-mls`(main 필수 체크, 모든 PR · 머지 큐에서 돌고 바뀐 범위만 무거운 단계를 돈다), `native-mls-ios` · `native-mls-android`(경로 필터).
+  CodeQL도 이 트리를 스캔한다([#1047](https://github.com/jinwon-int/family-messenger/issues/1047) A-3). 트리 개요는 [archive/README.md](../README.md).
 
 ## 무엇이 있었나 (v1, M0에서 제거)
 

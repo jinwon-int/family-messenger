@@ -1,6 +1,6 @@
 # 문서 색인
 
-> **보관 코드 위치(2026-09-21)**: `archive/native-mls/`와 `archive/experiments/`는 결정 E로 main에 복원됐다(빌드·기본 CI 제외). 개요는 [archive/README.md](../archive/README.md). 퇴역 Synapse 스택은 태그 [`archive-frozen-20260917`](https://github.com/jinwon-int/family-messenger/tree/archive-frozen-20260917/archive/synapse-stack)에만 있다.
+> **「한데」 운영 트리 위치**: `archive/native-mls/`와 `archive/experiments/openmls-browser/`는 결정 E(2026-09-21)로 main에 복원된 뒤 「한데」 운영 코드(릴레이 · 봇 · 웹 · iOS · Android)가 됐다. 경로 이름만 `archive/`이고 보관 코드가 아니다 — main 필수 체크 `native-mls`와 `native-mls-ios` · `native-mls-android`가 빌드 · 시험하고 CodeQL도 스캔한다. 머리말은 [archive/native-mls/README.md](../archive/native-mls/README.md), 트리를 `archive/` 밖으로 옮기는 일은 [#1047](https://github.com/jinwon-int/family-messenger/issues/1047) B-7 다음 단계다. 퇴역 Synapse 스택은 태그 [`archive-frozen-20260917`](https://github.com/jinwon-int/family-messenger/tree/archive-frozen-20260917/archive/synapse-stack)에만 있다.
 
 `docs/`의 모든 파일을 한 줄씩 적는다. 상태는 **현행**(지금 따르는 문서), **이력**(결정 과정·수용 기준으로
 보존, 일부 내용은 대체됨), **보관**(네이티브 MLS 트랙의 단계별 합성 증거·기록)이다.
