@@ -1995,16 +1995,32 @@ export function openNotifySheet(root, { invites = [], candidates = [], notes = [
  * testid theme-row · theme-night/day/office/auto. 아래 힌트는 고른 테마 설명 한 줄.
  */
 function themeRow(theme, onTheme) {
+  // 테마 리디자인 3단계(5차-3 「테마 고르기」): 이름 칩 대신 미리보기 카드 — 그림은 각 테마의 실제 2층 값으로 그린 목록 + 대화 축소판.
+  // 고른 표시는 굵은 테두리 + 라디오 + 「사용 중」 글자(색만 쓰지 않는다). 키보드는 기본 라디오 그대로(방향키로 옮기고 Space 로 고른다).
   const t = strings.settings2;
-  const options = [['night', t.themeChipNight, t.themeNightHint], ['day', t.themeChipDay, t.themeDayHint], ['sun', t.themeChipSun, t.themeSunHint], ['office', t.themeChipOffice, t.themeOfficeHint], ['auto', t.themeChipAuto, t.themeAutoHint]];
-  const hint = el('p', { class: 'hint theme-hint' }, options.find(([value]) => value === theme)?.[2] ?? t.themeNightHint);
-  return el('fieldset', { class: 'theme-row', 'data-testid': 'theme-row' },
+  const options = [['night', t.themeChipNight, t.themeNightDesc], ['day', t.themeChipDay, t.themeDayDesc], ['sun', t.themeChipSun, t.themeSunDesc],
+    ['office', t.themeChipOffice, t.themeOfficeDesc], ['auto', t.themeChipAuto, t.themeAutoDesc]];
+  return el('fieldset', { class: 'theme-row theme-cards', 'data-testid': 'theme-row' },
     el('legend', { class: 'visually-hidden' }, strings.settings.theme),
-    el('div', { class: 'chip-tabs', role: 'radiogroup', 'aria-label': strings.settings.theme },
-      options.map(([value, label, line]) => el('label', { class: 'chip-tab theme-option' },
-        el('input', { type: 'radio', name: 'theme', value, checked: theme === value ? true : null, 'data-testid': `theme-${value}`, onchange: () => { hint.textContent = line; onTheme(value); } }),
-        el('span', { class: 'name' }, label)))),
-    hint);
+    el('div', { class: 'theme-card-grid', role: 'radiogroup', 'aria-label': strings.settings.theme },
+      options.map(([value, label, desc]) => el('label', { class: 'theme-card', 'data-value': value },
+        themeThumb(value),
+        el('span', { class: 'theme-card-head' },
+          el('input', { type: 'radio', name: 'theme', value, checked: theme === value ? true : null, 'data-testid': `theme-${value}`, onchange: () => onTheme(value) }),
+          el('span', { class: 'theme-card-name' }, label),
+          value === 'office' ? el('span', { class: 'theme-card-badge' }, t.themeOfficeBadge) : null,
+          el('span', { class: 'theme-card-current' }, t.themeCurrent)),
+        el('span', { class: 'theme-card-desc' }, desc)))),
+    el('p', { class: 'hint theme-hint' }, t.themeCardsHint));
+}
+
+/** 테마 축소판(장식): 목록 칸(머리 막대 · 표지 + 줄 3) + 대화(남 · 에이전트 · 내 말풍선 · 입력창). 「시스템」은 반은 밤, 반은 볕. 색은 styles.css .theme-thumb[data-thumb]. */
+function themeThumb(value) {
+  const pane = (theme) => el('span', { class: 'theme-thumb', 'data-thumb': theme, 'aria-hidden': 'true' },
+    el('span', { class: 'tt-list' }, el('span', { class: 'tt-head' }), el('span', { class: 'tt-row' }), el('span', { class: 'tt-row' }), el('span', { class: 'tt-row' })),
+    el('span', { class: 'tt-chat' }, el('span', { class: 'tt-b other' }), el('span', { class: 'tt-b agent' }), el('span', { class: 'tt-b me' }), el('span', { class: 'tt-input' })));
+  if (value !== 'auto') return pane(value);
+  return el('span', { class: 'theme-thumb-split', 'aria-hidden': 'true' }, pane('night'), pane('sun'));
 }
 
 /** #616: 「빠진 방 다시 찾기」 켜고 끄기(기본 켜짐). */

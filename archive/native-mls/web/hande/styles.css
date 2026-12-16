@@ -523,6 +523,76 @@ html[data-theme="sun"] {
   --btn-danger-press-fg: var(--warn-text);
 }
 
+/* 테마 고르기 축소판(설정 카드) — 각 테마의 2층 값을 그대로 옮긴다. 카드 안에서는 지금 테마와 상관없이 그 테마 색으로 그린다. */
+.theme-thumb[data-thumb="night"] {
+  --thumb-bg: #0F1324;
+  --thumb-pane: #0B0E1B;
+  --thumb-line: #352F31;
+  --thumb-line-strong: #957353;
+  --thumb-surface: #1C2030;
+  --thumb-text-2: #C9B89C;
+  --thumb-me: #F59E42;
+  --thumb-agent: #61A6FA;
+  --thumb-agent-soft: #19253E;
+  --thumb-agent-line: #3F68A0;
+  --thumb-agent-style: solid;
+  --thumb-headbar: #FFD79A;
+  --thumb-mark-radius: 50%;
+  --thumb-mark-rotate: 0deg;
+  --thumb-glow: #5A2C12;
+}
+.theme-thumb[data-thumb="day"] {
+  --thumb-bg: #F7F3EA;
+  --thumb-pane: #F7F3EA;
+  --thumb-line: #1A1510;
+  --thumb-line-strong: #1A1510;
+  --thumb-surface: #FFFFFF;
+  --thumb-text-2: #3A322B;
+  --thumb-me: #1A1510;
+  --thumb-agent: #2F6FC4;
+  --thumb-agent-soft: #FFFFFF;
+  --thumb-agent-line: #2F6FC4;
+  --thumb-agent-style: dashed;
+  --thumb-headbar: #1A1510;
+  --thumb-mark-radius: 1px;
+  --thumb-mark-rotate: 45deg;
+  --thumb-glow: transparent;
+}
+.theme-thumb[data-thumb="sun"] {
+  --thumb-bg: #FBF7EF;
+  --thumb-pane: #F4EEE2;
+  --thumb-line: #E6DCCB;
+  --thumb-line-strong: #9A8A70;
+  --thumb-surface: #FFFFFF;
+  --thumb-text-2: #5A4E42;
+  --thumb-me: #F59E42;
+  --thumb-agent: #2F6FC4;
+  --thumb-agent-soft: #EEF4FC;
+  --thumb-agent-line: #5C8FD3;
+  --thumb-agent-style: solid;
+  --thumb-headbar: #2A2119;
+  --thumb-mark-radius: 50%;
+  --thumb-mark-rotate: 0deg;
+  --thumb-glow: #F3D9B4;
+}
+.theme-thumb[data-thumb="office"] {
+  --thumb-bg: #FFFFFF;
+  --thumb-pane: #E4E6E9;
+  --thumb-line: #DCDCDC;
+  --thumb-line-strong: #8C8C8C;
+  --thumb-surface: #FFFFFF;
+  --thumb-text-2: #5B5A5A;
+  --thumb-me: #E6F1FC;
+  --thumb-agent: #005DAB;
+  --thumb-agent-soft: #FFFFFF;
+  --thumb-agent-line: #3C87CC;
+  --thumb-agent-style: solid;
+  --thumb-headbar: #1C75BC;
+  --thumb-mark-radius: 1px;
+  --thumb-mark-rotate: 45deg;
+  --thumb-glow: transparent;
+}
+
 /* office: 대화 목록 = 회색 메뉴판 위 평평한 줄(카드 · 둥근 모서리 없음, 줄 사이 구분선),
  * 선택된 대화방 = 연한 파랑 바탕 + 왼쪽 파란 선, 목록 머리 = 파란 상자에 흰 글자(로고 · 부제 · 도구 버튼),
  * 입력창 · 보내기 · 아이콘 버튼은 각지게. 선택자 우선순위가 기본 규칙보다 높아 위치와 상관없이 이긴다. */
@@ -1577,3 +1647,33 @@ html[data-theme="office"] .bubble.report .body.md th, html[data-theme="office"] 
 html[data-theme="office"] .bubble.report .body.md th { background: var(--surface-2); }
 html[data-theme="office"] .bubble .turn-card { padding-top: 0; }
 html[data-theme="office"] .bubble .turn-card .turn-head { margin: 0 calc(-1 * var(--space-4)); padding: 8px var(--space-4); background: var(--surface-2); border-bottom: 1px solid var(--line); }
+/* 테마 고르기 카드(테마 리디자인 3단계): 카드 = 축소판 + 라디오 · 이름 · 「사용 중」 + 한 줄 설명. 고른 카드는 굵은 테두리 + 옅은 강조 면.
+ * 축소판 색은 위 토큰 구간의 .theme-thumb[data-thumb] 변수(명세에서 만든 각 테마의 2층 값) — 지금 테마와 상관없이 그 테마로 그린다. */
+.theme-row.theme-cards { gap: var(--space-3); }
+.theme-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-3); }
+.theme-card { display: flex; flex-direction: column; gap: 6px; padding: var(--space-2); border: var(--line-w) solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--text); cursor: pointer; min-width: 0; }
+.theme-card:has(input:checked) { border-color: var(--focus); box-shadow: inset 0 0 0 1px var(--focus); background: var(--accent-soft); }
+.theme-card:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+.theme-card-head { display: flex; align-items: center; gap: var(--space-2); min-height: 24px; }
+.theme-card-head input[type="radio"] { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--turn-bg); }
+.theme-card-name { font-weight: 700; }
+.theme-card-badge { flex: none; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: var(--pill-radius); font-size: var(--text-xs); color: var(--text-2); }
+.theme-card-current { display: none; margin-left: auto; font-size: var(--text-xs); font-weight: 700; color: var(--text); }
+.theme-card:has(input:checked) .theme-card-current { display: inline; }
+.theme-card-desc { font-size: var(--text-xs); font-weight: 400; line-height: 1.45; color: var(--text-2); }
+.theme-thumb, .theme-thumb-split { display: flex; height: 92px; border: 1px solid var(--line); border-radius: var(--radius-s); overflow: hidden; }
+.theme-thumb { background: var(--thumb-bg); }
+.theme-thumb-split > .theme-thumb { flex: 1 1 50%; height: 100%; border: 0; border-radius: 0; min-width: 0; }
+.theme-thumb .tt-list { flex: 0 0 34%; display: flex; flex-direction: column; gap: 6px; padding: 6px; background: var(--thumb-pane); border-right: 1px solid var(--thumb-line);
+  background-image: linear-gradient(to top, var(--thumb-glow), transparent 55%); }
+.theme-thumb .tt-head { height: 6px; width: 70%; border-radius: 3px; background: var(--thumb-headbar); }
+.theme-thumb .tt-row { position: relative; height: 4px; margin-left: 9px; border-radius: 2px; background: var(--thumb-text-2); opacity: 0.7; }
+.theme-thumb .tt-row::before { content: ''; position: absolute; left: -9px; top: -1px; width: 6px; height: 6px; border-radius: var(--thumb-mark-radius); transform: rotate(var(--thumb-mark-rotate)); background: var(--thumb-agent); }
+.theme-thumb .tt-chat { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 8px; min-width: 0; }
+.theme-thumb .tt-b { height: 10px; border-radius: 5px; }
+.theme-thumb .tt-b.other { width: 45%; background: var(--thumb-surface); border: 1px solid var(--thumb-line-strong); }
+.theme-thumb .tt-b.agent { width: 62%; background: var(--thumb-agent-soft); border: 1px var(--thumb-agent-style) var(--thumb-agent-line); }
+.theme-thumb .tt-b.me { width: 40%; align-self: flex-end; background: var(--thumb-me); }
+.theme-thumb .tt-input { margin-top: auto; height: 10px; border-radius: 5px; border: 1px solid var(--thumb-line-strong); }
+html[data-theme="office"] .theme-card, html[data-theme="office"] .theme-thumb, html[data-theme="office"] .theme-thumb-split { border-radius: var(--radius-s); }
+
