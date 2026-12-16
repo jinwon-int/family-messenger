@@ -453,6 +453,9 @@ export const strings = {
   },
   // 모닥불 용어(한데 디자인 1차 §4): 채팅방 = 「자리」, 닫힌 방 = 「불이 꺼진 자리」, 방 만들기 = 「불 피우기」.
   rooms: {
+    officeTitle: '업무 연락',
+    columnRoom: '대화',
+    columnStatus: '상태',
     title: '자리',
     empty: '아직 피운 모닥불이 없습니다',
     noRooms: '아직 대화방이 없습니다. 위의 + 로 참여를 요청하고, 운영자가 초대하면 여기 나타납니다.',

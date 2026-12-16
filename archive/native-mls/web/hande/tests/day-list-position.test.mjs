@@ -41,7 +41,7 @@ test('auto 전용 규칙 · 라이트 미디어 쿼리는 없다 — 볕은 밤 
   assert.ok(!css.includes('prefers-color-scheme'));
 });
 
-test('밤(기본) 규칙은 그대로 — 열린 방은 테두리색·면만', () => {
-  assert.equal(ruleBody('.room-item[aria-current="true"]'), 'border-color: var(--room-current-line); background: var(--accent-soft);');
+test('밤 · 볕(기본 규칙): 열린 방 = 크림(포커스색) 테두리 + 안쪽 선 1px, 면은 --room-current-bg (테마 리디자인 5차)', () => {
+  assert.equal(ruleBody('.room-item[aria-current="true"]'), 'border-color: var(--room-current-line); background: var(--room-current-bg); box-shadow: inset 0 0 0 1px var(--room-current-line);');
   assert.ok(!/^\.room-item:focus-visible\s*\{/m.test(css), '밤 키 포커스는 전역 :focus-visible(크림 3px)을 그대로 쓴다');
 });

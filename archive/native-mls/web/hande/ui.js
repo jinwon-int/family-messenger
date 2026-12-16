@@ -596,6 +596,8 @@ function buildRoomList({ rooms = [], currentRoomId = null, onSelect, onOpenMenu,
   return signed(el('aside', { class: 'pane pane-list', 'aria-label': strings.rooms.title, 'data-testid': 'room-list' },
     el('header', { class: 'appbar' },
       brand('s'),
+      // office 목록 머리 A안(테마 리디자인 5차): 워드마크 · 모닥불 문구 대신 일반 제목. 다른 테마에서는 CSS 가 숨긴다.
+      el('span', { class: 'office-title' }, strings.rooms.officeTitle),
       el('div', { class: 'tools', role: 'group', 'aria-label': strings.rooms.actions },
         // 순서 편집(디자인 2차-B B2 reorder): 둥근 아이콘 버튼(낮불 흰 면 + 1.5 먹 선), 편집 중에는 글자 「완료」 주 버튼.
         canReorder ? el('button', { type: 'button', class: editing ? 'primary small order-toggle' : 'icon ghost tool order-toggle', 'aria-pressed': editing ? 'true' : 'false', 'aria-label': editing ? strings.rooms.orderDoneLabel : strings.rooms.orderEditLabel, title: editing ? strings.rooms.orderDoneLabel : strings.rooms.orderEditLabel, 'data-testid': 'order-toggle', onclick: () => onToggleOrderEdit() },
@@ -621,6 +623,8 @@ function buildRoomList({ rooms = [], currentRoomId = null, onSelect, onOpenMenu,
       el('div', { class: 'turn-rooms-list' }, turnRooms.map((room) => el('button', { type: 'button', class: 'turn-room', 'data-room-id': room.roomId,
         'aria-current': room.roomId === currentRoomId ? 'true' : null, onclick: () => onSelect(room.roomId) }, room.name || room.roomId)))),
     JSON.stringify(['turn-rooms', currentRoomId, turnRooms.map((room) => [room.roomId, room.name ?? null])])) : null,
+    // office 의 게시판 목록 머리줄 「대화 | 상태」(5차) — 장식이라 보조기기에는 숨긴다. 다른 테마에서는 CSS 가 숨긴다.
+    rooms.length > 0 ? el('div', { class: 'rooms-columns', 'aria-hidden': 'true' }, el('span', {}, strings.rooms.columnRoom), el('span', {}, strings.rooms.columnStatus)) : null,
     body,
     el('p', { class: 'device-line meta' }, el('span', { class: 'label' }, strings.rooms.deviceLabel, ' '), el('span', { class: 'mono', 'data-testid': 'device-label' }, deviceLabel))), frame);
 }
