@@ -10,7 +10,7 @@
 |---|---|
 | `--identity-file <path>` | `Device::export_identity` 봉투(서명키만, 그룹 없음). 0600. 한 번 만들면 바꾸지 않는다. |
 | `<dir>/<room>.state` | 방별 `StateEnvelope`(기존 `--state-file` 과 같은 형식: 커서·epoch·joined·그룹 상태). |
-| `<dir>/<room>.mode` | `agent`·`silent`·`alert`(#423). 없으면 `silent`. `agent` 는 기본 **한 방만**; `--room-frames` 로 띄우면 여러 방(아래). |
+| `<dir>/<room>.mode` | `agent`·`silent`·`alert`(#423)·`archive`(#1094, [ARCHIVE.md](ARCHIVE.md)). 없으면 `silent`. `agent` 는 기본 **한 방만**; `--room-frames` 로 띄우면 여러 방(아래). `archive` 는 `--archive-dir`·`--archive-recipient-file` 로 띄운 steward 에서만 — 이 둘이 있으면 `join` 한 방의 기본 모드가 `archive` 다. |
 | `<dir>/<room>.wake` | #940 그룹방 호출어(한 줄에 하나, `#` 주석). 있으면 그 `agent` 방은 **오너가 이름을 부른 메시지만** turn(아래 「그룹방」). 없으면 개인방 규칙. 메시지마다 다시 읽음. |
 | `<dir>/<room>.moderator` | #989 그 방의 사회자 actor(한 줄, `#` 주석). 있으면 사회자 봇의 라운드 머리 붙은 호명이 이 에이전트의 의견 전용 turn이 된다(아래 「팀 토론방」). 메시지마다 다시 읽음. |
 | `<dir>/<room>.roster` | #989 **사회자 노드에만**: `actor 호출어…` 한 줄에 한 에이전트. 사회자 답이 누구를 불렀는지 세는 데 쓴다. |
@@ -42,13 +42,13 @@
 ```
 native-mls-bot extract-identity <room> <device> --state-file <기존 state> --identity-file <새 identity>
 native-mls-bot <base-url> steward <device> --identity-file <path> --rooms-dir <dir> [--responder-unix …] [--access-jwt-file …]
-native-mls-bot room create  <room> [agent|silent|alert] --rooms-dir <dir>   # 로컬 그룹 생성(릴레이 방은 첫 초대 commit 이 만든다)
+native-mls-bot room create  <room> [agent|silent|alert|archive] --rooms-dir <dir>   # 로컬 그룹 생성(릴레이 방은 첫 초대 commit 이 만든다)
 native-mls-bot room join    <room>                  --rooms-dir <dir>   # key package 게시 → 멤버가 초대하면 Welcome 으로 참여
 native-mls-bot room invite  <room> <device>         --rooms-dir <dir>   # 상대의 key package 소비(방 → 없으면 로비, #380 P5) → Add commit → echo 뒤 Welcome
 native-mls-bot room remove  <room> <device>         --rooms-dir <dir>   # Remove commit(bare)
 native-mls-bot room close   <room>                  --rooms-dir <dir>   # 릴레이 방 닫기(410 room_closed) + 이 봇에서 방 잊기(#389)
 native-mls-bot room members <room>                  --rooms-dir <dir>
-native-mls-bot room mode    <room> agent|silent|alert --rooms-dir <dir>
+native-mls-bot room mode    <room> agent|silent|alert|archive --rooms-dir <dir>
 native-mls-bot room status  <room>                  --rooms-dir <dir>   # room 인자는 형식상 필요(아무 식별자)
 ```
 

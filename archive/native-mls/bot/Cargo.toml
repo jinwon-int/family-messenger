@@ -24,3 +24,8 @@ zeroize = "=1.9.0"
 # #761: open the bridge's outbound spool file with O_NOFOLLOW|O_NONBLOCK (the
 # values differ per arch). Already in the graph (getrandom, std deps); direct, same pin.
 libc = "=0.2.189"
+# #1094: the archive seals each chat record with HPKE (RFC 9180) through the
+# facade's own crypto provider — same pins as ../../experiments/openmls-browser,
+# already in the graph; direct for the calls (no new crate).
+openmls_rust_crypto = "=0.6.0"
+openmls_traits = "=0.6.0"

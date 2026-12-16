@@ -110,14 +110,17 @@ pub enum Mode {
     /// posted here, room messages never become turns (decrypted and logged
     /// like `Silent`; bot-to-bot rules are #425's).
     Alert,
+    /// #1094: keep every message (bots' included) in the archive before the
+    /// room's state is flushed, answer nothing (`archive.rs`).
+    Archive,
 }
 
 impl Mode {
     pub fn parse(s: &str) -> Option<Mode> {
-        match s.trim() { "agent" => Some(Mode::Agent), "silent" => Some(Mode::Silent), "alert" => Some(Mode::Alert), _ => None }
+        match s.trim() { "agent" => Some(Mode::Agent), "silent" => Some(Mode::Silent), "alert" => Some(Mode::Alert), "archive" => Some(Mode::Archive), _ => None }
     }
     fn name(self) -> &'static str {
-        match self { Mode::Echo => "echo", Mode::Agent => "agent", Mode::Silent => "silent", Mode::Watch => "watch", Mode::Alert => "alert" }
+        match self { Mode::Echo => "echo", Mode::Agent => "agent", Mode::Silent => "silent", Mode::Watch => "watch", Mode::Alert => "alert", Mode::Archive => "archive" }
     }
 }
 
@@ -350,6 +353,8 @@ struct Ctx<'a> {
     /// The relay's typing route (#562 bot side, `TypingRoute`); `None` = no
     /// typing signal at all (unit tests that never reach the relay).
     typing: Option<&'a TypingRoute>,
+    /// #1094: where `archive` rooms write; `None` = no archive room may run.
+    archive: Option<&'a crate::archive::Archive>,
 }
 
 /// Flush the room's MLS state to disk (rooms with a state path — the watch
@@ -594,7 +599,7 @@ pub fn run(opts: Options) -> Result<(), BotError> {
         });
     }
     let typing = TypingRoute::new(&opts.base, opts.access.clone());
-    let ctx = Ctx { client: &client, own: &opts.device, typing: Some(&typing) };
+    let ctx = Ctx { client: &client, own: &opts.device, typing: Some(&typing), archive: None };
     let watch = relay_watch(&opts.base, &opts.access, &opts.device, opts.relay_watch);
     run_loop_watching(&ctx, &mut rooms, &mut agent, deadline, None, watch)
 }
@@ -1313,6 +1318,10 @@ fn write_halt_marker(_ctx: &Ctx, state: &RoomState, marker: &serde_json::Value) 
 /// `room::poll` decrypted it and logged `application`): skip another bot's
 /// echo, offer it to the agent, stay silent, or reply with the identical plaintext.
 fn echo(ctx: &Ctx, state: &mut RoomState, ev: &StoredRow, sender: &[u8], plaintext: &[u8], agent: &mut Option<Responder>) -> Result<(), BotError> {
+    // #1094: before the bot-echo skip below — agents' answers are part of the record.
+    if state.mode == Mode::Archive {
+        return archive_message(ctx, state, ev, sender, plaintext);
+    }
     remember(state, ev, sender, plaintext);
     if state.debate.own_actor.is_empty() {
         state.debate.own_actor = responder::actor_of(ctx.own).to_string();
@@ -1373,11 +1382,42 @@ fn echo(ctx: &Ctx, state: &mut RoomState, ev: &StoredRow, sender: &[u8], plainte
                 Ok(())
             }
         },
-        Mode::Silent | Mode::Watch | Mode::Alert => Ok(()),
+        Mode::Silent | Mode::Watch | Mode::Alert | Mode::Archive => Ok(()),
         Mode::Echo => match publish_echo(ctx, state, plaintext, 0, None) {
             Ok(_) => Ok(()),
             Err(err) => Err(report_dropped(state, plaintext, err)),
         },
+    }
+}
+
+/// #1094: an `archive` room's message goes to disk before this room is flushed
+/// (the flush acks the cursor). Every failure is returned as a non-transient,
+/// non-auth error so `run_rounds` ends the session with this room unflushed and
+/// the restart archives the message again — a 401 or a relay hiccup while the
+/// blob is fetched must not let the cursor move past an unarchived message.
+fn archive_message(ctx: &Ctx, state: &RoomState, ev: &StoredRow, sender: &[u8], plaintext: &[u8]) -> Result<(), BotError> {
+    let archive = ctx.archive.ok_or(BotError::Local("archive mode needs --archive-dir and --archive-recipient-file"))?;
+    let device = String::from_utf8_lossy(sender).into_owned();
+    let fetch = |blob: &str| -> Result<crate::archive::Fetched, String> {
+        match ctx.client.get_blob(&state.room, ctx.own, blob) {
+            Ok(bytes) => Ok(crate::archive::Fetched::Bytes(bytes)),
+            Err(BotError::Api { status: status @ (404 | 410), code }) => Ok(crate::archive::Fetched::Missing(format!("relay error {status}: {code}"))),
+            Err(err) => Err(format!("blob fetch: {err}")),
+        }
+    };
+    let message = crate::archive::Message {
+        room: &state.room, seq: ev.seq, created_at: ev.created_at, device: &device,
+        actor: responder::actor_of(&device), client_id: &ev.client_id, plaintext,
+    };
+    match archive.record(&message, &fetch) {
+        Ok(kind) => {
+            emit(&serde_json::json!({ "event": "archived", "room": state.room, "seq": ev.seq, "kind": kind }));
+            Ok(())
+        }
+        Err(reason) => {
+            emit(&serde_json::json!({ "event": "archive_failed", "room": state.room, "seq": ev.seq, "reason": reason }));
+            Err(BotError::Detail(format!("archive {} seq {}: {reason}", state.room, ev.seq)))
+        }
     }
 }
 
@@ -2608,6 +2648,9 @@ pub struct StewardOptions {
     pub responder: Option<responder::Config>,
     /// #755: see [`Options::relay_watch`].
     pub relay_watch: bool,
+    /// #1094: `--archive-dir` + `--archive-recipient-file`. Set = this steward
+    /// joins rooms in `archive` mode; unset = no room may be in that mode.
+    pub archive: Option<crate::archive::Archive>,
 }
 
 pub struct Steward {
@@ -2658,7 +2701,7 @@ pub fn run_steward(opts: StewardOptions) -> Result<(), BotError> {
     };
     let client = Client::with_access(&opts.base, opts.access.clone());
     let typing = TypingRoute::new(&opts.base, opts.access.clone());
-    let ctx = Ctx { client: &client, own: &opts.device, typing: Some(&typing) };
+    let ctx = Ctx { client: &client, own: &opts.device, typing: Some(&typing), archive: opts.archive.as_ref() };
     std::fs::create_dir_all(opts.rooms_dir.join("cmd")).map_err(|_| BotError::Local("rooms dir create"))?;
     std::fs::create_dir_all(opts.rooms_dir.join("out")).map_err(|_| BotError::Local("rooms dir create"))?;
     // The identity must load before anything else: a steward that cannot
@@ -2668,6 +2711,10 @@ pub fn run_steward(opts: StewardOptions) -> Result<(), BotError> {
     let mut rooms = Vec::new();
     for room in rooms_on_disk(&opts.rooms_dir)? {
         rooms.push(load_room(&opts.rooms_dir, &room, &opts.device)?);
+    }
+    // #1094: an archive room without an archive would decrypt and ack unkept.
+    if opts.archive.is_none() && rooms.iter().any(|r| r.mode == Mode::Archive) {
+        return Err(BotError::Local("a room is in archive mode; start with --archive-dir and --archive-recipient-file"));
     }
     let multi_agent = opts.responder.as_ref().is_some_and(|c| c.room_frames);
     let agent_rooms = rooms.iter().filter(|r| r.mode == Mode::Agent).count();
@@ -2750,6 +2797,9 @@ impl Steward {
                 dev.create().map_err(|_| BotError::Local("group create rejected"))?;
                 let path = room_state_path(&self.rooms_dir, &cmd.room);
                 let mode = Mode::parse(&cmd.arg).unwrap_or(Mode::Silent);
+                if mode == Mode::Archive && ctx.archive.is_none() {
+                    return Err(BotError::Local("archive mode needs --archive-dir and --archive-recipient-file"));
+                }
                 if mode == Mode::Agent && !self.multi_agent && rooms.iter().any(|r| r.mode == Mode::Agent) {
                     return Err(BotError::Local("another room is already in agent mode"));
                 }
@@ -2770,12 +2820,14 @@ impl Steward {
                 let path = room_state_path(&self.rooms_dir, &cmd.room);
                 persist_state(&path, &cmd.room, &self.device, &mut dev, 0, 0, false, 0)?;
                 let stored = ctx.client.post_key_packages(&cmd.room, &self.device, &[(key_ref.as_str(), kp)])?;
-                std::fs::write(room_mode_path(&self.rooms_dir, &cmd.room), Mode::Silent.name()).map_err(|_| BotError::Local("mode file write"))?;
+                // #1094: an archive steward keeps a room from its first message on.
+                let mode = if ctx.archive.is_some() { Mode::Archive } else { Mode::Silent };
+                std::fs::write(room_mode_path(&self.rooms_dir, &cmd.room), mode.name()).map_err(|_| BotError::Local("mode file write"))?;
                 rooms.push(RoomState {
                     sync: RoomSync { room: cmd.room.clone(), cursor: 0, epoch: 0, joined: false, joinable: true, dirty: false, acked: 0, ack_sent: 0, ack_disabled: false, halted: false, ..RoomSync::default() },
-                    echoes: 0, retry: VecDeque::new(), device: dev, state_path: Some(path), mode: Mode::Silent, pending: None, recent: Recent::default(), debate: debate::Debate::default(), relay_missing: false, scanned: 0,
+                    echoes: 0, retry: VecDeque::new(), device: dev, state_path: Some(path), mode, pending: None, recent: Recent::default(), debate: debate::Debate::default(), relay_missing: false, scanned: 0,
                 });
-                Ok(serde_json::json!({ "op": "join", "room": cmd.room, "key_ref": key_ref, "stored": stored }))
+                Ok(serde_json::json!({ "op": "join", "room": cmd.room, "key_ref": key_ref, "stored": stored, "mode": mode.name() }))
             }
             "invite" | "remove" => {
                 let state = idx.map(|i| &mut rooms[i]).ok_or(BotError::Local("unknown room; create or join it first"))?;
@@ -2870,7 +2922,10 @@ impl Steward {
                 }))
             }
             "mode" => {
-                let mode = Mode::parse(&cmd.arg).ok_or(BotError::Local("mode must be agent, silent or alert"))?;
+                let mode = Mode::parse(&cmd.arg).ok_or(BotError::Local("mode must be agent, silent, alert or archive"))?;
+                if mode == Mode::Archive && ctx.archive.is_none() {
+                    return Err(BotError::Local("archive mode needs --archive-dir and --archive-recipient-file"));
+                }
                 let i = idx.ok_or(BotError::Local("unknown room"))?;
                 if mode == Mode::Agent && !self.multi_agent && rooms.iter().enumerate().any(|(j, r)| j != i && r.mode == Mode::Agent) {
                     return Err(BotError::Local("another room is already in agent mode"));
@@ -3641,7 +3696,7 @@ for line in sys.stdin:
             (200, r#"{"seq":21,"epoch":2,"revision":1,"duplicate":false}"#.to_string()),
         ]);
         let client = Client::with_access(&base, api::Access::None);
-        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
         let path = state_path("send-2c");
         let mut state = joined_room_at("family", 4, Some(path.clone()));
         state.device.create().expect("a one-member group to encrypt in");
@@ -3671,7 +3726,7 @@ for line in sys.stdin:
         let path = state_path("gap");
         let marker = refused_marker_path(&path);
         let _ = std::fs::remove_file(&marker);
-        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
 
         // Contiguous history: no halt.
         let mut contiguous = joined_room_at("family", 4, Some(path.clone()));
@@ -3718,7 +3773,7 @@ for line in sys.stdin:
             missing(),                                          // `room join`, not invited yet
         ]);
         let client = Client::with_access(&base, api::Access::None);
-        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
 
         let mut lost = joined_room("rx", 7);
         poll_room(&ctx, &mut lost, &mut None).unwrap_or_else(|e| panic!("404 poll: {e}"));
@@ -3758,7 +3813,7 @@ for line in sys.stdin:
         let page = |epoch: i64| (200u16, format!(r#"{{"epoch":{epoch},"revision":1,"events":[],"first_seq":1}}"#));
         let (base, server) = canned_relay_with_status(vec![page(0), page(1), (403, r#"{"error":"not_a_member"}"#.into()), page(1)]);
         let client = Client::with_access(&base, api::Access::None);
-        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
         let mut state = joined_room("family", 3);
         state.device.create().expect("group");
         let mut peer = Device::new("owner-pc").expect("peer");
@@ -3815,7 +3870,7 @@ for line in sys.stdin:
             (200, r#"{"seq":21,"epoch":2,"revision":1,"duplicate":false}"#.to_string()),
         ]);
         let client = Client::with_access(&base, api::Access::None);
-        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
         let path = state_path("send-restart");
         let mut state = joined_room_at("family", 4, Some(path.clone()));
         state.device.create().expect("a one-member group to encrypt in");
@@ -3842,7 +3897,7 @@ for line in sys.stdin:
             (409, r#"{"error":"cas_mismatch"}"#.to_string()),
         ]);
         let client = Client::with_access(&base, api::Access::None);
-        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
         let post = EventPost {
             device: "bot-1", client_id: "bot-1-echo-9", kind: "application", epoch: 2, revision: None,
             group_id: "family", targets: Vec::new(), members: Vec::new(), bytes: b"ct".to_vec(),
@@ -3862,7 +3917,7 @@ for line in sys.stdin:
         let page = r#"{"epoch":2,"revision":1,"events":[],"first_seq":5}"#.to_string();
         let (base, server) = canned_relay_with_status(vec![(503, "unavailable".into()), (200, page)]);
         let client = Client::with_access(&base, api::Access::None);
-        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
         let mut rooms = vec![joined_room("family", 4)];
         let started = Instant::now();
         let err = run_loop(&ctx, &mut rooms, &mut None, Some(Instant::now() + Duration::from_millis(2500)), None)
@@ -3999,7 +4054,7 @@ for line in sys.stdin:
     fn relay_watch_reads_a_room_when_it_changes_not_every_round() {
         let relay = WatchRelay::start(4, 200, &[]);
         let client = Client::with_access(&relay.base, api::Access::None);
-        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
         let mut rooms = vec![joined_room("family", 4)];
         let pusher = {
             let relay = relay.clone();
@@ -4036,7 +4091,7 @@ for line in sys.stdin:
         for (status, most_watches) in [(404u16, 1usize), (500, 2)] {
             let relay = WatchRelay::start(4, status, &[]);
             let client = Client::with_access(&relay.base, api::Access::None);
-            let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+            let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
             let mut rooms = vec![joined_room("family", 4)];
             let pusher = {
                 let relay = relay.clone();
@@ -4063,7 +4118,7 @@ for line in sys.stdin:
     fn relay_watch_off_is_plain_polling() {
         let relay = WatchRelay::start(4, 200, &[]);
         let client = Client::with_access(&relay.base, api::Access::None);
-        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
         let mut rooms = vec![joined_room("family", 4)];
         let watch = relay_watch(&relay.base, &api::Access::None, "bot-1", false);
         assert_eq!(watch.mode(), watch::Mode::Poll("disabled"));
@@ -4084,7 +4139,7 @@ for line in sys.stdin:
         use std::io::{BufRead, BufReader};
         let relay = WatchRelay::start(4, 200, &[409]);
         let client = Client::with_access(&relay.base, api::Access::None);
-        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
         let dir = temp_dir("watch-responder");
         let sock = dir.join("responder.sock");
         let listener = std::os::unix::net::UnixListener::bind(&sock).expect("bind");
@@ -4167,7 +4222,7 @@ for line in sys.stdin:
         let old_page = r#"{"epoch":2,"revision":1,"events":[],"first_seq":1}"#.to_string();
         let (base, server) = canned_relay_with_status(vec![(200, scanned_page), (200, old_page), (503, "unavailable".into())]);
         let client = Client::with_access(&base, api::Access::None);
-        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
         let mut room = joined_room("family", 4);
         poll_room(&ctx, &mut room, &mut None).unwrap_or_else(|e| panic!("scanned page: {e}"));
         assert_eq!((room.cursor, room.scanned), (4, 6));
@@ -4188,7 +4243,7 @@ for line in sys.stdin:
         let page = r#"{"epoch":2,"revision":1,"events":[],"first_seq":5}"#.to_string();
         let (base, server) = canned_relay_with_status(vec![(503, "unavailable".into()), (200, page)]);
         let client = Client::with_access(&base, api::Access::None);
-        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
         let steward = Steward { device: "bot-1".into(), rooms_dir: dir.clone(), identity_file: dir.join("identity.json"), multi_agent: false };
         let mut rooms = vec![joined_room("family", 4)];
         let err = run_loop(&ctx, &mut rooms, &mut None, Some(Instant::now() + Duration::from_millis(2500)), Some(&steward))
@@ -4216,7 +4271,7 @@ for line in sys.stdin:
         let dir = temp_dir("health-403");
         let (base, server) = canned_relay_with_status(vec![(403, r#"{"error":"device_not_allowed"}"#.into())]);
         let client = Client::with_access(&base, api::Access::None);
-        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
         let steward = Steward { device: "bot-1".into(), rooms_dir: dir.clone(), identity_file: dir.join("identity.json"), multi_agent: false };
         let mut rooms = vec![joined_room("family", 4)];
         let err = run_loop(&ctx, &mut rooms, &mut None, Some(Instant::now() + Duration::from_secs(5)), Some(&steward))
@@ -4249,7 +4304,7 @@ for line in sys.stdin:
             (200, stored(23)),                                // row-3, replayed
         ]);
         let client = Client::with_access(&base, api::Access::None);
-        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
         let dir = temp_dir("notice-ack");
         let sock = dir.join("responder.sock");
         let listener = std::os::unix::net::UnixListener::bind(&sock).expect("bind");
@@ -4312,7 +4367,7 @@ for line in sys.stdin:
             (200, stored(22)),   // the answer
         ]);
         let client = Client::with_access(&base, api::Access::None);
-        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
         let dir = temp_dir("attachment-out");
         let spool = dir.join("spool");
         std::fs::create_dir_all(&spool).expect("spool");
@@ -4444,7 +4499,7 @@ for line in sys.stdin:
             r#"{"seq":3,"epoch":1,"revision":3,"duplicate":false}"#.into(),   // remove commit
         ]);
         let client = Client::with_access(&base, api::Access::None);
-        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
         let steward = Steward { device: "bot-1".into(), rooms_dir: dir.clone(), identity_file: identity.clone(), multi_agent: false };
         let mut rooms = Vec::new();
 
@@ -4524,7 +4579,7 @@ for line in sys.stdin:
             (404, none),                                                            // two: lobby consume — nothing
         ]);
         let client = Client::with_access(&base, api::Access::None);
-        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
         let steward = Steward { device: "bot-1".into(), rooms_dir: dir.clone(), identity_file: identity.clone(), multi_agent: false };
         let mut rooms = Vec::new();
 
@@ -4576,7 +4631,7 @@ for line in sys.stdin:
             (200, r#"{"seq":2,"epoch":1,"revision":2,"duplicate":false}"#.into()),            // welcome
         ]);
         let client = Client::with_access(&base, api::Access::None);
-        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
         let steward = Steward { device: "bot-1".into(), rooms_dir: dir.clone(), identity_file: identity.clone(), multi_agent: false };
         let mut rooms = Vec::new();
         steward.execute(&ctx, &mut rooms, &Command { op: "create".into(), room: "family".into(), arg: String::new() }).expect("create");
@@ -4640,7 +4695,7 @@ for line in sys.stdin:
             (409, r#"{"error":"cas_mismatch"}"#.into()),                                      // d: commit refused
         ]);
         let client = Client::with_access(&base, api::Access::None);
-        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
         let steward = Steward { device: "bot-1".into(), rooms_dir: dir.clone(), identity_file: identity.clone(), multi_agent: false };
         let mut rooms = Vec::new();
         for room in ["a", "b", "c", "d"] {
@@ -4720,7 +4775,7 @@ for line in sys.stdin:
             (403, r#"{"error":"not_a_member"}"#.into()),        // three: removed from it
         ]);
         let client = Client::with_access(&base, api::Access::None);
-        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
         let steward = Steward { device: "bot-1".into(), rooms_dir: dir.clone(), identity_file: identity.clone(), multi_agent: false };
         let mut rooms = Vec::new();
         for room in ["family", "two", "three"] {
@@ -4785,7 +4840,7 @@ for line in sys.stdin:
         let steward = Steward { device: "bot-1".into(), rooms_dir: dir.clone(), identity_file: identity, multi_agent: false };
         let (base, _server) = canned_relay(Vec::new());
         let client = Client::with_access(&base, api::Access::None);
-        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
         let spawn = |record: &Path| {
             let argv = vec!["python3".into(), "-c".into(), TOOL_WORKER.into(), record.to_string_lossy().into_owned()];
             Responder::spawn(responder::Config::new(responder::Transport::Argv(argv), "owner".into()), None).unwrap_or_else(|e| panic!("spawn: {e}"))
@@ -4839,7 +4894,7 @@ for line in sys.stdin:
         let steward = Steward { device: "bot-1".into(), rooms_dir: dir.clone(), identity_file: identity, multi_agent: false };
         let (base, _server) = canned_relay(Vec::new());
         let client = Client::with_access(&base, api::Access::None);
-        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
         let mut rooms = Vec::new();
 
         std::fs::write(dir.join("cmd").join("0-garbage.json"), b"{not json").expect("write");
@@ -4936,6 +4991,140 @@ for line in sys.stdin:
         assert!(worker_gone_event(&mut mixed, true, "soonwook", &reply).is_none());
     }
 
+    fn archive_for_test(tag: &str) -> (crate::archive::Archive, PathBuf, PathBuf) {
+        let dir = temp_dir(tag);
+        let secret = dir.join("owner.secret");
+        let recipient = dir.join("archive.recipient");
+        std::fs::write(&recipient, crate::archive::keygen_to(&secret).expect("keygen") + "\n").expect("recipient");
+        let root = dir.join("archive");
+        std::fs::create_dir(&root).expect("archive dir");
+        (crate::archive::Archive::open(&root, &recipient).expect("archive"), root, secret)
+    }
+
+    /// The bot founds the group; the owner's device joins on the Welcome
+    /// (`invite_with_commit` = `u32 LE commit_len ‖ commit ‖ welcome`).
+    fn group_with_owner(room: &str) -> (RoomState, Device) {
+        let mut state = joined_room(room, 0);
+        state.device.create().expect("group");
+        let mut peer = Device::new("owner-pc").expect("peer");
+        let framed = state.device.invite_with_commit(&peer.key_package().expect("key package")).expect("invite");
+        let commit_len = u32::from_le_bytes(framed[..4].try_into().expect("length")) as usize;
+        state.device.merge_pending().expect("merged on its echo");
+        peer.join(&framed[4 + commit_len..]).expect("peer joins");
+        state.epoch = 1;
+        (state, peer)
+    }
+
+    fn application_page(events: &[(i64, &str, &[u8])]) -> String {
+        let events: Vec<serde_json::Value> = events.iter().map(|(seq, client_id, bytes)| serde_json::json!({
+            "seq": seq, "device": "owner-pc", "client_id": client_id, "kind": "application", "epoch": 1,
+            "bytes": crate::b64::encode(bytes), "sha256": "", "created_at": 1_797_398_458,
+        })).collect();
+        serde_json::json!({ "epoch": 1, "revision": 1, "events": events, "first_seq": 1 }).to_string()
+    }
+
+    #[test]
+    fn archive_mode_parses_and_names() {
+        assert_eq!(Mode::parse("archive\n"), Some(Mode::Archive));
+        assert_eq!(Mode::Archive.name(), "archive");
+    }
+
+    /// #1094 end to end through `poll_room`: a real peer's messages are
+    /// decrypted and sealed to the owner's key before `poll_room` returns (so
+    /// before `run_rounds` flushes and acks) — an echo-form client id (another
+    /// bot's answer) included — and nothing is posted back.
+    #[test]
+    fn archive_room_keeps_every_message_and_answers_nothing() {
+        let (archive, root, secret) = archive_for_test("archive-room");
+        let (mut state, mut peer) = group_with_owner("family");
+        state.mode = Mode::Archive;
+        let first = encrypt_frame(&mut peer, "family", "owner-pc", "저녁 7시에 봐요".as_bytes()).expect("encrypt");
+        let second = encrypt_frame(&mut peer, "family", "owner-pc", b"an agent's answer").expect("encrypt");
+        let (base, server) = canned_relay(vec![application_page(&[(1, "owner-pc-a1", &first), (2, "owner-pc-echo-1", &second)])]);
+        let client = Client::with_access(&base, api::Access::None);
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: Some(&archive) };
+        poll_room(&ctx, &mut state, &mut None).unwrap_or_else(|e| panic!("archive poll: {e}"));
+        assert_eq!(state.cursor, 2);
+        let seen = server.join().expect("relay");
+        assert_eq!(seen.len(), 1, "{seen:?}");
+        assert!(seen[0].starts_with("GET /v2/rooms/family/events"), "nothing posted: {seen:?}");
+        let opened = crate::archive::open_files(&secret, &[root.join("chat/family/2026-12-16.jsonl")]).expect("open");
+        let text = |seq: i64| serde_json::from_str::<serde_json::Value>(&opened.records[&("family".to_string(), seq)]).expect("record")["text"].clone();
+        assert_eq!(text(1), "저녁 7시에 봐요");
+        assert_eq!(text(2), "an agent's answer");
+    }
+
+    /// An archive room with no archive configured must not let the cursor move:
+    /// the error is neither transient nor an auth wait, so `run_rounds` ends
+    /// the session with the room unflushed.
+    #[test]
+    fn archive_room_without_an_archive_fails_closed() {
+        let (mut state, mut peer) = group_with_owner("family");
+        state.mode = Mode::Archive;
+        let ct = encrypt_frame(&mut peer, "family", "owner-pc", b"kept or nothing").expect("encrypt");
+        let (base, server) = canned_relay(vec![application_page(&[(1, "owner-pc-a1", &ct)])]);
+        let client = Client::with_access(&base, api::Access::None);
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
+        let err = poll_room(&ctx, &mut state, &mut None).expect_err("no archive, no ack");
+        assert!(!room::is_transient(&err), "{err}");
+        assert!(!matches!(err, BotError::Api { status: 401, .. } | BotError::Status { status: 401 } | BotError::AccessUnavailable(_)), "{err}");
+        assert_eq!(state.acked, 0);
+        server.join().expect("relay");
+    }
+
+    /// A blob the relay no longer has (404) is kept as `missing`; any other
+    /// fetch failure — a 5xx, a 401 mid-rotation — fails the message fatally,
+    /// never as the 401 the round loop would wait out and flush past.
+    #[test]
+    fn archive_blob_fetch_keeps_a_gone_blob_and_fails_on_anything_else() {
+        let (archive, root, secret) = archive_for_test("archive-blob");
+        let sealed = native_mls_host::file_v2::seal(b"\x89PNG\r\n\x1a\n body", "image/png", None).expect("seal");
+        let (base, server) = canned_relay_with_status(vec![
+            (404, r#"{"error":"no_such_blob"}"#.into()),
+            (503, r#"{"error":"unavailable"}"#.into()),
+            (401, r#"{"error":"unauthorized"}"#.into()),
+        ]);
+        let client = Client::with_access(&base, api::Access::None);
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: Some(&archive) };
+        let mut state = room_in("family", Mode::Archive);
+        let row = |seq: i64| StoredRow { seq, device: "owner-pc".into(), client_id: native_mls_host::file_v2::new_client_id(), kind: "application".into(),
+            epoch: 2, bytes: Vec::new(), sha256: String::new(), created_at: 1_797_398_458 };
+        echo(&ctx, &mut state, &row(5), b"owner-pc", &sealed.descriptor, &mut None).expect("a gone blob is kept as missing");
+        for seq in [6, 7] {
+            let err = echo(&ctx, &mut state, &row(seq), b"owner-pc", &sealed.descriptor, &mut None).expect_err("fatal");
+            assert!(matches!(err, BotError::Detail(_)), "{err}");
+        }
+        let seen = server.join().expect("relay");
+        assert!(seen.iter().all(|l| l.starts_with("GET /v2/rooms/family/blobs/")), "{seen:?}");
+        let opened = crate::archive::open_files(&secret, &[root.join("chat/family/2026-12-16.jsonl")]).expect("open");
+        assert_eq!(opened.records.len(), 1);
+        let record: serde_json::Value = serde_json::from_str(&opened.records[&("family".to_string(), 5)]).expect("record");
+        assert_eq!(record["file"]["status"], "missing");
+    }
+
+    /// The steward refuses `archive` rooms without an archive, and accepts the
+    /// mode once one is configured.
+    #[test]
+    fn steward_archive_mode_needs_an_archive() {
+        let dir = temp_dir("steward-archive");
+        let identity = dir.join("identity.json");
+        write_identity(&identity, "bot-1", &Device::new("bot-1").unwrap_or_else(|_| panic!("device new"))).expect("identity");
+        let client = Client::with_access("http://127.0.0.1:9", api::Access::None);
+        let steward = Steward { device: "bot-1".into(), rooms_dir: dir.clone(), identity_file: identity, multi_agent: false };
+        let mut rooms = Vec::new();
+        let cmd = |op: &str, arg: &str| Command { op: op.into(), room: "family".into(), arg: arg.into() };
+        let bare = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
+        assert!(steward.execute(&bare, &mut rooms, &cmd("create", "archive")).is_err());
+        steward.execute(&bare, &mut rooms, &cmd("create", "")).expect("silent create");
+        assert!(steward.execute(&bare, &mut rooms, &cmd("mode", "archive")).is_err());
+        let (archive, _, _) = archive_for_test("steward-archive-keys");
+        let kept = Ctx { client: &client, own: "bot-1", typing: None, archive: Some(&archive) };
+        steward.execute(&kept, &mut rooms, &cmd("mode", "archive")).expect("mode archive");
+        assert_eq!(rooms[0].mode, Mode::Archive);
+        assert_eq!(std::fs::read_to_string(dir.join("family.mode")).expect("mode file"), "archive");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn alert_mode_parses_and_names() {
         assert_eq!(Mode::parse("alert"), Some(Mode::Alert));
@@ -4959,7 +5148,7 @@ for line in sys.stdin:
         );
         config.room_frames = true;
         let client = Client::with_access("http://127.0.0.1:9", api::Access::None); // never called
-        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
         let dir = temp_dir("turn-durable");
         for (room, mode, device, client_id, text) in [
             ("family", Mode::Agent, "owner-iphone-1", "owner-iphone-1-7", "run the report"),
@@ -5125,7 +5314,7 @@ for line in sys.stdin:
         ]);
         let client = Client::with_access(&base, api::Access::None);
         let route = TypingRoute::new(&base, api::Access::Static("jwt-abc".into()));
-        let ctx = Ctx { client: &client, own: "bot-1", typing: Some(&route) };
+        let ctx = Ctx { client: &client, own: "bot-1", typing: Some(&route), archive: None };
         let t0 = Instant::now();
         let at = |ms: u64| t0 + Duration::from_millis(ms);
         let mut k = TypingKeepalive::default();
