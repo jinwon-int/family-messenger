@@ -66,10 +66,10 @@ test('축소판 색 = 각 테마의 2층 값(정본 hande-tokens.json v2) — �
     assert.ok(start >= 0, theme);
     const body = css.slice(start, css.indexOf('}', start));
     for (const [thumb, role] of Object.entries(map)) {
-      assert.match(body, new RegExp(`--thumb-${thumb}: ${spec.role.color[role][theme].replace(/[()]/g, '\\$&')};`), `${theme} ${thumb}`);
+      assert.ok(body.includes(`--thumb-${thumb}: ${spec.role.color[role][theme]};`), `${theme} ${thumb}`);
     }
-    assert.match(body, new RegExp(`--thumb-agent-style: ${spec.role.shape['agent-border-style'][theme]};`), `${theme} agent style`);
-    assert.match(body, new RegExp(`--thumb-mark-rotate: ${spec.role.shape['agent-mark'][theme] === '1' ? '45deg' : '0deg'};`), `${theme} mark`);
+    assert.ok(body.includes(`--thumb-agent-style: ${spec.role.shape['agent-border-style'][theme]};`), `${theme} agent style`);
+    assert.ok(body.includes(`--thumb-mark-rotate: ${spec.role.shape['agent-mark'][theme] === '1' ? '45deg' : '0deg'};`), `${theme} mark`);
   }
 });
 
