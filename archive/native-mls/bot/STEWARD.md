@@ -82,12 +82,17 @@ native-mls-bot room status  <room>                  --rooms-dir <dir>   # room �
    **또는** 방과 무관한 **로비**에(앱이 실행될 때 자동 보충, #380 P5 — 사람 기기는 방 이름을 몰라도 초대받을 수 있다).
 2. `room invite <room> <device>`: 먼저 `GET /v2/rooms/<room>/keypackages?device=…&consumer=<봇>`, 없으면(404)
    `GET /v2/lobby/keypackages?device=…&consumer=<봇>&room=<room>` 로 **로비 fallback**(릴레이는 방이 아직 없거나
-   봇이 멤버일 때만 허용) → `invite_with_commit` → 외부 JSON 에 `members`(merge 뒤 로스터, actor 는 device 접두) 를 실어
-   **commit POST**(CAS = 현재 epoch). 결과는 `pending`(seq) + `key_source: "room" | "lobby"`. 409 면 `clear_pending` 뒤 오류.
+   봇이 멤버일 때만 허용) → `invite_with_commit` → **대기 commit 과 Welcome 을 방 상태 파일에 먼저 저장**(#1047 A, ios-ffi 와 같은
+   규칙) → 외부 JSON 에 `members`(merge 뒤 로스터, actor 는 device 접두) 를 실어
+   **commit POST**(CAS = 현재 epoch). 결과는 `pending`(seq) + `key_source: "room" | "lobby"`. 409 면 `clear_pending` 뒤 오류
+   (파일의 대기 기록도 지운다).
    둘 다 없으면 게시 없이 오류: `no key package for <device> in room <room> or in the lobby (앱을 한 번 열어 로비 키를 보충하세요)`.
    `room join`(봇 자신의 참여)은 그대로 방 범위 key package 만 올린다 — 로비는 사람 기기용.
 3. 세션이 자기 commit echo 를 읽으면 `merge_pending` → epoch+1 → 상태 저장 → **Welcome POST**(targets=[device]).
    이벤트 로그: `own_commit_merged`, `welcome_sent`.
+   POST 뒤 echo 전에 봇이 재시작돼도 상태 파일의 대기 기록으로 이어 간다: echo 에서 merge 하고 Welcome 을 보낸다.
+   merge 를 저장한 뒤 Welcome 전에 멈췄으면 다음 poll 이 보낸다(client id 가 commit seq 라 겹쳐 보내도 릴레이가 중복으로 처리).
+   commit 이 릴레이에 닿지 못했고 다른 commit 이 그 epoch 를 가져갔으면 Welcome 을 버린다(`own_commit_dropped`).
 4. 피초대 기기가 Welcome 으로 참여한다.
 
 제거도 같다(Welcome 없음). pending 이 남아 있는 동안 같은 방의 invite/remove 는 거부된다.
