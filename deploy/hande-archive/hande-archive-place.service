@@ -1,0 +1,21 @@
+# #1094 작업 분해 4번 — 기록 봇이 복호화한 첨부를 파일보관함 「한데/<방>/<YYYY-MM>/」로 배치한다(기록 호스트에 설치).
+# 추가만 한다: 같은 크기면 이미 배치된 것, 다른 크기면 충돌로 보고하고 덮어쓰지 않는다(exit 1).
+# 파일보관함 → Drive 는 기존 매일 증분 사본(Wiki 서서 RUNBOOK ND-4334)이 실어 간다.
+# PLACE_EXTRA_ARGS 예: --chat-keep-days 730 (로컬 봉인 대화 정리, 730 미만 거부).
+[Unit]
+Description=Hande archive: place attachments into the family file box (#1094)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/hande-archive/archive.env
+ExecStart=/usr/bin/python3 /opt/family-messenger/scripts/hande_archive_place.py \
+  --archive-dir ${ARCHIVE_DIR} --filebox ${FILEBOX_DIR} --owner ${FILEBOX_OWNER} $PLACE_EXTRA_ARGS
+TimeoutStartSec=30min
+UMask=0022
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
