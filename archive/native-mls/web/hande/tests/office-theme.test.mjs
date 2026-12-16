@@ -15,7 +15,8 @@ function block(selector) {
   assert.ok(start >= 0, `${selector} 블록이 있다`);
   return css.slice(start, css.indexOf('\n}\n', start));
 }
-const tokens = (text) => new Map([...text.matchAll(/^\s*(--[a-z0-9-]+):\s*([^;]+);/gm)].map((m) => [m[1], m[2].trim()]));
+// 한 줄에 여러 선언을 적은 토큰(`--ls-fg: …; --ls-fg-2: …;`)도 센다 — 줄 맨 앞만 보면 뒤의 선언을 놓친다(#1096 뒤 「내 마지막 말」 띠의 밤 값 누출).
+const tokens = (text) => new Map([...text.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
 const day = tokens(block('html[data-theme="day"]'));
 const office = tokens(block('html[data-theme="office"]'));
 
@@ -35,7 +36,8 @@ const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((m
 test('office 글자 대비 4.5:1 이상(본문 · 버튼 · 배지 · 경고 · 칩 · 목록 바탕 위 글자)', () => {
   const pairs = [['--text', '--bg'], ['--text-2', '--bg'], ['--text-3', '--bg'], ['--on-brand', '--brand'],
     ['--on-unread', '--unread'], ['--warn-text', '--bg'], ['--agent-text', '--bg'], ['--chip-on-fg', '--chip-on-bg'],
-    ['--bubble-me-text', '--bubble-me'], ['--text', '--pane-list-bg'], ['--toast-fg', '--toast-bg']];
+    ['--bubble-me-text', '--bubble-me'], ['--text', '--pane-list-bg'], ['--toast-fg', '--toast-bg'],
+    ['--ls-fg', '--ls-bg'], ['--ls-fg-2', '--ls-bg'], ['--ls-fg-3', '--ls-bg'], ['--ls-accent-text', '--ls-bg'], ['--ls-fg', '--ls-chip']];
   for (const [fg, bg] of pairs) {
     const ratio = contrast(office.get(fg), office.get(bg));
     assert.ok(ratio >= 4.5, `${fg} on ${bg} = ${ratio.toFixed(2)}`);
