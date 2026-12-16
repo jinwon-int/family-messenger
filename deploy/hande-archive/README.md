@@ -1,10 +1,12 @@
-# 한데 기록 운영 꾸러미 (#1094 작업 분해 4·6번)
+# 한데 기록 운영 꾸러미 (#1094 작업 분해 3·4·6번)
 
 기록 봇(`native-mls-bot` steward 의 `archive` 모드, [ARCHIVE.md](../../archive/native-mls/bot/ARCHIVE.md))이 남긴 기록을
 오너 결정(2026-12-16)대로 옮기고 지킨다: **사진은 파일보관함에 영구**, **대화는 봉인한 채 Drive 에 2년**.
 
 | 유닛 | 설치 호스트 | 주기 | 하는 일 |
 |---|---|---|---|
+| `hande-archive-bot` | 기록 호스트(파일보관함 호스트) | 상주 | 기록 봇(steward, `archive` 모드). 받은 메시지를 ack 전에 `<archive-dir>` 에 남긴다 |
+| `hande-archive-jwt-refresh` | 기록 호스트 | 12시간 | 기록 봇 레인의 CF Access JWT(730h)를 서비스 토큰으로 받는다 |
 | `hande-archive-place` | 기록 호스트(파일보관함 호스트) | 10분 | `<archive-dir>/files/` → 파일보관함 `한데/<방>/<YYYY-MM>/`. 추가만, 덮어쓰기 없음. 로컬 봉인 대화 730일 정리(선택) |
 | `hande-archive-watch` | 기록 호스트 | 5분 | 기록 봇 멈춤(`archive_down`)·지연(`archive_lag`)·회복(`archive_recovered`) 알림 |
 | `hande-archive-drive` | rclone·오너 Drive remote 가 있는 노드 | 매일 05:47 KST | `<archive-dir>/chat/` → Drive `일/한데기록/`. 복사·대조가 통과해야만 730일 지난 파일 삭제 |
@@ -12,9 +14,55 @@
 파일보관함 → Drive 는 이 꾸러미가 아니라 기존 매일 증분 사본(05:17 KST, Wiki 서서 RUNBOOK ND-4334)이 실어 간다.
 그래서 사진은 Drive `일/파일보관함/한데/` 에, 봉인 대화는 Drive `일/한데기록/` 에 놓인다.
 
-## 순서와 승인
+## 기록 봇 설치 (작업 분해 3번)
 
-이 꾸러미는 **기록 봇이 돌고 난 뒤**에 설치한다(작업 분해 3번: 키 생성 → 기록 봇 기기 등록·서비스). 각 단계는 별도 승인이다.
+각 단계는 별도 승인이다. **배포 전 결정 두 가지**: D6(봉인 개인키를 둘 곳 두 군데 — 잃으면 대화 기록을 영영 못 연다)와
+기록 봇의 토큰 방식(아래 3).
+
+1. **키 — 오너 쪽, 기록 호스트 밖에서.** `native-mls-bot archive-keygen <secret-out>` (새 파일 0600, 있으면 거부).
+   stdout 의 한 줄(`hande-archive-x25519-v1 <base64>`)만 기록 호스트 `/etc/hande-archive/recipient`(root 0644 — 봇 사용자가 읽는다)에 둔다.
+   비밀 파일은 D6 의 두 곳에만 둔다. 값은 Wiki·이슈·채팅에 쓰지 않는다(위치만).
+2. **바이너리·사용자·폴더.** main `d9b67b34` 이후를 [AGENT.md 의 빌드 절차](../../archive/native-mls/bot/AGENT.md)대로
+   `cargo build --release --locked --bin native-mls-bot` → `/opt/hande-archive-bot/bin/native-mls-bot`(sha256 을 기록).
+   노드 봇(`/opt/native-relay-bot`)과 바이너리를 나눠, 한쪽 교체가 다른 쪽을 건드리지 않게 한다.
+   ```bash
+   useradd --system --home-dir /var/lib/hande-archive-bot --shell /usr/sbin/nologin --user-group hande-archive
+   install -d -m 0700 -o hande-archive -g hande-archive /var/lib/hande-archive-bot /var/lib/hande-archive-bot/bot \
+       /var/lib/hande-archive-bot/rooms /var/lib/hande-archive
+   install -m 0755 deploy/hande-archive/hande-archive-jwt-refresh.sh /opt/hande-archive-bot/bin/
+   ```
+3. **토큰.** `ARCHIVE_TOKEN_ENV`(root 0600, `CF_ACCESS_CLIENT_ID`/`CF_ACCESS_CLIENT_SECRET`). 두 갈래 — 어느 쪽이든 승인:
+   - 기록 봇 전용 서비스 토큰을 새로 발급(권장: 노드 봇과 자격을 나눔, 비밀값 생성이므로 신선한 승인).
+   - 기록 호스트 노드 봇의 토큰을 같이 쓴다 — 한 subject(`common_name`)에 기기 둘을 묶어도 되는지 **확인 필요**
+     (`archive/native-mls/server/DEVICES-V4.md` `subject`).
+   `hande-archive-jwt-refresh.{service,timer}` 설치 → `systemctl start hande-archive-jwt-refresh.service` 한 번 →
+   `/var/lib/hande-archive-bot/bot/{jwt,common_name}` 이 생겼는지(값은 보지 않고 크기만) → 타이머 `enable --now`.
+4. **신원.** steward 는 신원 파일을 *읽기만* 하므로 노드 봇 설치와 같은 방법으로 한 번 만든다(`install-node-bot.sh` 228~245줄):
+   ```bash
+   B=/opt/hande-archive-bot/bin/native-mls-bot S=/var/lib/hande-archive-bot/bot
+   runuser -u hande-archive -- env NATIVE_MLS_BOT_MAX_SECS=8 $B "$ARCHIVE_RELAY_URL" session archive "$ARCHIVE_DEVICE" \
+       --state-file $S/boot.state --access-jwt-file $S/jwt || true      # 등록 전이라 403 이 정상, 상태 파일만 남으면 된다
+   runuser -u hande-archive -- $B extract-identity archive "$ARCHIVE_DEVICE" --state-file $S/boot.state --identity-file $S/identity.json
+   shred -u $S/boot.state
+   runuser -u hande-archive -- $B identity-public-key "$ARCHIVE_DEVICE" --identity-file $S/identity.json   # 등록 후보의 signing_key
+   ```
+5. **기기 등록 — 릴레이 운영자, 승인.** `archive` actor 의 첫 기기라 E1: 후보 JSON
+   `{actor: "archive", device_id: "$ARCHIVE_DEVICE", signing_key: <4의 값>, subject: <common_name>}` 으로
+   `native-devices -enroll-first -input <후보>`(`archive/native-mls/server/DEVICES-V4.md` E1). 활성 기기 수가 하나 는다(#1054).
+6. **봇 시작.** `hande-archive-bot.service` 설치 → `systemd-analyze verify` → `enable --now`. journal `steward_ready`,
+   `/var/lib/hande-archive-bot/rooms/health.json` 의 `relay.state=up` 을 본다. 이 유닛은 `--archive-dir`·
+   `--archive-recipient-file` 을 주므로 기록 설정이 빠지면 시작하지 않는다.
+7. **방 초대 — 한 방부터, 방마다 승인.** 기록 steward 에서 `room join <방> --rooms-dir /var/lib/hande-archive-bot/rooms`
+   (키 패키지 게시, 모드는 처음부터 `archive`) → 그 방 구성원이 기록 기기를 초대(노드 봇 steward 의 `room invite <방> <기기>`
+   또는 앱). 첫 방은 에이전트 방 하나로 시험해 `chat/<방>/<날짜>.jsonl` 한 줄과 `archive-open`(오너 쪽)으로 열리는지 본다.
+   **가족방 4개(`family`·`family-card`·`community-news`·`insta-news`)는 정인 동의 뒤.** 들어오기 전 메시지는 받지 못한다(D5).
+
+되돌리기: `systemctl disable --now hande-archive-bot hande-archive-jwt-refresh.timer` → 각 방에서 구성원이 기록 기기를 `room remove` →
+릴레이 운영자가 기기 `-revoke`. 이미 남긴 기록(`/var/lib/hande-archive`)은 지우지 않는다.
+
+## 배치·Drive·감시 설치 (작업 분해 4·6번)
+
+기록 봇이 돈 뒤에 설치한다. 각 단계는 별도 승인이다.
 
 1. 체크아웃: 두 호스트의 `/opt/family-messenger` 를 이 꾸러미가 든 main 으로 맞춘다(`git merge --ff-only`).
    Drive 노드에 체크아웃이 없으면 `scripts/hande_archive_drive.py` 와 `scripts/push_spool.py` 만 같은 경로에 둔다.

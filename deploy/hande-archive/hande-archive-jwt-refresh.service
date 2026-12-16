@@ -1,0 +1,14 @@
+# #1094 — 기록 봇 레인의 CF Access JWT(730h)를 서비스 토큰으로 받아 /var/lib/hande-archive-bot/bot/jwt 에 둔다.
+# 토큰 env(ARCHIVE_TOKEN_ENV, root 0600)의 값은 출력·기록하지 않는다. common_name 은 기기 등록 subject 가 된다.
+[Unit]
+Description=Hande archive bot lane — mint CF Access JWT from the service token (#1094)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/hande-archive/archive.env
+ExecStart=/opt/hande-archive-bot/bin/hande-archive-jwt-refresh.sh
+UMask=0077
+PrivateTmp=true
+NoNewPrivileges=true

@@ -1,0 +1,33 @@
+# #1094 작업 분해 3번 — 기록 봇: native-mls-bot steward 를 archive 모드로(기록 호스트 = 파일보관함 호스트에 설치).
+# 답하지 않고, 받은 메시지를 ack 전에 ARCHIVE_DIR 에 남긴다(대화는 오너 공개키로 HPKE 봉인, 첨부는 복호화).
+# 기록 설정이 있으므로 join 한 방은 처음부터 archive 모드다. 기록 실패 = 세션 종료 → 10초 뒤 재시작 → 같은 메시지 재기록.
+# 노드 봇(native-relay-bot)과 따로: 사용자 hande-archive, 바이너리 /opt/hande-archive-bot/bin(main d9b67b34 이후 빌드).
+# 등록 전에는 모든 POST 가 403 이고 재시도한다 — 문서화된 첫 부팅 상태. -enroll-first 뒤 재시작 없이 들어온다.
+# 설치 순서: README.md 「기록 봇 설치」.
+[Unit]
+Description=Hande archive bot — steward in archive mode (#1094)
+After=network-online.target tailscaled.service hande-archive-jwt-refresh.service
+Wants=network-online.target
+
+[Service]
+User=hande-archive
+Group=hande-archive
+EnvironmentFile=/etc/hande-archive/archive.env
+Environment=NATIVE_MLS_BOT_MAX_SECS=0
+ExecStart=/opt/hande-archive-bot/bin/native-mls-bot ${ARCHIVE_RELAY_URL} steward ${ARCHIVE_DEVICE} \
+  --identity-file /var/lib/hande-archive-bot/bot/identity.json \
+  --rooms-dir /var/lib/hande-archive-bot/rooms \
+  --access-jwt-file /var/lib/hande-archive-bot/bot/jwt \
+  --archive-dir /var/lib/hande-archive \
+  --archive-recipient-file /etc/hande-archive/recipient
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/hande-archive-bot /var/lib/hande-archive
+
+[Install]
+WantedBy=multi-user.target
