@@ -1,0 +1,10 @@
+[Unit]
+Description=Hande archive bot JWT refresh every 12h (token lifetime 730h, #1094)
+
+[Timer]
+# Persistent= 를 두지 않는다(#799): 단조 트리거에서 같은 부팅 안에 껐다 켜면 다음 실행이 사라졌다.
+OnBootSec=2min
+OnUnitActiveSec=12h
+
+[Install]
+WantedBy=timers.target

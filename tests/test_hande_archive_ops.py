@@ -10,6 +10,7 @@ import io
 import json
 import os
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -327,18 +328,78 @@ class WatchRunTest(unittest.TestCase):
 
 class DeployPackageTest(unittest.TestCase):
     PKG = ROOT / 'deploy' / 'hande-archive'
+    SCRIPT_UNITS = ('hande-archive-drive.service', 'hande-archive-place.service', 'hande-archive-watch.service')
 
-    def test_units_point_at_existing_scripts_and_env(self):
-        units = sorted(self.PKG.glob('*.service'))
-        self.assertEqual([u.name for u in units],
-                         ['hande-archive-drive.service', 'hande-archive-place.service', 'hande-archive-watch.service'])
+    def env_example(self):
+        values = {}
+        for line in (self.PKG / 'archive.env.example').read_text().splitlines():
+            if line and not line.startswith('#'):
+                key, _, value = line.partition('=')
+                values[key] = value
+        return values
+
+    def directives(self, unit):
+        """Non-comment ``Key=value`` lines of a unit, continuation lines joined."""
+        text = (self.PKG / unit).read_text().replace('\\\n', ' ')
+        return [line for line in text.splitlines() if line and not line.startswith('#')]
+
+    def test_every_unit_has_its_timer_or_is_the_long_running_bot(self):
+        units = sorted(u.name for u in self.PKG.glob('*.service'))
+        self.assertEqual(units, ['hande-archive-bot.service', 'hande-archive-drive.service',
+                                 'hande-archive-jwt-refresh.service', 'hande-archive-place.service',
+                                 'hande-archive-watch.service'])
         for unit in units:
-            text = unit.read_text()
+            if unit != 'hande-archive-bot.service':
+                self.assertTrue((self.PKG / unit.replace('.service', '.timer')).is_file(), unit)
+            self.assertIn('EnvironmentFile=/etc/hande-archive/archive.env', self.directives(unit), unit)
+
+    def test_script_units_point_at_existing_scripts(self):
+        for unit in self.SCRIPT_UNITS:
+            text = (self.PKG / unit).read_text()
             script = text.split('/opt/family-messenger/scripts/', 1)[1].split()[0]
-            self.assertTrue((ROOT / 'scripts' / script).is_file(), unit.name)
-            self.assertTrue((self.PKG / unit.name.replace('.service', '.timer')).is_file(), unit.name)
-            self.assertIn('EnvironmentFile=/etc/hande-archive/', text)
-        self.assertTrue((self.PKG / 'archive.env.example').is_file())
+            self.assertTrue((ROOT / 'scripts' / script).is_file(), unit)
+
+    def test_env_example_has_no_trailing_comments_and_matches_the_units(self):
+        text = (self.PKG / 'archive.env.example').read_text()
+        self.assertFalse([line for line in text.splitlines() if not line.startswith('#') and '#' in line])
+        env = self.env_example()
+        self.assertEqual(env['ARCHIVE_DIR'], '/var/lib/hande-archive')
+        self.assertEqual(env['ARCHIVE_ROOMS_DIR'], '/var/lib/hande-archive-bot/rooms')
+        self.assertTrue(env['ARCHIVE_DEVICE'].startswith('archive-'), 'actor = first segment = archive')
+
+    def test_bot_unit_is_an_archive_steward_writing_only_its_own_dirs(self):
+        lines = self.directives('hande-archive-bot.service')
+        exec_start = next(line for line in lines if line.startswith('ExecStart='))
+        words = exec_start.split()
+        self.assertEqual(words[0], 'ExecStart=/opt/hande-archive-bot/bin/native-mls-bot')
+        self.assertEqual(words[1:4], ['${ARCHIVE_RELAY_URL}', 'steward', '${ARCHIVE_DEVICE}'])
+        flags = dict(zip(words[4::2], words[5::2]))
+        env = self.env_example()
+        self.assertEqual(flags['--archive-dir'], env['ARCHIVE_DIR'])
+        self.assertEqual(flags['--rooms-dir'], env['ARCHIVE_ROOMS_DIR'], 'the watch reads health.json there')
+        self.assertEqual(flags['--archive-recipient-file'], '/etc/hande-archive/recipient')
+        self.assertEqual(flags['--access-jwt-file'], '/var/lib/hande-archive-bot/bot/jwt')
+        self.assertEqual(flags['--identity-file'], '/var/lib/hande-archive-bot/bot/identity.json')
+        for directive in ('User=hande-archive', 'ProtectSystem=strict', 'ProtectHome=true', 'NoNewPrivileges=true',
+                          'Restart=on-failure', 'ReadWritePaths=/var/lib/hande-archive-bot /var/lib/hande-archive'):
+            self.assertIn(directive, lines)
+
+    def test_jwt_refresh_keeps_the_secret_off_the_command_line(self):
+        unit = self.directives('hande-archive-jwt-refresh.service')
+        self.assertIn('ExecStart=/opt/hande-archive-bot/bin/hande-archive-jwt-refresh.sh', unit)
+        timer = self.directives('hande-archive-jwt-refresh.timer')
+        self.assertFalse([line for line in timer if line.startswith('Persistent=')], '#799')
+        script = self.PKG / 'hande-archive-jwt-refresh.sh'
+        self.assertTrue(os.access(script, os.X_OK))
+        self.assertEqual(subprocess.run(['bash', '-n', str(script)], check=False).returncode, 0)
+        code = [line for line in script.read_text().splitlines() if not line.lstrip().startswith('#')]
+        secret_lines = [line for line in code if 'CF_ACCESS_CLIENT_SECRET' in line]
+        self.assertTrue(all(line.startswith((':', 'printf', 'unset')) for line in secret_lines), secret_lines)
+        curl = [line for line in code if 'curl ' in line]
+        self.assertEqual(len(curl), 1)
+        self.assertIn('-H @"$work/h"', curl[0])
+        shown = [line for line in code if line.lstrip().startswith('echo')]
+        self.assertFalse([line for line in shown if '$jwt' in line or '$cn' in line], 'values are never printed')
 
 
 if __name__ == '__main__':
