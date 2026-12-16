@@ -47,3 +47,29 @@ test('office 목록 머리 A안 「업무 연락」과 「대화 | 상태」 머
   assert.match(css, /html\[data-theme="office"\] \.pane-list \.appbar \.office-title \{ display: block;/);
   assert.match(css, /html\[data-theme="office"\] \.rooms-columns \{ display: flex;/);
 });
+
+test('테마 고르기 카드(3단계): 축소판 · 라디오 · 「사용 중」 · 한 줄 설명, 「시스템」은 밤 | 볕 반반, 고른 카드는 굵은 테두리', () => {
+  assert.match(ui, /el\('label', \{ class: 'theme-card', 'data-value': value \},\s*themeThumb\(value\),/);
+  assert.match(ui, /el\('input', \{ type: 'radio', name: 'theme', value, checked: theme === value \? true : null, 'data-testid': `theme-\$\{value\}`, onchange: \(\) => onTheme\(value\) \}\)/);
+  assert.match(ui, /el\('span', \{ class: 'theme-card-current' \}, t\.themeCurrent\)/);
+  assert.match(ui, /return el\('span', \{ class: 'theme-thumb-split', 'aria-hidden': 'true' \}, pane\('night'\), pane\('sun'\)\);/);
+  assert.match(strings, /themeCurrent: '사용 중'/);
+  assert.match(css, /\.theme-card:has\(input:checked\) \{ border-color: var\(--focus\); box-shadow: inset 0 0 0 1px var\(--focus\); background: var\(--accent-soft\); \}/);
+  assert.match(css, /\.theme-card:has\(input:checked\) \.theme-card-current \{ display: inline; \}/);
+});
+
+test('축소판 색 = 각 테마의 2층 값(정본 hande-tokens.json v2) — 손으로 다시 적지 않는다', () => {
+  const spec = JSON.parse(readFileSync(new URL('../../../../../docs/design/hande-tokens.json', import.meta.url), 'utf8'));
+  const map = { bg: 'bg', pane: 'bg-pane', line: 'line', 'line-strong': 'line-strong', surface: 'surface', 'text-2': 'text-2', me: 'me', agent: 'agent', 'agent-soft': 'agent-soft', 'agent-line': 'agent-line' };
+  for (const theme of ['night', 'day', 'sun', 'office']) {
+    const start = css.indexOf(`.theme-thumb[data-thumb="${theme}"] {`);
+    assert.ok(start >= 0, theme);
+    const body = css.slice(start, css.indexOf('}', start));
+    for (const [thumb, role] of Object.entries(map)) {
+      assert.ok(body.includes(`--thumb-${thumb}: ${spec.role.color[role][theme]};`), `${theme} ${thumb}`);
+    }
+    assert.ok(body.includes(`--thumb-agent-style: ${spec.role.shape['agent-border-style'][theme]};`), `${theme} agent style`);
+    assert.ok(body.includes(`--thumb-mark-rotate: ${spec.role.shape['agent-mark'][theme] === '1' ? '45deg' : '0deg'};`), `${theme} mark`);
+  }
+});
+

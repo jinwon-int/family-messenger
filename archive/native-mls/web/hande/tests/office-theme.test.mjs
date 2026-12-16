@@ -19,11 +19,12 @@ test('office 전용 규칙: 평평한 목록 줄 · 선택된 방 왼쪽 선 · 
   for (const line of officeRules) assert.ok(!/#[0-9A-Fa-f]{3,8}\b|rgba?\(/.test(line), `office 규칙에 직접 적은 색이 없다: ${line.slice(0, 80)}`);
 });
 
-test('설정 화면 칩: 밤 · 낮불 · 볕 · office · 시스템 순서, 볕과 office 문구가 있다', () => {
-  assert.match(ui, /\['day', t\.themeChipDay, t\.themeDayHint\], \['sun', t\.themeChipSun, t\.themeSunHint\], \['office', t\.themeChipOffice, t\.themeOfficeHint\], \['auto'/);
+test('설정 화면 카드: 밤 · 낮불 · 볕 · office · 시스템 순서, office 는 「웹 전용」 표지, 문구가 있다', () => {
+  assert.match(ui, /\['day', t\.themeChipDay, t\.themeDayDesc\], \['sun', t\.themeChipSun, t\.themeSunDesc\],\s*\['office', t\.themeChipOffice, t\.themeOfficeDesc\], \['auto'/);
+  assert.match(ui, /value === 'office' \? el\('span', \{ class: 'theme-card-badge' \}, t\.themeOfficeBadge\)/);
   assert.match(strings, /themeChipOffice: 'office'/);
   assert.match(strings, /themeChipSun: '볕'/);
-  assert.match(strings, /themeOfficeHint: '/);
-  assert.match(strings, /themeSunHint: '/);
+  assert.match(strings, /themeOfficeBadge: '웹 전용'/);
+  assert.match(strings, /themeAutoDesc: 'OS가 라이트면 볕, 아니면 밤'/);
   assert.match(strings, /themeAutoHint: '시스템이 라이트 모드면 볕, 아니면 밤으로 바뀝니다\.'/);
 });
