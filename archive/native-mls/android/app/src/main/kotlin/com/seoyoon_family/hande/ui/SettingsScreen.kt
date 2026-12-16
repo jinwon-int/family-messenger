@@ -7,6 +7,9 @@ package com.seoyoon_family.hande.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,15 +17,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -35,17 +43,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.seoyoon_family.hande.BuildConfig
@@ -56,6 +68,7 @@ import com.seoyoon_family.hande.core.SelfService
 import com.seoyoon_family.hande.ui.theme.Chevron
 import com.seoyoon_family.hande.ui.theme.DangerButton
 import com.seoyoon_family.hande.ui.theme.DetailDisclosure
+import com.seoyoon_family.hande.ui.theme.HandeColors
 import com.seoyoon_family.hande.ui.theme.HandeIcons
 import com.seoyoon_family.hande.ui.theme.HandeOutlinedField
 import com.seoyoon_family.hande.ui.theme.HandeSegmented
@@ -65,6 +78,7 @@ import com.seoyoon_family.hande.ui.theme.SecondaryButton
 import com.seoyoon_family.hande.ui.theme.SectionCard
 import com.seoyoon_family.hande.ui.theme.SectionHeader
 import com.seoyoon_family.hande.ui.theme.SectionRow
+import com.seoyoon_family.hande.ui.theme.handeColorsFor
 import kotlinx.coroutines.launch
 
 // ---- 설정(2차-A §A5: 순서 = 자주 → 드물게 → 위험) ----
@@ -116,7 +130,6 @@ fun SettingsScreen(
     var editingName by rememberSaveable { mutableStateOf(false) }
     // 「바꾸기」를 누른 봇 actor(#1077 v1.1) — 대화상자가 열려 있는 동안만.
     var editingBot by rememberSaveable { mutableStateOf<String?>(null) }
-    val isDay = themeMode == HandeThemeMode.DAY
     Scaffold(
         containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = { HandeTopBar(title = { Text(Strings.settingsTitle) }, navigationIcon = { BackButton(onBack) }) },
@@ -183,10 +196,9 @@ fun SettingsScreen(
             Column {
                 SectionHeader(Strings.themeSection)
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HandeSegmented(listOf(Strings.themeChipNight, Strings.themeChipDay), selected = if (isDay) 1 else 0) { i ->
-                        onThemeMode(if (i == 1) HandeThemeMode.DAY else HandeThemeMode.NIGHT)
-                    }
-                    Text(if (isDay) Strings.themeDayHint else Strings.themeNightHint, Modifier.padding(horizontal = 4.dp), color = colors.inkDim, fontSize = 13.sp, lineHeight = 19.sp)
+                    // 테마 리디자인 5차: 밤 · 낮불 · 볕 · 시스템 — 칩 대신 미리보기 + 라디오 목록(M3). office 는 웹 전용이라 없다.
+                    ThemeModeList(themeMode, onThemeMode)
+                    Text(Strings.themeModeHint(themeMode), Modifier.padding(horizontal = 4.dp), color = colors.inkDim, fontSize = 13.sp, lineHeight = 19.sp)
                     // #833 · iOS #768: 하드웨어 키보드로 대화를 읽을 때 ↑/↓ 한 번의 이동(기본 보통 = 보이는 칸의 1/3, 말풍선 = 예전 방식).
                     Text(Strings.arrowStepLabel, Modifier.padding(start = 4.dp, top = 8.dp), color = colors.ink, fontSize = 17.sp)
                     val steps = HardwareKeys.ArrowScrollStep.entries
@@ -224,7 +236,7 @@ fun SettingsScreen(
                         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
                                 block,
-                                Modifier.fillMaxWidth().clip(shape).background(if (colors.isDay) colors.surface else Color.Black.copy(alpha = 0.25f))
+                                Modifier.fillMaxWidth().clip(shape).background(if (colors.isLight) colors.surface else Color.Black.copy(alpha = 0.25f))
                                     .border(colors.lineWidth, colors.stroke, shape).padding(horizontal = 12.dp, vertical = 10.dp),
                                 color = colors.ink, fontSize = 13.sp, lineHeight = 22.sp, fontFamily = FontFamily.Monospace,
                             )
@@ -384,4 +396,81 @@ private fun NicknameDialog(
 private fun OpenInNewGlyph() {
     val colors = LocalHandeColors.current
     Icon(HandeIcons.openInNew(colors.inkDim), contentDescription = null, Modifier.size(18.dp), tint = Color.Unspecified)
+}
+
+/**
+ * 테마 고르기(테마 리디자인 5차): 목록 줄 + 라디오(M3). 줄마다 그 테마의 실제 색으로 그린 축소판 · 이름 · 한 줄 설명.
+ * 고른 줄은 옅은 강조 면 + 라디오 + 굵은 이름(색만 쓰지 않는다). 「시스템」 그림은 반은 밤, 반은 볕.
+ */
+@Composable
+private fun ThemeModeList(selected: HandeThemeMode, onSelect: (HandeThemeMode) -> Unit) {
+    val colors = LocalHandeColors.current
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).border(colors.lineWidth, colors.stroke, shape).background(colors.surface).selectableGroup(),
+    ) {
+        HandeThemeMode.entries.forEachIndexed { i, mode ->
+            if (i > 0) HorizontalDivider(thickness = colors.lineWidth, color = colors.stroke)
+            val on = mode == selected
+            Row(
+                Modifier.fillMaxWidth()
+                    .background(if (on) colors.accentSoft else Color.Transparent)
+                    .selectable(selected = on, onClick = { onSelect(mode) }, role = Role.RadioButton)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ThemeModePreview(mode, Modifier.size(width = 64.dp, height = 64.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(Strings.themeModeName(mode), color = colors.ink, fontSize = 17.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
+                    Text(Strings.themeModeDesc(mode), color = colors.inkDim, fontSize = 13.sp, lineHeight = 18.sp)
+                }
+                RadioButton(
+                    selected = on, onClick = null,
+                    colors = RadioButtonDefaults.colors(selectedColor = if (colors.isDay) colors.ink else colors.ember, unselectedColor = colors.inkDim),
+                )
+            }
+        }
+    }
+}
+
+/** 테마 축소판 — 「시스템」은 반은 밤, 반은 볕. */
+@Composable
+private fun ThemeModePreview(mode: HandeThemeMode, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(10.dp)
+    Row(modifier.clip(shape).border(1.dp, LocalHandeColors.current.stroke, shape)) {
+        if (mode == HandeThemeMode.AUTO) {
+            ThemePreviewPane(HandeColors.Night, Modifier.weight(1f).fillMaxSize())
+            ThemePreviewPane(HandeColors.Sun, Modifier.weight(1f).fillMaxSize())
+        } else {
+            ThemePreviewPane(handeColorsFor(mode), Modifier.weight(1f).fillMaxSize())
+        }
+    }
+}
+
+/** 축소판 한 칸: 머리(에이전트 표지 + 제목 막대) · 남의 말풍선 · 에이전트 말풍선 · 내 말풍선(낮불 먹 · 밤 · 볕 불). */
+@Composable
+private fun ThemePreviewPane(c: HandeColors, modifier: Modifier) {
+    val bubble = RoundedCornerShape(4.dp)
+    Column(modifier.background(c.bgTop).padding(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            PreviewAgentMark(c, 5.dp)
+            Box(Modifier.width(18.dp).height(3.dp).clip(bubble).background(c.inkDim.copy(alpha = 0.6f)))
+        }
+        Box(Modifier.fillMaxWidth().height(7.dp).clip(bubble).background(c.surface).border(1.dp, c.stroke, bubble))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            PreviewAgentMark(c, 4.dp)
+            Box(Modifier.weight(1f).height(7.dp).clip(bubble).background(c.agentSoft).border(1.dp, c.agentLine, bubble))
+        }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+            Box(Modifier.width(22.dp).height(7.dp).clip(bubble).background(if (c.isDay) c.ink else c.ember))
+        }
+    }
+}
+
+/** 에이전트 표지: 밤 · 볕 ●, 낮불 ◆(모양으로 구별). */
+@Composable
+private fun PreviewAgentMark(c: HandeColors, size: Dp) {
+    if (c.isDay) Box(Modifier.size(size).rotate(45f).background(c.agent))
+    else Box(Modifier.size(size).clip(CircleShape).background(c.agent))
 }

@@ -91,7 +91,7 @@ internal val DayTickedRow: Color = Color(0xFFEFE9DC)
 @Composable
 fun StepBar(step: Int, of: Int = 4, modifier: Modifier = Modifier) {
     val colors = LocalHandeColors.current
-    val off = if (colors.isDay) colors.ember.copy(alpha = 0.25f) else Color(0xFFFFBF78).copy(alpha = 0.18f)
+    val off = if (colors.isLight) colors.ember.copy(alpha = 0.25f) else Color(0xFFFFBF78).copy(alpha = 0.18f)
     val label = Strings.onboardingStep(step, of)
     Row(
         modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = label },
@@ -406,10 +406,11 @@ fun CreamButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = 
         modifier = modifier.fillMaxWidth().height(52.dp),
         enabled = enabled,
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (c.isDay) c.surface else c.ink, contentColor = if (c.isDay) c.ink else c.onEmber,
-            disabledContainerColor = if (c.isDay) c.disabledFill else c.ink.copy(alpha = 0.18f), disabledContentColor = c.disabledText,
+            // 밝은 바탕(낮불 · 볕)은 흰 면 + 선 + 먹 글자 — 밤의 크림 면(글자색 ink)은 볕에서 어두운 면이 된다(테마 리디자인 5차).
+            containerColor = if (c.isLight) c.surface else c.ink, contentColor = if (c.isLight) c.ink else c.onEmber,
+            disabledContainerColor = if (c.isLight) c.disabledFill else c.ink.copy(alpha = 0.18f), disabledContentColor = c.disabledText,
         ),
-        border = if (c.isDay) BorderStroke(2.dp, if (enabled) c.stroke else c.disabledStroke) else null,
+        border = if (c.isLight) BorderStroke(if (c.isDay) 2.dp else 1.dp, if (enabled) c.stroke else c.disabledStroke) else null,
     ) {
         ButtonLabel(text, FontWeight.SemiBold, 16.sp)
     }
@@ -580,11 +581,12 @@ fun HandeToast(text: String, modifier: Modifier = Modifier) {
             .padding(12.dp)
             .fillMaxWidth()
             .clip(shape)
-            .background(if (c.isDay) c.ink else MaterialTheme.colorScheme.surfaceContainerHigh)
-            .then(if (c.isDay) Modifier else Modifier.border(1.dp, Color(0xFFFFBF78).copy(alpha = 0.30f), shape))
+            // 밝은 바탕(낮불 · 볕)은 먹 토스트 + 종이 글자(v2 --toast-bg), 밤은 한 단 밝은 남색 + 따뜻한 선.
+            .background(if (c.isLight) c.ink else MaterialTheme.colorScheme.surfaceContainerHigh)
+            .then(if (c.isLight) Modifier else Modifier.border(1.dp, Color(0xFFFFBF78).copy(alpha = 0.30f), shape))
             .padding(horizontal = 16.dp, vertical = 11.dp),
     ) {
-        Text(text, color = if (c.isDay) c.bgTop else c.ink, fontSize = 14.sp)
+        Text(text, color = if (c.isLight) c.bgTop else c.ink, fontSize = 14.sp)
     }
 }
 

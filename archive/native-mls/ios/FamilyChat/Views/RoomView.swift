@@ -274,8 +274,8 @@ struct RoomView: View {
                             .foregroundStyle(p.ink)
                             .padding(.horizontal, 16)
                             .frame(height: 36)
-                            .background(Capsule().fill(p.isDay ? p.surface : HandeToast.nightFill))
-                            .overlay(Capsule().stroke(p.isDay ? p.stroke : Color(hande: 0xFFBF78).opacity(0.3), lineWidth: p.lineWidth))
+                            .background(Capsule().fill(p.isLight ? p.surface : HandeToast.nightFill))
+                            .overlay(Capsule().stroke(p.isLight ? p.stroke : HandeToast.nightStroke, lineWidth: p.lineWidth))
                             .shadow(color: Color.black.opacity(0.35 * p.glow), radius: 7, y: 4)
                         }
                         .buttonStyle(.plain)

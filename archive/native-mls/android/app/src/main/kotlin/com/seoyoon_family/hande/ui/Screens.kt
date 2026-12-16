@@ -1064,8 +1064,8 @@ fun RoomListScreen(
                 SnackbarHost(snackbar) { data ->
                     Snackbar(
                         data, shape = RoundedCornerShape(20.dp),
-                        containerColor = if (colors.isDay) colors.ink else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = if (colors.isDay) colors.bgTop else colors.ink,
+                        containerColor = if (colors.isLight) colors.ink else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = if (colors.isLight) colors.bgTop else colors.ink,
                     )
                 }
             }
@@ -2228,7 +2228,7 @@ private fun HaltedBox(reason: String) {
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 4.dp)
             .clip(shape)
-            .background(if (colors.isDay) colors.surface else Color.White.copy(alpha = 0.05f))
+            .background(if (colors.isLight) colors.surface else Color.White.copy(alpha = 0.05f))
             .border(colors.lineWidth, colors.stroke, shape)
             .padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

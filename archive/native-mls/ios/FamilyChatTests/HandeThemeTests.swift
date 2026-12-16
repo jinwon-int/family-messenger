@@ -10,7 +10,38 @@ final class HandeThemeTests: XCTestCase {
         XCTAssertEqual(HandeThemeMode.from(""), .night)
         XCTAssertEqual(HandeThemeMode.from("light"), .night, "밤을 뒤집은 라이트 모드는 없다 — 낮불만")
         XCTAssertEqual(HandeThemeMode.from("day"), .day)
+        XCTAssertEqual(HandeThemeMode.from("sun"), .sun)
+        XCTAssertEqual(HandeThemeMode.from("auto"), .auto)
+        XCTAssertEqual(HandeThemeMode.from("office"), .night, "office 는 웹 전용 — 앱은 밤으로")
         XCTAssertEqual(HandeThemeMode.storageKey, "hande.theme")
+        XCTAssertEqual(HandeThemeMode.allCases, [.night, .day, .sun, .auto], "설정 타일 순서: 밤 · 낮불 · 볕 · 시스템")
+    }
+
+    /// 테마 리디자인 5차(2026-12-16): 볕 = 밝은 바탕 + 밤과 같은 모양 규칙(● · 실선), 시스템 = 라이트면 볕 · 아니면 밤.
+    func testSunAndSystemFollow() {
+        let sun = HandePalette.sun
+        XCTAssertTrue(sun.isLight)
+        XCTAssertFalse(sun.isDay, "볕은 e-ink 모양 규칙(점선 · ◆)을 쓰지 않는다")
+        XCTAssertTrue(sun.agentDash.isEmpty)
+        XCTAssertEqual(sun.lineWidth, 1)
+        XCTAssertEqual(sun.bgTop, Color(hande: 0xFBF7EF))
+        XCTAssertEqual(sun.ember, Color(hande: 0xF59E42), "불 색 · 내 말풍선은 밤과 같다")
+        XCTAssertEqual(sun.primaryLine, Color(hande: 0xC26A12), "불 색이 밝은 바탕에서 2:1 — 주 버튼에 진한 선")
+        XCTAssertEqual(sun.buttonFace(.primary, pressed: false).stroke, Color(hande: 0xC26A12))
+        XCTAssertEqual(sun.buttonFace(.cream, pressed: false).fill, sun.surface, "볕 크림 버튼 = 흰 면 + 선(밤의 크림 면은 밝은 바탕에서 안 보인다)")
+        XCTAssertEqual(sun.toastText, Color(hande: 0xFBF7EF))
+        XCTAssertEqual(HandeThemeMode.sun.colorScheme, .light)
+        XCTAssertNil(HandeThemeMode.auto.colorScheme, "시스템 = 색 체계를 비워 iPhone 을 따른다")
+        XCTAssertEqual(HandeThemeMode.auto.resolved(systemLight: true), .sun)
+        XCTAssertEqual(HandeThemeMode.auto.resolved(systemLight: false), .night)
+        XCTAssertEqual(HandeThemeMode.day.resolved(systemLight: false), .day)
+        XCTAssertEqual(HandeThemeMode.night.resolved(systemLight: true), .night, "밤은 시스템 라이트를 따르지 않는다")
+        XCTAssertEqual(HandeThemeMode.sun.palette, .sun)
+        XCTAssertEqual(Strings.themeModeName(.sun), "볕")
+        XCTAssertEqual(Strings.themeModeName(.auto), "시스템")
+        XCTAssertTrue(Strings.themeModeHint(.auto).contains("볕"))
+        XCTAssertFalse(HandePalette.night.isLight)
+        XCTAssertTrue(HandePalette.day.isLight)
     }
 
     func testDayThemeIsFlatAndHighContrast() {
@@ -20,6 +51,7 @@ final class HandeThemeTests: XCTestCase {
         XCTAssertEqual(day.lineWidth, 1.5, "e-ink 1px 끊김 방지")
         XCTAssertEqual(night.lineWidth, 1)
         XCTAssertEqual(day.glow, 0, "낮불: 빛남·그림자 0")
+        XCTAssertEqual(night.surface, Color(hande: 0x1C2030), "테마 리디자인 5차: 반투명 흰 7% → 불투명 카드")
         XCTAssertEqual(day.agentDash, [6, 4], "낮불 에이전트는 점선 — 회색 16단계에서도 모양으로 구별")
         XCTAssertTrue(night.agentDash.isEmpty)
         XCTAssertEqual(HandeThemeMode.day.colorScheme, .light)

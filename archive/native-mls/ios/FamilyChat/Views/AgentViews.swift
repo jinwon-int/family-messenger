@@ -796,7 +796,7 @@ struct TurnCardFrame: ViewModifier {
 
     private var fill: Color { service || p.isDay ? p.surface : p.agent.opacity(0.08) }
     private var stroke: Color {
-        if service { return p.isDay ? p.stroke : Color(hande: 0xFFBF78).opacity(0.4) }
+        if service { return p.isLight ? p.stroke : Color(hande: 0xFFBF78).opacity(0.4) }
         return p.isDay ? p.agent : p.agent.opacity(0.45)
     }
 }

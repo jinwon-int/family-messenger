@@ -6,17 +6,53 @@ import SwiftUI
 import FamilyMLSCore
 
 /// 테마 모드 — 설정 「화면」. `UserDefaults.standard` 키 `hande.theme`(서버 스코프 밖: 기기 표시 설정).
+/// 테마 리디자인 5차(2026-12-16): 밤(기본·고정) · 낮불(e-ink) · 볕(밝은 곳 일반) · 시스템(auto — iPhone 이 라이트면 볕, 아니면 밤).
+/// office 는 웹 전용이라 앱에는 없다. 저장값 문자열은 웹 `hande:theme` 과 같은 이름(night · day · sun · auto).
 enum HandeThemeMode: String, CaseIterable, Identifiable {
-    case night, day
+    case night, day, sun, auto
     var id: String { rawValue }
     static let storageKey = "hande.theme"
     /// 저장값이 없거나 모르는 값이면 밤.
     static func from(_ raw: String?) -> HandeThemeMode { raw.flatMap(HandeThemeMode.init(rawValue:)) ?? .night }
-    var palette: HandePalette { self == .day ? .day : .night }
-    var colorScheme: ColorScheme { self == .day ? .light : .dark }
+    /// 실제로 그릴 테마 — 시스템 따라가기는 라이트면 볕, 아니면 밤(낮불은 e-ink 전용이라 고를 때만).
+    func resolved(systemLight: Bool) -> HandeThemeMode {
+        if self == .auto { return systemLight ? .sun : .night }
+        return self
+    }
+    /// 이 모드의 팔레트. auto 는 `HandeThemeHost` 가 `resolved` 로 바꾼 뒤 부른다(바꾸기 전에는 밤).
+    var palette: HandePalette {
+        switch self {
+        case .day: return .day
+        case .sun: return .sun
+        case .night, .auto: return .night
+        }
+    }
+    /// 창의 색 체계. nil = 시스템을 따른다(auto).
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .night: return .dark
+        case .day, .sun: return .light
+        case .auto: return nil
+        }
+    }
 }
 
-/// 색 토큰 한 벌(밤 / 낮불). 뷰는 `@Environment(\.hande)` 로 받는다 — 정적 `Hande.*` 는 밤 값의 별칭(옛 호출부·오프닝).
+/// 앱 뿌리에 테마를 건다(테마 리디자인 5차). 「시스템」은 색 체계를 비워 두고 iPhone 의 라이트/다크를 읽어 볕/밤 팔레트를 고른다.
+struct HandeThemeHost: ViewModifier {
+    let mode: HandeThemeMode
+    @Environment(\.colorScheme) private var systemScheme
+    func body(content: Content) -> some View {
+        let drawn = mode.resolved(systemLight: systemScheme == .light)
+        return content
+            .environment(\.hande, drawn.palette)
+            .preferredColorScheme(mode.colorScheme)
+            .tint(drawn.palette.ember)
+    }
+}
+
+/// 색 토큰 한 벌(밤 / 낮불 / 볕). 뷰는 `@Environment(\.hande)` 로 받는다 — 정적 `Hande.*` 는 밤 값의 별칭(옛 호출부·오프닝).
+/// 값의 정본은 docs/design/hande-tokens.json v2 `role`(테마 리디자인 2026-12-16). `isDay` = 낮불(e-ink) 모양 규칙(점선 · ◆ · 굵은 선 · 움직임 0),
+/// `isLight` = 밝은 바탕(낮불 · 볕) — 밤 바탕을 전제한 색(흰 반투명 · 어두운 면)을 고를 때는 `isLight` 를 본다.
 struct HandePalette: Equatable {
     /// 배경 위(밤하늘 / 종이).
     let bgTop: Color
@@ -42,15 +78,33 @@ struct HandePalette: Equatable {
     /// 상태 · 정지/꺼짐(꺼진 재).
     let ash: Color
     let focus: Color
+    /// v2 `--press` — 보조 · 크림 버튼 · 설정 행 눌림 면.
+    let press: Color
+    /// v2 `--accent-soft` — 표시된 행 · 고른 칸의 옅은 강조 면.
+    let accentSoft: Color
+    /// v2 `--agent-soft` · `--agent-line` — 에이전트 카드 · 말풍선 면과 선.
+    let agentSoft: Color
+    let agentLine: Color
+    /// v2 `--warn-text` — 주의 · 실패 글자.
+    let warnText: Color
+    /// v2 `--primary-line` — 주 버튼 테두리(밤 없음 · 낮불 먹 · 볕 진한 불 #C26A12: 불 색이 밝은 바탕에서 2:1 이라).
+    let primaryLine: Color
+    /// v2 `--code-bg` — 코드 · 기기 정보 상자 면.
+    let codeBg: Color
+    /// v2 `--toast-bg` · `--toast-fg` — 토스트 면 · 글자(볕도 어두운 토스트). 선은 밤만.
+    let toastFill: Color
+    let toastText: Color
+    let toastStroke: Color
+    /// 빛남(그림자) 배율 — 밤 1 · 볕 0.4(작은 그림자 1단) · 낮불 0.
+    let glow: CGFloat
     let isDay: Bool
+    let isLight: Bool
 
-    /// 선 굵기: 밤 1 · 낮불 1.5(e-ink 1px 끊김 방지).
+    /// 선 굵기: 밤 · 볕 1 · 낮불 1.5(e-ink 1px 끊김 방지).
     var lineWidth: CGFloat { isDay ? 1.5 : 1 }
-    /// 빛남(그림자) 반경 배율 — 낮불 0.
-    var glow: CGFloat { isDay ? 0 : 1 }
-    /// 에이전트 카드·말풍선: 밤 fill 10% / stroke 35%, 낮불 흰 면 + 파랑 점선.
-    var agentFill: Color { isDay ? surface : agent.opacity(0.10) }
-    var agentStroke: Color { isDay ? agent : agent.opacity(0.35) }
+    /// 에이전트 카드·말풍선: 면 `agentSoft` / 선 `agentLine`, 낮불은 흰 면 + 파랑 점선.
+    var agentFill: Color { agentSoft }
+    var agentStroke: Color { agentLine }
     var agentDash: [CGFloat] { isDay ? [6, 4] : [] }
 
     // MARK: 디자인 2차-B B3 상태표(2026-10-31) — 비활성·눌림·주의 값. 낮불은 투명도 대신 점선 + 회색 #8A8178.
@@ -63,14 +117,12 @@ struct HandePalette: Equatable {
     var disabledText: Color { isDay ? ash : ink.opacity(0.45) }
     /// 비활성 점선 — 낮불만.
     var disabledDash: [CGFloat] { isDay ? [5, 4] : [] }
-    /// 눌림 면(보조·크림 버튼·설정 행): 낮불 #E9E4DA / 밤 흰 13%.
-    var pressedSurface: Color { isDay ? Color(hande: 0xE9E4DA) : Color.white.opacity(0.13) }
-    /// 주의 글자: 밤 #F08A70(붉은 잉걸 위 가독) / 낮불 = warn.
-    var warnText: Color { isDay ? warn : Color(hande: 0xF08A70) }
+    /// 눌림 면(보조·크림 버튼·설정 행) = v2 `--press`.
+    var pressedSurface: Color { press }
     /// 주의 선 굵기: 낮불 2 / 밤 1.5(위험 버튼·오류 입력칸·실패 말풍선·경고 상자).
     var warnLineWidth: CGFloat { isDay ? 2 : 1.5 }
-    /// 표시된 지문 행 면: 낮불 #EFE9DC / 밤 불 8%.
-    var tickedRowFill: Color { isDay ? Color(hande: 0xEFE9DC) : ember.opacity(0.08) }
+    /// 표시된 지문 행 면 = v2 `--accent-soft`.
+    var tickedRowFill: Color { accentSoft }
 
     enum ButtonKind: CaseIterable { case primary, secondary, danger, cream }
 
@@ -83,10 +135,10 @@ struct HandePalette: Equatable {
         case .primary:
             // 낮불: #D97A1E + 1.5 먹 선 · 눌림 #B8650F / 밤: #F59E42 · 눌림 #E8833A · 비활성 면 18% + 글자 45%.
             guard enabled else { return HandeButtonFace(fill: ember.opacity(0.18), stroke: .clear, text: ink.opacity(0.45), lineWidth: 0) }
-            return HandeButtonFace(fill: pressed ? emberDeep : ember, stroke: isDay ? stroke : .clear, text: onEmber, lineWidth: lineWidth)
+            return HandeButtonFace(fill: pressed ? emberDeep : ember, stroke: primaryLine, text: onEmber, lineWidth: lineWidth)
         case .secondary:
             // 낮불: 흰 면 + 1.5 먹 · 눌림 #E9E4DA / 밤: 흰 7% + 선 14% · 눌림 흰 13% · 비활성 흰 4% + 글자 40%.
-            guard enabled else { return HandeButtonFace(fill: Color.white.opacity(0.04), stroke: stroke, text: ink.opacity(0.4), lineWidth: lineWidth) }
+            guard enabled else { return HandeButtonFace(fill: isLight ? press : Color.white.opacity(0.04), stroke: stroke, text: ink.opacity(0.4), lineWidth: lineWidth) }
             return HandeButtonFace(fill: pressed ? pressedSurface : surface, stroke: stroke, text: ink, lineWidth: lineWidth)
         case .danger:
             if isDay {
@@ -96,11 +148,11 @@ struct HandePalette: Equatable {
             // 밤: 면 8% + 선 1.5 60% + 글자 #F08A70 · 눌림 면 22% + 선 100% + 글자 #FFD0C2 · 비활성 면 없음 + 선 25% + 글자 40%.
             guard enabled else { return HandeButtonFace(fill: .clear, stroke: warn.opacity(0.25), text: warnText.opacity(0.4), lineWidth: 1.5) }
             return HandeButtonFace(fill: warn.opacity(pressed ? 0.22 : 0.08), stroke: pressed ? warn : warn.opacity(0.6),
-                                   text: pressed ? Color(hande: 0xFFD0C2) : warnText, lineWidth: 1.5)
+                                   text: pressed ? (isLight ? warnText : Color(hande: 0xFFD0C2)) : warnText, lineWidth: 1.5)
         case .cream:
-            if isDay {
-                // 흰 면 + 2px 먹 + 먹 글자(한 화면 단일 행동용) · 눌림 #E9E4DA.
-                return HandeButtonFace(fill: pressed ? pressedSurface : surface, stroke: stroke, text: ink, lineWidth: 2)
+            if isLight {
+                // 낮불: 흰 면 + 2px 먹 + 먹 글자(한 화면 단일 행동용) · 눌림 #E9E4DA. 볕: 같은 모양에 1px 선(밤의 크림 면은 밝은 바탕에서 안 보인다).
+                return HandeButtonFace(fill: pressed ? pressedSurface : surface, stroke: stroke, text: ink, lineWidth: isDay ? 2 : 1)
             }
             // 밤: #F3E6D3 · 눌림 #E3D3BA · 글자 #1B0F06 · 비활성 크림 18% + 글자 45%.
             guard enabled else { return HandeButtonFace(fill: ink.opacity(0.18), stroke: .clear, text: ink.opacity(0.45), lineWidth: 0) }
@@ -108,23 +160,46 @@ struct HandePalette: Equatable {
         }
     }
 
+    // v2 role 값(hande-tokens.json). 밤 토스트 면 · 선은 1차 값 그대로(HandeToast.nightFill · nightStroke).
     static let night = HandePalette(
         bgTop: Color(hande: 0x0F1324), bgGlow: Color(hande: 0x5A2C12),
         ember: Color(hande: 0xF59E42), emberDeep: Color(hande: 0xE8833A), onEmber: Color(hande: 0x1B0F06),
         person: Color(hande: 0xFFD79A), agent: Color(hande: 0x61A6FA), agentText: Color(hande: 0x9CC8FF),
         ink: Color(hande: 0xF3E6D3), inkDim: Color(hande: 0xC9B89C),
-        surface: Color.white.opacity(0.07), stroke: Color(hande: 0xFFBF78).opacity(0.14),
-        warn: Color(hande: 0xD9583B), ash: Color(hande: 0x6B5A48), focus: Color(hande: 0xFFD79A),
-        isDay: false)
+        surface: Color(hande: 0x1C2030), stroke: Color(hande: 0x352F31),
+        warn: Color(hande: 0xD9583B), ash: Color(hande: 0x8E7B66), focus: Color(hande: 0xFFD79A),
+        press: Color(hande: 0x353947), accentSoft: Color(hande: 0x342929),
+        agentSoft: Color(hande: 0x19253E), agentLine: Color(hande: 0x3F68A0),
+        warnText: Color(hande: 0xF08A70), primaryLine: .clear, codeBg: Color(hande: 0x0A0C17),
+        toastFill: Color(hande: 0x1C2136), toastText: Color(hande: 0xF3E6D3), toastStroke: Color(hande: 0xFFBF78).opacity(0.3),
+        glow: 1, isDay: false, isLight: false)
 
     static let day = HandePalette(
         bgTop: Color(hande: 0xF7F3EA), bgGlow: nil,
-        ember: Color(hande: 0xD97A1E), emberDeep: Color(hande: 0xB8650F), onEmber: Color(hande: 0x1A1510),
-        person: Color(hande: 0x1A1510), agent: Color(hande: 0x2F6FC4), agentText: Color(hande: 0x2F6FC4),
+        ember: Color(hande: 0xD97A1E), emberDeep: Color(hande: 0xC46E16), onEmber: Color(hande: 0x1A1510),
+        person: Color(hande: 0x1A1510), agent: Color(hande: 0x2F6FC4), agentText: Color(hande: 0x255FAD),
         ink: Color(hande: 0x1A1510), inkDim: Color(hande: 0x3A322B),
         surface: Color.white, stroke: Color(hande: 0x1A1510),
-        warn: Color(hande: 0xA8321C), ash: Color(hande: 0x8A8178), focus: Color(hande: 0x1A1510),
-        isDay: true)
+        warn: Color(hande: 0xA8321C), ash: Color(hande: 0x6E665E), focus: Color(hande: 0x1A1510),
+        press: Color(hande: 0xE9E4DA), accentSoft: Color(hande: 0xEFE8DB),
+        agentSoft: Color.white, agentLine: Color(hande: 0x2F6FC4),
+        warnText: Color(hande: 0xA8321C), primaryLine: Color(hande: 0x1A1510), codeBg: Color(hande: 0xF7F3EA),
+        toastFill: Color(hande: 0x1A1510), toastText: Color(hande: 0xF7F3EA), toastStroke: .clear,
+        glow: 0, isDay: true, isLight: true)
+
+    /// 볕(테마 리디자인 5차): 밝은 곳의 일반 화면 — 부드러운 종이, 불 색 · 내 말풍선은 밤과 같고 진한 선(#C26A12)을 두른다. 모양 규칙은 밤과 같다(● · 실선).
+    static let sun = HandePalette(
+        bgTop: Color(hande: 0xFBF7EF), bgGlow: Color(hande: 0xF3D9B4),
+        ember: Color(hande: 0xF59E42), emberDeep: Color(hande: 0xE8833A), onEmber: Color(hande: 0x1B0F06),
+        person: Color(hande: 0x4A3828), agent: Color(hande: 0x2F6FC4), agentText: Color(hande: 0x255FAD),
+        ink: Color(hande: 0x2A2119), inkDim: Color(hande: 0x5A4E42),
+        surface: Color.white, stroke: Color(hande: 0xE6DCCB),
+        warn: Color(hande: 0xB3401F), ash: Color(hande: 0x756858), focus: Color(hande: 0x2A2119),
+        press: Color(hande: 0xEDE5D6), accentSoft: Color(hande: 0xFCEBD3),
+        agentSoft: Color(hande: 0xEEF4FC), agentLine: Color(hande: 0x5C8FD3),
+        warnText: Color(hande: 0xA8321C), primaryLine: Color(hande: 0xC26A12), codeBg: Color(hande: 0xF4EEE2),
+        toastFill: Color(hande: 0x2A2119), toastText: Color(hande: 0xFBF7EF), toastStroke: .clear,
+        glow: 0.4, isDay: false, isLight: true)
 }
 
 /// 버튼 한 상태의 면·선·글자(디자인 2차-B B3). `dash` 가 비어 있지 않으면 점선(낮불 비활성).
@@ -458,18 +533,19 @@ struct HandeBanner: View {
 struct HandeToast: View {
     let text: String
     @Environment(\.hande) private var p
-    /// 밤 토스트 면 — 밤하늘보다 한 단 밝은 남색(토큰 JSON 밖, 디자인 2차 2e).
-    static let nightFill = Color(hande: 0x1C2136)
-    /// 밤 토스트 선 — 따뜻한 선 30%(「새 메시지」 알약과 같다).
-    static let nightStroke = Color(hande: 0xFFBF78).opacity(0.3)
+    /// 밤 토스트 면 — 밤하늘보다 한 단 밝은 남색(디자인 2차 2e, 팔레트 `toastFill`).
+    static let nightFill = HandePalette.night.toastFill
+    /// 밤 토스트 선 — 따뜻한 선 30%(「새 메시지」 알약과 같다, 팔레트 `toastStroke`).
+    static let nightStroke = HandePalette.night.toastStroke
     var body: some View {
+        // 볕도 어두운 토스트(v2 `--toast-bg`) — 밝은 바탕 위에서 눈에 띄게.
         Text(text)
             .font(.subheadline)
-            .foregroundStyle(p.isDay ? p.bgTop : p.ink)
+            .foregroundStyle(p.toastText)
             .padding(.horizontal, 16)
             .frame(minHeight: 40)
-            .background(Capsule().fill(p.isDay ? p.ink : Self.nightFill))
-            .overlay(Capsule().stroke(p.isDay ? Color.clear : Self.nightStroke, lineWidth: 1))
+            .background(Capsule().fill(p.toastFill))
+            .overlay(Capsule().stroke(p.toastStroke, lineWidth: 1))
             .shadow(color: Color.black.opacity(0.35 * p.glow), radius: 8, y: 4)
     }
 }
@@ -570,6 +646,64 @@ struct SectionRow<Content: View>: View {
                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
+        }
+    }
+}
+
+/// 테마 고르기 미리보기(테마 리디자인 5차): 그 테마의 실제 팔레트로 그린 목록 머리 + 대화 축소판. 「시스템」은 반은 밤, 반은 볕.
+struct HandeThemePreview: View {
+    let mode: HandeThemeMode
+    var body: some View {
+        Group {
+            if mode == .auto {
+                HStack(spacing: 0) {
+                    HandeThemePreviewPane(p: .night)
+                    HandeThemePreviewPane(p: .sun)
+                }
+            } else {
+                HandeThemePreviewPane(p: mode.palette)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .accessibilityHidden(true)
+    }
+}
+
+/// 미리보기 한 칸: 머리줄(에이전트 표지 + 제목 막대) · 선 · 남의 말풍선 · 에이전트 말풍선(낮불 점선) · 내 말풍선 · 입력창.
+private struct HandeThemePreviewPane: View {
+    let p: HandePalette
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 4) {
+                agentMark(size: 6)
+                Capsule().fill(p.inkDim.opacity(0.6)).frame(width: 36, height: 4)
+            }
+            Rectangle().fill(p.stroke).frame(height: 1)
+            Capsule().fill(p.surface).overlay(Capsule().stroke(p.stroke, lineWidth: 1)).frame(width: 52, height: 9)
+            HStack(spacing: 4) {
+                agentMark(size: 5)
+                Capsule().fill(p.agentFill)
+                    .overlay(Capsule().stroke(p.agentStroke, style: StrokeStyle(lineWidth: 1, dash: p.agentDash)))
+                    .frame(width: 60, height: 9)
+            }
+            HStack {
+                Spacer(minLength: 0)
+                Capsule().fill(p.isDay ? p.ink : p.ember).frame(width: 44, height: 9)
+            }
+            Spacer(minLength: 0)
+            Capsule().stroke(p.stroke, lineWidth: 1).frame(height: 9)
+        }
+        .padding(7)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(p.bgTop)
+    }
+
+    /// 에이전트 표지: 밤 · 볕 ●, 낮불 ◆(모양으로 구별).
+    @ViewBuilder private func agentMark(size: CGFloat) -> some View {
+        if p.isDay {
+            Rectangle().fill(p.agent).frame(width: size, height: size).rotationEffect(.degrees(45))
+        } else {
+            Circle().fill(p.agent).frame(width: size, height: size)
         }
     }
 }
