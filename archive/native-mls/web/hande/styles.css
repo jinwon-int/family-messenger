@@ -17,6 +17,7 @@
  * 「시스템 따라가기」(auto)는 theme.js 가 night / sun 으로 풀어 data-theme 에 쓴다(고른 값은 data-theme-choice) — auto 블록 없음.
  * --agent-mark: 0 = ● 동그라미, 1 = ◆ 마름모(--agent-dot-radius · --agent-dot-rotate 가 여기서 나온다).
  * --motion: 1 = 움직임 켬, 0 = 끔(낮불). 지금 규칙은 낮불 선택자로 끈다 — 값은 iOS · Android 와 같은 뜻의 표지.
+ * 이 구간은 명세에서 만든다 — 손으로 고치면 정본 json 과 함께(테스트가 둘을 맞춰 본다).
  */
 :root {
   color-scheme: dark;
@@ -98,7 +99,7 @@
   --shadow-2: 0 16px 48px rgba(0, 0, 0, 0.6); /* 그림자 2 · 시트 */
   --motion: 1;                     /* 움직임(1 켬 · 0 끔) */
   /* 3층 부품 별칭 */
-  --bg-image: radial-gradient(ellipse 80% 55% at 50% 100%, var(--edge-glow) 0%, color-mix(in srgb, var(--edge-glow) 45%, transparent) 45%, transparent 100%);
+  --edge-image: linear-gradient(to top, color-mix(in srgb, var(--edge-glow) 75%, transparent) 0%, color-mix(in srgb, var(--edge-glow) 30%, transparent) 45%, transparent 100%);
   --card-blur: none;
   --backdrop-blur: blur(2px);
   --wordmark-color: var(--on-head);
@@ -110,6 +111,9 @@
   --room-bright-bg: linear-gradient(135deg, var(--accent-soft), var(--surface));
   --room-bright-line: var(--accent-line);
   --room-current-line: var(--focus);
+  --room-bg: transparent;
+  --room-line: transparent;
+  --room-current-bg: var(--surface);
   --invite-line: var(--accent-line);
   --ls-fg: var(--text);
   --ls-fg-2: var(--text-2);
@@ -151,16 +155,23 @@
   --fire-line: transparent;
   --fire-out-bg: var(--surface-2);
   --fire-out-line: transparent;
-  --room-out-opacity: 0.6;
-  --room-out-line: var(--line);
+  --room-out-opacity: 1;
+  --room-out-line: transparent;
   --room-out-style: var(--disabled-border-style);
-  --room-out-text: var(--text-2);
+  --room-out-text: var(--text-3);
   --unread-dot: inline-flex;
   --unread-pill: none;
   --tool-bg: transparent;
   --tool-line: transparent;
   --bell-dot: var(--unread);
   --bell-dot-ring: var(--head-bg);
+  --turn-bg: var(--accent);
+  --turn-fg: var(--on-accent);
+  --turn-line: transparent;
+  --turn-box-bg: var(--accent-soft);
+  --turn-box-line: var(--accent-line);
+  --report-bg: var(--surface);
+  --report-line: var(--line);
   --tick-bg: var(--accent);
   --tick-fg: var(--on-accent);
   --tick-line: var(--line-strong);
@@ -401,13 +412,16 @@ html[data-theme="sun"] {
   --motion: 1;
 }
 
-/* 3층 예외 — 낮불(e-ink): 빛남·그라데이션·반투명·흐림 0, 점 대신 알약, 비활성·꺼짐은 점선 + 회색 글자, 경고 표지 ■, 굵은 글자 단계(HANDE-DESIGN-SYSTEM B1). */
+/* 3층 예외 — 낮불(e-ink): 빛남·그라데이션·반투명·흐림 0, 목록은 흰 카드, 점 대신 알약, 비활성·꺼짐은 점선 + 회색 글자, 경고 표지 ■, 보고서는 파랑 실선(HANDE-DESIGN-SYSTEM B1 · 5차). */
 html[data-theme="day"] {
-  --bg-image: none;
+  --edge-image: none;
   --backdrop-blur: none;
   --wordmark-glow: none;
   --ember-shadow: none;
   --dot-glow: none;
+  --room-bg: var(--surface);
+  --room-line: var(--line);
+  --room-current-bg: var(--accent-soft);
   --cream-face: var(--surface);
   --on-cream: var(--text);
   --cream-press: var(--press);
@@ -420,13 +434,14 @@ html[data-theme="day"] {
   --fire-line: var(--text);
   --fire-out-bg: transparent;
   --fire-out-line: var(--off);
-  --room-out-opacity: 1;
   --room-out-line: var(--off);
   --room-out-text: var(--off);
   --unread-dot: none;
   --unread-pill: inline-flex;
   --tool-bg: var(--surface);
   --tool-line: var(--line-strong);
+  --turn-box-bg: var(--surface);
+  --report-line: var(--agent);
   --tick-row-weight: 700;
   --btn-primary-weight: 700;
   --btn-danger-press-bg: var(--warn);
@@ -447,13 +462,14 @@ html[data-theme="day"] {
   --bubble-failed-bg: var(--surface);
 }
 
-/* 3층 예외 — office: 빛남·그라데이션 0, 사무용 버튼(흰 면 + 선), 새 글은 알약, 에이전트 표지 ◆ 좌석 아이콘. */
+/* 3층 예외 — office: 빛남·그라데이션 0, 사무용 버튼(흰 면 + 선), 새 글은 알약, 차례 표지는 남색(--primary), 보고서는 회색 문서 상자, 에이전트 표지 ◆ 좌석 아이콘. */
 html[data-theme="office"] {
-  --bg-image: none;
+  --edge-image: none;
   --backdrop-blur: none;
   --wordmark-glow: none;
   --ember-shadow: none;
   --dot-glow: none;
+  --ls-bg: var(--surface-2);
   --cream-face: var(--surface);
   --on-cream: var(--text);
   --cream-press: var(--press);
@@ -465,13 +481,17 @@ html[data-theme="office"] {
   --fire-line: var(--accent);
   --fire-out-bg: transparent;
   --fire-out-line: var(--off);
-  --room-out-opacity: 1;
   --room-out-line: var(--disabled-line);
   --room-out-text: var(--off);
   --unread-dot: none;
   --unread-pill: inline-flex;
   --tool-bg: var(--surface);
   --tool-line: var(--line-strong);
+  --turn-bg: var(--primary);
+  --turn-fg: var(--on-primary);
+  --turn-box-bg: var(--surface);
+  --turn-box-line: var(--accent);
+  --report-line: var(--pane-line);
   --tick-row-weight: 700;
   --btn-danger-press-bg: var(--warn);
   --btn-danger-press-fg: var(--bg);
@@ -488,22 +508,20 @@ html[data-theme="office"] {
   --bubble-failed-bg: var(--surface);
 }
 
-/* 3층 예외 — 볕: 밝은 바탕이라 밤의 빛남·불빛 그라데이션·흐림을 끄고, 크림 버튼은 흰 면 + 1px 선. */
+/* 3층 예외 — 볕: 밝은 바탕이라 밤의 빛남·흐림을 끄고(가장자리 불빛만), 크림 버튼은 흰 면 + 1px 선, 불 표지에 진한 선(--primary-line). */
 html[data-theme="sun"] {
-  --bg-image: none;
   --backdrop-blur: none;
   --wordmark-glow: none;
   --ember-shadow: none;
   --dot-glow: none;
+  --ls-bg: var(--surface-2);
   --cream-face: var(--surface);
   --on-cream: var(--text);
   --cream-press: var(--press);
   --cream-line-w: 1px;
+  --turn-line: var(--primary-line);
   --btn-danger-press-fg: var(--warn-text);
 }
-
-
-
 
 /* office: 대화 목록 = 회색 메뉴판 위 평평한 줄(카드 · 둥근 모서리 없음, 줄 사이 구분선),
  * 선택된 대화방 = 연한 파랑 바탕 + 왼쪽 파란 선, 목록 머리 = 파란 상자에 흰 글자(로고 · 부제 · 도구 버튼),
@@ -526,7 +544,7 @@ html[data-theme="day"] *, html[data-theme="day"] *::before, html[data-theme="day
 html, body { margin: 0; }
 html { -webkit-text-size-adjust: 100%; }
 body {
-  background: var(--bg) var(--bg-image) no-repeat fixed;
+  background: var(--bg);
   color: var(--text);
   font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", "Segoe UI", Roboto, sans-serif;
   font-size: var(--text-m);
@@ -699,7 +717,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; transform: none; box-shado
 .pill {
   display: inline-flex;
   align-items: center;
-  border-radius: 999px;
+  border-radius: var(--pill-radius);
   padding: 1px 8px;
   font-size: var(--text-xs);
   font-weight: 700;
@@ -712,7 +730,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; transform: none; box-shado
 .pill.you { background: var(--accent-soft); color: var(--accent-text); }
 .pill.state-pending { background: var(--warn-soft); color: var(--text); border-color: var(--warn); }
 /* 정지/꺼짐 = 꺼진 재(ash) — 붉은색이 아니다. */
-.pill.state-halted, .pill.state-closed { background: var(--ash-soft); color: var(--text-2); border-color: var(--off); }
+.pill.state-halted, .pill.state-closed { background: transparent; color: var(--text-2); border-color: var(--off); border-style: dashed; }
 
 .status {
   border-radius: var(--radius);
@@ -789,15 +807,15 @@ ul.rooms { list-style: none; margin: 0; padding: 0; display: flex; flex-directio
   align-items: center;
   gap: var(--space-3);
   text-align: left;
-  background: var(--surface);
-  border: var(--line-w) solid var(--line);
+  background: var(--room-bg);
+  border: var(--line-w) solid var(--room-line);
   border-radius: var(--radius-l);
   padding: var(--space-3) var(--space-4);
   font-weight: 400;
 }
 .room-item:hover { background: var(--surface-2); }
 .room-item.bright { background: var(--room-bright-bg); border-color: var(--room-bright-line); box-shadow: var(--ember-shadow); }
-.room-item[aria-current="true"] { border-color: var(--room-current-line); background: var(--accent-soft); }
+.room-item[aria-current="true"] { border-color: var(--room-current-line); background: var(--room-current-bg); box-shadow: inset 0 0 0 1px var(--room-current-line); }
 /* 낮불 목록 위치 표시(#640): 낮불은 모든 행 테두리가 이미 1.5 먹이라 같은 먹 선의 열린 방·키 포커스가 묻힌다(e-ink 에서는 면 #EFE8DB 차이도 거의 안 읽힘).
    열린 방·PageUp/Down 키 위치 = 안쪽 링 1px 로 테두리만 2.5px(다른 행 1.5). 오너 2026-11-01 "더 얇게, 테두리만 구분이 가면 돼" → 막대·바깥 이중선 없음.
    키 포커스는 전역 3px 외곽선 대신 이 링만 쓴다. 열린 방은 면(#EFE8DB)이 남아 키 위치(면 없음)와 구분된다. 밤은 바꾸지 않는다.
@@ -821,25 +839,25 @@ html[data-theme="day"] .room-item:focus-visible { outline: none; box-shadow: ins
 /* status-v1(#560): 일하는 중인 방 — 미리보기 자리의 「⏳ Working …」 줄을 에이전트 색으로(오너 2026-10-30). */
 .room-item .preview.working { color: var(--agent-text); font-weight: 600; }
 /* #870(AGENT-CHOICES §7): 답할 카드가 열린 방 — 이름 옆 「답변 필요」 알약(에이전트 색 바탕, 밤·낮불 공통) + 미리보기 자리 질문 요약. */
-.answer-pill { flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 10px; background: var(--primary); color: var(--on-primary); font-size: 12px; font-weight: 700; line-height: 1; white-space: nowrap; }
+.answer-pill { flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: var(--pill-radius); background: var(--turn-bg); color: var(--turn-fg); border: 1px solid var(--turn-line); font-size: 12px; font-weight: 700; line-height: 1; white-space: nowrap; }
 /* 목록 관제판(리디자인 4차 1a · #954 ⑤): 왼쪽 표지(누구 방인지) · 오른쪽 상태 열 한 칸 · 맨 위 「내 차례」 모음. 답변 필요 알약은 차례 표지와 같은 불 채움. */
 .room-mark { flex: none; width: 40px; height: 40px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px; line-height: 1;
   border: 1.5px solid var(--person); background: color-mix(in srgb, var(--person) 16%, transparent); color: var(--text); }
 .room-mark[data-kind="agent"] { border: 1.5px var(--agent-border-style) var(--agent); background: color-mix(in srgb, var(--agent) 18%, transparent); color: var(--agent-text); }
-.room-mark[data-kind="service"] { border-radius: 10px; border-color: var(--line-strong); background: var(--surface-2); color: var(--text-2); }
+.room-mark[data-kind="service"] { border-radius: var(--radius-s); border-color: var(--line-strong); background: var(--surface-2); color: var(--text-2); }
 .room-mark.out { border-style: dashed; background: transparent; color: var(--text-3); }
 .room-item .room-status { flex: none; margin-left: auto; align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 20px; font-size: var(--text-xs); color: var(--text-3); white-space: nowrap; }
 .room-item .room-status .when { margin-left: 0; }
-.room-item .room-status .activity-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--agent); }
+.room-item .room-status .activity-dot { width: 8px; height: 8px; border-radius: var(--agent-dot-radius); transform: rotate(var(--agent-dot-rotate)); background: var(--agent); }
 .room-item .room-status.status-waiting .activity-dot { background: transparent; border: 1.5px solid var(--agent); width: 7px; height: 7px; }
 .room-item .room-status .activity-label { color: var(--agent-text); font-weight: 600; }
-.turn-rooms { margin: 0 0 var(--space-2); padding: var(--space-2) var(--space-3); border-radius: 14px; border: 1.5px var(--agent-border-style) color-mix(in srgb, var(--agent) 45%, transparent);
-  background: color-mix(in srgb, var(--agent) 8%, transparent); display: flex; flex-direction: column; gap: var(--space-2); }
+.turn-rooms { margin: 0 0 var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius); border: var(--card-line-w) solid var(--turn-box-line);
+  background: var(--turn-box-bg); display: flex; flex-direction: column; gap: var(--space-2); }
 .turn-rooms .turn-rooms-head { display: flex; align-items: center; gap: var(--space-2); }
 .turn-rooms .turn-rooms-hint { font-size: var(--text-xs); color: var(--text-2); }
 .turn-rooms .turn-rooms-list { display: flex; flex-wrap: wrap; gap: 6px; }
-.turn-rooms .turn-room { min-height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font-weight: 600; font-size: var(--text-s); }
-.turn-rooms .turn-room[aria-current="true"] { border-color: var(--primary); background: var(--accent-soft); }
+.turn-rooms .turn-room { min-height: 32px; padding: 0 12px; border-radius: var(--pill-radius); border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font-weight: 600; font-size: var(--text-s); }
+.turn-rooms .turn-room[aria-current="true"] { border-color: var(--turn-bg); background: var(--accent-soft); }
 .room-item .preview.answer { color: var(--text); font-weight: 600; }
 /* 이름 + 안 읽음 점 묶음: 묶음이 남는 폭을 차지하고 이름만 줄어들며 말줄임된다(점은 항상 보인다) — 패밀리챗(#480 A). */
 .room-item .room-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
@@ -847,7 +865,7 @@ html[data-theme="day"] .room-item:focus-visible { outline: none; box-shadow: ins
 /* 안 읽음(2차-B B1) = 밤 주황 점 하나(개수·글자 없음) / 낮불 먹 알약 「새 글」(20 · 반경 10 · 12/700 종이 글자 — 작은 점은 e-ink 잔상에 묻힌다). 보조기기는 숨김 라벨을 읽는다. */
 .unread-badge { flex: none; display: inline-flex; align-items: center; }
 .unread-dot { display: var(--unread-dot); width: 10px; height: 10px; border-radius: 50%; background: var(--unread); box-shadow: var(--dot-glow); }
-.unread-pill { display: var(--unread-pill); align-items: center; height: 20px; padding: 0 7px; border-radius: 10px; background: var(--text); color: var(--bg); font-size: 12px; font-weight: 700; line-height: 1; white-space: nowrap; }
+.unread-pill { display: var(--unread-pill); align-items: center; height: 20px; padding: 0 7px; border-radius: var(--pill-radius); background: transparent; color: var(--unread); border: var(--line-w) solid var(--unread); font-size: 12px; font-weight: 700; line-height: 1; white-space: nowrap; }
 .muted-mark { flex: none; font-size: 12px; line-height: 1; opacity: .7; }
 .ember-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: var(--dot-glow); }
 /* 순서 편집(▲▼, PC 끌기) — 패밀리챗 ui.js roomListItem 과 같은 모양. */
@@ -904,9 +922,9 @@ main.shell[data-view="room"] .pane-list { display: none; }
 /* 대화 내용 캐럿 모드(Esc 한 번 더, #478): 점선 테두리로 스크롤 모드와 구분하고 캐럿을 보이게 한다. */
 /* ---- 대화창 상단 "내 마지막 말" 바(패밀리챗 #300 이식, #480 C) — 색은 :root/낮불의 --ls-* ---- */
 .last-sent {
-  flex: none; display: flex; align-items: stretch; gap: 0; margin: var(--space-2) var(--space-3) var(--space-1);
-  border: var(--line-w) solid var(--ls-line); border-left: 4px solid var(--ls-accent); border-radius: var(--radius);
-  background: var(--ls-bg); color: var(--ls-fg); box-shadow: var(--shadow-1); overflow: hidden;
+  flex: none; display: flex; align-items: stretch; gap: 0; margin: 0;
+  border: 0; border-bottom: var(--line-w) solid var(--ls-line); border-radius: 0;
+  background: var(--ls-bg); color: var(--ls-fg); box-shadow: none; overflow: hidden;
 }
 .last-sent .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .last-sent .jump { width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: var(--space-2) var(--space-3) var(--space-3); text-align: left; background: none; border: 0; color: var(--ls-fg); cursor: pointer; font: inherit; }
@@ -914,7 +932,7 @@ main.shell[data-view="room"] .pane-list { display: none; }
 .last-sent .jump:focus-visible { outline: 3px solid var(--ls-fg); outline-offset: -3px; }
 .last-sent .kicker { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); align-items: center; font-size: var(--text-xs); color: var(--ls-accent); font-weight: 800; letter-spacing: 0.02em; }
 .last-sent .kicker::before { content: '❝'; font-size: 1rem; line-height: 1; color: var(--ls-accent); }
-.last-sent .kicker .chip { font-weight: 700; color: var(--ls-fg); background: var(--ls-chip); border: 1px solid var(--ls-chip-line); border-radius: 999px; padding: 1px var(--space-2); line-height: 1.5; }
+.last-sent .kicker .chip { font-weight: 700; color: var(--ls-fg); background: var(--ls-chip); border: 1px solid var(--ls-chip-line); border-radius: var(--pill-radius); padding: 1px var(--space-2); line-height: 1.5; }
 .last-sent .kicker .chip.time { font-weight: 600; color: var(--ls-fg-3); background: transparent; border-color: transparent; padding-left: 0; }
 .last-sent .preview { align-self: stretch; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--text-m); color: var(--ls-fg); }
 .last-sent .hint { font-size: var(--text-xs); color: var(--ls-fg-2); }
@@ -923,7 +941,7 @@ main.shell[data-view="room"] .pane-list { display: none; }
 .last-sent .earlier-jump { width: 100%; display: flex; align-items: center; gap: var(--space-2); padding: 6px 0; background: none; border: 0; color: var(--ls-fg-2); text-align: left; cursor: pointer; font: inherit; font-size: var(--text-s); }
 .last-sent .earlier-jump::before { content: '↩'; flex: none; color: var(--ls-fg-3); }
 .last-sent .earlier-jump .text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.last-sent .earlier-jump .chip { flex: none; font-size: var(--text-xs); font-weight: 700; color: var(--ls-fg); background: var(--ls-chip); border: 1px solid var(--ls-chip-line); border-radius: 999px; padding: 1px var(--space-2); line-height: 1.5; white-space: nowrap; }
+.last-sent .earlier-jump .chip { flex: none; font-size: var(--text-xs); font-weight: 700; color: var(--ls-fg); background: var(--ls-chip); border: 1px solid var(--ls-chip-line); border-radius: var(--pill-radius); padding: 1px var(--space-2); line-height: 1.5; white-space: nowrap; }
 .last-sent .earlier-jump .chip.time { font-weight: 600; color: var(--ls-fg-3); background: transparent; border-color: transparent; padding-left: 0; }
 .last-sent .earlier-jump:hover, .last-sent .earlier-jump:focus-visible { background: var(--ls-hover); color: var(--ls-fg); border-radius: 6px; }
 .last-sent[data-collapsed="true"] .earlier { display: none; }
@@ -953,7 +971,7 @@ main.shell[data-view="room"] .pane-list { display: none; }
 .timeline > .empty { margin: auto; }
 .day-divider { display: flex; align-items: center; gap: var(--space-3); color: var(--text-2); font-size: var(--text-xs); font-weight: 600; padding: var(--space-1) 0; }
 .day-divider::before, .day-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-.new-messages { position: absolute; left: 50%; bottom: var(--space-3); transform: translateX(-50%); min-height: 36px; padding: 0 var(--space-4); border-radius: 999px; background: var(--primary); color: var(--on-primary); font-size: var(--text-s); box-shadow: var(--shadow-2); z-index: 1; }
+.new-messages { position: absolute; left: 50%; bottom: var(--space-3); transform: translateX(-50%); min-height: 36px; padding: 0 var(--space-4); border-radius: var(--pill-radius); background: var(--primary); color: var(--on-primary); font-size: var(--text-s); box-shadow: var(--shadow-2); z-index: 1; }
 .new-messages[hidden] { display: none; }
 
 /* 말풍선: 남 = 면+선, 꼬리 왼쪽 아래 6 · 나 = 불, 꼬리 오른쪽 아래 6 · 에이전트 = 파랑 fill 10% + stroke 35%(낮불은 흰 면 + 파랑 점선). */
@@ -1035,7 +1053,7 @@ main.shell[data-view="room"] .pane-list { display: none; }
 .bubble.fleet-report.collapsed .link-preview { display: none; }
 .bubble .foot { font-size: var(--text-xs); color: var(--text-3); padding: 0 var(--space-1); }
 .bubble[data-me="true"] { align-self: flex-end; align-items: flex-end; }
-.bubble[data-me="true"] .body { background: var(--me); color: var(--on-me); border-color: transparent; border-radius: var(--bubble-radius); border-bottom-right-radius: var(--bubble-tail); border-bottom-left-radius: var(--bubble-radius); box-shadow: var(--ember-shadow); }
+.bubble[data-me="true"] .body { background: var(--me); color: var(--on-me); border-color: var(--me-line); border-radius: var(--bubble-radius); border-bottom-right-radius: var(--bubble-tail); border-bottom-left-radius: var(--bubble-radius); box-shadow: var(--ember-shadow); }
 /* 내 말풍선의 서식 글(전달·붙여넣은 에이전트 보고서): 불·먹 바탕 위라 글자색은 말풍선 글자색을 따르고, 코드·표 면은 그 글자색을 옅게 깐다. */
 .bubble[data-me="true"] .body.md .md-h, .bubble[data-me="true"] .body.md strong, .bubble[data-me="true"] .body.md del,
 .bubble[data-me="true"] .body.md .md-quote, .bubble[data-me="true"] .body.md .md-list .md-marker { color: inherit; }
@@ -1097,29 +1115,29 @@ main.shell[data-view="room"] .pane-list { display: none; }
 .bubble .choices-answered { margin: 2px 0 0; padding: 0 var(--space-1); max-width: 100%; font-size: var(--text-s); font-weight: 600; color: var(--agent-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 「내 차례」 가족(리디자인 4차 1b · #954 ④): 머리(차례 표지 · 종류 · 누가) → 본문 → 불 버튼 하나. 묻는 쪽 선: 에이전트 파랑 45% + 면 8%,
    서비스 봇(플릿 알림) 중립. 불(주황)은 「내가 할 일」(표지·주 버튼)에만. 낮불은 --agent-border-style(점선)·토큰을 그대로 따른다. */
-.bubble .turn-card { margin-top: var(--space-2); display: flex; flex-direction: column; gap: var(--space-3); padding: 14px var(--space-4) var(--space-4); border-radius: 20px;
-  border: 1.5px var(--agent-border-style) color-mix(in srgb, var(--agent) 45%, transparent); background: color-mix(in srgb, var(--agent) 8%, transparent); }
+.bubble .turn-card { margin-top: var(--space-2); display: flex; flex-direction: column; gap: var(--space-3); padding: 14px var(--space-4) var(--space-4); border-radius: var(--radius-l);
+  border: var(--card-line-w) solid var(--agent-line); background: var(--agent-soft); }
 .bubble .turn-card[data-asker="service"] { border-style: solid; border-color: var(--line-strong); background: var(--surface); }
 .turn-card .turn-head { display: flex; flex-direction: column; gap: 2px; }
 .turn-card .turn-title { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
-.turn-pill { flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 10px; background: var(--primary); color: var(--on-primary); font-size: 12px; font-weight: 700; line-height: 1; white-space: nowrap; }
+.turn-pill { flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: var(--pill-radius); background: var(--turn-bg); color: var(--turn-fg); border: 1px solid var(--turn-line); font-size: 12px; font-weight: 700; line-height: 1; white-space: nowrap; }
 .turn-card .turn-kind { font-size: var(--text-s); font-weight: 600; color: var(--text); }
 .turn-card .turn-who { margin: 0; font-size: var(--text-xs); color: var(--text-2); }
-.turn-card .choice-list { gap: 0; border: 1px solid var(--line-strong); border-radius: 14px; overflow: hidden; }
+.turn-card .choice-list { gap: 0; border: 1px solid var(--line-strong); border-radius: var(--radius); overflow: hidden; }
 .turn-card .choice-row { min-height: 50px; align-items: center; border: none; border-radius: 0; border-top: 1px solid var(--line); padding: var(--space-2) var(--space-3); }
 .turn-card .choice-row:first-child { border-top: none; }
-.turn-card .choice-row[aria-checked="true"] { border-color: var(--line); background: color-mix(in srgb, var(--agent) 20%, transparent); }
+.turn-card .choice-row[aria-checked="true"] { border-color: var(--line); background: var(--agent-pick); }
 .turn-card .choice-check { width: 20px; height: 20px; margin-top: 0; border-radius: 6px; }
 .turn-card[data-mode="one"] .choice-check { border-radius: 50%; }
 .turn-card .turn-actions { display: flex; gap: var(--space-2); }
 /* [답변 안 함](#1009): 주 버튼 옆의 조용한 둘째 버튼 — 불(주황)은 주 버튼에만 쓴다. */
-.turn-card .turn-skip { flex: none; min-height: 48px; padding: 0 var(--space-4); border-radius: 16px; background: transparent; color: var(--text-2); border: 1px solid var(--line-strong); font-weight: 600; }
+.turn-card .turn-skip { flex: none; min-height: 48px; padding: 0 var(--space-4); border-radius: var(--radius); background: transparent; color: var(--text-2); border: 1px solid var(--line-strong); font-weight: 600; }
 .turn-card .turn-skip:hover:not(:disabled) { background: var(--surface); color: var(--text); }
 .turn-card .turn-skip:disabled { opacity: 0.55; }
 .bubble .choices-dismissed { color: var(--text-2); }
-.turn-card .turn-action { flex: 1; min-height: 48px; border-radius: 16px; background: var(--primary); color: var(--on-primary); border: none; font-weight: 700; }
+.turn-card .turn-action { flex: 1; min-height: 48px; border-radius: var(--radius); background: var(--primary); color: var(--on-primary); border: var(--line-w) solid var(--primary-line); font-weight: 700; }
 .turn-card .turn-action:active:not(:disabled) { background: var(--primary-press); }
-.turn-card .turn-action:disabled { background: var(--accent-soft); color: var(--text-2); opacity: 1; }
+.turn-card .turn-action:disabled { background: var(--disabled-bg); color: var(--disabled-fg); border-color: var(--disabled-line); border-style: var(--disabled-border-style); opacity: 1; }
 .turn-card[data-sending="true"] .choice-list { opacity: 0.7; }
 .turn-card .turn-question { margin: 0; font-weight: 700; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
 .turn-card .turn-hint { margin: 0; font-size: var(--text-xs); color: var(--text-2); }
@@ -1139,7 +1157,7 @@ main.shell[data-view="room"] .pane-list { display: none; }
 .bubble .choices-done { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .bubble .choices-elsewhere { margin: 0; padding: 0 var(--space-1); font-size: var(--text-xs); color: var(--text-2); }
 /* 입력창 위 도크: 열린 카드가 화면 밖일 때만(ui.js syncTurnDock). */
-.turn-dock { flex: none; display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) var(--space-3) 0; padding: 6px 6px 6px 10px; border-radius: 14px;
+.turn-dock { flex: none; display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) var(--space-3) 0; padding: 6px 6px 6px 10px; border-radius: var(--radius);
   border: 1.5px var(--agent-border-style) color-mix(in srgb, var(--agent) 45%, transparent); background: color-mix(in srgb, var(--agent) 8%, var(--bg)); }
 .turn-dock[hidden] { display: none; }
 .turn-dock .turn-dock-text { flex: 1; min-width: 0; font-size: var(--text-s); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1184,7 +1202,7 @@ dialog.viewer .viewer-hint { position: absolute; left: 0; right: 0; bottom: max(
 
 .composer-wrap { flex: none; background: var(--bg); padding: var(--space-2) 0 max(var(--space-2), env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .composer { display: flex; gap: var(--space-2); align-items: flex-end; }
-.composer textarea { flex: 1; min-height: var(--touch); border-radius: 22px; resize: none; max-height: 160px; overflow-y: auto; border-color: var(--line-strong); }
+.composer textarea { flex: 1; min-height: var(--touch); border-radius: var(--pill-radius); resize: none; max-height: 160px; overflow-y: auto; border-color: var(--line-strong); }
 /* 보내기 = 44px 불 원 + 위 화살표. 글자 「보내기」/「보내는 중…」은 접근성 이름으로만 남는다(font-size 0).
    화살표는 글자(↑)가 아니라 24 격자 SVG 마스크다 — 글꼴마다 굵기·기준선이 달라 원 안에서 한쪽으로 쏠리고 몸통·머리 비율이 원과 따로 놀았다(오너 2026-11-05).
    몸통·머리 모두 같은 선 2.4 · 둥근 끝, 화살표 상자(y 5.5~18.5)를 원 한가운데(12)에 둔다. 색은 currentColor(--on-brand). CSP img-src 에 data: 허용. */
@@ -1232,7 +1250,7 @@ ul.members { list-style: none; margin: 0; padding: 0; display: flex; flex-direct
 .compare { font-weight: 700; }
 /* 설정 「화면」(theme.js → 디자인 2차-A 칩 탭): 밤 · 낮불 · 시스템 — 라디오를 칩(높이 36·반경 10)으로 입힌다. 고른 칩 = 불 면. */
 .theme-row { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
-.chip-tabs { display: flex; gap: 6px; padding: 3px; border-radius: 12px; background: var(--surface); border: var(--line-w) solid var(--line); }
+.chip-tabs { display: flex; gap: 6px; padding: 3px; border-radius: var(--radius); background: var(--surface); border: var(--line-w) solid var(--line); }
 .chip-tab { flex: 1; min-height: 36px; border-radius: var(--radius-s); display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 500; cursor: pointer; color: var(--text-2); position: relative; }
 .chip-tab input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
 /* 고른 칩 = 밤 불 면 / 낮불 먹 면 + 종이 글자 + ✓(색 없이 채움·기호로, 2차-B B1). */
@@ -1362,7 +1380,7 @@ main.onboarding .card.hero.onboarding-screen { gap: 18px; }
 .declaration { padding: 14px 16px; border-radius: var(--radius); background: var(--ember-fill); border: var(--line-w) solid var(--ember-line); font-weight: 500; line-height: 1.5; color: var(--text); }
 .onboarding-field { gap: var(--space-2); }
 .onboarding-field label { font-size: 13px; font-weight: 500; padding: 0 var(--space-1); }
-.onboarding-field input { min-height: 52px; border-radius: 14px; }
+.onboarding-field input { min-height: 52px; border-radius: var(--radius); }
 .field.invalid input, .field.invalid input:focus { border-color: var(--warn); box-shadow: 0 0 0 calc(var(--input-error-w) - var(--line-w)) var(--warn); }
 /* 오류 도움말 12.5 warn 글자(밤 #F08A70 / 낮불 #A8321C). */
 .feedback { color: var(--warn-text); font-size: 12.5px; }
@@ -1417,7 +1435,7 @@ button.more.danger-text { color: var(--warn); }
 .fp-row.ticked .fp-tick { background: var(--tick-bg); border-color: var(--tick-bg); }
 
 /* 경고 상자(항상 보임, 닫기 없음): 밤 선 1.5px warn 55% · 면 7% · 점 8 / 낮불 2px #A8321C + 흰 면 + 네모 9 표지(사람 ●·에이전트 ◆와 다른 모양). 글자 15/500. */
-.warn-box { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; border: var(--warn-box-w) solid var(--warn-line); background: var(--warn-fill); font-size: 15px; font-weight: 500; line-height: 1.45; color: var(--text); }
+.warn-box { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: var(--radius); border: var(--warn-box-w) solid var(--warn-line); background: var(--warn-fill); font-size: 15px; font-weight: 500; line-height: 1.45; color: var(--text); }
 .warn-dot { width: var(--warn-dot-size); height: var(--warn-dot-size); border-radius: var(--warn-dot-radius); background: var(--warn); margin-top: 7px; flex: none; }
 
 /* 버튼 상태(2차-B B3). 비활성: 밤 = 흐린 면(주 18% · 보조 white 4% · 크림 18%) + 글자 45% / 낮불 = 종이 면 + 1.5 점선 #8A8178 + 회색 글자(투명도 0). */
@@ -1482,7 +1500,7 @@ code.fingerprint-inline { font-size: 13px; letter-spacing: 0.04em; overflow-wrap
 .notice-card .body-line { font-size: var(--text-m); line-height: 1.5; }
 .notice-card .plain-fail { font-size: var(--text-s); color: var(--warn-text); line-height: 1.5; }
 .notice-card .actions { margin-top: 0; }
-.notice-card .actions > button { min-height: 44px; border-radius: 12px; }
+.notice-card .actions > button { min-height: 44px; border-radius: var(--radius); }
 .notice-card .device-card-id { display: flex; flex-direction: column; gap: 4px; }
 .notice-card .feedback { font-size: var(--text-s); }
 .note-item.tone-danger, .note-item.tone-warn { border-color: var(--warn-line-2); border-width: var(--banner-w); }
@@ -1491,7 +1509,7 @@ code.fingerprint-inline { font-size: 13px; letter-spacing: 0.04em; overflow-wrap
 .notify-empty .empty-title { font-size: 19px; font-weight: 600; color: var(--text); }
 .notify-hint { padding: var(--space-1); font-size: 13px; }
 /* 토스트 「복사했어요」(2초): 시트 안 하단 · 높이 40 · 반경 20 · 밤 #1C2136 + 선 30% / 낮불 먹 면 + 종이 글자, 선 없음(2차-B B3). */
-.toast-brief { position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; min-height: 40px; display: flex; align-items: center; padding: 0 16px; border-radius: 20px; background: var(--toast-bg); border: var(--line-w) solid var(--toast-line); color: var(--toast-fg); font-size: var(--text-s); z-index: 30; box-shadow: var(--shadow-1); white-space: nowrap; }
+.toast-brief { position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; min-height: 40px; display: flex; align-items: center; padding: 0 16px; border-radius: var(--pill-radius); background: var(--toast-bg); border: var(--line-w) solid var(--toast-line); color: var(--toast-fg); font-size: var(--text-s); z-index: 30; box-shadow: var(--shadow-1); white-space: nowrap; }
 
 /* 목록 빈 상태(§A3): 꺼진 장작 벡터(불 그림은 여기만) + 20/600 + 1줄 + 초대 안내 카드. */
 .campfire-empty { gap: var(--space-3); }
@@ -1510,7 +1528,7 @@ code.fingerprint-inline { font-size: 13px; letter-spacing: 0.04em; overflow-wrap
 .closed-notice strong { font-size: var(--text-m); font-weight: 600; }
 .room-screen[data-closed="true"] .composer-wrap { display: none; }
 .room-screen[data-halted="true"] .timeline { opacity: 0.6; }
-.relay-banner { flex: none; display: flex; align-items: center; gap: 10px; margin: 0 0 var(--space-4); padding: 9px 14px; border-radius: 12px; background: var(--warn-fill-2); border: var(--banner-w) solid var(--warn-line-2); font-size: var(--text-s); color: var(--text); }
+.relay-banner { flex: none; display: flex; align-items: center; gap: 10px; margin: 0 0 var(--space-4); padding: 9px 14px; border-radius: var(--radius); background: var(--warn-fill-2); border: var(--banner-w) solid var(--warn-line-2); font-size: var(--text-s); color: var(--text); }
 
 /* ---------- 디자인 2차-B(§B2) 한데 고유 아이콘(icons.js) ----------
  * 선 1.6 currentColor. 역할색 채움(data-role)은 토큰: 밤 ember #F59E42 · ember-deep #E8833A · person 크림 · agent 파랑 / 낮불 ember·ember-deep·person·ink = 먹, agent #2F6FC4.
@@ -1533,7 +1551,29 @@ code.fingerprint-inline { font-size: 13px; letter-spacing: 0.04em; overflow-wrap
 /* #834: 에이전트 답 아래 사용 스킬 칩 — 에이전트 색 톤, 본문보다 작은 글씨. */
 .bubble .skill-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .bubble .skill-chip {
-  font-size: 0.75em; line-height: 1.6; padding: 0 8px; border-radius: 999px;
+  font-size: 0.75em; line-height: 1.6; padding: 0 8px; border-radius: var(--pill-radius);
   color: var(--agent-text); background: var(--agent-soft); border: 1px var(--agent-border-style) var(--agent-line);
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+
+/* ========== 5차 부품 (테마 리디자인 2026-12-16 · docs/design/HANDE-DESIGN-SYSTEM.md 5차-3) ==========
+ * 색은 모두 토큰(2층 · 3층)으로 — 테마별 차이는 별칭 예외로 두고, 모양만 다른 곳만 테마 선택자로 적는다. */
+/* 잉걸불(밤) · 볕 불빛은 목록 칸과 파일 칸의 아래 가장자리에만(오너 결정). 낮불 · office 는 --edge-image: none. */
+.pane-list, .pane-box { background-image: var(--edge-image); background-repeat: no-repeat; background-position: left bottom; background-size: 100% 240px; }
+/* 에이전트 보고서 = 실선 상자(짧은 말풍선의 낮불 점선과 구별) — 밤 · 볕 옅은 선, 낮불 파랑 1.5, office 회색 문서 상자. */
+.bubble.report.agent .body { border-style: solid; border-color: var(--report-line); background: var(--report-bg); }
+/* 낮불 상태 열: 작업 중 = 파랑 점선 알약 + ◆, 대기 중 = 파랑 실선 알약 + ◇(작업 중과 같은 색 — 채움/빈 모양으로 가른다). */
+html[data-theme="day"] .room-item .room-status.status-working, html[data-theme="day"] .room-item .room-status.status-waiting { padding: 0 8px; border: 1.5px dashed var(--agent); border-radius: var(--pill-radius); }
+html[data-theme="day"] .room-item .room-status.status-waiting { border-style: solid; }
+/* office: 목록 머리 A안 「업무 연락」(워드마크 · 모닥불 문구 없음) · 「대화 | 상태」 머리줄 · 보고서와 「내 차례」 머리줄 · 칸마다 선이 있는 표. */
+.office-title, .rooms-columns { display: none; }
+html[data-theme="office"] .pane-list .appbar .brand { display: none; }
+html[data-theme="office"] .pane-list .appbar .office-title { display: block; align-self: center; font-size: 1.125rem; font-weight: 700; color: var(--on-head); }
+html[data-theme="office"] .rooms-columns { display: flex; justify-content: space-between; margin: 0 calc(-1 * var(--space-4)); padding: 4px var(--space-4);
+  border-top: 1px solid var(--pane-line); border-bottom: 1px solid var(--pane-line); font-size: var(--text-xs); font-weight: 700; color: var(--text-2); }
+html[data-theme="office"] .bubble.report .report-head { padding: 6px var(--space-3); background: var(--surface-2); border: var(--line-w) solid var(--report-line); border-bottom: 0; border-radius: var(--radius) var(--radius) 0 0; }
+html[data-theme="office"] .bubble.report.agent .body { border-top-left-radius: 0; border-top-right-radius: 0; }
+html[data-theme="office"] .bubble.report .body.md th, html[data-theme="office"] .bubble.report .body.md td { border: 1px solid var(--line); }
+html[data-theme="office"] .bubble.report .body.md th { background: var(--surface-2); }
+html[data-theme="office"] .bubble .turn-card { padding-top: 0; }
+html[data-theme="office"] .bubble .turn-card .turn-head { margin: 0 calc(-1 * var(--space-4)); padding: 8px var(--space-4); background: var(--surface-2); border-bottom: 1px solid var(--line); }

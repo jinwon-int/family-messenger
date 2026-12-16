@@ -504,7 +504,7 @@
   "alias": {
     "$description": "부품 별칭 — :root 한 곳에서 role 을 가리킨다. except = 그 테마가 덮어쓰는 값(이유는 why).",
     "default": {
-      "bg-image": "radial-gradient(ellipse 80% 55% at 50% 100%, var(--edge-glow) 0%, color-mix(in srgb, var(--edge-glow) 45%, transparent) 45%, transparent 100%)",
+      "edge-image": "linear-gradient(to top, color-mix(in srgb, var(--edge-glow) 75%, transparent) 0%, color-mix(in srgb, var(--edge-glow) 30%, transparent) 45%, transparent 100%)",
       "card-blur": "none",
       "backdrop-blur": "blur(2px)",
       "wordmark-color": "var(--on-head)",
@@ -516,6 +516,9 @@
       "room-bright-bg": "linear-gradient(135deg, var(--accent-soft), var(--surface))",
       "room-bright-line": "var(--accent-line)",
       "room-current-line": "var(--focus)",
+      "room-bg": "transparent",
+      "room-line": "transparent",
+      "room-current-bg": "var(--surface)",
       "invite-line": "var(--accent-line)",
       "ls-fg": "var(--text)",
       "ls-fg-2": "var(--text-2)",
@@ -557,16 +560,23 @@
       "fire-line": "transparent",
       "fire-out-bg": "var(--surface-2)",
       "fire-out-line": "transparent",
-      "room-out-opacity": "0.6",
-      "room-out-line": "var(--line)",
+      "room-out-opacity": "1",
+      "room-out-line": "transparent",
       "room-out-style": "var(--disabled-border-style)",
-      "room-out-text": "var(--text-2)",
+      "room-out-text": "var(--text-3)",
       "unread-dot": "inline-flex",
       "unread-pill": "none",
       "tool-bg": "transparent",
       "tool-line": "transparent",
       "bell-dot": "var(--unread)",
       "bell-dot-ring": "var(--head-bg)",
+      "turn-bg": "var(--accent)",
+      "turn-fg": "var(--on-accent)",
+      "turn-line": "transparent",
+      "turn-box-bg": "var(--accent-soft)",
+      "turn-box-line": "var(--accent-line)",
+      "report-bg": "var(--surface)",
+      "report-line": "var(--line)",
       "tick-bg": "var(--accent)",
       "tick-fg": "var(--on-accent)",
       "tick-line": "var(--line-strong)",
@@ -613,12 +623,11 @@
     },
     "except": {
       "day": {
-        "why": "낮불(e-ink): 빛남·그라데이션·반투명·흐림 0, 점 대신 알약, 비활성·꺼짐은 점선 + 회색 글자, 경고 표지 ■, 굵은 글자 단계(HANDE-DESIGN-SYSTEM B1).",
+        "why": "낮불(e-ink): 빛남·그라데이션·반투명·흐림 0, 목록은 흰 카드, 점 대신 알약, 비활성·꺼짐은 점선 + 회색 글자, 경고 표지 ■, 보고서는 파랑 실선(HANDE-DESIGN-SYSTEM B1 · 5차).",
         "values": {
           "wordmark-glow": "none",
           "ember-shadow": "none",
           "dot-glow": "none",
-          "bg-image": "none",
           "backdrop-blur": "none",
           "cream-face": "var(--surface)",
           "on-cream": "var(--text)",
@@ -629,8 +638,8 @@
           "fire-bg": "transparent",
           "fire-out-bg": "transparent",
           "fire-out-line": "var(--off)",
-          "room-out-opacity": "1",
           "room-out-text": "var(--off)",
+          "turn-box-bg": "var(--surface)",
           "unread-dot": "none",
           "unread-pill": "inline-flex",
           "tool-bg": "var(--surface)",
@@ -656,31 +665,36 @@
           "warn-dot-radius": "0",
           "banner-w": "2px",
           "bubble-queued-fg": "var(--text)",
-          "bubble-queued-line": "var(--text)"
+          "bubble-queued-line": "var(--text)",
+          "edge-image": "none",
+          "room-bg": "var(--surface)",
+          "room-line": "var(--line)",
+          "room-current-bg": "var(--accent-soft)",
+          "report-line": "var(--agent)"
         }
       },
       "sun": {
-        "why": "볕: 밝은 바탕이라 밤의 빛남·불빛 그라데이션·흐림을 끄고, 크림 버튼은 흰 면 + 1px 선.",
+        "why": "볕: 밝은 바탕이라 밤의 빛남·흐림을 끄고(가장자리 불빛만), 크림 버튼은 흰 면 + 1px 선, 불 표지에 진한 선(--primary-line).",
         "values": {
           "wordmark-glow": "none",
           "ember-shadow": "none",
           "dot-glow": "none",
-          "bg-image": "none",
           "backdrop-blur": "none",
           "cream-face": "var(--surface)",
           "on-cream": "var(--text)",
           "cream-press": "var(--press)",
           "cream-line-w": "1px",
-          "btn-danger-press-fg": "var(--warn-text)"
+          "btn-danger-press-fg": "var(--warn-text)",
+          "turn-line": "var(--primary-line)",
+          "ls-bg": "var(--surface-2)"
         }
       },
       "office": {
-        "why": "office: 빛남·그라데이션 0, 사무용 버튼(흰 면 + 선), 새 글은 알약, 에이전트 표지 ◆ 좌석 아이콘.",
+        "why": "office: 빛남·그라데이션 0, 사무용 버튼(흰 면 + 선), 새 글은 알약, 차례 표지는 남색(--primary), 보고서는 회색 문서 상자, 에이전트 표지 ◆ 좌석 아이콘.",
         "values": {
           "wordmark-glow": "none",
           "ember-shadow": "none",
           "dot-glow": "none",
-          "bg-image": "none",
           "backdrop-blur": "none",
           "cream-face": "var(--surface)",
           "on-cream": "var(--text)",
@@ -691,8 +705,8 @@
           "fire-bg": "transparent",
           "fire-out-bg": "transparent",
           "fire-out-line": "var(--off)",
-          "room-out-opacity": "1",
           "room-out-text": "var(--off)",
+          "turn-box-bg": "var(--surface)",
           "unread-dot": "none",
           "unread-pill": "inline-flex",
           "tool-bg": "var(--surface)",
@@ -713,7 +727,13 @@
           "fire-line": "var(--accent)",
           "room-out-line": "var(--disabled-line)",
           "bubble-queued-fg": "var(--text-2)",
-          "bubble-queued-line": "var(--line-strong)"
+          "bubble-queued-line": "var(--line-strong)",
+          "edge-image": "none",
+          "turn-bg": "var(--primary)",
+          "turn-fg": "var(--on-primary)",
+          "turn-box-line": "var(--accent)",
+          "report-line": "var(--pane-line)",
+          "ls-bg": "var(--surface-2)"
         }
       }
     }
@@ -748,7 +768,8 @@
     "on-unread": null,
     "bg-glow": null,
     "focus-ring": null,
-    "ember-fill-2": null
+    "ember-fill-2": null,
+    "bg-image": "edge-image"
   },
   "typography": {
     "family": {
