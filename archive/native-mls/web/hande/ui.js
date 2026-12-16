@@ -1992,7 +1992,7 @@ export function openNotifySheet(root, { invites = [], candidates = [], notes = [
  */
 function themeRow(theme, onTheme) {
   const t = strings.settings2;
-  const options = [['night', t.themeChipNight, t.themeNightHint], ['day', t.themeChipDay, t.themeDayHint], ['office', t.themeChipOffice, t.themeOfficeHint], ['auto', t.themeChipAuto, t.themeAutoHint]];
+  const options = [['night', t.themeChipNight, t.themeNightHint], ['day', t.themeChipDay, t.themeDayHint], ['sun', t.themeChipSun, t.themeSunHint], ['office', t.themeChipOffice, t.themeOfficeHint], ['auto', t.themeChipAuto, t.themeAutoHint]];
   const hint = el('p', { class: 'hint theme-hint' }, options.find(([value]) => value === theme)?.[2] ?? t.themeNightHint);
   return el('fieldset', { class: 'theme-row', 'data-testid': 'theme-row' },
     el('legend', { class: 'visually-hidden' }, strings.settings.theme),
