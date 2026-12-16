@@ -326,6 +326,7 @@ private fun ButtonLabel(text: String, weight: FontWeight, size: TextUnit = 15.sp
 /**
  * 주 버튼 = M3 Filled 48dp: 불 면 + 불 위 글자 15/600(낮불 700 + 먹 선 1.5). 꺼짐 = 면 불 18% · 글자 45%(흐림 대신 색으로 — `enabled = false`; 낮불 종이 면 + 회색 선·글자)
  * + `disabledText`(예: 「8줄을 모두 맞춰 보세요」). 눌림은 M3 리플.
+ * 테두리 = v2 `--primary-line`: 낮불 먹 1.5 · 볕 진한 불 #C26A12 1(불 색이 밝은 바탕에서 2:1 이라 — iOS `buttonFace` 와 같다) · 밤 없음.
  */
 @Composable
 fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, height: Dp = 48.dp, disabledText: String? = null, onClick: () -> Unit) {
@@ -339,8 +340,8 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean 
             disabledContainerColor = c.disabledFill, disabledContentColor = c.disabledText,
         ),
         border = when {
-            !c.isDay -> null
-            enabled -> BorderStroke(c.lineWidth, c.stroke)
+            !c.isLight -> null
+            enabled -> BorderStroke(c.lineWidth, c.primaryLine)
             else -> BorderStroke(c.lineWidth, c.disabledStroke)
         },
     ) {

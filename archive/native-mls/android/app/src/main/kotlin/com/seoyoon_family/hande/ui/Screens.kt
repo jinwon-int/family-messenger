@@ -1256,6 +1256,7 @@ private fun OrderStepButton(symbol: String, label: String, enabled: Boolean, onC
  * 「오늘의 불 세기」는 목록 행에서 뺐다(1e). 「불지기」 배지는 목록에 넣지 않는다(오너 2026-10-31 iOS #613 · 웹 #540). 에이전트는 좌석 점의 파란 점으로 보인다.
  * 꺼진 자리 = 60% 흐림 + 점선 표지 + 「불이 꺼진 자리 · 운영자가 닫음」(`room_closed` 일 때만 — 다른 정지 사유는 토큰을 그대로 적는다).
  * 낮불(2차-B): 흐림(투명도) 금지 → 점선 1.5 회색 #8A8178 테두리 + 회색 글자 · 안 읽음은 주황 점 대신 먹 알약 「새 글」 + 이름 800(작은 점은 e-ink 잔상에 묻힌다).
+ * 테마 리디자인 2단계: 밤 · 볕은 카드가 아니라 평평한 줄(면 · 선 없음), 낮불만 흰 카드 + 선.
  */
 @Composable
 private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit) {
@@ -1288,7 +1289,9 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
             .padding(horizontal = 16.dp, vertical = 5.dp)
             .alpha(if (halted && !day) 0.6f else 1f)
             .clip(shape)
-            .background(colors.surface)
+            // 테마 리디자인 2단계(웹 HANDE-DESIGN-SYSTEM 5차-5 목록 행): 밤 · 볕은 평평한 줄(면 · 선 없음), 낮불은 흰 카드 + 선(e-ink) 그대로.
+            // 열린 방(두 칸 화면) · 키보드 표시 행은 아래 포커스 색 표시를 그대로 쓴다.
+            .then(if (day) Modifier.background(colors.surface) else Modifier)
             // #833 키보드 PageUp/PageDown 으로 표시한 행(열지 않음). 2dp 포커스 테두리만으로는 안 보였다 — 낮불은 포커스 색(#1A1510)이
             // 평소 테두리(stroke #1A1510 · 1.5dp)와 같아 0.5dp 차이뿐, 밤은 크림 실선 하나. 그래서 면 + 3dp 테두리 + 왼쪽 6dp 띠로 표시한다.
             // 낮불은 투명도 금지(2차-B) → 불투명 표시 행 면 #EFE9DC(HandeKit DayTickedRow) · 밤은 크림 14% 면.
@@ -1300,8 +1303,10 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
                         .border(3.dp, colors.focus, shape)
                 } else if (closedDay) {
                     Modifier.dashedBorder(1.5.dp, colors.ash, shape)
-                } else {
+                } else if (day) {
                     Modifier.border(colors.lineWidth, colors.stroke, shape)
+                } else {
+                    Modifier
                 },
             )
             .clickable(onClick = onOpen)
@@ -1427,9 +1432,9 @@ private fun RoomStatusCell(
             val pill = Strings.answerNeededCount(answerCount)
             val label = if (unread) "$pill, ${Strings.unread}" else pill
             Box(Modifier.clearAndSetSemantics { contentDescription = label }) {
-                // 낮불 1d(#954 ⑦): 먹 채움 알약(주황은 보내기·답 쓰기 버튼에만) · 밤은 불 채움.
+                // 낮불 1d(#954 ⑦): 먹 채움 알약(주황은 보내기·답 쓰기 버튼에만) · 밤 · 볕은 불 채움(볕은 진한 선 1dp — 웹 `--turn-line`).
                 if (colors.isDay) ListPill(pill, fill = colors.ink, text = colors.bgTop)
-                else ListPill(pill, fill = colors.ember, text = colors.onEmber)
+                else ListPill(pill, fill = colors.ember, text = colors.onEmber, line = if (colors.isLight) colors.primaryLine else null, lineWidth = 1.dp)
             }
         }
         RoomBoard.Status.UNREAD -> {
@@ -2247,7 +2252,10 @@ private fun HaltedBox(reason: String) {
     }
 }
 
-/** 입력창(알약, 면+선) + 보내기(44dp 주황 원 「↑」, 비면 35%). 화면에서 큰 주황 면은 내 말풍선과 이 버튼뿐. `enabled` 가 거짓이면(#766 B 세션 확인 전) 글은 쓸 수 있고 보내기만 꺼진다. */
+/**
+ * 입력창(M3 `OutlinedTextField` 56dp · 반경 14 — 테마 리디자인 2차 Android 화면, 면+선) + 보내기(44dp 주황 원 「↑」, 비면 35%).
+ * 화면에서 큰 주황 면은 내 말풍선과 이 버튼뿐. `enabled` 가 거짓이면(#766 B 세션 확인 전) 글은 쓸 수 있고 보내기만 꺼진다.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Composer(
@@ -2286,7 +2294,7 @@ private fun Composer(
         OutlinedTextField(
             value, onValue, Modifier.weight(1f).then(fieldModifier),
             placeholder = { Text(Strings.composerPlaceholder) }, maxLines = 4,
-            shape = RoundedCornerShape(23.dp),
+            shape = RoundedCornerShape(14.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = colors.focus, unfocusedBorderColor = colors.stroke,
                 focusedContainerColor = colors.surface, unfocusedContainerColor = colors.surface,
@@ -3019,8 +3027,8 @@ private fun AgentChoicesCard(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 50.dp)
-                        // 낮불은 반투명 금지(1d #954 ⑦) → 고른 줄 = 불투명 눌림 면 #E9E4DA + 먹 체크.
-                        .background(if (!on) Color.Transparent else if (colors.isDay) colors.pressed else colors.agent.copy(alpha = 0.20f))
+                        // 고른 줄 = 불투명 `agentPick`(v2 `--agent-pick`: 밤 #233657 · 낮불 #EFE8DB · 볕 #D9E7F8 — 낮불 반투명 금지, 1d #954 ⑦) + 체크.
+                        .background(if (on) colors.agentPick else Color.Transparent)
                         .clickable(enabled = active, role = if (one) Role.RadioButton else Role.Checkbox) {
                             onPicked(AgentChoices.toggle(picked, item.number, mode))
                         }
@@ -3079,26 +3087,30 @@ private fun AgentChoicesCard(
     }
 }
 
-/** 「내 차례」 카드 틀(4차 1b): 반경 20 · 선 1.5 — 에이전트 파랑 45% + 면 8%(낮불 흰 면 + 파랑 실선 2 — 1d #954 ⑦, 점선은 말풍선만), 알림 전용 서비스 봇은 따뜻한 중립 선(#FFBF78 40%, 낮불 먹) + 면. */
+/**
+ * 「내 차례」 카드 틀(4차 1b): 반경 20. 에이전트 = 테마 리디자인 2단계(웹 `.turn-card`) — 면 `agentSoft` + 실선 `agentLine`,
+ * 굵기 `cardLineWidth`(밤 · 볕 1.5 / 낮불 2 — 점선은 말풍선만, 1d #954 ⑦). 알림 전용 서비스 봇은 따뜻한 중립 선(#FFBF78 40%, 낮불 먹) + 면.
+ */
 private fun Modifier.turnCardFrame(colors: HandeColors, service: Boolean): Modifier {
     val shape = RoundedCornerShape(20.dp)
     val clipped = this.clip(shape)
-    return when {
-        service -> clipped.background(colors.surface).border(1.5.dp, if (colors.isDay) colors.stroke else colors.stroke.copy(alpha = 0.40f), shape)
-        colors.isDay -> clipped.background(colors.surface).border(2.dp, colors.agent, shape)
-        else -> clipped.background(colors.agent.copy(alpha = 0.08f)).border(1.5.dp, colors.agent.copy(alpha = 0.45f), shape)
+    return if (service) {
+        clipped.background(colors.surface).border(1.5.dp, if (colors.isDay) colors.stroke else colors.stroke.copy(alpha = 0.40f), shape)
+    } else {
+        clipped.background(colors.agentSoft).border(colors.cardLineWidth, colors.agentLine, shape)
     }
 }
 
 /**
  * 「내 차례」 표지(불 알약 — 높이 20 · 반경 10 · 12 굵게, 면 불 · 글자 불 위 글자). 카드 머리와 도크·목록 모음이 같은 모양을 쓴다.
  * 낮불은 먹 채움 + 종이 글자(1d #954 ⑦ — 목록 「답변 필요」와 같은 모양, 주황은 보내기·답 쓰기 버튼에만).
+ * 볕은 불 채움에 진한 선(`primaryLine` #C26A12) 1dp — 불 색이 밝은 바탕에서 2:1 이라(웹 `--turn-line`).
  */
 @Composable
 private fun TurnPill() {
     val colors = LocalHandeColors.current
     if (colors.isDay) ListPill(Strings.choiceTurn, fill = colors.ink, text = colors.bgTop)
-    else ListPill(Strings.choiceTurn, fill = colors.ember, text = colors.onEmber)
+    else ListPill(Strings.choiceTurn, fill = colors.ember, text = colors.onEmber, line = if (colors.isLight) colors.primaryLine else null, lineWidth = 1.dp)
 }
 
 /**
@@ -3127,18 +3139,21 @@ private fun TurnActions(content: @Composable RowScope.() -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = content)
 }
 
-/** 「내 차례」 주 버튼(불 하나): 전체 폭(버튼 줄에서는 남는 폭) · 높이 48 · 반경 16, 비활성은 불 18% 면 + 비활성 글자(낮불은 먹 선). */
+/**
+ * 「내 차례」 주 버튼(불 하나): 전체 폭(버튼 줄에서는 남는 폭) · 높이 48 · 알약(테마 리디자인 2차 Android 화면 — M3 버튼 48 알약),
+ * 비활성은 불 18% 면 + 비활성 글자. 테두리 = v2 `--primary-line`(낮불 먹 · 볕 진한 불 #C26A12, 밤 없음), 비활성은 비활성 선.
+ */
 @Composable
 private fun TurnAction(text: String, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val colors = LocalHandeColors.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = CircleShape
     Box(
         modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(shape)
             .background(if (enabled) colors.ember else colors.disabledFill)
-            .then(if (colors.isDay) Modifier.border(colors.lineWidth, if (enabled) colors.stroke else colors.disabledStroke, shape) else Modifier)
+            .then(if (colors.isLight) Modifier.border(colors.lineWidth, if (enabled) colors.primaryLine else colors.disabledStroke, shape) else Modifier)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
@@ -3149,17 +3164,17 @@ private fun TurnAction(text: String, enabled: Boolean, modifier: Modifier = Modi
 
 /**
  * 「내 차례」 둘째 버튼 [답변 안 함](#1009, 규격 §9.2 — 웹 `dismissButton` · `.turn-skip`): 주 버튼 옆의 조용한 선 버튼 — 면 없이 선 + 보조 글자,
- * 높이 48 · 반경 16(불 주황은 주 버튼에만 쓴다). 누르면 `답변 안 함` 한 줄을 내 글로 보내 질문을 닫는다. 카드가 잠기면(보내는 중·참여 전·
+ * 높이 48 · 알약(불 주황은 주 버튼에만 쓴다). 누르면 `답변 안 함` 한 줄을 내 글로 보내 질문을 닫는다. 카드가 잠기면(보내는 중·참여 전·
  * 꺼진 자리) 주 버튼과 같이 꺼진다. 접근성 라벨은 「답하지 않고 이 질문 닫기」.
  */
 @Composable
 private fun TurnDismiss(enabled: Boolean, onClick: () -> Unit) = TurnQuiet(Strings.choiceDismiss, Strings.choiceDismissLabel, enabled, onClick)
 
-/** 「내 차례」의 조용한 선 버튼(면 없이 선 + 보조 글자, 높이 48 · 반경 16) — [TurnDismiss] 와 허락 카드의 [거절]이 같은 모양을 쓴다. */
+/** 「내 차례」의 조용한 선 버튼(면 없이 선 + 보조 글자, 높이 48 · 알약 — Android M3 버튼 모양) — [TurnDismiss] 와 허락 카드의 [거절]이 같은 모양을 쓴다. */
 @Composable
 private fun TurnQuiet(text: String, description: String, enabled: Boolean, onClick: () -> Unit) {
     val colors = LocalHandeColors.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = CircleShape
     Box(
         Modifier
             .heightIn(min = 48.dp)

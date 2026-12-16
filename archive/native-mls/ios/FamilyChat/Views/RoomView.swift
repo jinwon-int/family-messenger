@@ -478,9 +478,9 @@ struct RoomView: View {
                     withAnimation(.easeOut(duration: 0.2)) { showLastSent = false }
                 }
                 .id(room) // 펼침 상태(@State)는 접힘에서 시작 — 방을 바꾸면 새로 만든다.
-                Divider()
+                // 테마 리디자인 2단계: 방 머리 아래 평평한 한 줄 — 그림자 없이 아래 선만(테마 선 색 · 굵기).
+                Rectangle().fill(p.stroke).frame(height: p.lineWidth).accessibilityHidden(true)
             }
-            .shadow(color: Color.black.opacity(0.18), radius: 6, y: 3)
             .transition(.move(edge: .top).combined(with: .opacity))
             .accessibilityIdentifier("last-sent-panel")
         }

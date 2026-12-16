@@ -86,16 +86,17 @@ internal fun Pill(text: String, color: Color, fill: Color) {
  * 대화 목록 행의 알약(「새 글」·「답변 필요」): 면 색 + 12 굵은 글자 한 줄.
  * 높이를 20dp 로 고정하면 시스템 글자 크기를 키운 기기(예: 1.3배)에서 글자가 20dp 를 넘어 아래가 잘린다 —
  * 20dp 는 **최소** 높이로만 두고 글자에 맞춰 자라게 한다. 모서리는 높이의 절반(`CircleShape`)이라 자라도 알약 모양이다.
+ * [lineWidth] 기본 1.5 = 낮불 선 알약. 볕 차례 표지(진한 선 `primaryLine`)는 웹 `--turn-line` 처럼 1dp 를 넘긴다.
  */
 @Composable
-internal fun ListPill(label: String, fill: Color, text: Color, line: Color? = null) {
+internal fun ListPill(label: String, fill: Color, text: Color, line: Color? = null, lineWidth: Dp = 1.5.dp) {
     Box(
         Modifier
             .heightIn(min = 20.dp)
             .clip(CircleShape)
             .background(fill)
             // 낮불 1d(#954 ⑦): 「새 글」 = 먹 선 알약 — 선 1.5(e-ink 1px 끊김 방지).
-            .then(if (line != null) Modifier.border(1.5.dp, line, CircleShape) else Modifier)
+            .then(if (line != null) Modifier.border(lineWidth, line, CircleShape) else Modifier)
             .padding(horizontal = 7.dp, vertical = 1.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = text, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }

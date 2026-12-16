@@ -687,7 +687,7 @@ struct AgentChoicesCard: View {
     private var isOne: Bool { choices.mode == .one }
 
     /// 행 = 체크 상자(둥근 사각 — 복수 선택 관례, `one` 이면 둥근 라디오) + 번호 + 라벨(최대 3줄) + 권장 알약.
-    /// 선택 표시는 에이전트 파랑 20% 면(주황은 보내기 버튼만) — 4차 1b: 행 테두리 없이 묶음 안에서 줄 선으로 나눈다, 최소 높이 50.
+    /// 선택 표시는 고른 줄 면 `agentPick`(v2 `--agent-pick` — 주황은 보내기 버튼만) — 4차 1b: 행 테두리 없이 묶음 안에서 줄 선으로 나눈다, 최소 높이 50.
     /// 탭은 Core `AgentChoices.toggle`(⌥N 과 같은 규칙).
     private func row(_ item: AgentChoices.Item) -> some View {
         let isSelected = selected.contains(item.number)
@@ -723,7 +723,7 @@ struct AgentChoicesCard: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-            .background(isSelected ? p.agent.opacity(0.2) : Color.clear)
+            .background(isSelected ? p.agentPick : Color.clear)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -736,17 +736,19 @@ struct AgentChoicesCard: View {
 
 // MARK: - 리디자인 4차 1b 「내 차례」 가족(#954 조각 ④) — 웹 ui.js turnHead · askCard · turnDock · styles.css .turn-*
 
-/// 차례 표지(불 알약): 높이 20 · 반경 10 · 면 불(#F59E42) · 글자 #1B0F06 12/700. 카드 머리와 입력창 위 도크에 같은 모양.
+/// 차례 표지(알약): 높이 20 · 12/700. 카드 머리와 입력창 위 도크 · 목록 모음에 같은 모양.
+/// 테마 리디자인 2단계(웹 `--turn-*`): 밤 · 볕 = 불 채움 + 불 위 글자(볕은 진한 선 #C26A12 1pt), 낮불 = 먹 채움 + 종이 글자(주황은 보내기 버튼에만).
 struct TurnPill: View {
     @Environment(\.hande) private var p
     var body: some View {
         Text(Strings.turnPill)
             .font(.system(size: 12, weight: .bold))
-            .foregroundStyle(p.onEmber)
+            .foregroundStyle(p.turnText)
             .lineLimit(1)
             .padding(.horizontal, 8)
             .frame(height: 20)
-            .background(RoundedRectangle(cornerRadius: 10).fill(p.ember))
+            .background(Capsule().fill(p.turnFill))
+            .overlay(Capsule().strokeBorder(p.turnLine, lineWidth: 1))
             .fixedSize()
             .accessibilityIdentifier("turn-pill")
     }
@@ -780,8 +782,9 @@ struct TurnHead: View {
     }
 }
 
-/// 「내 차례」 카드 틀: 반경 20 · 선 1.5 · 안쪽 14/16/16. 묻는 쪽이 에이전트면 파랑 선 45% + 면 8%(낮불: 흰 면 + 파랑 점선),
-/// 서비스 봇(플릿 알림)이면 따뜻한 중립 선(#FFBF78 40%) + 면(흰 7%).
+/// 「내 차례」 카드 틀: 반경 20 · 안쪽 14/16/16. 묻는 쪽이 에이전트면 테마 리디자인 2단계(웹 `.turn-card`) 그대로 — 면 `agentSoft` +
+/// 실선 `agentLine`, 굵기 `cardLineWidth`(밤 · 볕 1.5 / 낮불 2 — 낮불도 점선이 아니라 실선, 점선은 짧은 말풍선만).
+/// 서비스 봇(플릿 알림)이면 따뜻한 중립 선(#FFBF78 40%, 밝은 바탕은 선 색) 1.5 + 면.
 struct TurnCardFrame: ViewModifier {
     let service: Bool
     @Environment(\.hande) private var p
@@ -791,13 +794,13 @@ struct TurnCardFrame: ViewModifier {
             .padding(EdgeInsets(top: 14, leading: 16, bottom: 16, trailing: 16))
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 20).fill(fill))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(stroke, style: StrokeStyle(lineWidth: 1.5, dash: service ? [] : p.agentDash)))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(stroke, lineWidth: service ? 1.5 : p.cardLineWidth))
     }
 
-    private var fill: Color { service || p.isDay ? p.surface : p.agent.opacity(0.08) }
+    private var fill: Color { service ? p.surface : p.agentSoft }
     private var stroke: Color {
         if service { return p.isLight ? p.stroke : Color(hande: 0xFFBF78).opacity(0.4) }
-        return p.isDay ? p.agent : p.agent.opacity(0.45)
+        return p.agentLine
     }
 }
 
@@ -1129,7 +1132,9 @@ struct LastSentBar: View {
                 .accessibilityIdentifier("last-sent-earlier")
             }
         }
-        .background(.ultraThinMaterial)
+        // 테마 리디자인 2단계(웹 `.last-sent`): 떠 있는 반투명 띠 대신 방 머리 아래 평평한 한 줄 — 불투명 면(밤 · 낮불 면, 볕 면 2).
+        // 아래 선은 방 화면 패널(`lastSentPanel`)이 긋는다.
+        .background(p.lastSentFill)
         .onAppear { UserDefaults.standard.removeObject(forKey: Self.legacyExpandedKey(room)) }
         // 방을 떠나면 접는다(iPad 처럼 화면이 남아 있어도). 사진 전체 화면 보기로 가려진 것은 떠난 것이 아니다(RoomView.onDisappear 와 같은 기준).
         .onDisappear { if !PhotoViewerPresence.active { expanded = false } }

@@ -95,6 +95,8 @@ data class HandeColors(
     val accentSoft: Color,
     val agentSoft: Color,
     val agentLine: Color,
+    /** v2 `--agent-pick` — 「내 차례」 카드에서 고른 선택지 줄의 면(밤 #233657 · 낮불 #EFE8DB · 볕 #D9E7F8). */
+    val agentPick: Color,
     /** v2 `--primary-line` — 주 버튼 테두리(밤 없음 · 낮불 먹 · 볕 진한 불 #C26A12: 불 색이 밝은 바탕에서 2:1 이라). */
     val primaryLine: Color,
     val isDay: Boolean,
@@ -102,6 +104,9 @@ data class HandeColors(
     /** 선 굵기(밤 1 / 낮불 1.5 — e-ink 1px 끊김 방지). */
     val lineWidth: Dp,
 ) {
+    /** v2 `--card-line-w` — 「내 차례」 카드 선(밤 · 볕 1.5 / 낮불 2, 실선). 테마 리디자인 2단계(웹 HANDE-DESIGN-SYSTEM 5차-5). */
+    val cardLineWidth: Dp get() = if (isDay) 2.dp else 1.5.dp
+
     companion object {
         // v2 role 값(hande-tokens.json, 테마 리디자인 2026-12-16): 밤 면 · 선은 불투명(반투명 흰 7% → #1C2030).
         val Night = HandeColors(
@@ -128,6 +133,7 @@ data class HandeColors(
             accentSoft = Color(0xFF342929),
             agentSoft = Color(0xFF19253E),
             agentLine = Color(0xFF3F68A0),
+            agentPick = Color(0xFF233657),
             primaryLine = Color.Transparent,
             isDay = false,
             isLight = false,
@@ -158,6 +164,7 @@ data class HandeColors(
             accentSoft = Color(0xFFEFE8DB),
             agentSoft = Color(0xFFFFFFFF),
             agentLine = Color(0xFF2F6FC4),
+            agentPick = Color(0xFFEFE8DB),
             primaryLine = Color(0xFF1A1510),
             isDay = true,
             isLight = true,
@@ -189,6 +196,7 @@ data class HandeColors(
             accentSoft = Color(0xFFFCEBD3),
             agentSoft = Color(0xFFEEF4FC),
             agentLine = Color(0xFF5C8FD3),
+            agentPick = Color(0xFFD9E7F8),
             primaryLine = Color(0xFFC26A12),
             isDay = false,
             isLight = true,

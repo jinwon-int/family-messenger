@@ -367,7 +367,8 @@ extension Strings {
 /// #405 P2 → 디자인 1차 1b → 리디자인 4차 1a 목록 관제판(#954 ⑤): 방 = 모닥불 카드(면 + 따뜻한 선, 반경 16).
 /// 왼쪽 = 누구 방인지만(`RoomMark` — 에이전트 1:1 파랑 ● · 사람 크림 ● · 서비스 봇 네모, 꺼진 자리 점선). 오늘의 불 세기는 목록 행에서 뺐다(1e).
 /// 오른쪽 = 상태 열 한 칸(`RoomStatusCell` — 정지·닫힘 > 답변 필요 > 작업 중 > 새 글 > 대기 중 > 시각).
-/// 꺼진 자리는 60% 흐림. 2차-B 낮불: 안 읽음 = 먹 알약 「새 글」 + 이름 800 · 꺼진 자리 = 점선 #8A8178 테두리 + 회색 글자(투명도 0).
+/// 꺼진 자리는 60% 흐림. 2차-B 낮불: 안 읽음 = 먹 선 알약 「새 글」 + 이름 800 · 꺼진 자리 = 점선 #8A8178 테두리 + 회색 글자(투명도 0).
+/// 테마 리디자인 2단계: 밤 · 볕은 카드가 아니라 평평한 줄(면 · 선 없음), 낮불만 흰 카드 + 선.
 struct CampfireCard: View {
     let room: RoomRecord
     let glance: RoomGlance
@@ -403,6 +404,11 @@ struct CampfireCard: View {
     }
     /// 안 읽음이 상태 열에 안 보일 때(답변 필요·작업 중이 앞섬)도 보조기기에는 알린다(웹과 같다).
     private var hiddenUnread: Bool { unread && !out && status != .unread }
+    /// 행 테두리: 낮불만(꺼진 자리 = 재 색 점선), 밤 · 볕은 평평한 줄이라 없음.
+    private var cardStroke: Color {
+        guard p.isDay else { return .clear }
+        return out ? p.ash : p.stroke
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -417,9 +423,13 @@ struct CampfireCard: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
-        .background(RoundedRectangle(cornerRadius: Hande.radiusM).fill(p.surface))
+        // 테마 리디자인 2단계(웹 5차-5 목록 행): 밤 · 볕은 평평한 줄(면 · 선 없음), 낮불은 흰 카드 + 선(e-ink) 그대로.
+        // 키보드 위치(열 방)는 목록이 포커스 색 테두리를 덧그린다(`keyHighlight`).
+        .background(RoundedRectangle(cornerRadius: Hande.radiusM).fill(p.isDay ? p.surface : Color.clear))
         .overlay(RoundedRectangle(cornerRadius: Hande.radiusM)
-            .stroke(out && p.isDay ? p.ash : p.stroke, style: StrokeStyle(lineWidth: p.lineWidth, dash: out ? p.disabledDash : [])))
+            .stroke(cardStroke, style: StrokeStyle(lineWidth: p.lineWidth, dash: out ? p.disabledDash : [])))
+        // 면이 없어도 행 전체(빈 자리 포함)를 누를 수 있게 — 종전 카드 면과 같은 누름 영역.
+        .contentShape(RoundedRectangle(cornerRadius: Hande.radiusM))
         // 낮불은 투명도 금지 — 꺼진 자리는 점선·회색으로만.
         .opacity(out && !p.isDay ? 0.6 : 1)
         .accessibilityElement(children: .combine)
@@ -531,7 +541,7 @@ struct RoomMark: View {
 }
 
 /// 방 행 오른쪽 상태 열 한 칸(리디자인 4차 1a · #954 ⑤, 웹 `roomStatusCell`): 정지·닫힘 알약 > 「답변 필요」 알약(불 채움 — 「내 차례」 표지와
-/// 같은 모양) > 작업 중(파랑 ●) > 새 글(밤 불 점 / 낮불 먹 알약 「새 글」) + 시각 > 대기 중(파랑 ○) > 시각.
+/// 같은 모양) > 작업 중(파랑 ●) > 새 글(밤 · 볕 불 점 / 낮불 먹 선 알약 「새 글」) + 시각 > 대기 중(파랑 ○) > 시각.
 struct RoomStatusCell: View {
     let status: RoomBoard.Status
     /// 운영자가 닫은 방(`SyncHaltReason.roomClosed`) — 「닫힘」, 그 밖의 꺼진 자리는 「정지」.
@@ -578,26 +588,28 @@ struct RoomStatusCell: View {
             .overlay(Capsule().stroke(p.ash, lineWidth: p.lineWidth))
     }
 
-    /// 「답변 필요」 — 불 채움 알약(`TurnPill` 과 같은 면 · 글자색, 12/700 · 높이 20), 밤·낮불 공통.
+    /// 「답변 필요」 — 차례 표지 알약(`TurnPill` 과 같은 면 · 글자 · 선, 12/700 · 높이 20): 밤 · 볕 불 채움(볕 진한 선), 낮불 먹 채움.
     private var answerPill: some View {
         Text(Strings.answerNeededPill(count: answerCount))
             .font(.system(size: 12, weight: .bold))
-            .foregroundStyle(p.onEmber)
+            .foregroundStyle(p.turnText)
             .padding(.horizontal, 8)
             .frame(height: 20)
-            .background(Capsule().fill(p.ember))
+            .background(Capsule().fill(p.turnFill))
+            .overlay(Capsule().strokeBorder(p.turnLine, lineWidth: 1))
             .accessibilityIdentifier("room-answer")
     }
 
     @ViewBuilder private var unreadMark: some View {
         if p.isDay {
-            // 2차-B: 먹 알약 「새 글」 20pt · 반경 10 · 12/700 종이 글자.
+            // 테마 리디자인 2단계(웹 5차-5 · Android 1d): 먹 **선** 알약 「새 글」 20pt · 12/700 먹 글자 — 먹 채움은 「답변 필요」가 쓴다.
             Text(Strings.unreadPill)
                 .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(p.bgTop)
+                .foregroundStyle(p.ink)
                 .padding(.horizontal, 7)
                 .frame(height: 20)
-                .background(Capsule().fill(p.ink))
+                .background(Capsule().fill(p.surface))
+                .overlay(Capsule().strokeBorder(p.ink, lineWidth: p.lineWidth))
                 .accessibilityLabel(Strings.unreadLabel)
         } else {
             Circle().fill(p.ember).frame(width: 10, height: 10).shadow(color: p.ember.opacity(0.6 * p.glow), radius: 4)
