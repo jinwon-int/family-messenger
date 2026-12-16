@@ -1,13 +1,14 @@
-// 화면 테마(한데 디자인 1차, docs/design/HANDE-DESIGN-SYSTEM.md §1): 밤(기본·고정) · 낮불(e-ink·밝은 곳) · 시스템 따라가기.
+// 화면 테마(한데 디자인 1차, docs/design/HANDE-DESIGN-SYSTEM.md §1): 밤(기본·고정) · 낮불(e-ink·밝은 곳) · office(사무용 업무 화면, 웹 전용) · 시스템 따라가기.
 // 밤이 기본이고 시스템 라이트 모드를 따라가지 않는다 — 「시스템 따라가기」를 골랐을 때만 prefers-color-scheme 을 본다.
-// 순수 모듈(DOM 은 applyTheme 에서만, 인자로 받는다): localStorage `hande:theme` = night | day | auto, 없으면 night.
+// 순수 모듈(DOM 은 applyTheme 에서만, 인자로 받는다): localStorage `hande:theme` = night | day | office | auto, 없으면 night.
+// office 는 설정에서 고를 때만 켜진다(「시스템 따라가기」는 낮불만 쓴다). 색은 styles.css html[data-theme="office"].
 // CSS 는 html[data-theme="day"] 와 html[data-theme="auto"] + (prefers-color-scheme: light) 에서 낮불 토큰을 켠다(styles.css).
 
 export const THEME_KEY = 'hande:theme';
-export const THEMES = ['night', 'day', 'auto'];
+export const THEMES = ['night', 'day', 'office', 'auto'];
 export const DEFAULT_THEME = 'night';
-/** <meta name="theme-color"> — 밤 bgTop / 낮불 종이(hande-tokens.json). */
-export const THEME_COLORS = { night: '#0F1324', day: '#F7F3EA' };
+/** <meta name="theme-color"> — 밤 bgTop / 낮불 종이(hande-tokens.json) / office 흰 바탕. */
+export const THEME_COLORS = { night: '#0F1324', day: '#F7F3EA', office: '#FFFFFF' };
 
 /** 저장된 선택을 읽는다. 모르는 값·막힌 저장소는 기본(밤). */
 export function readTheme(storage) {
@@ -27,9 +28,10 @@ export function writeTheme(storage, value) {
   return next;
 }
 
-/** 실제로 그릴 테마: auto 는 시스템 라이트면 day, 아니면 night. */
+/** 실제로 그릴 테마: auto 는 시스템 라이트면 day, 아니면 night. office 는 그대로. */
 export function resolveTheme(value, systemLight = false) {
   if (value === 'day') return 'day';
+  if (value === 'office') return 'office';
   if (value === 'auto') return systemLight ? 'day' : 'night';
   return 'night';
 }
