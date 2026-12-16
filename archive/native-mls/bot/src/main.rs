@@ -17,6 +17,7 @@ use native_mls_host::policy;
 /// without pulling an unused import into the release build.
 #[cfg(test)]
 use native_mls_host::b64;
+mod archive;
 mod attachment;
 mod attachment_out;
 mod debate;
@@ -55,6 +56,17 @@ fn main() -> ExitCode {
     let (identity_file, args) = match extract_flag(&args, "--identity-file") {
         Some(path) => (Some(std::path::PathBuf::from(path)), strip_flag(&args, "--identity-file")),
         None => (std::env::var("NATIVE_MLS_BOT_IDENTITY_FILE").ok().filter(|v| !v.trim().is_empty()).map(std::path::PathBuf::from), args),
+    };
+    // #1094: `--archive-dir <abs dir>` + `--archive-recipient-file <path>` (env
+    // NATIVE_MLS_BOT_ARCHIVE_DIR / NATIVE_MLS_BOT_ARCHIVE_RECIPIENT_FILE): the
+    // steward keeps `archive` rooms there (see `archive.rs`). Both or neither.
+    let (archive_dir, args) = match extract_flag(&args, "--archive-dir") {
+        Some(path) => (Some(std::path::PathBuf::from(path)), strip_flag(&args, "--archive-dir")),
+        None => (std::env::var("NATIVE_MLS_BOT_ARCHIVE_DIR").ok().filter(|v| !v.trim().is_empty()).map(std::path::PathBuf::from), args),
+    };
+    let (archive_recipient, args) = match extract_flag(&args, "--archive-recipient-file") {
+        Some(path) => (Some(std::path::PathBuf::from(path)), strip_flag(&args, "--archive-recipient-file")),
+        None => (std::env::var("NATIVE_MLS_BOT_ARCHIVE_RECIPIENT_FILE").ok().filter(|v| !v.trim().is_empty()).map(std::path::PathBuf::from), args),
     };
     let (rooms_dir, args) = match extract_flag(&args, "--rooms-dir") {
         Some(path) => (Some(std::path::PathBuf::from(path)), strip_flag(&args, "--rooms-dir")),
@@ -201,9 +213,10 @@ fn main() -> ExitCode {
         // #372 P2 — steward: one identity, many rooms, operator commands via the queue.
         [base, cmd, device] if cmd == "steward" => match (identity_file.clone(), rooms_dir.clone()) {
             (Some(identity_file), Some(rooms_dir)) => api::require_identifier("device must match [A-Za-z0-9_-]{1,64}", device)
-                .and_then(|()| session::run_steward(session::StewardOptions {
+                .and_then(|()| open_archive(archive_dir.as_deref(), archive_recipient.as_deref()))
+                .and_then(|archive| session::run_steward(session::StewardOptions {
                     base: base.to_string(), device: device.to_string(), access: access.clone(),
-                    identity_file, rooms_dir, responder: responder.clone(), relay_watch,
+                    identity_file, rooms_dir, responder: responder.clone(), relay_watch, archive,
                 })),
             _ => Err(api::BotError::Local("steward needs --identity-file and --rooms-dir")),
         },
@@ -225,6 +238,21 @@ fn main() -> ExitCode {
             }
             None => Err(api::BotError::Local("identity-public-key needs --identity-file")),
         },
+        // #1094, owner side (never on the archiving host): a key pair, the secret
+        // file written new 0600, the recipient line printed for the host.
+        [cmd, secret_out] if cmd == "archive-keygen" => archive::keygen_to(std::path::Path::new(secret_out))
+            .map(|line| println!("{line}"))
+            .map_err(api::BotError::Detail),
+        // Every readable record once per (room, seq), as JSON lines on stdout.
+        [cmd, secret_file, files @ ..] if cmd == "archive-open" && !files.is_empty() => {
+            let files: Vec<std::path::PathBuf> = files.iter().map(std::path::PathBuf::from).collect();
+            archive::open_files(std::path::Path::new(secret_file), &files).map_err(api::BotError::Detail).map(|opened| {
+                for record in opened.records.values() {
+                    println!("{}", record.as_str());
+                }
+                eprintln!("archive-open: {} records, {} duplicates, {} unreadable lines", opened.records.len(), opened.duplicates, opened.unreadable);
+            })
+        }
         // Operator commands against a running steward (same --rooms-dir).
         [cmd, op, room, rest @ ..] if cmd == "room" && rest.len() <= 1 => match rooms_dir.clone() {
             Some(rooms_dir) => {
@@ -268,7 +296,9 @@ fn main() -> ExitCode {
             eprintln!("       native-mls-bot <base-url> steward <device> --identity-file <path> --rooms-dir <dir>   (#372 P2)");
             eprintln!("       native-mls-bot extract-identity <room> <device> --state-file <path> --identity-file <path>");
             eprintln!("       native-mls-bot identity-public-key [<device>] --identity-file <path>   (#492: 64 hex, = steward_ready public_key)");
-            eprintln!("       native-mls-bot room <create|join|invite|remove|close|members|mode|status> <room> [<device>|agent|silent|alert] --rooms-dir <dir>");
+            eprintln!("       native-mls-bot room <create|join|invite|remove|close|members|mode|status> <room> [<device>|agent|silent|alert|archive] --rooms-dir <dir>");
+            eprintln!("       native-mls-bot archive-keygen <secret-out>                       (#1094: owner side; prints the recipient line)");
+            eprintln!("       native-mls-bot archive-open <secret-file> <chat-file>...          (#1094: owner side; records as JSON lines)");
             eprintln!("       native-mls-bot <base-url> publish <room> <device>");
             eprintln!("       native-mls-bot <base-url> consume <room> <device> <consumer>");
             eprintln!("       native-mls-bot <base-url> session <room> <device> [<watch-room> --watch]");
@@ -309,6 +339,16 @@ fn main() -> ExitCode {
 /// The positional identifiers of each subcommand (`publish <room> <device>`,
 /// `consume <room> <device> <consumer>`, `session <room> <device> [<watch>]`)
 /// must match the relay's `[A-Za-z0-9_-]{1,64}` rule.
+/// #1094: both archive settings or neither; a set pair must open (absolute
+/// directory, a recipient HPKE can seal to) before the steward touches a room.
+fn open_archive(dir: Option<&std::path::Path>, recipient: Option<&std::path::Path>) -> Result<Option<archive::Archive>, api::BotError> {
+    match (dir, recipient) {
+        (None, None) => Ok(None),
+        (Some(dir), Some(recipient)) => archive::Archive::open(dir, recipient).map(Some).map_err(api::BotError::Detail),
+        _ => Err(api::BotError::Local("give both --archive-dir and --archive-recipient-file, or neither")),
+    }
+}
+
 fn validate_identifiers(args: &[String]) -> Result<(), api::BotError> {
     let names: &[(&'static str, usize)] = match args.get(1).map(String::as_str) {
         Some("publish") => &[

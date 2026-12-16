@@ -1180,6 +1180,8 @@ dependencies = [
  "family-mls-browser-experiment",
  "libc",
  "native-mls-host",
+ "openmls_rust_crypto",
+ "openmls_traits",
  "serde",
  "serde_json",
  "sha2 0.10.9",
