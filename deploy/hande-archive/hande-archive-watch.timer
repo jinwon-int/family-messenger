@@ -1,0 +1,9 @@
+[Unit]
+Description=Hande archive bot watch every 5 minutes (#1094)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

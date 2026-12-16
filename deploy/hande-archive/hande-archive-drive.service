@@ -1,0 +1,22 @@
+# #1094 작업 분해 4번 — 봉인 대화 → Google Drive, 2년 보관(rclone 과 오너 Drive remote 가 있는 노드에 설치).
+# 기록 호스트를 sftp 로 바로 읽어(임시 복사 없음) copy → check --one-way 가 둘 다 통과해야만
+# delete --min-age ${DRIVE_KEEP_DAYS}d · rmdirs 를 한다. Drive 최상위는 대상으로 받지 않고, 보존 30일 미만은 거부.
+# 실패하면 push spool 에 archive_drive_failed(tier notice, 하루 한 번)를 쓴다.
+[Unit]
+Description=Hande archive: sealed chat to Drive, two-year window (#1094)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/hande-archive/archive.env
+ExecStart=/usr/bin/python3 /opt/family-messenger/scripts/hande_archive_drive.py \
+  --source ${DRIVE_SOURCE} --dest ${DRIVE_DEST} --keep-days ${DRIVE_KEEP_DAYS} \
+  "--rclone-arg=--sftp-ssh=${DRIVE_SSH}" --history ${DRIVE_HISTORY} --spool ${DRIVE_SPOOL} --node ${DRIVE_NODE}
+StateDirectory=hande-archive-drive
+StateDirectoryMode=0700
+TimeoutStartSec=4h
+UMask=0077
+Nice=10
+NoNewPrivileges=true
+PrivateTmp=true

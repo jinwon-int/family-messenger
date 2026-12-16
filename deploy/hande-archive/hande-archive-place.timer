@@ -1,0 +1,10 @@
+[Unit]
+Description=Hande archive: place attachments every 10 minutes (#1094)
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
