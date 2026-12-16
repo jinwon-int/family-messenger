@@ -82,9 +82,13 @@ struct HandePalette: Equatable {
     let press: Color
     /// v2 `--accent-soft` — 표시된 행 · 고른 칸의 옅은 강조 면.
     let accentSoft: Color
+    /// v2 `--surface-2` — 면 2(머리줄 · 볕 「내 마지막 말」 띠).
+    let surface2: Color
     /// v2 `--agent-soft` · `--agent-line` — 에이전트 카드 · 말풍선 면과 선.
     let agentSoft: Color
     let agentLine: Color
+    /// v2 `--agent-pick` — 「내 차례」 카드에서 고른 선택지 줄의 면.
+    let agentPick: Color
     /// v2 `--warn-text` — 주의 · 실패 글자.
     let warnText: Color
     /// v2 `--primary-line` — 주 버튼 테두리(밤 없음 · 낮불 먹 · 볕 진한 불 #C26A12: 불 색이 밝은 바탕에서 2:1 이라).
@@ -106,6 +110,17 @@ struct HandePalette: Equatable {
     var agentFill: Color { agentSoft }
     var agentStroke: Color { agentLine }
     var agentDash: [CGFloat] { isDay ? [6, 4] : [] }
+
+    // MARK: 테마 리디자인 2단계 부품 모양(웹 HANDE-DESIGN-SYSTEM 5차-5 — 앱 쪽 반영).
+
+    /// v2 `--card-line-w` — 「내 차례」 카드 선: 밤 · 볕 1.5 / 낮불 2(실선).
+    var cardLineWidth: CGFloat { isDay ? 2 : 1.5 }
+    /// 차례 표지(「내 차례」 · 「답변 필요」) `--turn-bg` · `--turn-fg` · `--turn-line`: 밤 · 볕 불 채움(볕은 진한 선 #C26A12), 낮불 먹 채움 + 종이 글자.
+    var turnFill: Color { isDay ? ink : ember }
+    var turnText: Color { isDay ? bgTop : onEmber }
+    var turnLine: Color { isDay ? .clear : primaryLine }
+    /// 「내 마지막 말」 띠 면 `--ls-bg`: 밤 · 낮불 면, 볕 면 2.
+    var lastSentFill: Color { isLight && !isDay ? surface2 : surface }
 
     // MARK: 디자인 2차-B B3 상태표(2026-10-31) — 비활성·눌림·주의 값. 낮불은 투명도 대신 점선 + 회색 #8A8178.
 
@@ -168,8 +183,8 @@ struct HandePalette: Equatable {
         ink: Color(hande: 0xF3E6D3), inkDim: Color(hande: 0xC9B89C),
         surface: Color(hande: 0x1C2030), stroke: Color(hande: 0x352F31),
         warn: Color(hande: 0xD9583B), ash: Color(hande: 0x8E7B66), focus: Color(hande: 0xFFD79A),
-        press: Color(hande: 0x353947), accentSoft: Color(hande: 0x342929),
-        agentSoft: Color(hande: 0x19253E), agentLine: Color(hande: 0x3F68A0),
+        press: Color(hande: 0x353947), accentSoft: Color(hande: 0x342929), surface2: Color(hande: 0x272B3A),
+        agentSoft: Color(hande: 0x19253E), agentLine: Color(hande: 0x3F68A0), agentPick: Color(hande: 0x233657),
         warnText: Color(hande: 0xF08A70), primaryLine: .clear, codeBg: Color(hande: 0x0A0C17),
         toastFill: Color(hande: 0x1C2136), toastText: Color(hande: 0xF3E6D3), toastStroke: Color(hande: 0xFFBF78).opacity(0.3),
         glow: 1, isDay: false, isLight: false)
@@ -181,8 +196,8 @@ struct HandePalette: Equatable {
         ink: Color(hande: 0x1A1510), inkDim: Color(hande: 0x3A322B),
         surface: Color.white, stroke: Color(hande: 0x1A1510),
         warn: Color(hande: 0xA8321C), ash: Color(hande: 0x6E665E), focus: Color(hande: 0x1A1510),
-        press: Color(hande: 0xE9E4DA), accentSoft: Color(hande: 0xEFE8DB),
-        agentSoft: Color.white, agentLine: Color(hande: 0x2F6FC4),
+        press: Color(hande: 0xE9E4DA), accentSoft: Color(hande: 0xEFE8DB), surface2: Color(hande: 0xEFE8DB),
+        agentSoft: Color.white, agentLine: Color(hande: 0x2F6FC4), agentPick: Color(hande: 0xEFE8DB),
         warnText: Color(hande: 0xA8321C), primaryLine: Color(hande: 0x1A1510), codeBg: Color(hande: 0xF7F3EA),
         toastFill: Color(hande: 0x1A1510), toastText: Color(hande: 0xF7F3EA), toastStroke: .clear,
         glow: 0, isDay: true, isLight: true)
@@ -195,8 +210,8 @@ struct HandePalette: Equatable {
         ink: Color(hande: 0x2A2119), inkDim: Color(hande: 0x5A4E42),
         surface: Color.white, stroke: Color(hande: 0xE6DCCB),
         warn: Color(hande: 0xB3401F), ash: Color(hande: 0x756858), focus: Color(hande: 0x2A2119),
-        press: Color(hande: 0xEDE5D6), accentSoft: Color(hande: 0xFCEBD3),
-        agentSoft: Color(hande: 0xEEF4FC), agentLine: Color(hande: 0x5C8FD3),
+        press: Color(hande: 0xEDE5D6), accentSoft: Color(hande: 0xFCEBD3), surface2: Color(hande: 0xF4EEE2),
+        agentSoft: Color(hande: 0xEEF4FC), agentLine: Color(hande: 0x5C8FD3), agentPick: Color(hande: 0xD9E7F8),
         warnText: Color(hande: 0xA8321C), primaryLine: Color(hande: 0xC26A12), codeBg: Color(hande: 0xF4EEE2),
         toastFill: Color(hande: 0x2A2119), toastText: Color(hande: 0xFBF7EF), toastStroke: .clear,
         glow: 0.4, isDay: false, isLight: true)
@@ -461,7 +476,7 @@ struct HandeWordmarkShape: Shape {
     }
 }
 
-/// 주 버튼(불): 48pt · 반경 14 · 불 채움 · 불 위 글자(낮불 17/700 + 1.5 먹 선). 한 화면에 큰 주황 면은 1~2개.
+/// 주 버튼(불): 48pt · 반경 16(테마 리디자인 2차 iOS 화면 — 버튼 반경 16) · 불 채움 · 불 위 글자(낮불 17/700 + 1.5 먹 선). 한 화면에 큰 주황 면은 1~2개.
 /// 비활성(2차-B B3): 낮불 = 종이 면 + 1.5 **점선** #8A8178 + 회색 글자(투명도 0) / 밤 = 불 18% 면 + 먹 45% 글자.
 struct HandePrimaryButtonStyle: ButtonStyle {
     @Environment(\.hande) private var p
@@ -472,12 +487,12 @@ struct HandePrimaryButtonStyle: ButtonStyle {
             .font(.body.weight(p.isDay ? .bold : .semibold))
             .foregroundStyle(face.text)
             .frame(maxWidth: .infinity, minHeight: 48)
-            .background(RoundedRectangle(cornerRadius: 14).fill(face.fill))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(face.stroke, style: face.strokeStyle))
+            .background(RoundedRectangle(cornerRadius: Hande.radiusM).fill(face.fill))
+            .overlay(RoundedRectangle(cornerRadius: Hande.radiusM).stroke(face.stroke, style: face.strokeStyle))
     }
 }
 
-/// 보조 버튼(면 + 선): 눌림 낮불 #E9E4DA / 밤 흰 13% · 비활성 낮불 점선 / 밤 흰 4% + 글자 40%.
+/// 보조 버튼(면 + 선, 반경 16): 눌림 낮불 #E9E4DA / 밤 흰 13% · 비활성 낮불 점선 / 밤 흰 4% + 글자 40%.
 struct HandeSecondaryButtonStyle: ButtonStyle {
     @Environment(\.hande) private var p
     @Environment(\.isEnabled) private var enabled
@@ -487,8 +502,8 @@ struct HandeSecondaryButtonStyle: ButtonStyle {
             .font(.body.weight(.medium))
             .foregroundStyle(face.text)
             .frame(maxWidth: .infinity, minHeight: 48)
-            .background(RoundedRectangle(cornerRadius: 14).fill(face.fill))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(face.stroke, style: face.strokeStyle))
+            .background(RoundedRectangle(cornerRadius: Hande.radiusM).fill(face.fill))
+            .overlay(RoundedRectangle(cornerRadius: Hande.radiusM).stroke(face.stroke, style: face.strokeStyle))
     }
 }
 
