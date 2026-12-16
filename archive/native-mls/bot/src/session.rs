@@ -4454,6 +4454,58 @@ for line in sys.stdin:
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// #1047 A: the steward is restarted after its invite commit was POSTed
+    /// and before it read the relay's echo of it. The new process has only the
+    /// files; on the echo it must still merge its own commit (or its group
+    /// stays an epoch behind the room for good) and send the Welcome — the
+    /// invite consumed the target's key package, so a lost Welcome strands it.
+    #[test]
+    fn steward_invite_survives_a_restart_before_its_commit_echo() {
+        let dir = temp_dir("steward-restart");
+        let identity = dir.join("identity.json");
+        write_identity(&identity, "bot-1", &Device::new("bot-1").unwrap_or_else(|_| panic!("device new"))).expect("identity");
+        let mut peer = Device::new("owner-pc").unwrap_or_else(|_| panic!("peer"));
+        let kp = peer.key_package().expect("peer key package");
+        let kp_body = serde_json::json!({"ref": api::ref_hex(&kp), "bytes": crate::b64::encode(&kp), "expires_at": 0}).to_string();
+        let echo = r#"{"seq":1,"device":"bot-1","client_id":"bot-1-invite-0","kind":"commit","epoch":0,"bytes":"AQID","sha256":"00","created_at":1}"#;
+        let (base, server) = canned_relay_raw(vec![
+            (200, kp_body),
+            (200, r#"{"seq":1,"epoch":0,"revision":1,"duplicate":false}"#.into()),            // invite commit
+            (200, format!(r#"{{"epoch":1,"revision":1,"events":[{echo}],"first_seq":1}}"#)),  // first poll after the restart
+            (200, r#"{"seq":2,"epoch":1,"revision":2,"duplicate":false}"#.into()),            // welcome
+        ]);
+        let client = Client::with_access(&base, api::Access::None);
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None };
+        let steward = Steward { device: "bot-1".into(), rooms_dir: dir.clone(), identity_file: identity.clone(), multi_agent: false };
+        let mut rooms = Vec::new();
+        steward.execute(&ctx, &mut rooms, &Command { op: "create".into(), room: "family".into(), arg: String::new() }).expect("create");
+        let out = steward.execute(&ctx, &mut rooms, &Command { op: "invite".into(), room: "family".into(), arg: "owner-pc".into() }).expect("invite");
+        assert_eq!(out["seq"], 1);
+        assert_eq!(rooms[0].device.epoch(), Some(0), "pending until the echo");
+
+        // The process dies here (deploy, crash, a fatal error in another room's
+        // poll); the next one resumes from the files alone.
+        drop(rooms);
+        let mut rooms = vec![load_room(&dir, "family", "bot-1").expect("room state reloads")];
+        poll_room(&ctx, &mut rooms[0], &mut None).unwrap_or_else(|e| panic!("poll after the restart: {e}"));
+        assert_eq!(rooms[0].device.epoch(), Some(1), "the restarted steward merges its own commit on the echo");
+        assert!(rooms[0].pending.is_none(), "nothing left pending once the Welcome is out");
+
+        let seen = server.join().expect("server thread");
+        assert_eq!(seen.len(), 4, "{seen:?}");
+        let post = &seen[3];
+        assert!(post.starts_with("POST /v2/rooms/family/events"), "{post}");
+        let body: serde_json::Value = serde_json::from_str(&post[post.find("\r\n\r\n").expect("body") + 4..]).expect("json body");
+        assert_eq!(body["kind"], "welcome");
+        assert_eq!(body["targets"], serde_json::json!(["owner-pc"]));
+        let welcome = crate::b64::decode(body["bytes"].as_str().expect("bytes")).expect("b64");
+        peer.join(&welcome).expect("the invited device joins from the Welcome");
+        let ct = encrypt_frame(&mut rooms[0].device, "family", "bot-1", b"after the restart").expect("encrypt");
+        let (sender, plaintext) = decrypt_frame(&mut peer, "family", &ct).expect("peer decrypts");
+        assert_eq!((sender.as_slice(), plaintext.as_slice()), (&b"bot-1"[..], &b"after the restart"[..]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// #389: `close` tombstones the relay room and forgets it locally (state,
     /// mode, refusal marker, in-memory entry). The agent room is refused
     /// without touching the relay; a room the relay never saw (404
