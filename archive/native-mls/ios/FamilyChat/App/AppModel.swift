@@ -550,11 +550,9 @@ final class AppModel: ObservableObject {
             await self.push.unregister(device: device, transport: previous)
             self.credential = nil      // didSet → 이 스코프의 Keychain 항목 삭제
             self.transport = nil
-            self.discardRuntimeState()
+            self.resetRuntime(.changeServer)
             self.deps.shareSuggestions.deleteAll()   // #666: 옛 서버의 방 추천은 전부 내린다
             self.publishedShareTargets = nil
-            self.lobbyCheckDue = true; self.lobbyUnsupported = false
-            self.typingUnsupported = false; self.readUnsupported = false
             self.deps.serverStore.clear()
             self.rebind(nil)
             self.pushStatus = .off
@@ -583,24 +581,72 @@ final class AppModel: ObservableObject {
         publishShareTargets()
     }
 
-    /// 메모리에 든 세션·동기화·초대·셀프서비스 상태를 전부 버린다(저장소는 건드리지 않는다) — 「이 기기 지우기」·「서버 바꾸기」 공통.
-    private func discardRuntimeState() {
-        syncEngines = [:]; unconfirmed = [:]; seenCursors = [:]; lastFlush = [:]
-        typing = [:]; typingSentAt = [:]
-        agentStatuses = [:]; statusBoards = [:]
-        relayReadSeq = [:]; readSentSeq = [:]; relayMuted = [:]; relayDiverged = [:]
-        // #1047 A-2: 보내던 말풍선도 버린다 — 남기면 다음 첫 동기화의 `resendUnsent` 가 지우기 전 평문을 새로 암호화해 보낸다
-        // (「서버 바꾸기」는 원래 따로 비웠고, 「이 기기 지우기」만 남겼다).
+    // MARK: - 메모리 상태 비우기 (#1047 B-3)
+
+    /// 메모리 상태를 비우는 경로. 경로마다 무엇을 비우는지는 `resetRuntime(_:)` 한 곳에 적는다 — 손으로 쓴 목록 6곳이 서로 어긋나
+    /// 「이 기기 지우기」 뒤에도 보내던 말풍선이 남았다(A-2 #1052). 메모리 상태를 새로 더하면 `resetRuntime` 에 어느 경로가 비우는지 함께 적는다.
+    /// 자격증명 · 전송 · `phase` · `lastError` · 기기 ID · 푸시 상태처럼 경로마다 **새 값을 정하는** 것과 저장소 · 릴레이에 하는 일은 각 경로에 남는다.
+    enum RuntimeReset {
+        /// `login` — 새 자격증명으로 세션을 연다(세션이 없을 때만 — 시작 · 로그인 화면). 지난 세션의 판정을 버린다.
+        case login
+        /// `logout` — 자격증명만 지운다. 기기 · 방 · 보내던 글은 남는다.
+        case logout
+        /// `expireSession` — 동기화가 401 을 받았다.
+        case expire
+        /// 「이 기기 지우기」 · 「이름 다시 입력」(`discardDeviceLocked`) — 메모리 상태 전부. 저장소는 각 경로가 지운다.
+        case wipe
+        /// 「서버 바꾸기」(`changeServer`) — `wipe` 와 같은 범위에 서버마다 다른 라우트 판정(`…Unsupported`)까지.
+        case changeServer
+    }
+
+    /// 메모리 상태를 비우는 유일한 목록(#1047 B-3). 묶음마다 비우는 경로를 적는다 — 경로마다 다르게 둔 곳은 그 줄에 이유가 있다.
+    private func resetRuntime(_ reset: RuntimeReset) {
+        func on(_ paths: RuntimeReset...) -> Bool { paths.contains(reset) }
+
+        // 동기화 엔진 — 전송이 바뀌면 다시 만든다(커서 · 정지 사유는 저장소에 있다). 모든 경로.
+        syncEngines = [:]
+        // 이 세션에 릴레이가 알려 준 방 상태(입력중 · 같은 사람의 읽음 위치 · 알림 설정 · 에이전트 작업 상태). 세션이 끝나는 경로.
+        // `login` 은 비우지 않는다 — 세션이 없을 때만 불린다(시작의 `bootstrap` · 로그인 화면). 로그인 화면으로 오는 길이 이미 비웠다.
+        if on(.logout, .expire, .wipe, .changeServer) {
+            typing = [:]; relayReadSeq = [:]; relayMuted = [:]
+            agentStatuses = [:]; statusBoards = [:]
+        }
+        // #813·#942 「릴레이와 어긋남」. `logout` 은 비우지 않는다 — #942(#1005)가 같은 묶음의 `expireSession` 에만 더했다.
+        // 동작을 바꾸지 않으려고 그대로 둔다(#1047 B-3 대조표 참고).
+        if on(.expire, .wipe, .changeServer) { relayDiverged = [:] }
+        // 이 세션에서 보낸 것과 세션 판정 — 같은 값을 다시 보내지 않기 · 로비 Welcome 자동 시도 횟수 · 등록 대기 모드 · 후보 게시 시각 ·
+        // 셀프서비스 404 · `/v2/me` 다시 묻기. 새 세션을 여는 경로(`logout`·`expire` 뒤에는 `login` 이 버린다).
+        if on(.login, .wipe, .changeServer) {
+            typingSentAt = [:]; readSentSeq = [:]; adoptFailed = [:]
+            enrollment = EnrollmentStatus(); nextCandidatePostAt = nil; selfServiceUnsupported = false; meDue = true
+        }
+        if on(.login) { meRoundsSince = 0 }
+        // 새 기기 후보 · 방 순서(#715) · 닉네임(#1077) 판정. `expire` 는 남긴다 — 다음 `login` 이 버린다.
+        if on(.login, .logout, .wipe, .changeServer) {
+            candidates = []; candidateRevision = nil
+            resetRoomOrderSync()
+            resetNicknameSync()
+        }
+        // 마지막 `/v2/me`. `login` 은 `meDue` 로 다시 묻고, `expire` 는 남긴다(같은 사람 — 다음 로그인 뒤 첫 바퀴가 바꾼다).
+        if on(.logout, .wipe, .changeServer) { me = nil }
+        // 로비 보충 시점과 라우트 판정(옛 릴레이 404 — 로비 · 타이핑 · 읽음). 새 세션 · 새 서버.
+        // `wipe` 는 남긴다 — 같은 서버이고, 지운 뒤에는 로그인 전까지 전송이 없으며 다음 `login` 이 버린다.
+        if on(.login, .changeServer) {
+            lobbyCheckDue = true; lobbyUnsupported = false
+            typingUnsupported = false; readUnsupported = false
+        }
+        guard on(.wipe, .changeServer) else { return }
+        // 이 기기 · 서버의 나머지 메모리 전부: 확인 대기 · 커서 · 재전송 결과 · 보내던 말풍선 · 초대 · 진단 · 후보 무시 · 형제 알림 ·
+        // 신원 · 방 목록 · 사이트 목록.
+        unconfirmed = [:]; seenCursors = [:]; lastFlush = [:]
+        // #1047 A-2: 보내던 말풍선 — 남기면 다음 첫 동기화의 `resendUnsent` 가 지우기 전 평문을 새로 암호화해 보낸다.
         outgoing = [:]
         pendingInvites = []; inviteStates = [:]; notice = nil; lobbyLive = nil
-        adoptFailed = [:]; accepting = []; unadoptedWelcomes = []; dismissedInvites = []; diagnostics = []
-        me = nil; candidates = []; candidateRevision = nil; dismissedCandidates = []; siblingNotes = []
-        enrollment = EnrollmentStatus(); nextCandidatePostAt = nil; selfServiceUnsupported = false; meDue = true
+        accepting = []; unadoptedWelcomes = []; dismissedInvites = []; diagnostics = []
+        dismissedCandidates = []; siblingNotes = []
         engine = nil; identitySeed = nil; registration = nil; rooms = []
         previewSitesLoad?.cancel(); previewSitesLoad = nil
         if previewSites != .fallback { previewSites = .fallback }   // #690: 다른 서버의 사이트 목록을 들고 가지 않는다
-        resetRoomOrderSync()
-        resetNicknameSync()
     }
 
     func login(_ credential: RelayCredential) {
@@ -609,14 +655,9 @@ final class AppModel: ObservableObject {
         }
         self.credential = credential
         self.transport = transport
-        syncEngines = [:]   // 새 전송으로 다시 만든다(커서·정지 사유는 저장소에 있다). 등록 subject 도 새 자격증명으로 다시 읽는다.
-        lobbyCheckDue = true; lobbyUnsupported = false; adoptFailed = [:]
-        typingUnsupported = false; typingSentAt = [:]
-        readUnsupported = false; readSentSeq = [:]
-        meDue = true; meRoundsSince = 0; selfServiceUnsupported = false; nextCandidatePostAt = nil
-        enrollment = EnrollmentStatus(); candidates = []; candidateRevision = nil
-        resetRoomOrderSync()   // #715: 새 세션 — 첫 준비된 바퀴가 바로 묻는다(업데이트 뒤 첫 실행의 시드도 여기서)
-        resetNicknameSync()    // #1077: 새 세션 — 첫 준비된 바퀴가 바로 묻는다(404 기억도 버린다)
+        // 새 전송으로 동기화 엔진을 다시 만들고 지난 세션의 판정을 버린다 — 방 순서(#715, 업데이트 뒤 첫 실행의 시드도 여기서) ·
+        // 닉네임(#1077, 404 기억도 버린다)은 첫 준비된 바퀴가 바로 묻는다. 등록 subject 도 새 자격증명으로 다시 읽는다(아래).
+        resetRuntime(.login)
         loadPreviewSites(transport)
         refreshRegistrationSubject()
         push.loggedIn()
@@ -641,12 +682,7 @@ final class AppModel: ObservableObject {
         let previous = transport
         credential = nil
         transport = nil
-        syncEngines = [:]
-        typing = [:]; relayReadSeq = [:]; relayMuted = [:]
-        agentStatuses = [:]; statusBoards = [:]
-        me = nil; candidates = []; candidateRevision = nil
-        resetRoomOrderSync()
-        resetNicknameSync()
+        resetRuntime(.logout)
         phase = .needsLogin
         pushStatus = .off
         return Task {
@@ -692,7 +728,7 @@ final class AppModel: ObservableObject {
         // #574: 옛 기기 ID 의 초대 대기열·후보·체인 보기도 버린다(새 ID 는 새 대기열).
         deps.siblingQueue.save(SiblingInviteQueue(), device: device)
         deps.siblingRescan.save(SiblingRescan.State(), device: device)
-        discardRuntimeState()
+        resetRuntime(.wipe)
         try deps.wipe.storage()
         localPrefs.clearDrafts()
         AttachmentSizeMemory.shared.clear()   // #647: 잰 사진 크기(blob·방 키)도 대화 기록과 함께
@@ -2060,8 +2096,8 @@ final class AppModel: ObservableObject {
     }
 
     private func expireSession() {
-        credential = nil; transport = nil; syncEngines = [:]; typing = [:]; relayReadSeq = [:]; relayMuted = [:]; relayDiverged = [:]
-        agentStatuses = [:]; statusBoards = [:]
+        credential = nil; transport = nil
+        resetRuntime(.expire)
         phase = .needsLogin
         lastError = Strings.sessionExpired
     }
