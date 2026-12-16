@@ -1,58 +1,929 @@
 {
   "$schema": "https://design-tokens.github.io/community-group/format/",
-  "$description": "한데(Hande) 디자인 토큰 — 1차 (2026-10-31, Claude Design 「한데앱 및 웹 디자인 개선 – Hande 1차」). 밤(night)은 iOS Theme.swift 정본, 낮불(day)은 e-ink·밝은 곳용 고대비 테마. iOS Hande.*, Android HandeColors, 한데 웹 styles.css :root 변수가 이 파일과 같은 값을 가져야 한다.",
-  "color": {
+  "$description": "한데(Hande) 디자인 토큰 — v2 (2026-12-16, Claude Design 「한데 테마 리디자인」 2차 「토큰 전체 표」 + 오너 결정: office 목록 머리 A안 · 볕(sun) 채택 · 「시스템」 라이트 = 볕 · 토큰 세 층). 세 층: common(공통 — 테마와 무관) / role(테마 역할 60 = 색 46 + 모양 14, 모든 테마가 같은 이름을 빠짐없이) / alias(부품 별칭 — role 을 가리킨다, 테마 예외는 alias.except). 한데 웹 styles.css 가 이 파일과 같은 값을 가져야 한다(tests/theme-tokens.test.mjs). iOS · Android 는 4 · 5단계에서 role 로 옮긴다 — 그 전까지 appColorV1 이 앱의 현재 값.",
+  "themes": {
     "night": {
-      "bgTop":        { "$value": "#0F1324", "$description": "배경 위 · 밤하늘. 아래 가운데서 glow가 radial로 번짐(45%→0)" },
-      "bgGlow":       { "$value": "#5A2C12", "$description": "배경 아래 · 불빛이 닿은 땅" },
-      "ember":        { "$value": "#F59E42", "$description": "불 · 1차 강조 — 주 버튼·내 말풍선·포커스. 한 화면에 큰 주황 면은 1~2개" },
-      "emberDeep":    { "$value": "#E8833A", "$description": "진한 불 — 눌림" },
-      "onEmber":      { "$value": "#1B0F06", "$description": "불 위 글자" },
-      "person":       { "$value": "#FFD79A", "$description": "사람 점 ● 크림. 사람은 항상 크림" },
-      "agent":        { "$value": "#61A6FA", "$description": "에이전트 점 ●(빛남) · 카드 fill 10% / stroke 35%. 에이전트는 항상 파랑" },
-      "agentText":    { "$value": "#9CC8FF", "$description": "에이전트 라벨 글자(파랑 위 가독용)" },
-      "ink":          { "$value": "#F3E6D3", "$description": "글자 — 순백 금지" },
-      "inkDim":       { "$value": "#C9B89C", "$description": "보조 글자" },
-      "surface":      { "$value": "rgba(255,255,255,0.07)", "$description": "면 — 카드·남의 말풍선·입력창(반투명)" },
-      "stroke":       { "$value": "rgba(255,191,120,0.14)", "$description": "선 1px 따뜻한 색" },
-      "warn":         { "$value": "#D9583B", "$description": "상태 · 주의/실패 — 붉은 잉걸. 반드시 글자 동반" },
-      "ash":          { "$value": "#6B5A48", "$description": "상태 · 정지/꺼짐 — 꺼진 재" },
-      "focus":        { "$value": "#FFD79A", "$description": "포커스 2px 바깥선" }
+      "label": "밤",
+      "colorScheme": "dark",
+      "meta": "#0F1324",
+      "$description": "기본 · 고정. 오래 읽어도 편한 어두운 화면. 읽는 면 단색, 카드 불투명, 잉걸불은 목록 · 파일 칸 아래 가장자리만"
     },
     "day": {
-      "bgTop":        { "$value": "#F7F3EA", "$description": "종이, 단색. 그라데이션 없음" },
-      "bgGlow":       { "$value": null,       "$description": "없음(그라데이션 금지)" },
-      "ember":        { "$value": "#D97A1E", "$description": "포인트 1색 — 허락·보내기 버튼만" },
-      "emberDeep":    { "$value": "#B8650F", "$description": "눌림" },
-      "onEmber":      { "$value": "#1A1510" },
-      "person":       { "$value": "#1A1510", "$description": "사람 점 ● 먹" },
-      "agent":        { "$value": "#2F6FC4", "$description": "에이전트 ◆ · 테두리 2px 실선/점선, fill 없음 — 색과 모양 둘 다 다르게" },
-      "agentText":    { "$value": "#2F6FC4" },
-      "ink":          { "$value": "#1A1510" },
-      "inkDim":       { "$value": "#3A322B", "$description": "AA 10:1" },
-      "surface":      { "$value": "#FFFFFF", "$description": "불투명" },
-      "stroke":       { "$value": "#1A1510", "$description": "선 1.5px 먹(e-ink 1px 끊김 방지)" },
-      "warn":         { "$value": "#A8321C", "$description": "+ 글자 필수" },
-      "ash":          { "$value": "#8A8178", "$description": "회색 8단계" },
-      "focus":        { "$value": "#1A1510", "$description": "2px, 오프셋 2" }
+      "label": "낮불",
+      "colorScheme": "light",
+      "meta": "#F7F3EA",
+      "$description": "e-ink · 강한 햇빛. 고대비, 그라데이션 · 반투명 · 그림자 · 움직임 0, 모양으로 구별(HANDE-DESIGN-SYSTEM B1)"
+    },
+    "sun": {
+      "label": "볕",
+      "colorScheme": "light",
+      "meta": "#FBF7EF",
+      "$description": "밝은 곳의 일반 화면. 부드러운 종이 색, 불 색 · 내 말풍선은 밤과 같음, 작은 그림자 1단. 「시스템」의 라이트 쪽"
+    },
+    "office": {
+      "label": "office",
+      "colorScheme": "light",
+      "meta": "#FFFFFF",
+      "$description": "사무실 PC의 평평한 업무 화면(웹 전용). 흰 바탕 · 파란 목록 머리 · 회색 목록 · 각진 칸. 목록 머리는 「업무 연락」(A안)"
     }
+  },
+  "common": {
+    "space-1": {
+      "$value": "4px"
+    },
+    "space-2": {
+      "$value": "8px"
+    },
+    "space-3": {
+      "$value": "12px"
+    },
+    "space-4": {
+      "$value": "16px"
+    },
+    "space-5": {
+      "$value": "20px"
+    },
+    "space-6": {
+      "$value": "24px"
+    },
+    "space-8": {
+      "$value": "32px"
+    },
+    "text-xs": {
+      "$value": "0.78rem"
+    },
+    "text-s": {
+      "$value": "0.875rem"
+    },
+    "text-m": {
+      "$value": "1rem"
+    },
+    "text-l": {
+      "$value": "1.125rem"
+    },
+    "text-xl": {
+      "$value": "1.5rem"
+    },
+    "touch": {
+      "$value": "44px"
+    },
+    "column": {
+      "$value": "600px"
+    },
+    "list-width": {
+      "$value": "375px",
+      "$description": "4차-3 결정 3(300) → 오너 2026-12-07 375(방 이름 · 미리보기 잘림). 3열(1280px 이상) 파일 칸 320"
+    }
+  },
+  "role": {
+    "color": {
+      "bg": {
+        "$description": "바탕",
+        "night": "#0F1324",
+        "day": "#F7F3EA",
+        "sun": "#FBF7EF",
+        "office": "#FFFFFF"
+      },
+      "bg-pane": {
+        "$description": "목록 칸 바탕",
+        "night": "#0B0E1B",
+        "day": "#F7F3EA",
+        "sun": "#F4EEE2",
+        "office": "#E4E6E9"
+      },
+      "pane-line": {
+        "$description": "목록 칸 줄 선",
+        "night": "#352F31",
+        "day": "#1A1510",
+        "sun": "#E6DCCB",
+        "office": "#C5C9CF"
+      },
+      "head-bg": {
+        "$description": "목록 머리 바탕",
+        "night": "#0B0E1B",
+        "day": "#F7F3EA",
+        "sun": "#F4EEE2",
+        "office": "#1C75BC"
+      },
+      "on-head": {
+        "$description": "목록 머리 글자·워드마크",
+        "night": "#FFD79A",
+        "day": "#1A1510",
+        "sun": "#2A2119",
+        "office": "#FFFFFF"
+      },
+      "surface": {
+        "$description": "면 · 카드·말풍선",
+        "night": "#1C2030",
+        "day": "#FFFFFF",
+        "sun": "#FFFFFF",
+        "office": "#FFFFFF"
+      },
+      "surface-2": {
+        "$description": "면 2 · 머리줄·고른 줄",
+        "night": "#272B3A",
+        "day": "#EFE8DB",
+        "sun": "#F4EEE2",
+        "office": "#F1F3F5"
+      },
+      "surface-raised": {
+        "$description": "떠 있는 면 · 시트",
+        "night": "#2E3240",
+        "day": "#FFFFFF",
+        "sun": "#FFFFFF",
+        "office": "#FFFFFF"
+      },
+      "text": {
+        "$description": "글자",
+        "night": "#F3E6D3",
+        "day": "#1A1510",
+        "sun": "#2A2119",
+        "office": "#333333"
+      },
+      "text-2": {
+        "$description": "보조 글자",
+        "night": "#C9B89C",
+        "day": "#3A322B",
+        "sun": "#5A4E42",
+        "office": "#5B5A5A"
+      },
+      "text-3": {
+        "$description": "흐린 글자",
+        "night": "#A39480",
+        "day": "#3A322B",
+        "sun": "#756858",
+        "office": "#636363"
+      },
+      "line": {
+        "$description": "선 · 구분",
+        "night": "#352F31",
+        "day": "#1A1510",
+        "sun": "#E6DCCB",
+        "office": "#DCDCDC"
+      },
+      "line-strong": {
+        "$description": "진한 선 · 조작 경계",
+        "night": "#957353",
+        "day": "#1A1510",
+        "sun": "#9A8A70",
+        "office": "#8C8C8C"
+      },
+      "accent": {
+        "$description": "강조 · 차례 표지",
+        "night": "#F59E42",
+        "day": "#1A1510",
+        "sun": "#F59E42",
+        "office": "#1C75BC"
+      },
+      "on-accent": {
+        "$description": "표지 글자",
+        "night": "#1B0F06",
+        "day": "#F7F3EA",
+        "sun": "#1B0F06",
+        "office": "#FFFFFF"
+      },
+      "accent-text": {
+        "$description": "강조 글자",
+        "night": "#F7AE5E",
+        "day": "#1A1510",
+        "sun": "#9A4A06",
+        "office": "#005DAB"
+      },
+      "accent-soft": {
+        "$description": "강조 옅은 면",
+        "night": "#342929",
+        "day": "#EFE8DB",
+        "sun": "#FCEBD3",
+        "office": "#F1F8FF"
+      },
+      "accent-line": {
+        "$description": "강조 선",
+        "night": "#8E5F34",
+        "day": "#1A1510",
+        "sun": "#B5762E",
+        "office": "#CFE3F7"
+      },
+      "unread": {
+        "$description": "새 글 점·알약",
+        "night": "#F59E42",
+        "day": "#1A1510",
+        "sun": "#C2620A",
+        "office": "#1C75BC"
+      },
+      "primary": {
+        "$description": "주 버튼",
+        "night": "#F59E42",
+        "day": "#D97A1E",
+        "sun": "#F59E42",
+        "office": "#004B8F"
+      },
+      "primary-press": {
+        "$description": "주 버튼 눌림",
+        "night": "#E8833A",
+        "day": "#C46E16",
+        "sun": "#E8833A",
+        "office": "#003A70"
+      },
+      "on-primary": {
+        "$description": "주 버튼 글자",
+        "night": "#1B0F06",
+        "day": "#1A1510",
+        "sun": "#1B0F06",
+        "office": "#FFFFFF"
+      },
+      "primary-line": {
+        "$description": "주 버튼 테두리",
+        "night": "transparent",
+        "day": "#1A1510",
+        "sun": "#C26A12",
+        "office": "#004B8F"
+      },
+      "me": {
+        "$description": "내 말풍선",
+        "night": "#F59E42",
+        "day": "#1A1510",
+        "sun": "#F59E42",
+        "office": "#E6F1FC"
+      },
+      "on-me": {
+        "$description": "내 말풍선 글자",
+        "night": "#1B0F06",
+        "day": "#F7F3EA",
+        "sun": "#1B0F06",
+        "office": "#333333"
+      },
+      "me-line": {
+        "$description": "내 말풍선 테두리",
+        "night": "transparent",
+        "day": "#1A1510",
+        "sun": "#C26A12",
+        "office": "#A9CBEE"
+      },
+      "person": {
+        "$description": "사람 표지",
+        "night": "#FFD79A",
+        "day": "#1A1510",
+        "sun": "#4A3828",
+        "office": "#333333"
+      },
+      "agent": {
+        "$description": "에이전트 표지",
+        "night": "#61A6FA",
+        "day": "#2F6FC4",
+        "sun": "#2F6FC4",
+        "office": "#005DAB"
+      },
+      "agent-text": {
+        "$description": "에이전트 글자",
+        "night": "#9CC8FF",
+        "day": "#255FAD",
+        "sun": "#255FAD",
+        "office": "#005DAB"
+      },
+      "agent-soft": {
+        "$description": "에이전트 면",
+        "night": "#19253E",
+        "day": "#FFFFFF",
+        "sun": "#EEF4FC",
+        "office": "#FFFFFF"
+      },
+      "agent-line": {
+        "$description": "에이전트 선",
+        "night": "#3F68A0",
+        "day": "#2F6FC4",
+        "sun": "#5C8FD3",
+        "office": "#3C87CC"
+      },
+      "agent-pick": {
+        "$description": "고른 선택지 면",
+        "night": "#233657",
+        "day": "#EFE8DB",
+        "sun": "#D9E7F8",
+        "office": "#F1F8FF"
+      },
+      "warn": {
+        "$description": "주의·위험 선·표지",
+        "night": "#D9583B",
+        "day": "#A8321C",
+        "sun": "#B3401F",
+        "office": "#D40000"
+      },
+      "warn-text": {
+        "$description": "주의·실패 글자",
+        "night": "#F08A70",
+        "day": "#A8321C",
+        "sun": "#A8321C",
+        "office": "#C40000"
+      },
+      "warn-soft": {
+        "$description": "주의 옅은 면",
+        "night": "#2B1D27",
+        "day": "#FFFFFF",
+        "sun": "#FBEDE8",
+        "office": "#FFFFFF"
+      },
+      "off": {
+        "$description": "정지·꺼짐",
+        "night": "#8E7B66",
+        "day": "#6E665E",
+        "sun": "#756858",
+        "office": "#636363"
+      },
+      "focus": {
+        "$description": "포커스",
+        "night": "#FFD79A",
+        "day": "#1A1510",
+        "sun": "#2A2119",
+        "office": "#1C75BC"
+      },
+      "press": {
+        "$description": "보조 버튼 눌림 면",
+        "night": "#353947",
+        "day": "#E9E4DA",
+        "sun": "#EDE5D6",
+        "office": "#E8EEF5"
+      },
+      "disabled-bg": {
+        "$description": "비활성 면",
+        "night": "#382C29",
+        "day": "#F7F3EA",
+        "sun": "#F4EEE2",
+        "office": "#F1F3F5"
+      },
+      "disabled-fg": {
+        "$description": "비활성 글자",
+        "night": "#767273",
+        "day": "#6E665E",
+        "sun": "#9A8A70",
+        "office": "#8C8C8C"
+      },
+      "disabled-line": {
+        "$description": "비활성 선",
+        "night": "#352F31",
+        "day": "#6E665E",
+        "sun": "#E6DCCB",
+        "office": "#C7C7C7"
+      },
+      "toast-bg": {
+        "$description": "토스트 면",
+        "night": "#2E3240",
+        "day": "#1A1510",
+        "sun": "#2A2119",
+        "office": "#333333"
+      },
+      "toast-fg": {
+        "$description": "토스트 글자",
+        "night": "#F3E6D3",
+        "day": "#F7F3EA",
+        "sun": "#FBF7EF",
+        "office": "#FFFFFF"
+      },
+      "code-bg": {
+        "$description": "코드 면",
+        "night": "#0A0C17",
+        "day": "#F7F3EA",
+        "sun": "#F4EEE2",
+        "office": "#F1F3F5"
+      },
+      "backdrop": {
+        "$description": "시트 뒤 가림막",
+        "night": "rgba(5, 7, 16, 0.65)",
+        "day": "rgba(26, 21, 16, 0.45)",
+        "sun": "rgba(42, 33, 25, 0.35)",
+        "office": "rgba(0, 0, 0, 0.35)"
+      },
+      "edge-glow": {
+        "$description": "가장자리 불빛",
+        "night": "#5A2C12",
+        "day": "none",
+        "sun": "#F3D9B4",
+        "office": "none"
+      }
+    },
+    "shape": {
+      "line-w": {
+        "$description": "선 굵기",
+        "night": "1px",
+        "day": "1.5px",
+        "sun": "1px",
+        "office": "1px"
+      },
+      "card-line-w": {
+        "$description": "차례 카드 선",
+        "night": "1.5px",
+        "day": "2px",
+        "sun": "1.5px",
+        "office": "1px"
+      },
+      "radius-s": {
+        "$description": "반경 작은",
+        "night": "10px",
+        "day": "10px",
+        "sun": "10px",
+        "office": "2px"
+      },
+      "radius": {
+        "$description": "반경 기본",
+        "night": "16px",
+        "day": "16px",
+        "sun": "16px",
+        "office": "3px"
+      },
+      "radius-l": {
+        "$description": "반경 큰",
+        "night": "24px",
+        "day": "24px",
+        "sun": "24px",
+        "office": "4px"
+      },
+      "bubble-radius": {
+        "$description": "말풍선 반경",
+        "night": "18px",
+        "day": "18px",
+        "sun": "18px",
+        "office": "3px"
+      },
+      "bubble-tail": {
+        "$description": "말풍선 꼬리",
+        "night": "6px",
+        "day": "6px",
+        "sun": "6px",
+        "office": "3px"
+      },
+      "pill-radius": {
+        "$description": "알약·칩 반경",
+        "night": "999px",
+        "day": "999px",
+        "sun": "999px",
+        "office": "2px"
+      },
+      "agent-mark": {
+        "$description": "에이전트 표지 모양 — 0 = ● 동그라미, 1 = ◆ 마름모",
+        "night": "0",
+        "day": "1",
+        "sun": "0",
+        "office": "1"
+      },
+      "agent-border-style": {
+        "$description": "에이전트 말풍선 선",
+        "night": "solid",
+        "day": "dashed",
+        "sun": "solid",
+        "office": "solid"
+      },
+      "disabled-border-style": {
+        "$description": "비활성 선 모양",
+        "night": "solid",
+        "day": "dashed",
+        "sun": "solid",
+        "office": "solid"
+      },
+      "shadow-1": {
+        "$description": "그림자 1 · 카드",
+        "night": "0 1px 2px rgba(0, 0, 0, 0.35), 0 6px 20px rgba(0, 0, 0, 0.25)",
+        "day": "none",
+        "sun": "0 1px 2px rgba(74, 56, 40, 0.10)",
+        "office": "none"
+      },
+      "shadow-2": {
+        "$description": "그림자 2 · 시트",
+        "night": "0 16px 48px rgba(0, 0, 0, 0.6)",
+        "day": "none",
+        "sun": "0 8px 28px rgba(74, 56, 40, 0.18)",
+        "office": "0 2px 8px rgba(0, 0, 0, 0.15)"
+      },
+      "motion": {
+        "$description": "움직임(1 켬 · 0 끔) — 지금 웹 규칙은 낮불 선택자로 끈다",
+        "night": "1",
+        "day": "0",
+        "sun": "1",
+        "office": "1"
+      }
+    }
+  },
+  "alias": {
+    "$description": "부품 별칭 — :root 한 곳에서 role 을 가리킨다. except = 그 테마가 덮어쓰는 값(이유는 why).",
+    "default": {
+      "bg-image": "radial-gradient(ellipse 80% 55% at 50% 100%, var(--edge-glow) 0%, color-mix(in srgb, var(--edge-glow) 45%, transparent) 45%, transparent 100%)",
+      "card-blur": "none",
+      "backdrop-blur": "blur(2px)",
+      "wordmark-color": "var(--on-head)",
+      "wordmark-glow": "0 0 18px color-mix(in srgb, var(--accent) 35%, transparent)",
+      "ember-shadow": "0 0 24px color-mix(in srgb, var(--accent) 18%, transparent)",
+      "dot-glow": "0 0 8px var(--accent)",
+      "fingerprint-color": "var(--person)",
+      "button-line": "var(--primary-line)",
+      "room-bright-bg": "linear-gradient(135deg, var(--accent-soft), var(--surface))",
+      "room-bright-line": "var(--accent-line)",
+      "room-current-line": "var(--focus)",
+      "invite-line": "var(--accent-line)",
+      "ls-fg": "var(--text)",
+      "ls-fg-2": "var(--text-2)",
+      "ls-fg-3": "var(--text-3)",
+      "ls-accent": "var(--accent)",
+      "ls-accent-text": "var(--accent-text)",
+      "ls-chip": "var(--surface-2)",
+      "ls-chip-line": "var(--line-strong)",
+      "ls-bg": "var(--surface)",
+      "ls-line": "var(--line)",
+      "ls-hover": "var(--press)",
+      "ls-toggle-bg": "var(--surface)",
+      "ember-fill": "var(--accent-soft)",
+      "ember-line": "var(--accent-line)",
+      "warn-fill": "var(--warn-soft)",
+      "warn-fill-2": "var(--warn-soft)",
+      "warn-line": "var(--warn)",
+      "warn-line-2": "var(--warn)",
+      "step-off": "var(--line)",
+      "pill-bg": "var(--surface-2)",
+      "ash-soft": "var(--disabled-bg)",
+      "cream-face": "var(--text)",
+      "on-cream": "var(--on-accent)",
+      "cream-press": "var(--text-2)",
+      "cream-line-w": "0px",
+      "log": "var(--off)",
+      "ic-ember": "var(--accent)",
+      "ic-ember-deep": "var(--primary-press)",
+      "ic-person": "var(--person)",
+      "ic-agent": "var(--agent)",
+      "ic-ink": "var(--text)",
+      "ic-unlit": "0.35",
+      "ic-seat-circle": "inline",
+      "ic-seat-diamond": "none",
+      "agent-fill": "var(--agent-soft)",
+      "agent-dot-radius": "calc(50% - var(--agent-mark) * (50% - 1px))",
+      "agent-dot-rotate": "calc(var(--agent-mark) * 45deg)",
+      "fire-bg": "var(--accent-soft)",
+      "fire-line": "transparent",
+      "fire-out-bg": "var(--surface-2)",
+      "fire-out-line": "transparent",
+      "room-out-opacity": "0.6",
+      "room-out-line": "var(--line)",
+      "room-out-style": "var(--disabled-border-style)",
+      "room-out-text": "var(--text-2)",
+      "unread-dot": "inline-flex",
+      "unread-pill": "none",
+      "tool-bg": "transparent",
+      "tool-line": "transparent",
+      "bell-dot": "var(--unread)",
+      "bell-dot-ring": "var(--head-bg)",
+      "tick-bg": "var(--accent)",
+      "tick-fg": "var(--on-accent)",
+      "tick-line": "var(--line-strong)",
+      "tick-row-bg": "var(--accent-soft)",
+      "tick-row-weight": "400",
+      "btn-primary-weight": "600",
+      "btn-disabled-style": "var(--disabled-border-style)",
+      "btn-disabled-line": "var(--disabled-line)",
+      "btn-primary-disabled-bg": "var(--disabled-bg)",
+      "btn-secondary-disabled-bg": "var(--disabled-bg)",
+      "btn-secondary-disabled-line": "var(--disabled-line)",
+      "btn-cream-disabled-bg": "var(--disabled-bg)",
+      "btn-danger-bg": "var(--warn-soft)",
+      "btn-danger-line": "var(--warn)",
+      "btn-danger-w": "var(--card-line-w)",
+      "btn-danger-fg": "var(--warn-text)",
+      "btn-danger-press-bg": "color-mix(in srgb, var(--warn) 22%, transparent)",
+      "btn-danger-press-line": "var(--warn)",
+      "btn-danger-press-fg": "var(--warn-text)",
+      "btn-danger-disabled-line": "var(--disabled-line)",
+      "btn-danger-disabled-fg": "var(--disabled-fg)",
+      "input-focus-w": "2px",
+      "input-error-w": "1.5px",
+      "warn-box-w": "var(--card-line-w)",
+      "warn-dot-size": "8px",
+      "warn-dot-radius": "50%",
+      "chip-on-bg": "var(--accent)",
+      "chip-on-fg": "var(--on-accent)",
+      "chip-check": "none",
+      "link-underline": "none",
+      "section-weight": "600",
+      "danger-zone-w": "var(--card-line-w)",
+      "danger-zone-bg": "transparent",
+      "toast-line": "var(--line-strong)",
+      "banner-w": "1px",
+      "bubble-queued-bg": "var(--me)",
+      "bubble-queued-fg": "var(--on-me)",
+      "bubble-queued-line": "transparent",
+      "bubble-queued-opacity": "0.75",
+      "bubble-failed-bg": "color-mix(in srgb, var(--accent) 22%, transparent)",
+      "bubble-failed-fg": "var(--text)",
+      "bubble-failed-line": "var(--warn)",
+      "bubble-failed-w": "var(--card-line-w)"
+    },
+    "except": {
+      "day": {
+        "why": "낮불(e-ink): 빛남·그라데이션·반투명·흐림 0, 점 대신 알약, 비활성·꺼짐은 점선 + 회색 글자, 경고 표지 ■, 굵은 글자 단계(HANDE-DESIGN-SYSTEM B1).",
+        "values": {
+          "wordmark-glow": "none",
+          "ember-shadow": "none",
+          "dot-glow": "none",
+          "bg-image": "none",
+          "backdrop-blur": "none",
+          "cream-face": "var(--surface)",
+          "on-cream": "var(--text)",
+          "cream-press": "var(--press)",
+          "ic-unlit": "1",
+          "ic-seat-circle": "none",
+          "ic-seat-diamond": "inline",
+          "fire-bg": "transparent",
+          "fire-out-bg": "transparent",
+          "fire-out-line": "var(--off)",
+          "room-out-opacity": "1",
+          "room-out-text": "var(--off)",
+          "unread-dot": "none",
+          "unread-pill": "inline-flex",
+          "tool-bg": "var(--surface)",
+          "tool-line": "var(--line-strong)",
+          "tick-row-weight": "700",
+          "chip-check": "inline",
+          "link-underline": "underline",
+          "section-weight": "700",
+          "danger-zone-bg": "var(--surface)",
+          "toast-line": "transparent",
+          "bubble-queued-bg": "var(--surface)",
+          "bubble-queued-opacity": "1",
+          "bubble-failed-bg": "var(--surface)",
+          "btn-danger-press-bg": "var(--warn)",
+          "btn-danger-press-fg": "var(--bg)",
+          "input-error-w": "2px",
+          "cream-line-w": "2px",
+          "fire-line": "var(--text)",
+          "room-out-line": "var(--off)",
+          "ic-ember-deep": "var(--text)",
+          "btn-primary-weight": "700",
+          "warn-dot-size": "9px",
+          "warn-dot-radius": "0",
+          "banner-w": "2px",
+          "bubble-queued-fg": "var(--text)",
+          "bubble-queued-line": "var(--text)"
+        }
+      },
+      "sun": {
+        "why": "볕: 밝은 바탕이라 밤의 빛남·불빛 그라데이션·흐림을 끄고, 크림 버튼은 흰 면 + 1px 선.",
+        "values": {
+          "wordmark-glow": "none",
+          "ember-shadow": "none",
+          "dot-glow": "none",
+          "bg-image": "none",
+          "backdrop-blur": "none",
+          "cream-face": "var(--surface)",
+          "on-cream": "var(--text)",
+          "cream-press": "var(--press)",
+          "cream-line-w": "1px",
+          "btn-danger-press-fg": "var(--warn-text)"
+        }
+      },
+      "office": {
+        "why": "office: 빛남·그라데이션 0, 사무용 버튼(흰 면 + 선), 새 글은 알약, 에이전트 표지 ◆ 좌석 아이콘.",
+        "values": {
+          "wordmark-glow": "none",
+          "ember-shadow": "none",
+          "dot-glow": "none",
+          "bg-image": "none",
+          "backdrop-blur": "none",
+          "cream-face": "var(--surface)",
+          "on-cream": "var(--text)",
+          "cream-press": "var(--press)",
+          "ic-unlit": "1",
+          "ic-seat-circle": "none",
+          "ic-seat-diamond": "inline",
+          "fire-bg": "transparent",
+          "fire-out-bg": "transparent",
+          "fire-out-line": "var(--off)",
+          "room-out-opacity": "1",
+          "room-out-text": "var(--off)",
+          "unread-dot": "none",
+          "unread-pill": "inline-flex",
+          "tool-bg": "var(--surface)",
+          "tool-line": "var(--line-strong)",
+          "tick-row-weight": "700",
+          "chip-check": "inline",
+          "link-underline": "underline",
+          "section-weight": "700",
+          "danger-zone-bg": "var(--surface)",
+          "toast-line": "transparent",
+          "bubble-queued-bg": "var(--surface)",
+          "bubble-queued-opacity": "1",
+          "bubble-failed-bg": "var(--surface)",
+          "btn-danger-press-bg": "var(--warn)",
+          "btn-danger-press-fg": "var(--bg)",
+          "input-error-w": "2px",
+          "cream-line-w": "1px",
+          "fire-line": "var(--accent)",
+          "room-out-line": "var(--disabled-line)",
+          "bubble-queued-fg": "var(--text-2)",
+          "bubble-queued-line": "var(--line-strong)"
+        }
+      }
+    }
+  },
+  "legacy": {
+    "$description": "옛 이름 → 새 이름(v1 → v2). 지운 이름은 null.",
+    "ember": "accent",
+    "ember-deep": "primary-press",
+    "on-ember": "on-accent",
+    "brand": "primary",
+    "brand-strong": "primary-press",
+    "brand-soft": "accent-soft",
+    "brand-text": "accent-text",
+    "on-brand": "on-primary",
+    "bubble-me": "me",
+    "bubble-me-text": "on-me",
+    "bubble-me-line": "me-line",
+    "danger": "warn",
+    "danger-soft": "warn-soft",
+    "ash": "off",
+    "agent-stroke": "agent-line",
+    "pane-list-bg": "bg-pane",
+    "surface-solid": "surface-raised",
+    "ink": "text",
+    "ink-dim": "text-2",
+    "ok": "text",
+    "ok-soft": "surface",
+    "input-focus-line": "focus",
+    "night": null,
+    "glow": null,
+    "cream": null,
+    "on-unread": null,
+    "bg-glow": null,
+    "focus-ring": null,
+    "ember-fill-2": null
   },
   "typography": {
-    "family": { "$value": "Pretendard, -apple-system, 'Apple SD Gothic Neo', Roboto, 'Noto Sans KR', sans-serif", "$description": "Pretendard 1벌(OFL)까지 허용. 시스템 글꼴 기본" },
-    "mono":   { "$value": "'JetBrains Mono', ui-monospace, Menlo, monospace", "$description": "지문·기기 ID·서버 주소. 14" },
-    "wordmark": { "$value": "Questrial", "$description": "소문자 hande, 자간 0.04em, 크림, 은은한 불빛 번짐. 대문자·굵은 글꼴 금지" },
+    "family": {
+      "$value": "Pretendard, -apple-system, 'Apple SD Gothic Neo', Roboto, 'Noto Sans KR', sans-serif",
+      "$description": "Pretendard 1벌(OFL)까지 허용. 시스템 글꼴 기본"
+    },
+    "mono": {
+      "$value": "'JetBrains Mono', ui-monospace, Menlo, monospace",
+      "$description": "지문·기기 ID·서버 주소. 14"
+    },
+    "wordmark": {
+      "$value": "Questrial",
+      "$description": "소문자 hande, 자간 0.04em, 크림, 은은한 불빛 번짐. 대문자·굵은 글꼴 금지"
+    },
     "scale": {
-      "display": { "size": 32, "weight": 600, "ios": "largeTitle" },
-      "title":   { "size": 22, "weight": 600, "ios": "title2" },
-      "body":    { "size": 17, "weight": 400, "ios": "body" },
-      "label":   { "size": 15, "weight": 500, "ios": "subheadline" },
-      "caption": { "size": 13, "weight": 400, "ios": "footnote" },
-      "mono":    { "size": 14, "weight": 400, "ios": "body(monospaced)" }
+      "display": {
+        "size": 32,
+        "weight": 600,
+        "ios": "largeTitle"
+      },
+      "title": {
+        "size": 22,
+        "weight": 600,
+        "ios": "title2"
+      },
+      "body": {
+        "size": 17,
+        "weight": 400,
+        "ios": "body"
+      },
+      "label": {
+        "size": 15,
+        "weight": 500,
+        "ios": "subheadline"
+      },
+      "caption": {
+        "size": 13,
+        "weight": 400,
+        "ios": "footnote"
+      },
+      "mono": {
+        "size": 14,
+        "weight": 400,
+        "ios": "body(monospaced)"
+      }
     }
   },
-  "space": { "$value": [4, 8, 12, 16, 24, 32], "$description": "4pt 그리드" },
-  "radius": { "s": 10, "m": 16, "l": 24, "$description": "낮불도 동일" },
-  "line": { "night": 1, "day": 1.5 },
-  "touch": { "min": 44 },
-  "motion": { "$description": "오프닝 불꽃(끌 수 있음) · 생각하는 중 점 3개 · 전송 햅틱 1회. 낮불·reduce motion에서 전부 0" }
+  "touch": {
+    "min": 44
+  },
+  "motion": {
+    "$description": "오프닝 불꽃(끌 수 있음) · 생각하는 중 점 3개 · 전송 햅틱 1회. 낮불·reduce motion에서 전부 0"
+  },
+  "appColorV1": {
+    "$description": "iOS Theme.swift HandePalette · Android HandeColors 가 아직 쓰는 1차(2026-10-31) 값. 4 · 5단계에서 role 로 옮기면 지운다.",
+    "night": {
+      "bgTop": {
+        "$value": "#0F1324",
+        "$description": "배경 위 · 밤하늘. 아래 가운데서 glow가 radial로 번짐(45%→0)"
+      },
+      "bgGlow": {
+        "$value": "#5A2C12",
+        "$description": "배경 아래 · 불빛이 닿은 땅"
+      },
+      "ember": {
+        "$value": "#F59E42",
+        "$description": "불 · 1차 강조 — 주 버튼·내 말풍선·포커스. 한 화면에 큰 주황 면은 1~2개"
+      },
+      "emberDeep": {
+        "$value": "#E8833A",
+        "$description": "진한 불 — 눌림"
+      },
+      "onEmber": {
+        "$value": "#1B0F06",
+        "$description": "불 위 글자"
+      },
+      "person": {
+        "$value": "#FFD79A",
+        "$description": "사람 점 ● 크림. 사람은 항상 크림"
+      },
+      "agent": {
+        "$value": "#61A6FA",
+        "$description": "에이전트 점 ●(빛남) · 카드 fill 10% / stroke 35%. 에이전트는 항상 파랑"
+      },
+      "agentText": {
+        "$value": "#9CC8FF",
+        "$description": "에이전트 라벨 글자(파랑 위 가독용)"
+      },
+      "ink": {
+        "$value": "#F3E6D3",
+        "$description": "글자 — 순백 금지"
+      },
+      "inkDim": {
+        "$value": "#C9B89C",
+        "$description": "보조 글자"
+      },
+      "surface": {
+        "$value": "rgba(255,255,255,0.07)",
+        "$description": "면 — 카드·남의 말풍선·입력창(반투명)"
+      },
+      "stroke": {
+        "$value": "rgba(255,191,120,0.14)",
+        "$description": "선 1px 따뜻한 색"
+      },
+      "warn": {
+        "$value": "#D9583B",
+        "$description": "상태 · 주의/실패 — 붉은 잉걸. 반드시 글자 동반"
+      },
+      "ash": {
+        "$value": "#6B5A48",
+        "$description": "상태 · 정지/꺼짐 — 꺼진 재"
+      },
+      "focus": {
+        "$value": "#FFD79A",
+        "$description": "포커스 2px 바깥선"
+      }
+    },
+    "day": {
+      "bgTop": {
+        "$value": "#F7F3EA",
+        "$description": "종이, 단색. 그라데이션 없음"
+      },
+      "bgGlow": {
+        "$value": null,
+        "$description": "없음(그라데이션 금지)"
+      },
+      "ember": {
+        "$value": "#D97A1E",
+        "$description": "포인트 1색 — 허락·보내기 버튼만"
+      },
+      "emberDeep": {
+        "$value": "#B8650F",
+        "$description": "눌림"
+      },
+      "onEmber": {
+        "$value": "#1A1510"
+      },
+      "person": {
+        "$value": "#1A1510",
+        "$description": "사람 점 ● 먹"
+      },
+      "agent": {
+        "$value": "#2F6FC4",
+        "$description": "에이전트 ◆ · 테두리 2px 실선/점선, fill 없음 — 색과 모양 둘 다 다르게"
+      },
+      "agentText": {
+        "$value": "#2F6FC4"
+      },
+      "ink": {
+        "$value": "#1A1510"
+      },
+      "inkDim": {
+        "$value": "#3A322B",
+        "$description": "AA 10:1"
+      },
+      "surface": {
+        "$value": "#FFFFFF",
+        "$description": "불투명"
+      },
+      "stroke": {
+        "$value": "#1A1510",
+        "$description": "선 1.5px 먹(e-ink 1px 끊김 방지)"
+      },
+      "warn": {
+        "$value": "#A8321C",
+        "$description": "+ 글자 필수"
+      },
+      "ash": {
+        "$value": "#8A8178",
+        "$description": "회색 8단계"
+      },
+      "focus": {
+        "$value": "#1A1510",
+        "$description": "2px, 오프셋 2"
+      }
+    }
+  }
 }

@@ -17,7 +17,8 @@ function ruleBody(selector) {
   return match ? match[1].trim() : null;
 }
 
-for (const theme of ['day', 'auto']) {
+// 「시스템 따라가기」는 theme.js 가 night / sun 으로 풀어 data-theme 에 쓰므로(토큰 세 층, 2026-12-16) auto 전용 규칙은 없다 — 낮불만 본다.
+for (const theme of ['day']) {
   test(`${theme}: 열린 방과 키 포커스 행 = 안쪽 링 1px(테두리 2.5px), 막대 없음`, () => {
     const selector = `html[data-theme="${theme}"] .room-item[aria-current="true"], html[data-theme="${theme}"] .room-item:focus-visible`;
     assert.equal(ruleBody(selector), RING);
@@ -35,14 +36,12 @@ for (const theme of ['day', 'auto']) {
   });
 }
 
-test('auto 규칙은 밝은 시스템(prefers-color-scheme: light) 안에서만 적용된다', () => {
-  const media = css.lastIndexOf('@media (prefers-color-scheme: light) {', css.indexOf('html[data-theme="auto"] .room-item[aria-current="true"]'));
-  assert.ok(media >= 0, 'auto 규칙 앞에 라이트 미디어 쿼리가 있어야 한다');
-  const between = css.slice(media, css.indexOf('html[data-theme="auto"] .room-item[aria-current="true"]'));
-  assert.ok(!between.includes('\n}'), 'auto 규칙이 미디어 쿼리 블록 밖으로 빠지면 밤(auto-dark)에도 막대가 그려진다');
+test('auto 전용 규칙 · 라이트 미디어 쿼리는 없다 — 볕은 밤 규칙을 그대로 쓴다', () => {
+  assert.ok(!css.includes('data-theme="auto"'));
+  assert.ok(!css.includes('prefers-color-scheme'));
 });
 
 test('밤(기본) 규칙은 그대로 — 열린 방은 테두리색·면만', () => {
-  assert.equal(ruleBody('.room-item[aria-current="true"]'), 'border-color: var(--room-current-line); background: var(--brand-soft);');
+  assert.equal(ruleBody('.room-item[aria-current="true"]'), 'border-color: var(--room-current-line); background: var(--accent-soft);');
   assert.ok(!/^\.room-item:focus-visible\s*\{/m.test(css), '밤 키 포커스는 전역 :focus-visible(크림 3px)을 그대로 쓴다');
 });

@@ -1,14 +1,15 @@
-// 화면 테마(한데 디자인 1차, docs/design/HANDE-DESIGN-SYSTEM.md §1): 밤(기본·고정) · 낮불(e-ink·밝은 곳) · office(사무용 업무 화면, 웹 전용) · 시스템 따라가기.
-// 밤이 기본이고 시스템 라이트 모드를 따라가지 않는다 — 「시스템 따라가기」를 골랐을 때만 prefers-color-scheme 을 본다.
-// 순수 모듈(DOM 은 applyTheme 에서만, 인자로 받는다): localStorage `hande:theme` = night | day | office | auto, 없으면 night.
-// office 는 설정에서 고를 때만 켜진다(「시스템 따라가기」는 낮불만 쓴다). 색은 styles.css html[data-theme="office"].
-// CSS 는 html[data-theme="day"] 와 html[data-theme="auto"] + (prefers-color-scheme: light) 에서 낮불 토큰을 켠다(styles.css).
+// 화면 테마(테마 리디자인 2026-12-16, docs/design/HANDE-DESIGN-SYSTEM.md 5차): 밤(기본·고정) · 낮불(e-ink) · 볕(밝은 곳 일반) ·
+// office(사무용 업무 화면, 웹 전용) · 시스템 따라가기. 밤이 기본이고 시스템 라이트 모드를 따라가지 않는다 — 「시스템 따라가기」를 골랐을 때만
+// prefers-color-scheme 을 본다(라이트 → 볕, 그 밖 → 밤. 낮불은 e-ink 전용이라 고를 때만 켜진다).
+// 순수 모듈(DOM 은 applyTheme 에서만, 인자로 받는다): localStorage `hande:theme` = night | day | sun | office | auto, 없으면 night.
+// <html data-theme> 에는 실제로 그릴 테마(night | day | sun | office)를, data-theme-choice 에는 고른 값(auto 포함)을 쓴다 —
+// CSS 에는 auto 블록이 없다(styles.css 토큰 세 층).
 
 export const THEME_KEY = 'hande:theme';
-export const THEMES = ['night', 'day', 'office', 'auto'];
+export const THEMES = ['night', 'day', 'sun', 'office', 'auto'];
 export const DEFAULT_THEME = 'night';
-/** <meta name="theme-color"> — 밤 bgTop / 낮불 종이(hande-tokens.json) / office 흰 바탕. */
-export const THEME_COLORS = { night: '#0F1324', day: '#F7F3EA', office: '#FFFFFF' };
+/** <meta name="theme-color"> — 각 테마의 --bg(hande-tokens.json v2). */
+export const THEME_COLORS = { night: '#0F1324', day: '#F7F3EA', sun: '#FBF7EF', office: '#FFFFFF' };
 
 /** 저장된 선택을 읽는다. 모르는 값·막힌 저장소는 기본(밤). */
 export function readTheme(storage) {
@@ -28,31 +29,32 @@ export function writeTheme(storage, value) {
   return next;
 }
 
-/** 실제로 그릴 테마: auto 는 시스템 라이트면 day, 아니면 night. office 는 그대로. */
+/** 실제로 그릴 테마: auto 는 시스템 라이트면 sun(볕), 아니면 night. day · sun · office 는 그대로. */
 export function resolveTheme(value, systemLight = false) {
-  if (value === 'day') return 'day';
-  if (value === 'office') return 'office';
-  if (value === 'auto') return systemLight ? 'day' : 'night';
+  if (value === 'day' || value === 'sun' || value === 'office') return value;
+  if (value === 'auto') return systemLight ? 'sun' : 'night';
   return 'night';
 }
 
 /**
- * <html data-theme> 과 theme-color 메타를 맞춘다. auto 는 CSS 미디어 쿼리가 결정하므로 속성값은 'auto' 그대로 두고,
- * 메타 색만 지금 시스템 값으로 고른다(바뀌면 다시 부른다).
- * @param {string} value night|day|auto
+ * <html data-theme> 에 실제로 그릴 테마를, data-theme-choice 에 고른 값을 쓰고 theme-color 메타를 맞춘다.
+ * auto 는 지금 시스템 값으로 풀어 쓰고, 시스템이 바뀌면 installTheme 이 다시 부른다.
+ * @param {string} value night|day|sun|office|auto
  * @param {{documentElement: {dataset: object}, querySelector: Function}} doc document
  * @param {boolean} systemLight matchMedia('(prefers-color-scheme: light)').matches
  */
 export function applyTheme(value, doc, systemLight = false) {
   const theme = THEMES.includes(value) ? value : DEFAULT_THEME;
-  doc.documentElement.dataset.theme = theme;
+  const drawn = resolveTheme(theme, systemLight);
+  doc.documentElement.dataset.theme = drawn;
+  doc.documentElement.dataset.themeChoice = theme;
   const meta = doc.querySelector?.('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', THEME_COLORS[resolveTheme(theme, systemLight)]);
+  if (meta) meta.setAttribute('content', THEME_COLORS[drawn]);
   return theme;
 }
 
 /**
- * 시작 때 한 번: 저장된 선택을 적용하고, 「시스템 따라가기」면 시스템이 바뀔 때 메타 색을 따라 바꾼다.
+ * 시작 때 한 번: 저장된 선택을 적용하고, 「시스템 따라가기」면 시스템이 바뀔 때 밤 ↔ 볕을 다시 고른다.
  * 돌려주는 set(value) 로 설정 시트가 바꾼다. 브라우저 전용(window·document).
  */
 export function installTheme({ storage = globalThis.localStorage, doc = globalThis.document, win = globalThis.window } = {}) {

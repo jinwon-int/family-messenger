@@ -220,7 +220,7 @@ test('CSS: 내 서식 글은 본문이 말풍선 폭을 따르고(넘침 방지)
   assert.match(css, /\.bubble\[data-me="true"\] \.body\.md \{ min-width: 0; max-width: 100%; \}/);
   const meReport = css.indexOf('.bubble[data-me="true"].me-report .body {');
   assert.ok(meReport > 0);
-  assert.match(css.slice(meReport, css.indexOf('\n', meReport)), /background: var\(--surface\); color: var\(--text\);.*border-right: 4px solid var\(--ember\)/);
+  assert.match(css.slice(meReport, css.indexOf('\n', meReport)), /background: var\(--surface\); color: var\(--text\);.*border-right: 4px solid var\(--accent\)/);
   // queued·failed 표시가 보고서 면에 가려지지 않게: 전송 상태 규칙이 같은 특이도로 뒤에 온다.
   assert.ok(css.indexOf('.bubble[data-me="true"].queued .body {') > meReport);
 });
