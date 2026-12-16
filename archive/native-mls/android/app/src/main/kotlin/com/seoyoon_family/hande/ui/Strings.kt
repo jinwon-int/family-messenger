@@ -5,6 +5,7 @@ import com.seoyoon_family.hande.core.ActivityLine
 import com.seoyoon_family.hande.core.AgentActors
 import com.seoyoon_family.hande.core.AgentChoices
 import com.seoyoon_family.hande.core.AppLogin
+import com.seoyoon_family.hande.core.HandeThemeMode
 import com.seoyoon_family.hande.core.HardwareKeys
 import com.seoyoon_family.hande.core.NicknameSync
 import com.seoyoon_family.hande.core.Nicknames
@@ -417,7 +418,35 @@ object Strings {
     const val themeChipNight = "밤"
     const val themeChipDay = "낮불"
     const val themeNightHint = "밤이 기본이에요. 시스템 다크/라이트를 따르지 않습니다."
-    const val themeDayHint = "밝은 곳·e-ink 화면용. 종이 바탕에 먹 글자, 움직임이 꺼집니다."
+    const val themeDayHint = "e-ink·강한 햇빛용. 종이 바탕에 먹 글자, 고대비에 움직임이 꺼집니다."
+    // 테마 리디자인 5차: 볕 · 시스템 + 목록 줄 설명.
+    const val themeChipSun = "볕"
+    const val themeChipAuto = "시스템"
+    const val themeSunHint = "밝은 곳의 일반 화면이에요. 부드러운 종이 색에 불 색은 밤과 같아요."
+    const val themeAutoHint = "기기가 다크 모드면 밤, 아니면 볕으로 바뀝니다."
+    const val themeNightDesc = "기본. 오래 읽어도 편한 어두운 화면"
+    const val themeDayDesc = "e-ink·강한 햇빛. 고대비, 움직임 없음"
+    const val themeSunDesc = "밝은 곳의 일반 화면. 부드러운 종이 색"
+    const val themeAutoDesc = "기기가 다크 모드면 밤, 아니면 볕"
+    fun themeModeName(mode: HandeThemeMode): String = when (mode) {
+        HandeThemeMode.NIGHT -> themeChipNight
+        HandeThemeMode.DAY -> themeChipDay
+        HandeThemeMode.SUN -> themeChipSun
+        HandeThemeMode.AUTO -> themeChipAuto
+    }
+    fun themeModeDesc(mode: HandeThemeMode): String = when (mode) {
+        HandeThemeMode.NIGHT -> themeNightDesc
+        HandeThemeMode.DAY -> themeDayDesc
+        HandeThemeMode.SUN -> themeSunDesc
+        HandeThemeMode.AUTO -> themeAutoDesc
+    }
+    /** 목록 아래 한 줄 안내 — 지금 고른 테마. */
+    fun themeModeHint(mode: HandeThemeMode): String = when (mode) {
+        HandeThemeMode.NIGHT -> themeNightHint
+        HandeThemeMode.DAY -> themeDayHint
+        HandeThemeMode.SUN -> themeSunHint
+        HandeThemeMode.AUTO -> themeAutoHint
+    }
     const val operatorInfo = "운영자용 정보"
     const val relayLabel = "릴레이"
     const val lobbyHintPlain = "로비 키는 이 기기의 공개 키 묶음이에요. 앱을 열 때마다 채웁니다."

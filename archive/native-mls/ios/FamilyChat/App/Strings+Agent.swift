@@ -332,8 +332,30 @@ extension Strings {
     static let serverChangeShort = "바꾸기"
     static let themeChipNight = "밤"
     static let themeChipDay = "낮불"
+    static let themeChipSun = "볕"
+    static let themeChipAuto = "시스템"
+    static let themeSunHint = "밝은 곳의 일반 화면이에요. 부드러운 종이 색에 불 색은 밤과 같아요."
+    static let themeAutoHint = "iPhone이 라이트 모드면 볕, 아니면 밤으로 바뀝니다."
+    /// 테마 타일 이름(테마 리디자인 5차).
+    static func themeModeName(_ mode: HandeThemeMode) -> String {
+        switch mode {
+        case .night: return themeChipNight
+        case .day: return themeChipDay
+        case .sun: return themeChipSun
+        case .auto: return themeChipAuto
+        }
+    }
+    /// 타일 아래 한 줄 안내 — 지금 고른 테마.
+    static func themeModeHint(_ mode: HandeThemeMode) -> String {
+        switch mode {
+        case .night: return themeNightHint
+        case .day: return themeDayHint
+        case .sun: return themeSunHint
+        case .auto: return themeAutoHint
+        }
+    }
     static let themeNightHint = "밤이 기본이에요. 시스템 다크/라이트를 따르지 않습니다."
-    static let themeDayHint = "밝은 곳·e-ink 화면용. 종이 바탕에 먹 글자, 움직임이 꺼집니다."
+    static let themeDayHint = "e-ink·강한 햇빛용. 종이 바탕에 먹 글자, 고대비에 움직임이 꺼집니다."
     /// 설정 「화면」 — 하드웨어 키보드로 대화를 읽을 때 ↑/↓ 한 번의 이동(`HardwareKeys.ArrowScrollStep`).
     static let arrowStepLabel = "↑/↓ 키 이동"
     static func arrowStepChip(_ step: HardwareKeys.ArrowScrollStep) -> String {

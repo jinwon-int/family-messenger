@@ -12,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,8 +36,9 @@ class MainActivity : ComponentActivity() {
         app.hub.start()
         setContent {
             var mode by remember { mutableStateOf(initialMode) }
-            // 설정에서 바꾸면 시스템 바 아이콘 색도 따라간다(enableEdgeToEdge 는 다시 불러도 된다).
-            LaunchedEffect(mode) { applyEdgeToEdge(mode) }
+            // 설정에서 바꾸면 시스템 바 아이콘 색도 따라간다(enableEdgeToEdge 는 다시 불러도 된다). 시스템 따라가기는 기기 다크 설정으로 푼 모드로.
+            val systemDark = isSystemInDarkTheme()
+            LaunchedEffect(mode, systemDark) { applyEdgeToEdge(mode.resolved(systemDark)) }
             HandeTheme(mode) {
                 HandeRoot(app.hub, themeMode = mode, onThemeMode = { mode = it; app.settings.theme = it.key })
             }
@@ -58,10 +60,11 @@ class MainActivity : ComponentActivity() {
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
     }
 
-    /** 투명 시스템 바 + 모드별 아이콘 색. 배경은 Compose 의 `CampfireBackground` 가 화면 끝까지 그린다. */
+    /** 투명 시스템 바 + 모드별 아이콘 색(낮불 · 볕 = 밝은 바탕의 어두운 아이콘). 배경은 Compose 의 `CampfireBackground` 가 화면 끝까지 그린다. */
     private fun applyEdgeToEdge(mode: HandeThemeMode) {
         val transparent = android.graphics.Color.TRANSPARENT
-        val style = if (mode == HandeThemeMode.DAY) SystemBarStyle.light(transparent, transparent) else SystemBarStyle.dark(transparent)
+        val light = mode == HandeThemeMode.DAY || mode == HandeThemeMode.SUN
+        val style = if (light) SystemBarStyle.light(transparent, transparent) else SystemBarStyle.dark(transparent)
         enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
     }
 

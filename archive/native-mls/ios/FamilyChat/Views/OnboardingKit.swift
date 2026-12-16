@@ -49,7 +49,7 @@ struct StepBar: View {
         .accessibilityLabel(Strings.onboardingStep(step, of: total))
     }
 
-    private var offColor: Color { p.isDay ? p.ember.opacity(0.25) : Color(hande: 0xFFBF78).opacity(0.18) }
+    private var offColor: Color { p.isLight ? p.ember.opacity(0.25) : Color(hande: 0xFFBF78).opacity(0.18) }
 }
 
 /// 온보딩 화면 틀: 모닥불 배경 + 진행 막대 + (뒤로 44pt) + (워드마크 30) + 제목 28/600 + 내용 + 아래 주 버튼 칸(12/24/하단).

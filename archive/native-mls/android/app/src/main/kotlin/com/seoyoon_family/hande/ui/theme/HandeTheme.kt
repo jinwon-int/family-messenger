@@ -7,6 +7,7 @@
 package com.seoyoon_family.hande.ui.theme
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,7 +44,11 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.seoyoon_family.hande.core.HandeThemeMode
 
-/** 색 토큰 한 벌(`hande-tokens.json` `color.night` / `color.day`). `bgGlow` 가 null 이면 그라데이션 없음(낮불). */
+/**
+ * 색 토큰 한 벌(`hande-tokens.json` v2 `role` — night / day / sun). `bgGlow` 가 null 이면 그라데이션 없음(낮불).
+ * `isDay` = 낮불(e-ink) 모양 규칙(점선 · ◆ · 굵은 선 · 움직임 0), `isLight` = 밝은 바탕(낮불 · 볕) — 밤 바탕을 전제한 색(흰 반투명 ·
+ * 어두운 면 · 따뜻한 반투명 선)을 고를 때는 `isLight` 를 본다(테마 리디자인 5차).
+ */
 @Immutable
 data class HandeColors(
     /** 배경 위 · 밤하늘(낮불: 종이). */
@@ -84,13 +89,21 @@ data class HandeColors(
     val disabledStroke: Color,
     /** 비활성 글자(밤 먹 45% / 낮불 회색 #8A8178). */
     val disabledText: Color,
-    /** 눌림 면(밤 white 13% / 낮불 #E9E4DA) — M3 리플 대신 직접 그릴 때. */
+    /** 눌림 면(v2 `--press`) — M3 리플 대신 직접 그릴 때. */
     val pressed: Color,
+    /** v2 `--accent-soft` · `--agent-soft` · `--agent-line` — 옅은 강조 면, 에이전트 카드 면 · 선. */
+    val accentSoft: Color,
+    val agentSoft: Color,
+    val agentLine: Color,
+    /** v2 `--primary-line` — 주 버튼 테두리(밤 없음 · 낮불 먹 · 볕 진한 불 #C26A12: 불 색이 밝은 바탕에서 2:1 이라). */
+    val primaryLine: Color,
     val isDay: Boolean,
+    val isLight: Boolean,
     /** 선 굵기(밤 1 / 낮불 1.5 — e-ink 1px 끊김 방지). */
     val lineWidth: Dp,
 ) {
     companion object {
+        // v2 role 값(hande-tokens.json, 테마 리디자인 2026-12-16): 밤 면 · 선은 불투명(반투명 흰 7% → #1C2030).
         val Night = HandeColors(
             bgTop = Color(0xFF0F1324),
             bgGlow = Color(0xFF5A2C12),
@@ -102,17 +115,22 @@ data class HandeColors(
             agentText = Color(0xFF9CC8FF),
             ink = Color(0xFFF3E6D3),
             inkDim = Color(0xFFC9B89C),
-            surface = Color(0xFFFFFFFF).copy(alpha = 0.07f),
-            stroke = Color(0xFFFFBF78).copy(alpha = 0.14f),
+            surface = Color(0xFF1C2030),
+            stroke = Color(0xFF352F31),
             warn = Color(0xFFD9583B),
             warnText = Color(0xFFF08A70),
-            ash = Color(0xFF6B5A48),
+            ash = Color(0xFF8E7B66),
             focus = Color(0xFFFFD79A),
-            disabledFill = Color(0xFFF59E42).copy(alpha = 0.18f),
-            disabledStroke = Color(0xFFFFBF78).copy(alpha = 0.14f),
-            disabledText = Color(0xFFF3E6D3).copy(alpha = 0.45f),
-            pressed = Color(0xFFFFFFFF).copy(alpha = 0.13f),
+            disabledFill = Color(0xFF382C29),
+            disabledStroke = Color(0xFF352F31),
+            disabledText = Color(0xFF767273),
+            pressed = Color(0xFF353947),
+            accentSoft = Color(0xFF342929),
+            agentSoft = Color(0xFF19253E),
+            agentLine = Color(0xFF3F68A0),
+            primaryLine = Color.Transparent,
             isDay = false,
+            isLight = false,
             lineWidth = 1.dp,
         )
 
@@ -120,25 +138,61 @@ data class HandeColors(
             bgTop = Color(0xFFF7F3EA),
             bgGlow = null,
             ember = Color(0xFFD97A1E),
-            emberDeep = Color(0xFFB8650F),
+            emberDeep = Color(0xFFC46E16),
             onEmber = Color(0xFF1A1510),
             person = Color(0xFF1A1510),
             agent = Color(0xFF2F6FC4),
-            agentText = Color(0xFF2F6FC4),
+            agentText = Color(0xFF255FAD),
             ink = Color(0xFF1A1510),
             inkDim = Color(0xFF3A322B),
             surface = Color(0xFFFFFFFF),
             stroke = Color(0xFF1A1510),
             warn = Color(0xFFA8321C),
             warnText = Color(0xFFA8321C),
-            ash = Color(0xFF8A8178),
+            ash = Color(0xFF6E665E),
             focus = Color(0xFF1A1510),
             disabledFill = Color(0xFFF7F3EA),
-            disabledStroke = Color(0xFF8A8178),
-            disabledText = Color(0xFF8A8178),
+            disabledStroke = Color(0xFF6E665E),
+            disabledText = Color(0xFF6E665E),
             pressed = Color(0xFFE9E4DA),
+            accentSoft = Color(0xFFEFE8DB),
+            agentSoft = Color(0xFFFFFFFF),
+            agentLine = Color(0xFF2F6FC4),
+            primaryLine = Color(0xFF1A1510),
             isDay = true,
+            isLight = true,
             lineWidth = 1.5.dp,
+        )
+
+        /** 볕(테마 리디자인 5차): 밝은 곳의 일반 화면 — 부드러운 종이, 불 색 · 내 말풍선은 밤과 같고 진한 선을 두른다. 모양 규칙은 밤과 같다(● · 실선). */
+        val Sun = HandeColors(
+            bgTop = Color(0xFFFBF7EF),
+            bgGlow = Color(0xFFF3D9B4),
+            ember = Color(0xFFF59E42),
+            emberDeep = Color(0xFFE8833A),
+            onEmber = Color(0xFF1B0F06),
+            person = Color(0xFF4A3828),
+            agent = Color(0xFF2F6FC4),
+            agentText = Color(0xFF255FAD),
+            ink = Color(0xFF2A2119),
+            inkDim = Color(0xFF5A4E42),
+            surface = Color(0xFFFFFFFF),
+            stroke = Color(0xFFE6DCCB),
+            warn = Color(0xFFB3401F),
+            warnText = Color(0xFFA8321C),
+            ash = Color(0xFF756858),
+            focus = Color(0xFF2A2119),
+            disabledFill = Color(0xFFF4EEE2),
+            disabledStroke = Color(0xFFE6DCCB),
+            disabledText = Color(0xFF9A8A70),
+            pressed = Color(0xFFEDE5D6),
+            accentSoft = Color(0xFFFCEBD3),
+            agentSoft = Color(0xFFEEF4FC),
+            agentLine = Color(0xFF5C8FD3),
+            primaryLine = Color(0xFFC26A12),
+            isDay = false,
+            isLight = true,
+            lineWidth = 1.dp,
         )
     }
 }
@@ -232,6 +286,46 @@ private val DayScheme: ColorScheme = lightColorScheme(
     surfaceContainerLowest = Color(0xFFFFFFFF),
 )
 
+// 볕: 밝은 M3 체계 — 낮불과 달리 선택 면은 옅은 불(먹 채움 아님), 선은 옅은 종이 선 + 조작 경계는 진한 선(v2 --line-strong #9A8A70).
+private val SunScheme: ColorScheme = lightColorScheme(
+    primary = HandeColors.Sun.ember,
+    onPrimary = HandeColors.Sun.onEmber,
+    primaryContainer = HandeColors.Sun.accentSoft,
+    onPrimaryContainer = HandeColors.Sun.ink,
+    inversePrimary = HandeColors.Sun.emberDeep,
+    secondary = HandeColors.Sun.person,
+    onSecondary = HandeColors.Sun.bgTop,
+    secondaryContainer = HandeColors.Sun.accentSoft,
+    onSecondaryContainer = HandeColors.Sun.ink,
+    tertiary = HandeColors.Sun.agent,
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = HandeColors.Sun.agentSoft,
+    onTertiaryContainer = HandeColors.Sun.agentText,
+    background = HandeColors.Sun.bgTop,
+    onBackground = HandeColors.Sun.ink,
+    surface = HandeColors.Sun.bgTop,
+    onSurface = HandeColors.Sun.ink,
+    surfaceVariant = Color(0xFFF4EEE2),
+    onSurfaceVariant = HandeColors.Sun.inkDim,
+    surfaceTint = HandeColors.Sun.ember,
+    inverseSurface = HandeColors.Sun.ink,
+    inverseOnSurface = HandeColors.Sun.bgTop,
+    error = HandeColors.Sun.warn,
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFBEDE8),
+    onErrorContainer = HandeColors.Sun.warnText,
+    outline = Color(0xFF9A8A70),
+    outlineVariant = HandeColors.Sun.stroke,
+    scrim = Color.Black,
+    surfaceBright = Color(0xFFFFFFFF),
+    surfaceDim = Color(0xFFF4EEE2),
+    surfaceContainer = Color(0xFFFFFFFF),
+    surfaceContainerHigh = Color(0xFFFFFFFF),
+    surfaceContainerHighest = Color(0xFFF4EEE2),
+    surfaceContainerLow = Color(0xFFFFFFFF),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+)
+
 // ---- 타이포(인계 노트): displaySmall 32/600 · titleLarge 22/600 · bodyLarge 17/400 행간 24 · labelLarge 15/500 · bodySmall 13/400. 나머지 슬롯은 M3 기본.
 //      sp 단위 — 시스템 글꼴 크기 설정을 따른다. 글꼴은 FontFamily.Default = Roboto + Noto Sans KR(시스템) — Pretendard 번들 안 함.
 private val HandeTypography: Typography = Typography().let { base ->
@@ -263,15 +357,28 @@ private val HandeShapes: Shapes = Shapes(
 /** 토큰(`LocalHandeColors`)과 M3 테마를 함께 제공한다. `LocalContentColor` 도 글자색(ink)으로 — `Scaffold(containerColor = Transparent)` 아래 글자가 검정으로 떨어지지 않게. */
 @Composable
 fun HandeTheme(mode: HandeThemeMode, content: @Composable () -> Unit) {
-    val colors = if (mode == HandeThemeMode.DAY) HandeColors.Day else HandeColors.Night
+    // 시스템 따라가기(AUTO)는 기기 다크 설정을 읽어 밤 / 볕으로 푼다 — 기기 설정이 바뀌면 다시 그린다.
+    val drawn = mode.resolved(systemDark = isSystemInDarkTheme())
+    val colors = handeColorsFor(drawn)
     CompositionLocalProvider(LocalHandeColors provides colors, LocalContentColor provides colors.ink) {
         MaterialTheme(
-            colorScheme = if (colors.isDay) DayScheme else NightScheme,
+            colorScheme = when (drawn) {
+                HandeThemeMode.DAY -> DayScheme
+                HandeThemeMode.SUN -> SunScheme
+                else -> NightScheme
+            },
             typography = HandeTypography,
             shapes = HandeShapes,
             content = content,
         )
     }
+}
+
+/** 그릴 모드(`resolved` 뒤) → 색 한 벌. 설정의 테마 미리보기도 이것으로 그 테마 색을 얻는다. */
+fun handeColorsFor(mode: HandeThemeMode): HandeColors = when (mode) {
+    HandeThemeMode.DAY -> HandeColors.Day
+    HandeThemeMode.SUN -> HandeColors.Sun
+    else -> HandeColors.Night
 }
 
 /**

@@ -51,7 +51,7 @@ class Settings(context: Context, private val sealer: KeystoreSealer) : RoomOrder
 
     val isConfigured: Boolean get() = relayUrl != null && actor != null
 
-    /** 화면 테마(한데 디자인 1차): `HandeThemeMode.key` — `"night"`(기본, 없으면 밤) · `"day"`(낮불). 공개 값. `wipe()` 로 함께 지워진다(= 밤). */
+    /** 화면 테마(한데 디자인 1차): `HandeThemeMode.key` — `"night"`(기본, 없으면 밤) · `"day"`(낮불) · `"sun"`(볕) · `"auto"`(시스템). 공개 값. `wipe()` 로 함께 지워진다(= 밤). */
     var theme: String?
         get() = prefs.getString("theme", null)?.takeIf { it.isNotBlank() }
         set(value) { if (value.isNullOrBlank()) prefs.edit().remove("theme").apply() else prefs.edit().putString("theme", value.trim()).apply() }

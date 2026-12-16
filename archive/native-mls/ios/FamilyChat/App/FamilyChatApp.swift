@@ -141,10 +141,9 @@ struct RootView: View {
             guard !Task.isCancelled else { return }
             model.openingTimedOut()
         }
-        // #405 P2: 밤 테마 고정(오너 결정) + 불빛 강조색. 디자인 1차: 낮불을 고르면 밝은 스킴 + 낮불 팔레트(시스템 라이트 모드는 따르지 않는다).
-        .environment(\.hande, theme.palette)
-        .preferredColorScheme(theme.colorScheme)
-        .tint(theme.palette.ember)
+        // #405 P2: 밤 테마 고정(오너 결정) + 불빛 강조색. 테마 리디자인 5차: 밤 · 낮불 · 볕 · 시스템(라이트면 볕, 아니면 밤) —
+        // 팔레트 · 색 체계 · 강조색은 HandeThemeHost 가 건다(시스템을 고르면 iPhone 의 라이트/다크를 따른다).
+        .modifier(HandeThemeHost(mode: theme))
     }
 }
 

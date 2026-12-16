@@ -162,19 +162,19 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: 화면 — 밤(기본·고정) / 낮불(e-ink·밝은 곳). 밤을 밝게 뒤집은 라이트 모드가 아니라 별도 고대비 설계.
+    // MARK: 화면 — 밤(기본·고정) / 낮불(e-ink) / 볕(밝은 곳 일반) / 시스템. 테마 리디자인 5차: 이름 칩 대신 미리보기 타일 2열.
     private var displaySection: some View {
         VStack(alignment: .leading, spacing: 0) {
             SectionHeader(Strings.themeSection)
             SectionCard {
                 VStack(alignment: .leading, spacing: 10) {
-                    segment {
-                        themeChip(.night, label: Strings.themeChipNight)
-                        themeChip(.day, label: Strings.themeChipDay)
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                        ForEach(HandeThemeMode.allCases) { mode in themeTile(mode) }
                     }
+                    .accessibilityElement(children: .contain)
                     .accessibilityLabel(Strings.themeLabel)
                     .accessibilityIdentifier("settings-theme")
-                    Text(theme == .day ? Strings.themeDayHint : Strings.themeNightHint)
+                    Text(Strings.themeModeHint(theme))
                         .font(.system(size: 14)).foregroundStyle(p.inkDim)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -212,8 +212,32 @@ struct SettingsView: View {
             .accessibilityElement(children: .contain)
     }
 
-    private func themeChip(_ mode: HandeThemeMode, label: String) -> some View {
-        chip(label, on: theme == mode, id: "settings-theme-\(mode.rawValue)") { themeRaw = mode.rawValue }
+    /// 테마 타일(테마 리디자인 5차): 그 테마의 실제 팔레트로 그린 축소판 + 라디오 + 이름. 고른 표시는 굵은 테두리 + 라디오 + 굵은 글자(색만 쓰지 않는다).
+    private func themeTile(_ mode: HandeThemeMode) -> some View {
+        let on = theme == mode
+        return Button { themeRaw = mode.rawValue } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                HandeThemePreview(mode: mode)
+                    .frame(height: 92)
+                HStack(spacing: 8) {
+                    Image(systemName: on ? "largecircle.fill.circle" : "circle")
+                        .font(.system(size: 18))
+                        .foregroundStyle(on ? (p.isDay ? p.ink : p.ember) : p.inkDim)
+                    Text(Strings.themeModeName(mode))
+                        .font(.system(size: 16, weight: on ? .bold : .regular))
+                        .foregroundStyle(p.ink)
+                }
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 14).fill(on ? p.accentSoft : p.surface))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? p.focus : p.stroke, lineWidth: on ? 2 : p.lineWidth))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Strings.themeModeName(mode))
+        .accessibilityAddTraits(on ? .isSelected : AccessibilityTraits())
+        .accessibilityIdentifier("settings-theme-\(mode.rawValue)")
     }
 
     private func chip(_ label: String, on: Bool, id: String, action: @escaping () -> Void) -> some View {
@@ -319,7 +343,7 @@ struct SettingsView: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .handeCard(radius: 10, fill: p.isDay ? p.surface : Color.black.opacity(0.25))
+                        .handeCard(radius: 10, fill: p.isDay ? p.surface : p.codeBg)
                         Text(Strings.lobbyHintPlain).font(.system(size: 13)).foregroundStyle(p.inkDim).lineSpacing(3)
                             .fixedSize(horizontal: false, vertical: true)
                     }
