@@ -113,11 +113,11 @@ test('설정 「내 봇」(v1.1): 내가 주인인 봇마다 이름과 「바꾸
   const root = dom.document.createElement('div');
   dom.document.body.append(root);
   const edited = [];
-  openSettingsSheet(root, settingsProps({bots: [{actor: 'dungae', name: '등애🎭'}, {actor: 'sogyo', name: '소교✴️'}], onEditBot: (a) => edited.push(a)}));
+  openSettingsSheet(root, settingsProps({bots: [{actor: 'dungae', name: '등애🎭'}, {actor: 'sogyo', name: '소교🎭'}], onEditBot: (a) => edited.push(a)}));
   assert.ok(root.textContent.includes(strings.settings2.myBots));
   assert.ok(root.textContent.includes(strings.settings2.myBotsHint));
   assert.equal(byId(root, 'bot-name-dungae').textContent, '등애🎭');
-  assert.equal(byId(root, 'bot-name-sogyo').textContent, '소교✴️');
+  assert.equal(byId(root, 'bot-name-sogyo').textContent, '소교🎭');
   byId(root, 'bot-edit-sogyo').click();
   assert.deepEqual(edited, ['sogyo']);
   assert.equal(root.querySelector('dialog'), null, '설정 시트는 닫힌다');

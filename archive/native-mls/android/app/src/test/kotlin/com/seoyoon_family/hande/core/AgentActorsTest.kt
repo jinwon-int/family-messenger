@@ -153,6 +153,7 @@ class AgentActorsTest {
         // 노드 개인방(ID = 노드 이름)은 그 노드 닉네임
         assertEquals("순욱✴️", AgentActors.roomLabel("soonwook"))
         assertEquals("등애🎭", AgentActors.roomLabel("dungae"))
+        assertEquals("소교🎭", AgentActors.roomLabel("sogyo"))
         // 모르는 방은 ID 그대로
         assertEquals("lobby-test", AgentActors.roomLabel("lobby-test"))
     }
