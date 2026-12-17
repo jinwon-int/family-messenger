@@ -726,7 +726,13 @@ public final class RoomSyncEngine {
 
     /// 릴레이 기록 시각(`created_at`, Unix 초) — 없으면(0) 지금.
     static func sentAt(_ ev: StoredEvent) -> Date {
-        ev.createdAt > 0 ? Date(timeIntervalSince1970: TimeInterval(ev.createdAt)) : Date()
+        messageTime(createdAt: ev.createdAt, fallback: Date())
+    }
+
+    /// 글 시각 — 공유 벡터 `messageTime`(#1110): 릴레이 기록 시각 `createdAt`(Unix 초)이 양수면 그것, 아니면(0 · 음수) `fallback`(받은 순간).
+    /// 웹 `status-v1.js` `messageTimeMs` · Android `MessageSchema.messageTimeMs` 와 같은 규칙.
+    static func messageTime(createdAt: Int64, fallback: Date) -> Date {
+        createdAt > 0 ? Date(timeIntervalSince1970: TimeInterval(createdAt)) : fallback
     }
 
     private func persistRoom(halted: String?) throws {

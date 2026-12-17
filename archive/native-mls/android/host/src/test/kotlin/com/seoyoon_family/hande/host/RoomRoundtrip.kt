@@ -38,7 +38,9 @@ private class Device(val identity: String, relay: InMemoryRelay, dir: File) {
     val texts = mutableListOf<Triple<Long, String, String>>()
     /** (client_id, 평문) — file-v2 설명자처럼 글이 아닌 메시지를 그대로 본다(#366 C). */
     val raw = mutableListOf<Pair<String, ByteArray>>()
-    val store = FileRoomStore(dir, "room-a", onEvent = { events += it }, onMessage = { seq, sender, cid, pt -> texts += Triple(seq, sender, String(pt)); raw += cid to pt })
+    /** (seq, 릴레이 기록 시각 created_at) — 호스트 콜백까지 그대로 오는지(#1110). */
+    val created = mutableListOf<Pair<Long, Long>>()
+    val store = FileRoomStore(dir, "room-a", onEvent = { events += it }, onMessage = { seq, sender, cid, pt, at -> texts += Triple(seq, sender, String(pt)); raw += cid to pt; created += seq to at })
     var room: MlsRoom = MlsRoom(identity, "room-a", BASE, relay, store)
 
     /** 영속된 쌍으로 새 인스턴스를 만든다(재시작 대역). */
@@ -74,6 +76,7 @@ private fun scenarioRoundtrip(tmp: File) {
     peer.room.poll()
     check(peer.events.any { it is RoomEvent.Joined }, "peer joined from the Welcome")
     check(peer.texts == listOf(Triple(2L, "owner-phone", "hello pc")), "peer decrypted the owner's message (${peer.texts})")
+    check(peer.created == listOf(2L to InMemoryRelay.createdAt(2L)), "relay created_at reaches the host callback (#1110, ${peer.created})")
     val sync = peer.room.syncState()
     check(sync.cursor == 2L && sync.joined && sync.acked == 2L, "persisted after the page: cursor 2, acked == cursor")
     val back = peer.room.send("hello phone".toByteArray())
@@ -166,7 +169,7 @@ private fun scenarioLobby(tmp: File) {
     check(lobby.publishedCount() == 3u, "import restores the ledger (${lobby.publishedCount()})")
 
     // steward 가 room-b 를 만들고 로비 키로 초대한다(봇 `invite` 로비 폴백).
-    val stewardStore = FileRoomStore(File(dir, "steward"), "room-b", onMessage = { _, _, _, _ -> })
+    val stewardStore = FileRoomStore(File(dir, "steward"), "room-b", onMessage = { _, _, _, _, _ -> })
     val steward = MlsRoom("bot-steward", "room-b", BASE, relay, stewardStore)
     steward.dispatch("create", ByteArray(0))
     val kp = relay.consumeLobby("owner-phone", "bot-steward", "room-b") ?: error("no lobby package")
@@ -183,7 +186,7 @@ private fun scenarioLobby(tmp: File) {
 
     // adopt: 로비 상태로 방 엔진을 만들고 커서를 Welcome 앞에 둔다 → poll 이 join.
     val texts = mutableListOf<String>()
-    val phoneStore = FileRoomStore(File(dir, "phone"), "room-b", onMessage = { _, _, _, pt -> texts += String(pt) })
+    val phoneStore = FileRoomStore(File(dir, "phone"), "room-b", onMessage = { _, _, _, pt, _ -> texts += String(pt) })
     val phone = MlsRoom.adopt("owner-phone", "room-b", lobby.seedState(), posted.seq - 1, BASE, relay, phoneStore)
     check(phoneStore.load() != null, "adopt persists the pair before any network")
     phone.poll()
@@ -203,7 +206,7 @@ private fun scenarioLobby(tmp: File) {
     check(steward.closeRoom(), "steward closes room-b")
     val closed = try { phone.poll(); null } catch (e: RoomException) { e }
     check(closed is RoomException.Relay && !closed.transient && closed.reason.contains("room_closed"), "closed room → Relay(room_closed) ($closed)")
-    val never = MlsRoom("owner-phone", "room-z", BASE, relay, FileRoomStore(File(dir, "phone"), "room-z", onMessage = { _, _, _, _ -> }))
+    val never = MlsRoom("owner-phone", "room-z", BASE, relay, FileRoomStore(File(dir, "phone"), "room-z", onMessage = { _, _, _, _, _ -> }))
     check(!never.closeRoom(), "closing an unknown room is false, not an error")
 
     // 푸시 등록 왕복.
@@ -247,7 +250,7 @@ private fun scenarioReadSeq(tmp: File) {
     check(peer.room.readSeq() == 3L, "old relay page (no read_seq) keeps the known value")
     check(peer.room.markRead(4) == 3L && relay.readSeq("room-a", "owner") == 3L, "bare 404 on /read is a no-op, not an error")
     relay.noReadRoute = false
-    val never = MlsRoom("owner-watch", "room-z", BASE, relay, FileRoomStore(File(tmp, "s6/watch"), "room-z", onMessage = { _, _, _, _ -> }))
+    val never = MlsRoom("owner-watch", "room-z", BASE, relay, FileRoomStore(File(tmp, "s6/watch"), "room-z", onMessage = { _, _, _, _, _ -> }))
     check(never.markRead(1) == 0L, "404 no_such_room (room not on the relay yet) is a no-op")
 }
 
@@ -308,7 +311,7 @@ private fun scenarioSelfService(tmp: File) {
     check(last is MlsPolicyCommit.Refused && last.refusal.status.toInt() == 403 && last.refusal.detail.contains("last registrar"), "the last registrar cannot release ($last)")
 
     // 형제 기기 초대: phone 이 room-a 를 만들고(시드에서) 새 기기를 초대한다 — 로비 키가 아직 없으면 NoKeyPackage, 올린 뒤 Invited.
-    val phoneStore = FileRoomStore(File(dir, "phone"), "room-a", onMessage = { _, _, _, _ -> })
+    val phoneStore = FileRoomStore(File(dir, "phone"), "room-a", onMessage = { _, _, _, _, _ -> })
     val phoneRoom = MlsRoom.adopt("owner-phone", "room-a", phone.seedState(), 0, BASE, relay, phoneStore)
     phoneRoom.dispatch("create", ByteArray(0))
     check(phoneRoom.invite("owner-android") is MlsInvite.NoKeyPackage, "no lobby key yet → NoKeyPackage (retry next tick)")
@@ -320,7 +323,7 @@ private fun scenarioSelfService(tmp: File) {
     val pending = droid.welcomes()
     check(pending.size == 1 && pending[0].room == "room-a" && pending[0].seq == 2L && pending[0].from == "owner-phone", "welcomes carries `from` = the inviting sibling ($pending)")
     val texts = mutableListOf<String>()
-    val droidRoom = MlsRoom.adopt("owner-android", "room-a", droid.seedState(), pending[0].seq - 1, BASE, relay, FileRoomStore(File(dir, "droid"), "room-a", onMessage = { _, _, _, pt -> texts += String(pt) }))
+    val droidRoom = MlsRoom.adopt("owner-android", "room-a", droid.seedState(), pending[0].seq - 1, BASE, relay, FileRoomStore(File(dir, "droid"), "room-a", onMessage = { _, _, _, pt, _ -> texts += String(pt) }))
     droidRoom.poll()
     check(droidRoom.syncState().joined, "the new device joined from the sibling's Welcome")
     phoneRoom.send("hello sibling".toByteArray())

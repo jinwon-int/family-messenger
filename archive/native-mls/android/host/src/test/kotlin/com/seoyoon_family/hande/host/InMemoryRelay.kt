@@ -151,7 +151,7 @@ class InMemoryRelay(private val base: String) : HttpTransport {
             .filter { it.seq > after && (it.kind != "welcome" || device in it.targets) }
             .joinToString(",") { r ->
                 """{"seq":${r.seq},"device":"${r.device}","client_id":"${r.clientId}","kind":"${r.kind}","epoch":${r.epoch},""" +
-                    """"bytes":"${b64(r.bytes)}","sha256":"","created_at":0}"""
+                    """"bytes":"${b64(r.bytes)}","sha256":"","created_at":${createdAt(r.seq)}}"""
             }
         val firstSeq = state.rows.firstOrNull()?.seq ?: 0
         val readSeq = if (noReadRoute) "" else ""","read_seq":${state.reads[actorOf(device)] ?: 0}"""
@@ -424,5 +424,7 @@ class InMemoryRelay(private val base: String) : HttpTransport {
         const val SUBJECT = "person-owner"
         /** 후보 TTL(devices.go `candidateTTL`), 초. */
         const val CANDIDATE_TTL_SECONDS = 600L
+        /** 이벤트마다 주는 릴레이 기록 시각(Unix 초, #1110) — 0 이 아닌 고정값이라 호스트까지 그대로 오는지 볼 수 있다. 2026-12-09 00:00 KST + seq(ios-ffi 테스트 릴레이와 같은 값). */
+        fun createdAt(seq: Long): Long = 1_796_742_000L + seq
     }
 }

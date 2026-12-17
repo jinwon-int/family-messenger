@@ -23,7 +23,8 @@ class FileRoomStore(
     private val seal: (ByteArray) -> ByteArray = { it },
     private val open: (ByteArray) -> ByteArray = { it },
     private val onEvent: (RoomEvent) -> Unit = {},
-    private val onMessage: (seq: Long, sender: String, clientId: String, plaintext: ByteArray) -> Unit,
+    /** 다른 기기의 글. `createdAt` = 릴레이 기록 시각(Unix 초, 모르면 0 — #1110, 호스트가 글 시각으로 저장). */
+    private val onMessage: (seq: Long, sender: String, clientId: String, plaintext: ByteArray, createdAt: Long) -> Unit,
 ) : RoomObserver {
     init { dir.mkdirs() }
 
@@ -39,8 +40,8 @@ class FileRoomStore(
 
     override fun event(event: RoomEvent) = onEvent(event)
 
-    override fun application(seq: Long, sender: String, clientId: String, plaintext: ByteArray) =
-        onMessage(seq, sender, clientId, plaintext)
+    override fun application(seq: Long, sender: String, clientId: String, plaintext: ByteArray, createdAt: Long) =
+        onMessage(seq, sender, clientId, plaintext, createdAt)
 
     /** 정지는 최종: 마커가 있으면 재시작 뒤에도 `sync.halted` 로 복원된다(`load`). */
     override fun halted(reason: String, detail: String, sync: RoomSyncState) {

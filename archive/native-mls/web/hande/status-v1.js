@@ -14,6 +14,17 @@ export const isStatusClient = id => /^status-[a-f0-9-]{36}$/.test(id ?? '');
 /** 마지막 status 이후 이 시간 동안 새 status 도 답도 없으면 말풍선을 지운다(턴이 답 없이 끝난 경우의 안전망). */
 export const STATUS_TTL_MS = 5 * 60 * 1000;
 
+/**
+ * 글 시각(epoch ms) — 공유 벡터 `messageTime`(family-messenger#1110): 릴레이 기록 시각 `created_at`(Unix **초**)이 양의 정수면 그것,
+ * 아니면(없음 · 0 · 음수) `receivedAtMs`(이 기기가 받은 순간). iOS `RoomSyncEngine.messageTime` · Android `MessageSchema.messageTimeMs` 와 같다.
+ * 타임라인 글의 `ts`(agent-choices §9.5 · §10 시작 시점 판정)와 status 만료 기준이 이 값을 쓴다.
+ * @param {unknown} createdAt 릴레이 `created_at`
+ * @param {number} receivedAtMs
+ * @returns {number}
+ */
+export const messageTimeMs = (createdAt, receivedAtMs) =>
+  Number.isSafeInteger(createdAt) && createdAt > 0 ? createdAt * 1000 : receivedAtMs;
+
 /** 한 줄 상한 — 브리지는 8 KiB 까지 보낼 수 있지만 말풍선은 한 줄짜리다. */
 const MAX_TEXT = 500;
 

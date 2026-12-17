@@ -57,6 +57,10 @@ pub const SUBJECT: &str = "person-owner";
 /// 후보 TTL(devices.go `candidateTTL`), 초.
 pub const CANDIDATE_TTL_SECONDS: i64 = 600;
 
+/// 가짜 릴레이가 이벤트마다 주는 `created_at`(Unix 초) — 0 이 아닌 고정값이라 호스트까지 그대로 오는지 볼 수 있다(#1110).
+/// 2026-12-09 00:00 KST(§9.5 시작 시점 전) + seq.
+pub fn relay_created_at(seq: i64) -> i64 { 1_796_742_000 + seq }
+
 /// 정책 체인의 기기 하나(DEVICES-V4 레코드의 공개 필드).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChainDevice {
@@ -447,7 +451,7 @@ impl Relay {
             .filter(|r| r.seq > after && (r.kind != "welcome" || r.targets.iter().any(|t| t == device)))
             .map(|r| serde_json::json!({
                 "seq": r.seq, "device": r.device, "client_id": r.client_id, "kind": r.kind, "epoch": r.epoch,
-                "bytes": b64::encode(&r.bytes), "sha256": "", "created_at": 0,
+                "bytes": b64::encode(&r.bytes), "sha256": "", "created_at": relay_created_at(r.seq),
             }))
             .collect();
         let first_seq = state.rows.first().map(|r| r.seq).unwrap_or(0);
@@ -784,6 +788,8 @@ pub struct Observer {
     pub persisted: Mutex<Vec<(Vec<u8>, RoomSyncState)>>,
     pub events: Mutex<Vec<RoomEvent>>,
     pub apps: Mutex<Vec<(i64, String, String, Vec<u8>)>>,
+    /// `application` 이 받은 (seq, created_at) — 릴레이 기록 시각이 호스트까지 오는지(#1110).
+    pub created: Mutex<Vec<(i64, i64)>>,
     pub halts: Mutex<Vec<(String, String, RoomSyncState)>>,
 }
 
@@ -805,7 +811,8 @@ impl RoomObserver for Observer {
         Ok(())
     }
     fn event(&self, event: RoomEvent) { self.events.lock().unwrap().push(event); }
-    fn application(&self, seq: i64, sender: String, client_id: String, plaintext: Vec<u8>) -> Result<(), RoomError> {
+    fn application(&self, seq: i64, sender: String, client_id: String, plaintext: Vec<u8>, created_at: i64) -> Result<(), RoomError> {
+        self.created.lock().unwrap().push((seq, created_at));
         self.apps.lock().unwrap().push((seq, sender, client_id, plaintext));
         Ok(())
     }
