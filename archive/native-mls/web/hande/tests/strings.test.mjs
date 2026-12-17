@@ -196,6 +196,17 @@ test('participantOf / isOneToOne: 사람은 actor, 봇은 노드 단위로 세�
   assert.equal(isOneToOne(undefined), false);
 });
 
+test('isOneToOne: 기록 봇(archive-<host>, #1094)은 말하지 않는 관찰자라 세지 않는다 — 노드 방 미리보기에 「곽가: 」가 다시 붙던 회귀', () => {
+  // 2026-12-16 기록 봇이 노드 방 19개에 들어간 뒤 오너 ↔ 곽가 방이 「3명」으로 세여 1:1 이 풀렸다(iOS 는 말한 사람으로 세어 그대로).
+  assert.equal(isOneToOne(['owner-web-aaaaaa', 'owner-iphone-27a879', 'gwakga-bot-1a2b', 'archive-seoseo']), true);
+  assert.equal(isOneToOne(['owner-web-aaaaaa', 'jungin-iphone-0f', 'archive-seoseo']), true);
+  // 기록 봇을 빼도 셋 이상이면 그대로 단체, 기록 봇만 있으면 판정하지 않음
+  assert.equal(isOneToOne(['owner-web-aaaaaa', 'jungin-iphone-0f', 'gwakga-bot-1a2b', 'archive-seoseo']), false);
+  assert.equal(isOneToOne(['archive-seoseo']), false);
+  // 참여자 수(멤버 시트 · 「N명」)는 명단 그대로 — 기록 봇이 방에 있다는 것은 보인다
+  assert.equal(participantCount(['owner-web-aaaaaa', 'gwakga-bot-1a2b', 'archive-seoseo']), 3);
+});
+
 test('participantCount / groupParticipants: 멤버는 사람 단위 — 같은 사람의 PC·폰은 한 명, 기기는 그 아래(2026-10-28)', () => {
   const roster = ['owner-web-aaaaaa', 'jungin-iphone-0f', 'owner-iphone-27a879', 'bot-gongmyoung', 'gongmyoung-bot-1a2b'];
   assert.equal(participantCount(roster), 3);

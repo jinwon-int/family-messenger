@@ -129,9 +129,21 @@ export function groupParticipants(roster) {
   return [...groups.values()];
 }
 
-/** 1:1 대화방인가 — 참여자(사람·봇 노드)가 둘 이하. roster 를 아직 모르면(빈 목록) false. */
+/**
+ * 기록 봇 기기인가 — `archive-<host>`(bot/ARCHIVE.md, #1094). 방에 들어 있지만 말하지 않는 관찰자다.
+ * 멤버 시트 · 「N명」에는 그대로 보이고, 1:1 판정에서만 세지 않는다.
+ */
+export function isArchiveDevice(device) {
+  return actorOf(device) === 'archive';
+}
+
+/**
+ * 1:1 대화방인가 — 참여자(사람·봇 노드)가 둘 이하. roster 를 아직 모르면(빈 목록) false.
+ * 기록 봇은 세지 않는다: 2026-12-16 노드 방에 들어간 뒤 오너 ↔ 노드 방이 「3명」이 되어 목록 미리보기에 「곽가: 」가
+ * 다시 붙었다(방 이름과 중복, 오너 2026-12-17). iOS 는 말한 사람으로 세어(`RoomGlance.isOneToOne`) 같은 답이다.
+ */
 export function isOneToOne(roster) {
-  const n = participantCount(roster);
+  const n = participantCount(Array.isArray(roster) ? roster.filter((device) => !isArchiveDevice(device)) : roster);
   return n > 0 && n <= 2;
 }
 
