@@ -851,6 +851,26 @@ test('#1077 닉네임: 옛 릴레이(404)면 설정은 「지원 안 함」, 저
   assert.equal(personName('owner'), '아빠곰');
 });
 
+test('⚙ 메뉴 정리(오너 2026-12-17): 행동 네 개만 — 뺀 항목(지우기 · 신뢰 기기 승인)은 설정 화면에 그대로 남는다', async t => {
+  const dev = device([family()]);
+  withLocation(t);
+  const net = fakeRelay(relayRoutes({listed: ['family'], events: {family: []}}));
+  const h = launch(t, {dev, net});
+  await until(() => h.shell()?.list.rooms.some(r => r.roomId === 'family'), '방 목록');
+  h.shell().list.onSelect('family');   // 방을 연 채로도 「기기 초대 · 멤버」는 메뉴에 없다(방 머리 「초대」·「멤버」)
+  h.shell().list.onOpenMenu();
+  const items = h.calls.findLast(c => c.name === 'openMenuSheet').model.items;
+  assert.deepEqual(items.map(i => i.label), [strings.menu.join, strings.menu.create, strings.menu.settings, strings.menu.sync]);
+  assert.deepEqual(items.map(i => i.testid), ['menu-join', 'menu-create', 'menu-settings', 'menu-sync']);
+  assert.ok(items.every(i => i.tone !== 'danger'), '위험 항목은 설정 「위험 구역」에만');
+  assert.equal(strings.menu.title, '메뉴', '제목이 「설정」이면 안의 「설정」 항목과 겹친다');
+  for (const gone of ['invite', 'approve', 'devices', 'wipe']) assert.equal(strings.menu[gone], undefined, `strings.menu.${gone} 은 쓰는 곳이 없다`);
+  items.find(i => i.label === strings.menu.settings).run();
+  const settings = h.calls.findLast(c => c.name === 'openSettingsSheet').model;
+  assert.equal(typeof settings.onWipe, 'function', '「이 기기 지우기」는 설정 「위험 구역」');
+  assert.equal(typeof settings.onOpenApprove, 'function', '「신뢰 기기 승인」은 설정 「운영자용 정보」');
+});
+
 test('#1077 v1.1 봇 닉네임: owners 를 받아 저장하고, 설정 「내 봇」 → 바꾸기는 검사 뒤 주인 경로로 PUT — 403 은 「주인만」 문구', async t => {
   const puts = [];
   let ownerAnswer = null;

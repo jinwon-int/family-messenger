@@ -1153,16 +1153,17 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
       status(strings.room.attachmentSent(result.seq, result.size), 'ok');
     } catch (error) { status(error.message, 'danger'); render(); }
   }
+  /**
+   * ⚙ 메뉴 — 방 목록 머리에 없는 「행동」만 둔다(오너 2026-12-17 설정 메뉴 정리). 다른 곳에 이미 있는 것은 뺐다:
+   * 기기 초대 · 멤버 → 방 머리 「초대」·「멤버」, 내 기기 → 설정 「기기 관리」, 신뢰 기기 승인 → 설정 「운영자용 정보」,
+   * 이 기기 지우기 → 설정 「위험 구역」. 앱(iOS · Android)의 ⚙는 설정 화면을 바로 연다.
+   */
   function openMenu() {
     ui.openMenuSheet(root, {items: [
       {label: strings.menu.join, run: openJoin, testid: 'menu-join'},
       {label: strings.menu.create, run: openCreate, testid: 'menu-create'},
-      {label: strings.menu.settings, run: openSettings},
-      ...(cur() ? [{label: strings.menu.invite, run: openInvite}] : []),
-      ...(devicesView() ? [{label: strings.menu.devices, run: openDevices, testid: 'menu-devices'}] : []),
-      {label: strings.menu.approve, run: openApprove},
-      {label: strings.menu.sync, run: () => refresh().then(() => Promise.all([...app.rooms.values()].map(R => R.session.sync()))).then(render)},
-      {label: strings.menu.wipe, run: confirmWipe, tone: 'danger'},
+      {label: strings.menu.settings, run: openSettings, testid: 'menu-settings'},
+      {label: strings.menu.sync, run: () => refresh().then(() => Promise.all([...app.rooms.values()].map(R => R.session.sync()))).then(render), testid: 'menu-sync'},
     ], onClose: () => {}});
   }
   function openSettings() {

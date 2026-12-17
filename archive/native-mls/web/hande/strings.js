@@ -775,17 +775,14 @@ export const strings = {
     relayDone: (device) => `${device} 기기를 승인했습니다. 그 기기 화면이 곧 대화로 넘어갑니다.`,
   },
 
+  // ⚙ 메뉴(오너 2026-12-17 정리): 행동 네 개만. 제목이 「설정」이면 안의 「설정」 항목과 겹쳐 「메뉴」.
   menu: {
-    title: '설정',
+    title: '메뉴',
     open: '설정',
     join: '🔑 참여 요청',
     create: '🔥 불 피우기',
-    settings: '설정',
-    invite: '기기 초대 · 멤버',
-    approve: '신뢰 기기 승인',
-    devices: '내 기기',
-    sync: '지금 동기화',
-    wipe: '이 기기 지우기',
+    settings: '⚙ 설정',
+    sync: '🔄 지금 동기화',
   },
   // 로비 초대(#380 P5-3, iOS와 동일): 운영자/봇이 로비 키로 보낸 새 대화방 Welcome.
   lobby: {
