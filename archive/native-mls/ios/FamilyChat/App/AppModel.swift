@@ -605,15 +605,14 @@ final class AppModel: ObservableObject {
 
         // 동기화 엔진 — 전송이 바뀌면 다시 만든다(커서 · 정지 사유는 저장소에 있다). 모든 경로.
         syncEngines = [:]
-        // 이 세션에 릴레이가 알려 준 방 상태(입력중 · 같은 사람의 읽음 위치 · 알림 설정 · 에이전트 작업 상태). 세션이 끝나는 경로.
+        // 이 세션에 릴레이가 알려 준 방 상태(입력중 · 같은 사람의 읽음 위치 · 알림 설정 · 에이전트 작업 상태 ·
+        // #813·#942 「릴레이와 어긋남」). 세션이 끝나는 경로. 어긋남은 #942(#1005)가 `expireSession` 에만 넣어 로그아웃 뒤에도
+        // 남았다 — #1047 B-3 후속에서 같은 묶음으로 맞췄다(다음 로그인의 첫 동기화가 엔진 값으로 다시 판정한다).
         // `login` 은 비우지 않는다 — 세션이 없을 때만 불린다(시작의 `bootstrap` · 로그인 화면). 로그인 화면으로 오는 길이 이미 비웠다.
         if on(.logout, .expire, .wipe, .changeServer) {
-            typing = [:]; relayReadSeq = [:]; relayMuted = [:]
+            typing = [:]; relayReadSeq = [:]; relayMuted = [:]; relayDiverged = [:]
             agentStatuses = [:]; statusBoards = [:]
         }
-        // #813·#942 「릴레이와 어긋남」. `logout` 은 비우지 않는다 — #942(#1005)가 같은 묶음의 `expireSession` 에만 더했다.
-        // 동작을 바꾸지 않으려고 그대로 둔다(#1047 B-3 대조표 참고).
-        if on(.expire, .wipe, .changeServer) { relayDiverged = [:] }
         // 이 세션에서 보낸 것과 세션 판정 — 같은 값을 다시 보내지 않기 · 로비 Welcome 자동 시도 횟수 · 등록 대기 모드 · 후보 게시 시각 ·
         // 셀프서비스 404 · `/v2/me` 다시 묻기. 새 세션을 여는 경로(`logout`·`expire` 뒤에는 `login` 이 버린다).
         if on(.login, .wipe, .changeServer) {
