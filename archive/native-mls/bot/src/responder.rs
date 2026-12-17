@@ -1233,9 +1233,19 @@ impl Responder {
                         return Ok(());
                     }
                     out.push(turn_item(depth, room, Outbound::Uncertain { seq, reason }));
-                    // FLEET-WORKER: an uncertain outcome retires the worker; it
-                    // accepts no further turns. Treat the process as gone.
                     self.finish_active()?;
+                    // #1114: the socket port (the ccc-node 「한데」 bridge) is not
+                    // retired by a failed turn — a provider 429 or a runner error
+                    // comes back as `uncertain` while the bridge process and this
+                    // connection stay. Report the turn once (never re-run it) and
+                    // go on with the queue; a port that really ends is `lost`
+                    // (#776). Ending the bot here cut every room for 10 s and
+                    // dropped the queued turns.
+                    if matches!(self.config.transport, Transport::Unix(_)) {
+                        return Ok(());
+                    }
+                    // FLEET-WORKER: an uncertain outcome retires a spawned worker;
+                    // it accepts no further turns. Treat the process as gone.
                     self.fail("worker retired after an uncertain turn".to_string(), out)?;
                     return Ok(());
                 }
@@ -2577,6 +2587,36 @@ for line in sys.stdin:
         pump_while(&mut r, &mut out, |_, out| !out.contains(&Outbound::Reply { seq: 2, text: "ok".into() }));
         assert_eq!(out, vec![Outbound::Reply { seq: 2, text: "ok".into() }]);
         assert!(!out.iter().any(|o| matches!(o, Outbound::WorkerGone { .. })));
+    }
+
+    /// #1114: a failed turn on the socket port (the bridge answers `uncertain` —
+    /// a provider 429, a runner error) is reported once and never re-run, but
+    /// the bridge is not retired: its process and connection stay, so the bot
+    /// stays up and the queued message goes out on the same connection. (A
+    /// spawned worker still retires: `uncertain_result_retires_the_worker_and_drains_the_queue`.)
+    #[test]
+    fn unix_port_keeps_the_worker_after_an_uncertain_turn() {
+        let bridge = Bridge::up("uncertain");
+        let mut r = Responder::spawn(bridge.config(|_| {}), None).unwrap_or_else(|e| panic!("spawn: {e}"));
+        let mut out = Vec::new();
+        let mut port = bridge.accept(&mut r, &mut out);
+        assert_eq!(r.offer(inbound(1, "owner-pc", "first")).unwrap(), Offer::Started);
+        assert_eq!(read_frame(&mut port)["turn_id"], "t-1");
+        assert!(matches!(r.offer(inbound(2, "owner-pc", "second")).unwrap(), Offer::Queued { .. }));
+
+        port.get_mut().write_all(b"{\"type\":\"result\",\"turn_id\":\"t-1\",\"status\":\"uncertain\",\"reason\":\"provider_error\"}\n").unwrap();
+        pump_while(&mut r, &mut out, |r, _| !r.is_gone() && r.active.as_ref().map(|(t, _)| t.seq) != Some(2));
+        assert!(!r.is_gone() && !r.is_reconnecting(), "the bot must stay up: {out:?}");
+        assert_eq!(out, vec![Outbound::Uncertain { seq: 1, reason: "provider_error".into() }]);
+        let frame = read_frame(&mut port);
+        assert_eq!((frame["type"].as_str(), frame["turn_id"].as_str()), (Some("turn"), Some("t-2")));
+        assert!(frame["prompt"].as_str().unwrap().contains("second"));
+
+        port.get_mut().write_all(b"{\"type\":\"result\",\"turn_id\":\"t-2\",\"status\":\"complete\",\"session_id\":\"s1\",\"text\":\"ok\"}\n").unwrap();
+        pump_while(&mut r, &mut out, |_, out| !out.contains(&Outbound::Reply { seq: 2, text: "ok".into() }));
+        assert_eq!(out[1..], [Outbound::Reply { seq: 2, text: "ok".into() }]);
+        assert!(!out.iter().any(|o| matches!(o, Outbound::WorkerGone { .. })));
+        assert_eq!(r.offer(inbound(3, "owner-pc", "third")).unwrap(), Offer::Started);
     }
 
     /// No bridge comes back within the window: the session ends as before
