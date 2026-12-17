@@ -1233,9 +1233,19 @@ impl Responder {
                         return Ok(());
                     }
                     out.push(turn_item(depth, room, Outbound::Uncertain { seq, reason }));
-                    // FLEET-WORKER: an uncertain outcome retires the worker; it
-                    // accepts no further turns. Treat the process as gone.
                     self.finish_active()?;
+                    // #1114: the socket port (the ccc-node 「한데」 bridge) is not
+                    // retired by a failed turn — a provider 429 or a runner error
+                    // comes back as `uncertain` while the bridge process and this
+                    // connection stay. Report the turn once (never re-run it) and
+                    // go on with the queue; a port that really ends is `lost`
+                    // (#776). Ending the bot here cut every room for 10 s and
+                    // dropped the queued turns.
+                    if matches!(self.config.transport, Transport::Unix(_)) {
+                        return Ok(());
+                    }
+                    // FLEET-WORKER: an uncertain outcome retires a spawned worker;
+                    // it accepts no further turns. Treat the process as gone.
                     self.fail("worker retired after an uncertain turn".to_string(), out)?;
                     return Ok(());
                 }
