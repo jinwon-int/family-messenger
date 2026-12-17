@@ -107,7 +107,8 @@ native-mls-bot room status  <room>                  --rooms-dir <dir>   # room �
   `not_member`(403 `not_a_member` — 이 봇이 내보내진 방, 또는 아직 참여 전 방은 요청 없이) → 셋 다 로컬에서는 잊는다.
 - 되돌릴 수 없다: 닫힌 방은 다시 열리지 않는다(새 방을 만들어 초대). 응답기 도구 `room_close` 도 owner-only·승인 대상이다.
 - **다른 멤버 봇(#1115)**: 같은 방의 다른 steward 봇은 그 방 페이지 읽기에서 410 `room_closed`를 받는다. 그 봇은 그 방만 닫은 쪽과 같은 방법으로 잊는다(`<room>.state`·`<room>.mode`·`.state.refused`·`.state.tmp` 삭제, 세션에서 제거, `room_closed_forgotten` 줄). 세션은 계속 돌아 다른 방은 멈추지 않는다. 파일을 지우지 못하면 `room_closed_forget_failed`를 남기고 방만 세션에서 빼며, 재시작하면 410을 다시 만나 재시도한다. `.wake`·`.moderator`·`.roster` 같은 방 설정 파일은 `room close`처럼 남긴다. steward가 아닌 단일 방 세션은 지킬 다른 방이 없으므로 예전처럼 종료한다.
-  - 이 판 전의 봇은 410에 프로세스가 끝나고 재시작마다 다시 410을 만나 반복 재시작했다. 그 봇들이 멤버인 방을 닫을 때는 **멤버 봇마다 먼저** 「봇 정지 → `<room>.*` 파일 백업 이동 → 시작」을 하고 마지막 봇으로 닫는다.
+  - 이 판 전의 봇은 410에 프로세스가 끝나고 재시작마다 다시 410을 만나 반복 재시작했다. 그 봇들이 멤버인 방을 닫을 때는 **멤버 봇마다 먼저** 「유휴 게이트 확인 → 봇 정지 → `<room>.*` 파일 백업 이동 → 시작」을 하고 마지막 봇으로 닫는다.
+  - **봇 정지 · 시작 · 교체 전에는 그 노드 에이전트 브리지의 유휴 게이트를 먼저 본다**(ccc-node `scripts/bridge-idle-gate.py --unit ccc-hande-bridge.service`, 사용자 유닛은 `--user <계정>`, runit은 `--main-pid <브리지 PID>`). 봇이 끊기면 브리지는 진행 중인 턴을 `worker_gone`으로 버린다. 백그라운드 서브에이전트를 기다리며 연기된 턴도 진행 중이다. 바쁘면 바꾸지 않고(`ABORT_BUSY`) 기다리거나 다음 봇으로 넘어간다.
 
 ## 제약·주의
 
