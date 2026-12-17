@@ -379,8 +379,10 @@ public struct AgentChoices: Equatable {
 
     // MARK: - 질문(규격 §9.1)
 
-    /// 상태 판정에 세는 「저장된 메시지」(§2) — 글·첨부. 시스템 줄·복호화 실패 줄은 건너뛴다.
-    static func isStored(_ record: MessageRecord) -> Bool { record.kind == .text || record.kind.isFile }
+    /// 상태 판정에 세는 「저장된 메시지」(§2) — 글·첨부. 시스템 줄·복호화 실패 줄과 **아직 안 올라간(보내는 중 · 전송 실패) 내 글**은
+    /// 건너뛴다. 보내는 글은 앱이 음수 seq 로 타임라인에 붙인다(`AppModel.nextOutgoingId`) — 릴레이 seq 를 받기 전에는 답이 아니다.
+    /// #1047 B-3: 방 목록은 보내는 글까지 넘기고 방 화면은 저장된 글만 넘겨 「답변 필요」가 갈렸다 — 거르는 일을 Core 한 곳에서 한다.
+    static func isStored(_ record: MessageRecord) -> Bool { record.seq >= 0 && (record.kind == .text || record.kind.isFile) }
 
     static let questionKorean: [Unicode.Scalar] = Array("답변".unicodeScalars)
     static let questionEnglish: [Unicode.Scalar] = Array("answer".unicodeScalars)
@@ -425,7 +427,7 @@ public struct AgentChoices: Equatable {
 
     // MARK: - 상태(규격 §9.1 · 옛 §2)
 
-    /// 선택지가 있는 에이전트 글 seq → 카드(선택지 + 상태). `records` 는 **저장된** 메시지만(seq 오름차순 — 보내는 중인 글 제외).
+    /// 선택지가 있는 에이전트 글 seq → 카드(선택지 + 상태). `records` 는 seq 오름차순 — 보내는 중인 글(음수 seq)이 섞여 와도 `isStored` 가 건너뛴다(#1047 B-3).
     /// 볼 메시지 = 글·첨부(시스템 줄·복호화 실패 제외). 「내 것」= `MessageRecord.isMine`(같은 사람의 다른 기기 포함 — 기존 규칙).
     /// `serviceActors` = 알림 전용 서비스 봇 actor(앱 `Strings.serviceNames` 키) — 그 글의 명시 블록도 카드다(§6.1, 플릿 알림 ok/hold).
     /// §9.1(#1009, 공유 벡터 `stickyState` — 웹 `choiceState` 와 같은 답): 질문 글 뒤를 차례로 보아 새 질문이면 closed, 내 「답변 안 함」이면

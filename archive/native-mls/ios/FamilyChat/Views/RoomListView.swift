@@ -344,6 +344,8 @@ extension RoomListView {
             // §7.1(#954): 열린 카드가 먼저 — 카드가 없을 때만 직접 답변을 본다(웹 `roomAnswerNeeded ?? roomAskNeeded` = Core `openTurn`).
             // #1009(§9.4): 방의 가장 최근 질문을 본다(마지막 글이 아닐 수 있다) — 타임라인은 한 번만 거슬러 훑는다.
             // #1039(§10.6): 열린 질문이 여럿이면 미리보기는 **가장 오래된** 것(묻힌 것이 먼저 보이게), 알약은 「답변 필요 N」.
+            // #1047 B-3: `records` 에는 보내는 글(음수 seq)도 있다 — 보내는 중 · 전송 실패한 내 답은 Core(`isStored`)가 건너뛰어
+            // 방 화면(저장된 글만 넘김)과 같은 답이 된다.
             let turns = AgentChoices.openTurns(records, roster: model.agentRoster, myDevice: model.deviceId, serviceActors: services)
             switch turns.first?.turn {
             case .choice(_, let answer)?: nextAnswers[room.room] = answer
