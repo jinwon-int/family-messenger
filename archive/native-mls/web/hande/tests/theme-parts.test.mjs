@@ -45,6 +45,8 @@ test('office 목록 머리 A안 「업무 연락」과 「대화 | 상태」 머
   assert.match(css, /\.office-title, \.rooms-columns \{ display: none; \}/);
   assert.match(css, /html\[data-theme="office"\] \.pane-list \.appbar \.brand \{ display: none; \}/);
   assert.match(css, /html\[data-theme="office"\] \.pane-list \.appbar \.office-title \{ display: block;/);
+  // 도구 아이콘은 오른쪽 끝(오너 2026-12-17) — 숨긴 워드마크(.brand { flex: 1 }) 대신 제목이 남는 폭을 차지한다.
+  assert.match(css, /html\[data-theme="office"\] \.pane-list \.appbar \.office-title \{ display: block; flex: 1; min-width: 0;/);
   assert.match(css, /html\[data-theme="office"\] \.rooms-columns \{ display: flex;/);
 });
 
