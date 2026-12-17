@@ -285,7 +285,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
                     else -> {}
                 }
             },
-            onMessage = { seq, sender, clientId, plaintext ->
+            onMessage = { seq, sender, clientId, plaintext, createdAt ->
                 // file-v2 평문은 파일 키가 든 설명자 — 글로 저장·표시하지 않는다(#499, FileV2.classify).
                 // status-v1(#560): 에이전트 작업 상태 한 줄은 저장하지 않고 임시 말풍선 보드에만 둔다.
                 if (FileV2.isStatusClientId(clientId)) {
@@ -294,7 +294,9 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
                 }
                 val row = FileV2.classify(clientId, plaintext) ?: return@FileRoomStore
                 if (row.kind == MessageSchema.KIND_UNDECRYPTABLE) Log.w(TAG, "$name seq $seq: file-v2 message rejected")
-                db.insert(name, seq, sender, clientId, row.kind, row.body, row.attachment)
+                // #1110: 글 시각 = 릴레이 기록 시각(created_at, 초). 릴레이가 주지 않았을 때만(0) 지금 — 웹 · iOS 와 같은 기준(공유 벡터 `messageTime`).
+                db.insert(name, seq, sender, clientId, row.kind, row.body, row.attachment,
+                    MessageSchema.messageTimeMs(createdAt, System.currentTimeMillis()) / 1000.0)
                 // 같은 보낸이의 다음 일반 메시지(답·첨부)가 오면 그 보낸이의 작업 상태는 끝난다.
                 statuses.clear(sender, seq)
             },

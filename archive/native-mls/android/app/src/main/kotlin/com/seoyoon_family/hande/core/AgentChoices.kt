@@ -309,7 +309,7 @@ data class AgentChoices(
 
         /**
          * §9.5 시작 시점(공유 벡터 `stickySince`): 질문 글의 시각이 이 값 이상이면 §9, 그 전이면 옛 §2(바로 다음 글만 본다).
-         * 2026-12-10 00:00 KST, epoch 밀리초 — [MessageUi.receivedAtMs] 와 같은 단위.
+         * 2026-12-10 00:00 KST, epoch 밀리초 — [MessageUi.receivedAtMs](글 시각 — 동기화한 글은 릴레이 기록 시각, #1110) 와 같은 단위.
          */
         const val STICKY_SINCE_MS = 1_796_828_400_000L
 

@@ -235,7 +235,9 @@ pub trait RoomObserver: Send + Sync {
     fn persist(&self, state: Vec<u8>, sync: RoomSyncState) -> Result<(), RoomError>;
     fn event(&self, event: RoomEvent);
     /// 다른 기기의 복호화된 application 메시지(페이지 순서). `client_id` 가 `file-v1-…` 이면 첨부(relay-app 규칙).
-    fn application(&self, seq: i64, sender: String, client_id: String, plaintext: Vec<u8>) -> Result<(), RoomError>;
+    /// `created_at` = 릴레이 기록 시각(Unix **초**, 릴레이가 주지 않으면 0) — 호스트는 이것을 글 시각으로 저장하고
+    /// 0 일 때만 받은 시각으로 대신한다(공유 벡터 `messageTime`, #1110 — 웹 `room.js` · iOS `RoomSyncEngine.sentAt` 과 같은 규칙).
+    fn application(&self, seq: i64, sender: String, client_id: String, plaintext: Vec<u8>, created_at: i64) -> Result<(), RoomError>;
     /// 방이 정지했다(`reason` = 정책 거부 코드 또는 `history_gap`). 재시작 뒤에도 정지가 유지되게 저장한다.
     fn halted(&self, reason: String, detail: String, sync: RoomSyncState) -> Result<(), RoomError>;
 }
@@ -873,7 +875,7 @@ impl room::RoomHost for Host<'_> {
     fn application(&mut self, ev: &StoredRow, sender: Vec<u8>, plaintext: Vec<u8>) -> Result<(), RelayError> {
         self.inner
             .observer
-            .application(ev.seq, String::from_utf8_lossy(&sender).into_owned(), ev.client_id.clone(), plaintext)
+            .application(ev.seq, String::from_utf8_lossy(&sender).into_owned(), ev.client_id.clone(), plaintext, ev.created_at)
             .map_err(host_err)
     }
 

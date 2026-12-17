@@ -464,6 +464,22 @@ final class AgentChoicesTests: XCTestCase {
         XCTAssertEqual([parts.year, parts.month, parts.day, parts.hour, parts.minute, parts.second], [2026, 12, 10, 0, 0, 0])
     }
 
+    /// #1110: 글 시각 — 공유 벡터 `messageTime`(웹 `messageTimeMs` · Android `MessageSchema.messageTimeMs` 와 같은 답).
+    /// 저장된 `receivedAt` 이 이 값이고 §9.5 · §10 시작 시점 판정이 그것을 본다.
+    func testMessageTimeVectors() throws {
+        let root = try loadRoot()
+        let vectors = try XCTUnwrap(root["messageTime"] as? [[String: Any]], "fixture must have a messageTime array")
+        XCTAssertGreaterThanOrEqual(vectors.count, 5)
+        for (idx, raw) in vectors.enumerated() {
+            let name = (raw["name"] as? String) ?? "messageTime[\(idx)]"
+            let createdAt = (raw["createdAt"] as? NSNumber)?.int64Value ?? 0
+            let receivedMs = try XCTUnwrap((raw["receivedAtMs"] as? NSNumber)?.int64Value, name)
+            let expectedMs = try XCTUnwrap((raw["expectedMs"] as? NSNumber)?.int64Value, name)
+            let got = RoomSyncEngine.messageTime(createdAt: createdAt, fallback: Date(timeIntervalSince1970: TimeInterval(receivedMs) / 1000))
+            XCTAssertEqual(Int64((got.timeIntervalSince1970 * 1000).rounded()), expectedMs, name)
+        }
+    }
+
     /// 웹 벡터의 entry({kind, body, isAgent, isService, isMe, ts?}) → MessageRecord. 에이전트 = `bot`, 서비스 봇 = `fleet-bot`
     /// (serviceActors `fleet`), 내 글 = `me`, 그 밖 = `other`. `ts`(Unix ms) → `receivedAt`(초) — 없으면 시각을 모르는 글(0)이고
     /// 새 규칙으로 본다(§9.5).

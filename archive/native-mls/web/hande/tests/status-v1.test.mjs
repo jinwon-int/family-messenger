@@ -1,7 +1,8 @@
 // status-v1 (#560, STATUS-V1.md §3): the web 한데 transient agent-status bubble — pure board logic.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {isStatusClient, createStatusBoard, applyStatus, clearStatusOnMessage, visibleStatuses, STATUS_TTL_MS, staleStatusSeqs} from '../status-v1.js';
+import {readFileSync} from 'node:fs';
+import {isStatusClient, createStatusBoard, applyStatus, clearStatusOnMessage, visibleStatuses, STATUS_TTL_MS, staleStatusSeqs, messageTimeMs} from '../status-v1.js';
 
 const U = '0f3c2a9b-1d2e-4f5a-8b6c-7d8e9fa0b1c2';
 
@@ -104,3 +105,15 @@ test('staleStatusSeqs: the run cap forces one decrypt (MLS maximum_forward_dista
   assert.deepEqual(runs0, {bot: 1}, 'input runs untouched');
   assert.deepEqual([...staleStatusSeqs(null, {self: 'me', nowMs: NOW}).skip], []);
 });
+
+// #1110: 글 시각 — 세 앱 공유 벡터 messageTime(웹 room.js · iOS RoomSyncEngine.messageTime · Android MessageSchema.messageTimeMs 가 같은 답).
+const vectors = JSON.parse(readFileSync(new URL('../../../tests/fixtures/agent-choices-vectors.json', import.meta.url), 'utf8'));
+test('공유 벡터 messageTime 이 실렸다', () => {
+  assert.ok(vectors.messageTime.length >= 5);
+  assert.ok(vectors.messageTime.some((v) => !('createdAt' in v)), 'created_at 없는 사례');
+});
+for (const v of vectors.messageTime) {
+  test(`messageTime: ${v.name}`, () => {
+    assert.equal(messageTimeMs(v.createdAt, v.receivedAtMs), v.expectedMs);
+  });
+}

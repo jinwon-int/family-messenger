@@ -15,7 +15,7 @@ import {parseStageReport, checkCommit, outerForCommit, resolveUncertainPending} 
 import {attachmentOutbox, isAttachment} from './relay-attachments.js';
 import {isFileV2, parseDescriptor, decryptFile, safeFileName} from './file-v2.js';
 import {fileV2Outbox, sendsFileV2} from './file-v2-outbox.js';
-import {isStatusClient, staleStatusSeqs} from './status-v1.js';
+import {isStatusClient, staleStatusSeqs, messageTimeMs} from './status-v1.js';
 import {createSkipLogSummary} from './skip-log.js';
 import {strings} from './strings.js';
 import {actorOf, DEVICE} from './identity.js';
@@ -438,7 +438,8 @@ export function createRoomSession({room, device, database, worker, relay, storag
         if (out.rejected === true) { await timed('ack', () => out.ack()); log(`해독 거부 → 건너뜀(seq ${ev.seq}, ${ev.device})`); emitUndecryptable(ev); continue; }
         delete S.statusRuns[ev.device];   // #978 A: 복호화됐다 — 이 기기의 ratchet head 가 여기로 왔다
         const sender = out.sender ?? ev.device, client = out.client ?? '';
-        const ts = Number.isSafeInteger(ev.created_at) ? ev.created_at * 1000 : Date.now();
+        // #1110: 글 시각 = 릴레이 기록 시각, 릴레이가 주지 않았을 때만(없음 · 0) 지금 — 공유 벡터 `messageTime`.
+        const ts = messageTimeMs(ev.created_at, Date.now());
         // #943: keep the relay's posting time with the stored row (only when the relay gave one).
         const posted = Number.isSafeInteger(ev.created_at) && ev.created_at > 0 ? {posted_at: ev.created_at * 1000} : {};
         if (isStatusClient(ev.client_id)) {

@@ -7,7 +7,7 @@ mod support;
 use std::sync::atomic::Ordering;
 
 use family_mls_ios_ffi::{MlsInvite, MlsRoom, RelayDivergedState, RoomError, RoomEvent, SendResult};
-use support::{founded_pair, ok, Harness, Observer, BASE};
+use support::{founded_pair, ok, relay_created_at, Harness, Observer, BASE};
 
 #[test]
 fn two_rooms_roundtrip_over_the_relay() {
@@ -23,6 +23,8 @@ fn two_rooms_roundtrip_over_the_relay() {
     ok(peer.poll(), "peer poll");
     assert_eq!(peer_obs.events(), [RoomEvent::Joined { epoch: 0, seq: 1 }]);
     assert_eq!(peer_obs.texts(), [(2, "owner-phone".to_string(), "hello pc".to_string())]);
+    // #1110: 릴레이 기록 시각(`created_at`)이 호스트 콜백까지 그대로 온다 — 호스트는 이것을 글 시각으로 저장한다.
+    assert_eq!(*peer_obs.created.lock().unwrap(), [(2, relay_created_at(2))]);
     let sync = ok(peer.sync_state(), "peer sync");
     assert_eq!((sync.cursor, sync.joined, sync.acked), (2, true, 2), "persisted after the page: acked == cursor");
 
@@ -30,6 +32,7 @@ fn two_rooms_roundtrip_over_the_relay() {
     assert!(matches!(back, SendResult::Sent { seq: 3, .. }), "{back:?}");
     ok(owner.poll(), "owner poll");
     assert_eq!(owner_obs.texts(), [(3, "owner-pc".to_string(), "hello phone".to_string())]);
+    assert_eq!(*owner_obs.created.lock().unwrap(), [(3, relay_created_at(3))]);
     assert!(owner_obs.events().iter().any(|e| matches!(e, RoomEvent::OwnEvent { seq: 2, .. })), "{:?}", owner_obs.events());
 
     // B-H2: every send persists (new sends counter) before the POST.

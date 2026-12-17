@@ -2123,6 +2123,37 @@
   }
  ],
  "stickySince": 1796828400000,
+ "messageTime": [
+  {
+   "name": "relay created_at -> that time (seconds to ms)",
+   "createdAt": 1796742000,
+   "receivedAtMs": 1796914800000,
+   "expectedMs": 1796742000000
+  },
+  {
+   "name": "sent before the start time, received after -> stays before (relay time wins)",
+   "createdAt": 1796824800,
+   "receivedAtMs": 1796832000000,
+   "expectedMs": 1796824800000
+  },
+  {
+   "name": "created_at 0 (relay gave none) -> received time",
+   "createdAt": 0,
+   "receivedAtMs": 1796914800000,
+   "expectedMs": 1796914800000
+  },
+  {
+   "name": "created_at missing -> received time",
+   "receivedAtMs": 1796914800000,
+   "expectedMs": 1796914800000
+  },
+  {
+   "name": "negative created_at -> received time",
+   "createdAt": -1,
+   "receivedAtMs": 1796914800000,
+   "expectedMs": 1796914800000
+  }
+ ],
  "stickyState": [
   {
    "name": "nothing after the card -> open",
@@ -3237,6 +3268,58 @@
    "expected": {
     "state": "dismissed",
     "by": 2
+   }
+  },
+  {
+   "name": "sent before the start time, received after: ts (relay time) decides -> closed (old rule)",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "ts": 1796824800000,
+     "receivedTs": 1796832000000
+    },
+    {
+     "kind": "text",
+     "body": "한 줄 더",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "ts": 1796824800005,
+     "receivedTs": 1796832000005
+    }
+   ],
+   "index": 0,
+   "expected": null
+  },
+  {
+   "name": "sent after the start time, received before (device clock behind): ts decides -> new rule",
+   "entries": [
+    {
+     "kind": "text",
+     "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "ts": 1796832000000,
+     "receivedTs": 1796824800000
+    },
+    {
+     "kind": "text",
+     "body": "한 줄 더",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "ts": 1796832000005,
+     "receivedTs": 1796824800005
+    }
+   ],
+   "index": 0,
+   "expected": {
+    "state": "open"
    }
   }
  ],

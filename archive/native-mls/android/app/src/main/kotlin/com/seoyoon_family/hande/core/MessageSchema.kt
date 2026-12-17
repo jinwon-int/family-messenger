@@ -62,7 +62,15 @@ object MessageSchema {
     const val KIND_UNDECRYPTABLE = "undecryptable"
 
     /**
-     * `messages.received_at`(REAL, epoch **초** — `MessageDb` 가 `System.currentTimeMillis() / 1000.0` 으로 적는다) → epoch 밀리초(반올림).
+     * 저장할 글 시각(epoch 밀리초) — 공유 벡터 `messageTime`(#1110): 릴레이 기록 시각 `createdAt`(Unix **초**)이 있으면(> 0) 그것,
+     * 없으면(0 이하) 받은 시각 [receivedAtMs]. 웹 `status-v1.js` `messageTimeMs` · iOS `RoomSyncEngine.messageTime` 과 같은 규칙.
+     * 이 값이 `messages.received_at` 에 들어가므로 §9.5 · §10 시작 시점과 오래된 질문 판정이 세 앱에서 같은 시각을 본다.
+     */
+    fun messageTimeMs(createdAt: Long, receivedAtMs: Long): Long = if (createdAt > 0) createdAt * 1000L else receivedAtMs
+
+    /**
+     * `messages.received_at`(REAL, epoch **초** — 글 시각: 동기화한 글은 릴레이 기록 시각([messageTimeMs], #1110 — 그 전에 저장된 행은
+     * 이 기기가 받은 시각), 내 글은 보낸 순간) → epoch 밀리초(반올림). 열 이름은 처음 뜻을 남겨 둔다(iOS `MessageRecord.receivedAt` 과 같다).
      * 값이 없거나 0 이하·유한하지 않으면 「모름」(null) — 시각을 모르는 글은 agent-choices §9 로 본다(§9.5, #1009).
      */
     fun receivedAtMs(seconds: Double?): Long? =
