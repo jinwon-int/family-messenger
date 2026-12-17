@@ -2020,7 +2020,7 @@ extension SwipeReplyTrace {
 }
 #endif
 
-/// 디자인 2차 2d: 보내는 중인 첨부의 자리 그림 — 200×150(말풍선 모양은 바깥 BubbleShape 18/6), 어두운 두 색 그라데이션 면(낮불은 종이 면),
+/// 디자인 2차 2d: 보내는 중인 첨부의 자리 그림 — 200×150(말풍선 모양은 바깥 BubbleShape 18/6), 어두운 두 색 그라데이션 면(밝은 바탕 — 낮불 · 볕 — 은 흰 면),
 /// 아래 덮개에 「사진·파일 보내는 중」 13 + 진행선 3px. 진행률 값이 없으므로 선은 45% 토막이 오가는 부정형(reduce motion·낮불은 고정).
 struct OutgoingAttachmentPlaceholder: View {
     @Environment(\.hande) private var p
@@ -2028,7 +2028,7 @@ struct OutgoingAttachmentPlaceholder: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            if p.isDay {
+            if p.isLight {
                 p.surface
             } else {
                 LinearGradient(colors: [Color(hande: 0x3A2A22), Color(hande: 0x2A2230)], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -2040,7 +2040,7 @@ struct OutgoingAttachmentPlaceholder: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(LinearGradient(colors: [p.bgTop.opacity(0), p.bgTop.opacity(p.isDay ? 0 : 0.85)], startPoint: .top, endPoint: .bottom))
+            .background(LinearGradient(colors: [p.bgTop.opacity(0), p.bgTop.opacity(p.isLight ? 0 : 0.85)], startPoint: .top, endPoint: .bottom))
         }
         .frame(width: Self.size.width, height: Self.size.height)
         .accessibilityElement(children: .ignore)
