@@ -692,6 +692,8 @@ fn run_rounds(
         }
         let mut round_unreachable: Option<BotError> = None;
         let mut fatal: Option<BotError> = None;
+        // #1115: rooms another member closed this round (410 `room_closed`).
+        let mut closed: Vec<String> = Vec::new();
         // #755: while a relay watch covered the wait that just ended, read
         // only the rooms it named, rooms it does not carry and rooms with
         // work of their own; otherwise every room, as before (`watch.rs`).
@@ -720,6 +722,17 @@ fn run_rounds(
                     // #755: this room was not read; try again next round.
                     watch.force_full();
                 }
+                // #1115: another member closed this room (`room close`, #389),
+                // so the relay answers 410 `room_closed` on every path from now
+                // on. A steward forgets it exactly as the closer does and keeps
+                // the session — its other rooms (an archive bot: every room it
+                // archives) must not stop and restart with it. Without a
+                // steward (the single-room session) there is nothing else to
+                // keep: that still ends the session, as before.
+                Err(BotError::Api { status: 410, code }) if code == "room_closed" && steward.is_some() => {
+                    closed.push(state.room.clone());
+                    continue;
+                }
                 // #392: the relay is restarting or briefly unreachable, and
                 // nothing of this room moved (the page read itself failed).
                 // Waiting it out keeps the session — and an agent turn in
@@ -746,6 +759,9 @@ fn run_rounds(
             if state.dirty {
                 flush(ctx, state)?;
             }
+        }
+        if let Some(steward) = steward {
+            forget_closed_rooms(&steward.rooms_dir, ctx.own, rooms, &closed);
         }
         if let Some(err) = fatal {
             if let Some(h) = health.as_mut() {
@@ -2665,6 +2681,41 @@ pub struct Steward {
 fn room_state_path(dir: &Path, room: &str) -> PathBuf { dir.join(format!("{room}.state")) }
 fn room_mode_path(dir: &Path, room: &str) -> PathBuf { dir.join(format!("{room}.mode")) }
 
+/// #389 · #1115: forget a room on this bot — the files `room close` removes
+/// (state, mode, refusal marker, `.state.tmp`). A file that is already gone is
+/// fine; any other removal failure is an error.
+fn forget_room_files(dir: &Path, room: &str) -> Result<(), BotError> {
+    let state_path = room_state_path(dir, room);
+    for path in [refused_marker_path(&state_path), room_mode_path(dir, room),
+                 state_path.with_extension("state.tmp"), state_path] {
+        match std::fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return Err(BotError::Local("room file remove")),
+        }
+    }
+    Ok(())
+}
+
+/// #1115: drop the rooms another member closed (410 `room_closed`) from this
+/// steward: forget their files and take them out of the session, once each.
+/// A file that cannot be removed is reported, not fatal — the room still
+/// leaves this session, and a restart meets the 410 again and retries.
+fn forget_closed_rooms(dir: &Path, own: &str, rooms: &mut Vec<RoomState>, closed: &[String]) {
+    if closed.is_empty() {
+        return;
+    }
+    for room in closed {
+        match forget_room_files(dir, room) {
+            Ok(()) => emit(&serde_json::json!({ "event": "room_closed_forgotten", "room": room, "device": own })),
+            Err(err) => emit(&serde_json::json!({
+                "event": "room_closed_forget_failed", "room": room, "device": own, "error": err.to_string(),
+            })),
+        }
+    }
+    rooms.retain(|r| !closed.contains(&r.room));
+}
+
 fn read_mode(dir: &Path, room: &str) -> Mode {
     std::fs::read_to_string(room_mode_path(dir, room)).ok().and_then(|s| Mode::parse(&s)).unwrap_or(Mode::Silent)
 }
@@ -2954,15 +3005,7 @@ impl Steward {
                         Err(err) => return Err(err),
                     }
                 };
-                let state_path = room_state_path(&self.rooms_dir, &cmd.room);
-                for path in [refused_marker_path(&state_path), room_mode_path(&self.rooms_dir, &cmd.room),
-                             state_path.with_extension("state.tmp"), state_path] {
-                    match std::fs::remove_file(&path) {
-                        Ok(()) => {}
-                        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-                        Err(_) => return Err(BotError::Local("room file remove")),
-                    }
-                }
+                forget_room_files(&self.rooms_dir, &cmd.room)?;
                 rooms.remove(i);
                 Ok(serde_json::json!({ "op": "close", "room": cmd.room, "relay": relay }))
             }
@@ -4282,6 +4325,57 @@ for line in sys.stdin:
         assert_eq!(v["access"]["last_403"]["code"], "device_not_allowed", "{v}");
         assert_eq!(v["relay"]["state"], "up", "a 403 is an answer, not an outage: {v}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// #1115 through `run_loop` (steward): another member closed `gone` (`room
+    /// close`, so every path answers 410 `room_closed`). The steward forgets
+    /// that room — the files `room close` removes, nothing else — and keeps
+    /// reading `family`; only the deadline ends the session, not the 410.
+    #[test]
+    fn steward_forgets_a_room_another_member_closed_and_keeps_the_others() {
+        let dir = temp_dir("room-closed");
+        let forgotten = ["gone.state", "gone.mode", "gone.state.refused", "gone.state.tmp"];
+        for f in forgotten {
+            std::fs::write(dir.join(f), b"x").expect("seed room file");
+        }
+        std::fs::write(dir.join("gone.wake"), b"call words").expect("seed wake file");
+        let page = r#"{"epoch":2,"revision":1,"events":[],"first_seq":5}"#.to_string();
+        let (base, server) = canned_relay_with_status(vec![
+            (410, r#"{"error":"room_closed"}"#.into()), // round 1: gone
+            (200, page.clone()),                         // round 1: family
+            (200, page),                                 // round 2: family only
+        ]);
+        let client = Client::with_access(&base, api::Access::None);
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
+        let steward = Steward { device: "bot-1".into(), rooms_dir: dir.clone(), identity_file: dir.join("identity.json"), multi_agent: false };
+        let mut rooms = vec![joined_room_at("gone", 4, Some(dir.join("gone.state"))), joined_room("family", 4)];
+        let err = run_loop(&ctx, &mut rooms, &mut None, Some(Instant::now() + Duration::from_millis(2500)), Some(&steward))
+            .expect_err("only the deadline ends the loop");
+        assert!(err.to_string().contains("deadline"), "a 410 room_closed is not fatal for a steward: {err}");
+        let seen = server.join().expect("server thread");
+        assert_eq!(seen.len(), 3, "gone read once, family every round: {seen:?}");
+        assert!(seen[0].contains("gone"), "{}", seen[0]);
+        assert!(seen[1].contains("family") && seen[2].contains("family"), "{seen:?}");
+        assert_eq!(rooms.iter().map(|r| r.room.as_str()).collect::<Vec<_>>(), vec!["family"], "gone left the session");
+        for f in forgotten {
+            assert!(!dir.join(f).exists(), "{f} removed as `room close` would");
+        }
+        assert!(dir.join("gone.wake").exists(), "files `room close` keeps are kept");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// #1115: the single-room session (no steward) has no other room to keep
+    /// alive, so a 410 `room_closed` still ends it, as before.
+    #[test]
+    fn single_room_session_still_ends_on_room_closed() {
+        let (base, server) = canned_relay_with_status(vec![(410, r#"{"error":"room_closed"}"#.into())]);
+        let client = Client::with_access(&base, api::Access::None);
+        let ctx = Ctx { client: &client, own: "bot-1", typing: None, archive: None };
+        let mut rooms = vec![joined_room("family", 4)];
+        let err = run_loop(&ctx, &mut rooms, &mut None, Some(Instant::now() + Duration::from_secs(5)), None)
+            .expect_err("a 410 ends a single-room session");
+        assert_eq!(api::error_code(&err), Some("room_closed"), "{err}");
+        server.join().expect("server thread");
     }
 
     /// #703 through `run_loop`: notices a sender (alert feeder) writes on the
