@@ -42,6 +42,10 @@ final class HandeThemeTests: XCTestCase {
         XCTAssertTrue(Strings.themeModeHint(.auto).contains("볕"))
         XCTAssertFalse(HandePalette.night.isLight)
         XCTAssertTrue(HandePalette.day.isLight)
+        // 대화 목록 머리 hande 워드마크: 볕 종이 바탕에서 크림이면 묻힌다(오너 2026-12-17) — 밝은 바탕은 먹, 밤만 크림.
+        XCTAssertEqual(sun.wordmarkColor, sun.ink)
+        XCTAssertEqual(HandePalette.day.wordmarkColor, HandePalette.day.ink)
+        XCTAssertEqual(HandePalette.night.wordmarkColor, OpeningArt.wordmark)
     }
 
     func testDayThemeIsFlatAndHighContrast() {

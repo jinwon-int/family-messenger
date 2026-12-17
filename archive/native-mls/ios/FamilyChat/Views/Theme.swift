@@ -138,6 +138,8 @@ struct HandePalette: Equatable {
     var warnLineWidth: CGFloat { isDay ? 2 : 1.5 }
     /// 표시된 지문 행 면 = v2 `--accent-soft`.
     var tickedRowFill: Color { accentSoft }
+    /// hande 워드마크 색(v2 `--on-head`): 밤 크림(오프닝과 같은 색) · 밝은 바탕(낮불 · 볕)은 먹. 볕은 종이 바탕이라 크림이면 묻힌다.
+    var wordmarkColor: Color { isLight ? ink : OpeningArt.wordmark }
 
     enum ButtonKind: CaseIterable { case primary, secondary, danger, cream }
 
@@ -451,7 +453,7 @@ struct LogIcon: View {
     }
 }
 
-/// hande 워드마크(오프닝·대화 목록 머리 공용): Questrial 윤곽(HandeWordmarkArt) · 크림색(낮불은 먹) · 은은한 불빛 번짐.
+/// hande 워드마크(오프닝·대화 목록 머리 공용): Questrial 윤곽(HandeWordmarkArt) · 크림색(낮불 · 볕은 먹 — `wordmarkColor`) · 은은한 불빛 번짐.
 /// `size` 는 글자 크기(1em)와 같다 — 높이는 어센더까지 약 0.71em.
 struct HandeWordmark: View {
     var size: CGFloat = 32
@@ -459,7 +461,7 @@ struct HandeWordmark: View {
     var body: some View {
         let scale = size / 1000
         HandeWordmarkShape()
-            .fill(p.isDay ? p.ink : OpeningArt.wordmark)
+            .fill(p.wordmarkColor)
             .frame(width: HandeWordmarkArt.width * scale, height: HandeWordmarkArt.height * scale)
             .shadow(color: p.ember.opacity(0.18 * p.glow), radius: size / 3)
             .accessibilityElement()
