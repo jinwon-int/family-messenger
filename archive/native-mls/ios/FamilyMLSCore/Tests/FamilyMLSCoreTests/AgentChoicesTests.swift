@@ -665,6 +665,22 @@ final class AgentChoicesTests: XCTestCase {
         XCTAssertEqual(AgentChoices.openTurn([rec(1, "fleet-bot", alert)], roster: roster, myDevice: me, serviceActors: ["fleet"])?.seq, 1)
     }
 
+    /// #1047 B-3: 보내는 중이거나 전송에 실패한 내 답(음수 seq — 아직 저장되지 않음)은 답이 아니다(§2 「아직 안 올라간(보내는 중)
+    /// 내 글은 건너뛴다」). 방 목록은 보내는 글까지 넘기고 방 화면은 저장된 글만 넘겨, 실패한 답 하나로 목록의 「답변 필요」만 사라졌다 —
+    /// Core 가 직접 건너뛴다.
+    func testSendingOrFailedOwnAnswerDoesNotCloseTheTurn() {
+        let sending = rec(-1_000, me, "1", at: AgentChoices.stickySince.addingTimeInterval(10))
+        let records = [rec(1, me, "어떻게 할까"), rec(2, bot, choices), sending]
+        XCTAssertEqual(AgentChoices.openTurns(records, roster: roster, myDevice: me).map(\.turn.seq), [2],
+                       "the answer is not stored yet")
+        XCTAssertEqual(AgentChoices.openTurn(records, roster: roster, myDevice: me)?.seq, 2)
+        XCTAssertEqual(AgentChoices.cards(records, roster: roster, myDevice: me)[2]?.state, .open)
+        // 저장되면(릴레이 seq) 그때 답이 된다.
+        let stored = [rec(1, me, "어떻게 할까"), rec(2, bot, choices), rec(3, me, "1")]
+        XCTAssertEqual(AgentChoices.openTurns(stored, roster: roster, myDevice: me).map(\.turn.seq), [])
+        XCTAssertNotEqual(AgentChoices.cards(stored, roster: roster, myDevice: me)[2]?.state, .open)
+    }
+
     func testRoomAnswerIgnoresUndecryptableTail() {
         // 복호화 실패 줄은 「저장된 메시지」가 아니다(§2) — 그 뒤에 와도 카드는 열린 채다.
         let records = [rec(1, bot, choices), rec(2, other, "", kind: .undecryptable)]
