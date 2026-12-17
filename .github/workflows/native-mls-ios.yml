@@ -1,6 +1,6 @@
 name: Native MLS track — iOS host
 # 독자 E2EE 트랙의 세 번째 호스트(iOS) 스파이크 (#271 §11·§12-A). 예산: host 게이트 1 job ≤15분, 격리 릴레이 스모크(Linux) ≤20분,
-# macOS 빌드 2 job — 본 시험 ≤25분 · A11y 순회 시간 측정 ≤20분(#1047 B-8, 오너 결정 2026-12-14로 측정 클래스 분리).
+# macOS 빌드 2 job — 본 시험 ≤25분 · A11y 순회 시간 측정 ≤30분(#1047 B-8, 오너 결정 2026-12-14로 측정 클래스 분리, #1121에서 20→30분).
 # 결정 E 규칙 2(예산 명시). main 필수 체크가 아니므로 워크플로 수준 paths 필터를 쓴다. 운영 서버·실계정 무관.
 on:
   workflow_dispatch:
@@ -165,6 +165,8 @@ jobs:
     # #1047 B-8: 접근성 순회 시간 측정(A11yTraversalUITests 5개, 느린 러너에서 약 5~8분)을 따로 돌린다. 한 job에 몰아
     # 돌릴 때 평소 21.6~23.4분(예산의 86~94%)이었고, 2026-12-14 #1052는 테스트가 전부 통과했는데도 26분 10초로 잘렸다.
     # main 줄은 이름 · 예산이 예전 그대로이고 그 클래스만 빼고 돌린다.
+    # #1121: A11y 줄은 평소 14~19분이 걸려 20분 상한에 붙어 있었다 — 「120행 전체」 순회(3,496개 요소)가 23~93초로 흔들려
+    # 변경과 무관한 거짓 실패가 났다(PR #1117). 상한을 30분으로 둔다. 값은 `simulator_test_seconds(a11y)` · `[a11y]` 줄로 계속 본다.
     name: ${{ matrix.suite == 'main' && 'xcframework + Swift bindings + simulator XCTest' || 'simulator XCTest — A11y traversal timing' }}
     runs-on: macos-latest
     timeout-minutes: ${{ matrix.timeout }}
@@ -176,7 +178,7 @@ jobs:
             timeout: 25
             tests: "-skip-testing:FamilyChatUITests/A11yTraversalUITests"
           - suite: a11y
-            timeout: 20
+            timeout: 30
             tests: "-only-testing:FamilyChatUITests/A11yTraversalUITests"
     steps:
       - uses: actions/checkout@v4

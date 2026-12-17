@@ -9,6 +9,9 @@ import XCTest
 /// 수정안(#927 A: 문단 블록 합치기 · C: 글마다 평문 라벨 · E2: 최근 30행 · E3: 화면에 걸친 행만)은 같은 조건의 이 숫자로 비교한다. XCUITest 스냅숏은 보조 기술의 「스캐너 요소」
 /// 요청과 같은 경로는 아니므로 절대값이 아니라 수정 전후의 상대 비교에 쓴다.
 final class A11yTraversalUITests: XCTestCase {
+    /// #1121: 120행 하네스의 첫 UI 질의가 느린 러너에서 30초를 넘겨 시작 대기에서 거짓 실패가 났다(PR #1117) — 60초.
+    static let launchWait: TimeInterval = 60
+
     override func setUp() {
         continueAfterFailure = true
     }
@@ -19,7 +22,7 @@ final class A11yTraversalUITests: XCTestCase {
         app.launchArguments = ["-swipeReplyHarness", "-swipeReplyRows", String(rows), "-swipeReplyAgent", "-swipeReplyLinks"]
             + (window.map { ["-swipeReplyA11y", $0] } ?? [])
         app.launch()
-        XCTAssertTrue(app.staticTexts["harness-replied"].waitForExistence(timeout: 30), "harness did not appear")
+        XCTAssertTrue(app.staticTexts["harness-replied"].waitForExistence(timeout: Self.launchWait), "harness did not appear")
         // 화면 보고(`onScrollVisibilityChange`)는 첫 배치 뒤에 온다 — 자리를 잡은 뒤에 잰다(세 방식 모두 같은 대기).
         Thread.sleep(forTimeInterval: 2)
         let tag = window ?? "all"
@@ -71,7 +74,7 @@ final class A11yTraversalUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-swipeReplyHarness", "-swipeReplyRows", String(rows), "-swipeReplyA11y", "onscreen"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["harness-replied"].waitForExistence(timeout: 30), "harness did not appear")
+        XCTAssertTrue(app.staticTexts["harness-replied"].waitForExistence(timeout: Self.launchWait), "harness did not appear")
         XCTAssertTrue(row(app, rows).waitForExistence(timeout: 5), "the newest row must be in the tree on entry")
         Thread.sleep(forTimeInterval: 2)
         // 기록: 진입 때 트리에 있는 행(화면 보고가 처음 보이는 행에도 오는지 — 기본값 8행 밖의 행이 섞여 있으면 온다).
