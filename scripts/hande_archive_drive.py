@@ -6,11 +6,14 @@ RUNBOOK ND-4334). The archive bot writes one HPKE-sealed line per message to
 ``<archive-dir>/chat/<room>/<YYYY-MM-DD>.jsonl`` (``archive/native-mls/bot/ARCHIVE.md``); the lines
 cannot be read without the owner's secret key, which is on neither host. Each run:
 
-1. ``rclone copy <source> <dest>`` — adds and updates only, never deletes (today's day file grows
-   during the day, so it is copied again the next run). ``<source>`` is an rclone path; from dungae
-   the archive host is read over sftp, e.g. ``--source :sftp:/var/lib/hande-archive/chat`` with
-   ``--rclone-arg=--sftp-ssh=ssh seoseo`` (no temp copy, like the file box sync).
-2. ``rclone check --one-way --size-only <source> <dest>`` — everything at the source is in Drive.
+1. ``rclone copy <source> <dest>`` — adds and updates only, never deletes. ``<source>`` is an rclone
+   path; from dungae the archive host is read over sftp, e.g. ``--source :sftp:/var/lib/hande-archive/chat``
+   with ``--rclone-arg=--sftp-ssh=ssh seoseo`` (no temp copy, like the file box sync). Today's (KST)
+   day files are left out (``--exclude <today>.jsonl``, #1126): the archive bot appends to them as
+   messages arrive, and a file that grows while rclone uploads it fails the run. A day file goes up
+   complete the morning after its day; ``--include-today`` restores the old behaviour.
+2. ``rclone check --one-way --size-only <source> <dest>`` — everything at the source (today's files
+   left out the same way) is in Drive.
 3. Only when 1 and 2 both passed: ``rclone delete --min-age <keep-days>d <dest>`` then
    ``rclone rmdirs --leave-root <dest>`` — owner decision 2026-12-16: keep two years (730 days).
    ``--min-age`` reads the Drive modification time, which ``rclone copy`` carries over from the
@@ -45,13 +48,19 @@ STEP_TIMEOUT = {'copy': 3 * 3600, 'check': 3600, 'delete': 1800, 'rmdirs': 1800}
 CODE = 'archive_drive_failed'
 
 
-def plan(args):
-    """The rclone commands of one run, in order: (step, argv)."""
+def plan(args, today=None):
+    """The rclone commands of one run, in order: (step, argv).
+
+    ``today`` is the run's KST day (``YYYY-MM-DD``). Unless ``--include-today`` is given, its day
+    files are left out of copy and check (#1126): the archive bot appends to them while rclone
+    reads, and a file that grows during the upload fails the run. They go up complete the next run.
+    """
     rclone = [args.rclone]
     extra = list(args.rclone_arg)
+    skip = [] if args.include_today or not today else ['--exclude', '%s.jsonl' % today]
     return [
-        ('copy', rclone + ['copy', args.source, args.dest] + extra),
-        ('check', rclone + ['check', '--one-way', '--size-only', args.source, args.dest] + extra),
+        ('copy', rclone + ['copy', args.source, args.dest] + skip + extra),
+        ('check', rclone + ['check', '--one-way', '--size-only', args.source, args.dest] + skip + extra),
         ('delete', rclone + ['delete', '--min-age', '%dd' % args.keep_days, args.dest] + extra),
         ('rmdirs', rclone + ['rmdirs', '--leave-root', args.dest] + extra),
     ]
@@ -67,10 +76,10 @@ def default_runner(argv, timeout):
         return 127
 
 
-def run(args, runner):
+def run(args, runner, today=None):
     """Runs the plan; deletion only after copy and check passed. Returns {step: rc or None}."""
     results = {}
-    for step, argv in plan(args):
+    for step, argv in plan(args, today):
         if step in ('delete', 'rmdirs') and (results.get('copy') != 0 or results.get('check') != 0):
             results[step] = None
             continue
@@ -122,6 +131,8 @@ def parse_args(argv):
     p.add_argument('--history', help='append one tsv line per run here')
     p.add_argument('--spool', help='push spool directory for the failure alert')
     p.add_argument('--node', default='dungae')
+    p.add_argument('--include-today', action='store_true',
+                   help="also copy and check today's (KST) day files, which may still grow during the run (#1126)")
     args = p.parse_args(argv)
     if not DEST_RE.match(args.dest) or '..' in args.dest.split(':', 1)[1].split('/'):
         p.error('--dest must be a folder inside a remote (remote:folder), never a remote root')
@@ -137,7 +148,7 @@ def parse_args(argv):
 def main(argv=None, runner=default_runner, clock=lambda: datetime.datetime.now(KST)):
     args = parse_args(sys.argv[1:] if argv is None else argv)
     start = clock()
-    results = run(args, runner)
+    results = run(args, runner, start.astimezone(KST).strftime('%Y-%m-%d'))
     end = clock()
     failed = failed_steps(results) != []
     code = 1 if failed else 0
