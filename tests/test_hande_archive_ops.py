@@ -180,6 +180,10 @@ class DriveTest(unittest.TestCase):
         self.assertEqual(fake.calls[2][2:5], ['--min-age', '730d', 'gdrive-own:일/한데기록'])
         self.assertIn('--one-way', fake.calls[1])
         self.assertTrue(all(c[-1] == '--sftp-ssh=ssh seoseo' for c in fake.calls))
+        # #1126: today's growing day files stay out of copy and check, not out of the 2-year delete.
+        for call in fake.calls[:2]:
+            self.assertEqual(call[-3:-1], ['--exclude', '2026-12-17.jsonl'])
+        self.assertTrue(all('--exclude' not in c for c in fake.calls[2:]))
         self.assertIn('copy_rc=0\tcheck_rc=0\tdelete_rc=0\trmdirs_rc=0', self.history.read_text())
         self.assertEqual(list(self.spool.iterdir()), [])
 
@@ -197,6 +201,19 @@ class DriveTest(unittest.TestCase):
         self.assertIn('2년 정리는 건너뜀', records[0]['text'])
         self.assertNotIn('gdrive-own', records[0]['text'], 'no remote names in the owner line')
         self.assertEqual(records[0]['dedup'], 'hande-archive-drive:archive_drive_failed:20261217')
+
+    def test_today_is_the_kst_day_of_the_run_start(self):
+        # 21:00 UTC on 12-17 is 06:00 KST on 12-18: the KST day decides which files still grow.
+        fake = FakeRclone()
+        clock = lambda: datetime.datetime(2026, 12, 17, 21, 0, tzinfo=datetime.timezone.utc)  # noqa: E731
+        quiet(drive.main, [*self.BASE], runner=fake, clock=clock)
+        self.assertEqual(fake.calls[0][-3:-1], ['--exclude', '2026-12-18.jsonl'])
+
+    def test_include_today_keeps_the_old_behaviour(self):
+        fake = FakeRclone()
+        code, _ = self.drive(fake, '--include-today')
+        self.assertEqual(code, 0)
+        self.assertTrue(all('--exclude' not in c for c in fake.calls))
 
     def test_a_failed_delete_is_reported(self):
         code, summary = self.drive(FakeRclone({'delete': 1}))

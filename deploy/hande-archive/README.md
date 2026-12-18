@@ -84,6 +84,9 @@
 - **로컬 대화 정리**: 파일 이름의 KST 날짜 기준, `--chat-keep-days` 는 0(끔) 또는 730 이상만.
 - **Drive 정리**: `copy` 와 `check --one-way --size-only` 가 둘 다 0 이어야만 `delete --min-age <N>d` · `rmdirs --leave-root`.
   `--dest` 가 remote 최상위(`gdrive-own:`·`gdrive-own:/`)면 거부, `--keep-days` 30 미만 거부. 알림 글에는 remote 이름·경로를 넣지 않는다.
+- **오늘 파일 제외**(#1126): `copy`·`check` 는 실행 시작 시각의 KST 날짜 파일(`<오늘>.jsonl`)을 뺀다. 보관 봇이 그 파일에
+  계속 덧붙여서, 올리는 도중에 커지면 실행이 실패하기 때문이다. 그 날 파일은 다음 날 아침 실행에서 다 찬 채로 올라간다.
+  예전처럼 오늘 파일까지 올리려면 `--include-today`.
 - **감시**: 본문·첨부 내용은 읽지 않는다. 릴레이 DB 는 `mode=ro` 로만 열고, 방 id·나이·횟수만 알림에 쓴다.
   `journal` 의 `archive_failed` 는 개수만 센다.
 
