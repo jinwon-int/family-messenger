@@ -18,7 +18,7 @@ import java.io.File
  * [undecryptable] = 복호화·검증 실패 행(본문은 자리 표시 글) — 복사·공유·답장 대상이 아니다(`MessageCopy`).
  * [receivedAtMs] = 글 시각(epoch 밀리초 — `messages.received_at` 초 값을 밀리초로), 모르면 null. 동기화한 글은 릴레이 기록 시각
  * (`MessageSchema.messageTimeMs`, #1110 — 그 전에 저장된 행은 이 기기가 받은 시각), 내 글은 보낸 순간. 이름은 처음 뜻을 남겨 둔다.
- * 화면에 시각을 그리지는 않는다 — agent-choices §9.5 · §10 시작 시점과 오래된 질문 판정(`AgentChoices.STICKY_SINCE_MS` 등)에만 쓴다(#1009).
+ * agent-choices §9.5 · §10 시작 시점과 오래된 질문 판정(`AgentChoices.STICKY_SINCE_MS` 등, #1009), 말풍선 시각 · 날짜 구분선(`TimelineStamps`, #1128)에 쓴다.
  */
 data class MessageUi(
     val seq: Long, val sender: String, val text: String, val mine: Boolean, val attachment: Boolean = false, val undecryptable: Boolean = false,

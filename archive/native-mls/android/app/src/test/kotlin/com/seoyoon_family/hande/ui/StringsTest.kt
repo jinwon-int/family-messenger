@@ -7,6 +7,9 @@ import com.seoyoon_family.hande.core.HardwareKeys
 import com.seoyoon_family.hande.core.NicknameSync
 import com.seoyoon_family.hande.core.Nicknames
 import com.seoyoon_family.hande.core.RoomBoard
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -222,5 +225,33 @@ class StringsTest {
             Strings.rechooseDialogBody("mother"),
         )
         assertFalse(Strings.rechooseUnavailable.contains("\n"))
+    }
+
+    // #1128: 말풍선 시각 · 날짜 구분선 · 보고서 머리 — iOS `Strings.messageTime`(ko_KR `a h:mm`) · `Strings.dayLabel` 과 같은 말.
+    @Test fun messageTimeIsKoreanTwelveHour() {
+        val seoul = ZoneId.of("Asia/Seoul")
+        fun at(h: Int, m: Int) = LocalDateTime.of(2026, 10, 18, h, m).atZone(seoul).toInstant().toEpochMilli()
+        assertEquals("오후 3:58", Strings.messageTime(at(15, 58), seoul))
+        assertEquals("오전 9:05", Strings.messageTime(at(9, 5), seoul))
+        assertEquals("오전 12:00", Strings.messageTime(at(0, 0), seoul), "0시는 오전 12시")
+        assertEquals("오후 12:30", Strings.messageTime(at(12, 30), seoul), "12시는 오후 12시")
+        assertEquals("오후 11:59", Strings.messageTime(at(23, 59), seoul))
+        assertEquals("오전 6:58", Strings.messageTime(at(15, 58), ZoneId.of("UTC")), "기기 시간대를 따른다")
+    }
+
+    @Test fun dayLabelTodayYesterdayWeekdayAndYear() {
+        val today = LocalDate.of(2026, 10, 18) // 일요일
+        assertEquals("오늘", Strings.dayLabel(today, today))
+        assertEquals("어제", Strings.dayLabel(today.minusDays(1), today))
+        assertEquals("10월 15일 목요일", Strings.dayLabel(today.minusDays(3), today))
+        assertEquals("10월 18일 일요일", Strings.dayLabel(today, LocalDate.of(2026, 12, 18)))
+        assertEquals("2025년 9월 13일 토요일", Strings.dayLabel(today.minusDays(400), today), "다른 해는 연도까지")
+        assertEquals("1월 1일 금요일", Strings.dayLabel(LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 3)))
+        assertEquals("2026년 12월 31일 목요일", Strings.dayLabel(LocalDate.of(2026, 12, 31), LocalDate.of(2027, 1, 2)))
+    }
+
+    @Test fun reportHeadAddsTheTimeWhenKnown() {
+        assertEquals("보고서 · 오후 3:05", Strings.reportHead("오후 3:05"))
+        assertEquals("보고서", Strings.reportHead(null))
     }
 }

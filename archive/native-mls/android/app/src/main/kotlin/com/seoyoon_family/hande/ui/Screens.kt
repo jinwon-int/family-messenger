@@ -233,6 +233,7 @@ import com.seoyoon_family.hande.core.ServerDiscovery
 import com.seoyoon_family.hande.core.Settings
 import com.seoyoon_family.hande.core.TextLinks
 import com.seoyoon_family.hande.core.ThumbnailSizing
+import com.seoyoon_family.hande.core.TimelineStamps
 import com.seoyoon_family.hande.core.TwoPane
 import com.seoyoon_family.hande.ui.theme.CampfireBackground
 import com.seoyoon_family.hande.ui.theme.Chevron
@@ -269,6 +270,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
 
@@ -1786,6 +1789,9 @@ fun RoomScreen(
     // 허락 카드(#1058, 웹 `approvalStatesOf`): 에이전트의 `⚠️ 승인 필요 #n` 글 자리에 말풍선 대신 카드(open/answered/allowed/denied/closed).
     // 열린 요청은 위 `openTurns` 에도 든다(§7.2 — 방 목록 「답변 필요」·도크).
     val approvalStates = remember(room.messages) { AgentApproval.states(room.messages) }
+    // #1128(iOS `TimelineStamps` #405): 말풍선 시각(같은 기기 · 같은 분 묶음의 마지막 글에만) · 날짜 구분선(날짜가 바뀌는 글 위). 글 번호와 같은 순서.
+    val zone = remember { ZoneId.systemDefault() }
+    val stamps = remember(room.messages, zone) { TimelineStamps.compute(room.messages, zone) }
     // 꺼진 자리에는 「내 차례」가 없다(목록 「답변 필요」와 같다) — 도크·직접 답변 카드가 쓴다.
     val dockTurns = if (halted != null) emptyList<AgentChoicesMulti.OpenTurn>() else openTurns
     // 도크: 차례 글(항목)이 타임라인 보이는 칸 밖인 차례만 줄로 쌓는다. 아직 배치 전(보이는 항목 없음)이면 숨긴다.
@@ -2118,6 +2124,11 @@ fun RoomScreen(
                     val thumb = if (m.attachment && onAttachmentPreview != null && onOpenAttachment != null) {
                         ThumbSource("${room.room}/${m.seq}", preview = { onAttachmentPreview(m.seq) }, open = { onOpenAttachment(m.seq) })
                     } else null
+                    val stamp = stamps.getOrNull(i)
+                    val time = if (stamp?.showTime == true) m.receivedAtMs?.let { Strings.messageTime(it, zone) } else null
+                    // #1128: 날짜 구분선은 그날 첫 글 항목 안 위쪽에 — 따로 항목을 두면 항목 번호가 글 번호와 어긋난다(도크 · 알림 이동).
+                    Column(Modifier.fillMaxWidth()) {
+                    stamp?.day?.let { day -> DayDivider(Strings.dayLabel(day, LocalDate.now(zone))) }
                     // #833 선택 모드: 키로 고른 말풍선 행에 점선 테두리(자리를 차지하지 않게 바깥에 그린다).
                     Box(Modifier.keySelectionOutline(selectingByKey && keyCursor == m.seq, colors.focus)) {
                     // #880: 말풍선을 왼쪽으로 밀면 답장(선택지 카드는 밀리지 않는다).
@@ -2129,6 +2140,7 @@ fun RoomScreen(
                                 onReply = if (hasComposer) ({ startReply(m) }) else null,
                                 onSelectCopy = { text -> selectCopyText = text },
                                 hideAsk = ask != null,
+                                time = time,
                             ) { id -> onAlertRef(i, id) }
                         }
                     }
@@ -2186,6 +2198,7 @@ fun RoomScreen(
                         }
                     } else {
                         row()
+                    }
                     }
                     }
                 }
@@ -2458,6 +2471,8 @@ private fun MessageRow(
     onSelectCopy: ((String) -> Unit)? = null,
     /** 4차 1b(#954 ④): 이 글의 직접 답변 카드가 열려 있다 — 서식 본문의 「직접 답변」 줄은 카드로 옮긴다(복사 글은 그대로). */
     hideAsk: Boolean = false,
+    /** #1128: 이 글에 보일 시각(「오후 3:05」, 묶음의 마지막 글에만 — `TimelineStamps`). null 이면 없다. 말풍선 옆 아래, 보고서 카드는 머리. */
+    time: String? = null,
     // 마지막 자리 유지: 호출부가 끝 람다 `{ id -> … }` 로 넘긴다.
     onAlertRef: ((String) -> Unit)? = null,
 ) {
@@ -2549,11 +2564,14 @@ private fun MessageRow(
             }
         }
         // 서식 글 말풍선은 조금 더 넓게(웹 `.bubble:has(.body.md)` 의 88% 와 같은 값) — 표·코드 블록이 한 열이라도 더 보이게.
-        // 너비 상한·정렬은 바깥 상자(`bubbleSlot`)가 쥔다 — 메뉴가 말풍선 자리(빈 여백 말고)에 붙고, 꾹 누르기도 말풍선 위에서만 받게.
+        // 너비 상한·정렬은 바깥 줄(`bubbleSlot`)이 쥔다 — 메뉴가 말풍선 자리(빈 여백 말고)에 붙고, 꾹 누르기도 말풍선 위에서만 받게.
         // 보고서 카드는 대화 칸 전체 폭(웹 `.bubble.report { width: 100% }`).
+        // #1128: 사진 썸네일 행도 전체 폭(iOS 사진 행 `Spacer(minLength: 0)`) — 썸네일 자리(최대 260dp)가 옆 시각 때문에 줄지 않게.
         val bubbleSlot = Modifier
-            .fillMaxWidth(if (report || fleetReport) 1f else if (markdown != null) 0.88f else 0.82f)
+            .fillMaxWidth(if (report || fleetReport || thumb != null) 1f else if (markdown != null) 0.88f else 0.82f)
             .wrapContentWidth(if (m.mine) Alignment.End else Alignment.Start)
+        // #1128: 말풍선 옆 아래 시각(iOS `bubbleRow` — 내 글은 왼쪽, 남의 글은 오른쪽). 보고서 · 플릿 알림 카드는 전체 폭이라 머리에 둔다.
+        val sideTime = time.takeUnless { report || fleetReport }
         val longPress = if (copyText != null) {
             Modifier.messageLongPress(Strings.messageMenuHint) {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -2568,7 +2586,7 @@ private fun MessageRow(
             .padding(horizontal = 14.dp, vertical = 11.dp)
         val textColor = if (m.mine) colors.onEmber else colors.ink
         val bubble: @Composable () -> Unit = {
-            Box(bubbleSlot) {
+            Box {
                 if (report || fleetReport) {
                     // 플릿 알림 카드: 블록이 없어(`shownReportBlocks` = null) 본문은 평문 `body`(허용 링크 · `#번호` 이동) 그대로, 면·선도 서비스 봇 말풍선의 것.
                     // 접힌 한 줄은 글의 첫 줄(웹 `reportText.split('\n', 1)[0]`).
@@ -2577,6 +2595,7 @@ private fun MessageRow(
                         collapsed = reportCollapsed, onToggle = { reportCollapsed = !reportCollapsed },
                         modifier = Modifier.fillMaxWidth().then(bubbleModifier), textColor = textColor,
                         summarySource = if (fleetReport) reportText.substringBefore('\n') else reportText,
+                        time = time,
                     )
                 } else if (markdown != null) {
                     AgentMarkdownBody(bodyBlocks ?: markdown, bubbleModifier, textColor)
@@ -2598,8 +2617,15 @@ private fun MessageRow(
             }
         }
         // #698 C2: 사진으로 판별된 첨부는 자리 표시 글 대신 썸네일(누르면 같은 뷰어). 사진이 아니거나 받지 못하면 글 그대로.
+        // #1128: 시각은 말풍선 바로 옆(아래 맞춤) — 말풍선은 남은 너비 안에서만 넓어져 긴 글에서도 시각이 밀려나지 않는다.
         if (!askOnly) {
-            if (thumb != null) AttachmentThumbnail(thumb, shape, opening, onAttachment, fallback = bubble) else bubble()
+            Row(bubbleSlot, verticalAlignment = Alignment.Bottom) {
+                if (sideTime != null && m.mine) BubbleTime(sideTime, Modifier.padding(end = 6.dp))
+                Box(Modifier.weight(1f, fill = false)) {
+                    if (thumb != null) AttachmentThumbnail(thumb, shape, opening, onAttachment, fallback = bubble) else bubble()
+                }
+                if (sideTime != null && !m.mine) BubbleTime(sideTime, Modifier.padding(start = 6.dp))
+            }
         }
         // #887 3단계: 답이 쓴 스킬 — 말풍선 아래 칩 줄(서식 글 말풍선과 같은 최대 너비 안에서 여러 줄로 넘어간다).
         // 접은 보고서는 스킬 칩도 숨긴다(웹 `.bubble.report.collapsed .skill-chips`).
@@ -2611,6 +2637,26 @@ private fun MessageRow(
             val target = remember(shown, sites) { sites.target(shown) }
             if (target != null) LinkPreviewCard(target, previews, siteName = remember(target, sites) { sites.siteOf(target)?.name.orEmpty() })
         }
+    }
+}
+
+/** #1128 말풍선 옆 시각(iOS `timeLabel` — caption2 · 보조 글자색 · 줄바꿈 없음). */
+@Composable
+private fun BubbleTime(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier, color = LocalHandeColors.current.inkDim, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+}
+
+/** #1128 날짜 구분선(iOS `DayDivider`): 양쪽 선 + 가운데 날짜(작은 굵은 보조 글자). 접근성에서는 머리글로 읽는다. */
+@Composable
+private fun DayDivider(text: String) {
+    val colors = LocalHandeColors.current
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).height(colors.lineWidth).background(colors.stroke))
+        Text(
+            text, Modifier.padding(horizontal = 10.dp), color = colors.inkDim,
+            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1,
+        )
+        Box(Modifier.weight(1f).height(colors.lineWidth).background(colors.stroke))
     }
 }
 
