@@ -10,6 +10,9 @@ import com.seoyoon_family.hande.core.HardwareKeys
 import com.seoyoon_family.hande.core.NicknameSync
 import com.seoyoon_family.hande.core.Nicknames
 import com.seoyoon_family.hande.core.RoomBoard
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 object Strings {
     // ---- 알림(#904 D): 시스템 알림 영역이라 일반어로 쓴다(iOS `newMessagesBelow` · 알림 설정 문구와 같은 말). ----
@@ -158,6 +161,26 @@ object Strings {
     const val reportCollapse = "접기"
     const val reportExpand = "펼치기"
     fun reportCode(lines: Int) = "코드 ${lines}줄"
+    /** 보고서 카드 머리(#1128): 「보고서 · 오후 3:05」 — 웹 `ui.js reportHead`(「보고서 · 시각」)와 같은 자리. 시각을 모르면 「보고서」만. */
+    fun reportHead(time: String?): String = if (time == null) reportLabel else "$reportLabel · $time"
+
+    // ---- 말풍선 시각 · 날짜 구분선(#1128) — iOS `Strings.messageTime`(ko_KR `a h:mm`) · `Strings.dayLabel` 과 같은 말. 기기 언어와 상관없이 한국어. ----
+    /** 말풍선 시각 「오전 9:05」·「오후 12:30」 — 0시는 「오전 12:…」, 12시는 「오후 12:…」(ko_KR `a h:mm`). */
+    fun messageTime(ms: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+        val t = Instant.ofEpochMilli(ms).atZone(zone)
+        val h = t.hour % 12
+        return "${if (t.hour < 12) "오전" else "오후"} ${if (h == 0) 12 else h}:${t.minute.toString().padStart(2, '0')}"
+    }
+
+    /** 날짜 구분선: 「오늘」 · 「어제」 · 「10월 18일 일요일」 · (다른 해) 「2025년 10월 18일 토요일」. [today] = 지금의 달력 날짜(같은 시간대). */
+    fun dayLabel(day: LocalDate, today: LocalDate): String = when (day) {
+        today -> "오늘"
+        today.minusDays(1) -> "어제"
+        else -> (if (day.year == today.year) "" else "${day.year}년 ") + "${day.monthValue}월 ${day.dayOfMonth}일 ${WEEKDAYS[day.dayOfWeek.value - 1]}"
+    }
+
+    /** `DayOfWeek.value` 1(월) … 7(일). */
+    private val WEEKDAYS = listOf("월요일", "화요일", "수요일", "목요일", "금요일", "토요일", "일요일")
     /** x.com 링크 미리보기 카드(#683 2단계)의 탭 동작 접근성 문구. */
     const val linkPreviewOpen = "링크 열기"
     const val keyCustody = "키 보관"
