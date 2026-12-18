@@ -1,5 +1,5 @@
 // 리디자인 4차-3 결정 1(#954, 방향안 1c): 에이전트의 긴 답 = 보고서 카드. 브라우저 없는 CI 용 — 순수 함수, 가짜 DOM(_fakes.mjs)에
-// 실제 renderShell 로 그린 말풍선(#1047 B-1: bubble() 은 내보내지 않으므로 방 화면째 그린다), 그리고 소스 규칙(CSS · app.js · 머리 버튼)을 본다.
+// 실제 renderShell 로 그린 말풍선과 보고서 머리 · 「공유할 방」 시트(#1047 B-1: bubble() 은 내보내지 않으므로 방 화면째 그린다), 그리고 소스 규칙(CSS · app.js)을 본다.
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -17,21 +17,39 @@ const FLEET = 'fleet-bot';
 const ME = 'owner-web-1a2b3c';
 
 /**
- * 방 하나(timeline = entries, 기본 kind 'text' · 같은 시각)를 새 root 에 그리고 data-key → 말풍선 li 를 찾는 함수를 준다.
+ * 방 하나(timeline = entries, 기본 kind 'text' · 같은 시각)를 새 root 에 그리고 data-key → 말풍선 li 를 찾는 함수를 준다(`.root` 로 root).
+ * roomProps 는 방 화면 props 에 더한다(shareTargets · onShareReport 등).
  * root 는 document 에 붙이지 않는다 — 링크 미리보기는 문서에 붙은 말풍선만 릴레이에 묻는다(watchPreview). 테스트가 네트워크로 나가지 않게.
  */
-function renderBubbles(entries) {
+function renderBubbles(entries, roomProps = {}) {
   const root = dom.document.createElement('div');
   renderShell(root, {
     list: { rooms: [], onSelect() {}, onOpenMenu() {} },
-    room: { roomId: 'r1', name: '방', joined: true, members: [], timeline: entries.map((entry) => ({ kind: 'text', ts: TS, isMe: false, isAgent: false, ...entry })) },
+    room: { roomId: 'r1', name: '방', joined: true, members: [], timeline: entries.map((entry) => ({ kind: 'text', ts: TS, isMe: false, isAgent: false, ...entry })), ...roomProps },
   });
-  return (key) => {
+  const at = (key) => {
     const li = root.querySelector(`li.bubble[data-key="${key}"]`);
     assert.ok(li, `말풍선 ${key} 가 그려진다`);
     return li;
   };
+  at.root = root;
+  return at;
 }
+/**
+ * renderBubbles 와 같되 root 를 document 에 붙인다(테스트가 끝나면 뗀다) — 시트는 문서에 붙어 있어야 닫힐 때 떨어진다(openSheet 의 finish).
+ * 링크 없는 글만 넣는다(위 watchPreview).
+ */
+function renderAttached(t, entries, roomProps) {
+  const at = renderBubbles(entries, roomProps);
+  dom.document.body.append(at.root);
+  t.after(() => at.root.remove());
+  return at;
+}
+const REPORT = '리뷰를 마쳤습니다.\n\n## #947 카메라 촬영 — 리뷰 결과\n본문\n\n```\nconst a = 1;\nconst b = 2;\n```';
+const actionButtons = (li) => li.querySelectorAll('.report-head .report-actions button');
+const shareSheet = (root) => root.querySelector('dialog.share');
+// 노드를 null 과 비교하지 않고 개수로 본다 — 실패 때 assert 가 순환하는 가짜 DOM 트리를 통째로 펼쳐 멈추지 않게.
+const dialogCount = (root) => root.querySelectorAll('dialog').length;
 /** 말풍선의 보고서 갈래 클래스(report · fleet-report · me-report) 중 붙은 것. */
 const flags = (li) => ['report', 'fleet-report', 'me-report'].filter((name) => li.classList.contains(name));
 /** 보고서 머리의 「복사」를 눌렀을 때 클립보드에 쓰인 글. */
@@ -60,23 +78,99 @@ test('문구: 보고서 · 접기 · 펼치기 · 코드 N줄', () => {
   assert.equal(strings.chat.reportShare, '공유');
 });
 
-test('reportHead: 접기 · 복사 옆에 「공유」 — 시스템 공유 시트 없이 늘 보인다(오너 2026-12-07)', () => {
-  const source = readFileSync(new URL('../ui.js', import.meta.url), 'utf8');
-  const start = source.indexOf('function reportHead(');
-  const body = source.slice(start, source.indexOf('\n}\n', start));
-  assert.match(body, /toggle, copyButton\(\(\) => copyText\(text\)\), shareButton\(text\)\)/);
+test('reportHead: 머리 버튼은 접기 · 복사 · 공유 순서 — 「공유」는 시스템 공유 시트가 있든 없든 늘 보인다(오너 2026-12-07)', (t) => {
+  t.after(() => { delete navigator.share; });
+  for (const share of [undefined, () => assert.fail('시스템 공유 시트를 부르지 않는다')]) {
+    if (share) navigator.share = share;
+    const li = renderBubbles([{ key: 'head-buttons', isAgent: true, sender: AGENT, body: REPORT }])('head-buttons');
+    assert.deepEqual(flags(li), ['report']);
+    const buttons = actionButtons(li);
+    assert.deepEqual(buttons.map((button) => button.textContent), [strings.chat.reportCollapse, strings.copy, strings.chat.reportShare]);
+    assert.deepEqual(buttons.map((button) => button.dataset.testid ?? null), ['report-toggle', null, 'report-share']);
+  }
 });
 
-test('공유: 시스템 공유 시트(navigator.share)를 쓰지 않고 「공유할 방」 시트로 방 화면 props 의 onShareReport 를 부른다', () => {
-  const source = readFileSync(new URL('../ui.js', import.meta.url), 'utf8');
-  assert.doesNotMatch(source, /navigator\.share|nav\.share|canShareText|shareText\(/);
-  const start = source.indexOf('function shareButton(');
-  const body = source.slice(start, source.indexOf('\n}\n', start));
-  assert.match(body, /liveProps\.get\(screen\)/);
-  assert.match(body, /openShareSheet\(/);
-  assert.match(body, /props\.onShareReport\(roomId, text\)/);
-  const sheet = source.slice(source.indexOf('export function openShareSheet('));
-  assert.match(sheet.slice(0, sheet.indexOf('\n}\n')), /onclick: \(\) => \{ close\(\); onPick\?\.\(target\.roomId\); \}/);
+test('reportHead: 「접기」는 말풍선을 접고 「펼치기」로 바뀐다 — 다시 그려도 접힌 채', () => {
+  const key = 'head-toggle';
+  const draw = () => renderBubbles([{ key, isAgent: true, sender: AGENT, body: REPORT }])(key);
+  const toggle = (li) => li.querySelector('.report-head [data-testid=report-toggle]');
+  let li = draw();
+  assert.ok(!li.classList.contains('collapsed'));
+  assert.equal(toggle(li).getAttribute('aria-expanded'), 'true');
+  toggle(li).click();
+  assert.ok(li.classList.contains('collapsed'));
+  assert.equal(toggle(li).textContent, strings.chat.reportExpand);
+  assert.equal(toggle(li).getAttribute('aria-expanded'), 'false');
+  // 방을 다시 그려도(새 말풍선) 접힌 채로 그린다.
+  li = draw();
+  assert.ok(li.classList.contains('collapsed'));
+  assert.equal(toggle(li).textContent, strings.chat.reportExpand);
+  assert.equal(toggle(li).getAttribute('aria-expanded'), 'false');
+  // 펼치면 되돌아간다(다음 테스트에 접힌 상태를 남기지 않는다).
+  toggle(li).click();
+  assert.ok(!li.classList.contains('collapsed'));
+  assert.equal(toggle(li).textContent, strings.chat.reportCollapse);
+  assert.equal(toggle(li).getAttribute('aria-expanded'), 'true');
+  assert.ok(!draw().classList.contains('collapsed'));
+});
+
+test('공유: 「공유할 방」 시트에서 고른 방으로 방 화면 props 의 onShareReport(roomId, 본문) — 시스템 공유 시트(navigator.share)는 부르지 않는다', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  navigator.share = () => assert.fail('시스템 공유 시트를 부르지 않는다');
+  t.after(() => { delete navigator.share; });
+  const sent = [];
+  const at = renderAttached(t, [{ key: 'share', isAgent: true, sender: AGENT, body: `${REPORT}\n\n📘 code-review` }], {
+    shareTargets: [{ roomId: 'r2', name: '가족' }, { roomId: 'r3', name: '업무' }],
+    onShareReport: (roomId, text) => { sent.push([roomId, text]); return true; },
+  });
+  const button = at('share').querySelector('.report-head [data-testid=report-share]');
+  button.click();
+  const sheet = shareSheet(at.root);
+  assert.ok(sheet?.open, '「공유할 방」 시트가 열린다');
+  assert.equal(sheet.querySelector('h2').textContent, strings.chat.reportShareTitle);
+  assert.equal(sheet.querySelector('.hint').textContent, strings.chat.reportShareHint);
+  const rooms = sheet.querySelectorAll('[data-testid=report-share-room]');
+  assert.deepEqual(rooms.map((room) => [room.dataset.roomId, room.textContent]), [['r2', '가족'], ['r3', '업무']]);
+  assert.deepEqual(sent, [], '고르기 전에는 보내지 않는다');
+  rooms[1].click();
+  assert.deepEqual(sent, [['r3', REPORT]], '고른 방에 스킬 줄을 뗀 본문(「복사」와 같은 글)');
+  assert.equal(dialogCount(at.root), 0, '고르면 시트가 닫힌다');
+  assert.equal(button.textContent, strings.chat.reportShared);
+  t.mock.timers.tick(1800);
+  assert.equal(button.textContent, strings.chat.reportShare, '잠깐 뒤 「공유」로 돌아온다');
+});
+
+test('공유: 보낼 방이 없으면 안내 한 줄과 닫기만 · 보내기에 실패하면 「보내지 못했어요」 · 방 화면에 onShareReport 가 없으면 열지 않는다', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const shareOf = (at, key) => at(key).querySelector('.report-head [data-testid=report-share]');
+  // 보낼 방 없음: 안내 「보고서를 보낼 수 있는 다른 방이 없어요.」 + 닫기, 방 버튼 없음.
+  const sent = [];
+  const empty = renderAttached(t, [{ key: 'share-empty', isAgent: true, sender: AGENT, body: REPORT }], {
+    shareTargets: [], onShareReport: (...args) => { sent.push(args); return true; },
+  });
+  shareOf(empty, 'share-empty').click();
+  const sheet = shareSheet(empty.root);
+  assert.ok(sheet?.open);
+  assert.equal(sheet.querySelector('.hint').textContent, strings.chat.reportShareEmpty);
+  assert.equal(sheet.querySelectorAll('[data-testid=report-share-room]').length, 0);
+  sheet.querySelector('button.close').click();
+  assert.equal(dialogCount(empty.root), 0, '닫기로 닫힌다');
+  assert.deepEqual(sent, []);
+  // 보내기 실패(onShareReport 가 false): 버튼 글이 「보내지 못했어요」였다가 돌아온다.
+  const failed = renderAttached(t, [{ key: 'share-failed', isAgent: true, sender: AGENT, body: REPORT }], {
+    shareTargets: [{ roomId: 'r2', name: '가족' }], onShareReport: () => false,
+  });
+  const button = shareOf(failed, 'share-failed');
+  button.click();
+  shareSheet(failed.root).querySelector('[data-testid=report-share-room]').click();
+  assert.equal(dialogCount(failed.root), 0);
+  assert.equal(button.textContent, strings.chat.reportShareFailed);
+  t.mock.timers.tick(1800);
+  assert.equal(button.textContent, strings.chat.reportShare);
+  // 방 화면 props 에 onShareReport 가 없으면 시트를 열지 않는다.
+  const none = renderAttached(t, [{ key: 'share-none', isAgent: true, sender: AGENT, body: REPORT }], { shareTargets: [{ roomId: 'r2', name: '가족' }] });
+  shareOf(none, 'share-none').click();
+  assert.equal(dialogCount(none.root), 0);
 });
 
 test('app: 공유 후보는 지금 방·미참여·정지·첫 sync 전인 방을 빼고, 보내기는 작성창과 같은 queueSend', () => {
