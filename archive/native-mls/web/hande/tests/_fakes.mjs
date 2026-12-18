@@ -22,7 +22,8 @@ export function keyedStorage(init = {}) {
 
 // ---- 최소 가짜 DOM ----
 // ui.js 의 el() 빌더와 renderShell 이 쓰는 만큼만: createElement·createElementNS·createTextNode, 속성·dataset·classList,
-// 트리 조작(append·prepend·insertBefore·replaceChildren·replaceWith·remove), textContent, addEventListener + click().
+// 트리 조작(append·prepend·insertBefore·replaceChildren·replaceWith·remove), textContent, addEventListener + click(),
+// 시트용 dialog(open · showModal · close).
 // 선택자는 태그 · `.클래스` · `[속성]` · `[속성=값]` 과 자손(공백)·자식(`>`) 결합, `:scope` 만 — 모르는 선택자는 던진다(조용히 틀리지 않게).
 // 배치·스크롤·포커스·스타일 계산은 없다. 이벤트는 대상 노드의 리스너만 부른다(버블링 없음).
 
@@ -131,6 +132,23 @@ class FakeElement {
   set hidden(value) { if (value) this.setAttribute('hidden', ''); else this.removeAttribute('hidden'); }
   get disabled() { return this.hasAttribute('disabled'); }
   set disabled(value) { if (value) this.setAttribute('disabled', ''); else this.removeAttribute('disabled'); }
+  /** dialog · details 의 open — 브라우저처럼 `open` 속성을 그대로 반영한다. */
+  get open() { return this.hasAttribute('open'); }
+  set open(value) { if (value) this.setAttribute('open', ''); else this.removeAttribute('open'); }
+
+  /** dialog 만. 모달 배경 · 포커스 가두기 · top layer 는 없다 — open 만 켠다. */
+  showModal() {
+    if (this.tagName !== 'DIALOG') throw new Error('가짜 DOM: showModal 은 dialog 만');
+    this.open = true;
+  }
+  /** dialog 만. 열려 있으면 닫고 close 리스너를 부른다 — 브라우저는 다음 task 에 부르지만 여기서는 바로 부른다. */
+  close() {
+    if (this.tagName !== 'DIALOG') throw new Error('가짜 DOM: close 는 dialog 만');
+    if (!this.open) return;
+    this.open = false;
+    const event = { type: 'close', target: this, currentTarget: this };
+    for (const fn of this.listeners.get('close') ?? []) fn(event);
+  }
 
   get children() { return this.childNodes.filter((child) => child.nodeType === 1); }
   get firstChild() { return this.childNodes[0] ?? null; }
