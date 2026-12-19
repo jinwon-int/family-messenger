@@ -457,15 +457,10 @@ func (s *relay) deleteLobbyKeyPackages(device string) (int64, error) {
 // encodeTargets' comma-joined list; the match is on the whole identifier via
 // instr over ','||targets||',' (LIKE would treat '_' in an identifier as a
 // wildcard). Read-only: the cursor moves only through GET /events?ack=.
-func (s *relay) pendingWelcomes(device string) ([]pendingWelcome, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback()
-	rows, err := tx.Query(`
+// pendingWelcomesSQL reaches only Welcome rows through the partial index
+// mls_events_welcome (#1130): `e.kind = 'welcome'` must stay a plain equality
+// for SQLite to use it. Without it every lobby poll read the whole table.
+const pendingWelcomesSQL = `
 SELECT e.room, e.seq, e.epoch, e.created_at,
   COALESCE((SELECT k.ref FROM mls_lobby_keypackages k
             WHERE k.device = ?1 AND k.consumed_room = e.room
@@ -481,7 +476,17 @@ WHERE e.kind = 'welcome'
   AND (c.seq IS NULL OR c.seq < e.seq)
   AND e.seq > COALESCE((SELECT m.added_seq FROM mls_members m WHERE m.room = e.room AND m.device = ?1), -1)
 ORDER BY e.created_at, e.room, e.seq
-LIMIT ?2`, device, maxListedWelcomes)
+LIMIT ?2`
+
+func (s *relay) pendingWelcomes(device string) ([]pendingWelcome, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	rows, err := tx.Query(pendingWelcomesSQL, device, maxListedWelcomes)
 	if err != nil {
 		return nil, err
 	}

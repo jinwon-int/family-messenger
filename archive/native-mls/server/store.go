@@ -143,6 +143,11 @@ CREATE TABLE IF NOT EXISTS mls_room_exclusions (
 );
 CREATE INDEX IF NOT EXISTS mls_room_exclusions_device ON mls_room_exclusions(device);
 CREATE INDEX IF NOT EXISTS mls_events_device ON mls_events(device);
+-- #1130: prune() runs on every post and every advancing ack under the relay
+-- mutex; without these it read the whole room (ciphertext included) each time,
+-- and GET /v2/lobby/welcomes read the whole table. Built once on first open.
+CREATE INDEX IF NOT EXISTS mls_events_room_kind_created ON mls_events(room, kind, created_at);
+CREATE INDEX IF NOT EXISTS mls_events_welcome ON mls_events(created_at, room, seq) WHERE kind = 'welcome';
 CREATE TABLE IF NOT EXISTS mls_read (
 	room       TEXT NOT NULL REFERENCES mls_rooms(room),
 	actor      TEXT NOT NULL,
@@ -1407,6 +1412,17 @@ func (s *relay) typingGate(room, device string) error {
 // must not hold the room's pruning hostage. Cursors of members removed by
 // commit are dropped once the device has read its removal (seq >=
 // removed_seq) or the removal grace elapsed (H3a).
+// prune's statements run on every post and every advancing ack, under the
+// relay mutex. Each must reach only the rows it touches through
+// mls_events_room_kind_created (#1130; plans pinned by events_index_plan_test).
+// In the keep window `+seq` stops the planner, which has no statistics, from
+// preferring the primary-key seq range: that range covers nearly the whole room.
+const (
+	pruneKeepCommitWelcomeSQL = `DELETE FROM mls_events WHERE room = ? AND kind IN ('commit','welcome') AND epoch <= ? AND +seq <= ?`
+	pruneHardCommitWelcomeSQL = `DELETE FROM mls_events WHERE room = ? AND kind IN ('commit','welcome') AND epoch <= ?`
+	pruneStaleApplicationSQL  = `SELECT seq FROM mls_events WHERE room = ? AND kind = 'application' AND created_at < ?`
+)
+
 func (s *relay) prune(tx *sql.Tx, room string, epoch int64, now int64, active map[string]devicepolicy.DeviceV4) error {
 	if _, err := tx.Exec(`DELETE FROM mls_keypackages WHERE room = ? AND expires_at <= ?`, room, now); err != nil {
 		return err
@@ -1442,18 +1458,18 @@ func (s *relay) prune(tx *sql.Tx, room string, epoch int64, now int64, active ma
 		return err
 	}
 	if minCursor.Valid {
-		if _, err := tx.Exec(`DELETE FROM mls_events WHERE room = ? AND kind IN ('commit','welcome') AND epoch <= ? AND seq <= ?`,
+		if _, err := tx.Exec(pruneKeepCommitWelcomeSQL,
 			room, epoch-s.policy.CommitWelcomeKeepEpochs, minCursor.Int64); err != nil {
 			return err
 		}
 	}
 	if s.policy.CommitWelcomeHardMaxEpochs > 0 {
-		if _, err := tx.Exec(`DELETE FROM mls_events WHERE room = ? AND kind IN ('commit','welcome') AND epoch <= ?`,
+		if _, err := tx.Exec(pruneHardCommitWelcomeSQL,
 			room, epoch-s.policy.CommitWelcomeHardMaxEpochs); err != nil {
 			return err
 		}
 	}
-	rows, err := tx.Query(`SELECT seq FROM mls_events WHERE room = ? AND kind = 'application' AND created_at < ?`,
+	rows, err := tx.Query(pruneStaleApplicationSQL,
 		room, now-s.policy.AppEventTTLSeconds)
 	if err != nil {
 		return err
