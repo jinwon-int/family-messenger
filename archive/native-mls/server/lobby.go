@@ -263,7 +263,8 @@ func (s *relay) lobbyDeviceParam(w http.ResponseWriter, req *http.Request) (call
 // ---- store ----
 
 // sweepLobbyKeyPackages deletes expired lobby rows inside the caller's
-// transaction (consumed rows are kept until they expire).
+// transaction (consumed rows are kept until they expire — a full TTL after
+// the consume, see consumeLobbyKeyPackage).
 func sweepLobbyKeyPackages(tx *sql.Tx, now int64) error {
 	_, err := tx.Exec(`DELETE FROM mls_lobby_keypackages WHERE expires_at <= ?`, now)
 	return err
@@ -390,8 +391,17 @@ func (s *relay) consumeLobbyKeyPackage(device, consumer, room string) (storedKey
 	if err != nil {
 		return storedKeyPackage{}, err
 	}
-	if _, err := tx.Exec(`UPDATE mls_lobby_keypackages SET consumed_by = ?, consumed_room = ? WHERE device = ? AND ref = ?`,
-		consumer, room, device, pkg.Ref); err != nil {
+	// The consumed row is the Welcome's bookkeeping: pendingWelcomes names its
+	// ref so the invitee keeps the package's local secret until it joins. The
+	// oldest live package is spent first, so it can be days from its publish-
+	// time expiry; sweeping it then turns the ref into "" and a device that has
+	// not accepted yet prunes the secret, losing the invitation for good
+	// (family-messenger: a family iPhone invited with a package 2.4 days from
+	// expiry got pushes from the room but could never open it). Restart the
+	// clock at consume time so every invitee gets a full TTL to accept. The
+	// response keeps the package's own expiry.
+	if _, err := tx.Exec(`UPDATE mls_lobby_keypackages SET consumed_by = ?, consumed_room = ?, expires_at = MAX(expires_at, ?) WHERE device = ? AND ref = ?`,
+		consumer, room, now+s.policy.LobbyKeyPackageTTLSeconds, device, pkg.Ref); err != nil {
 		return storedKeyPackage{}, err
 	}
 	if err := tx.Commit(); err != nil {

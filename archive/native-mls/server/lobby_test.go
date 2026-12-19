@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 func lobbyPublishBody(t *testing.T, device string, refs ...string) []byte {
@@ -500,6 +501,96 @@ func TestLobbyWelcomesSkipThoseBeforeTheCurrentSeat(t *testing.T) {
 	got := decodeWelcomes(t, raw)
 	if len(got) != 1 || got[0].Room != "S" || got[0].Seq != second || got[0].KeyPackageRef != "kx2" {
 		t.Fatalf("welcomes x1 = %+v, want exactly {S, seq %d, key_package_ref kx2}: the Welcome before the re-seat is not listed", got, second)
+	}
+}
+
+// TestLobbyConsumeRestartsTheBookkeepingClock: the oldest live package is spent
+// first, so it may be close to its publish-time expiry. Consuming it restarts
+// the row's clock at a full TTL, so the Welcome listing keeps naming the ref
+// (and the invitee keeps the secret) for as long as any invitee gets to accept;
+// before, the sweep removed the row days after the invite, the ref went "",
+// and a device that had not accepted yet pruned the secret for good. A
+// package with a later expiry than now+TTL keeps it (MAX), the consume
+// response still carries the package's own expiry, untouched rows keep
+// theirs, and the extended row is still swept once its new expiry passes.
+func TestLobbyConsumeRestartsTheBookkeepingClock(t *testing.T) {
+	r, srv := newTestRelay(t, testPolicy())
+	ttl := testPolicy().LobbyKeyPackageTTLSeconds
+	if code, raw := doJSON(t, srv, "POST", "/v2/lobby/keypackages", lobbyPublishBody(t, "x1", "old", "fresh")); code != http.StatusCreated {
+		t.Fatalf("publish x1: status=%d body=%s", code, raw)
+	}
+	// "old" was published long ago: about an hour of its TTL is left.
+	nearly := time.Now().Unix() + 3600
+	if _, err := r.db.Exec(`UPDATE mls_lobby_keypackages SET expires_at = ? WHERE device = 'x1' AND ref = 'old'`, nearly); err != nil {
+		t.Fatal(err)
+	}
+	var freshExpiry int64
+	if err := r.db.QueryRow(`SELECT expires_at FROM mls_lobby_keypackages WHERE device = 'x1' AND ref = 'fresh'`).Scan(&freshExpiry); err != nil {
+		t.Fatal(err)
+	}
+
+	before := time.Now().Unix()
+	code, raw := doJSON(t, srv, "GET", "/v2/lobby/keypackages?device=x1&consumer=a1&room=R", nil)
+	if code != http.StatusOK {
+		t.Fatalf("consume x1 for R: status=%d body=%s", code, raw)
+	}
+	if pkg := decodeStoredKeyPackage(t, raw); pkg.Ref != "old" || pkg.ExpiresAt != nearly {
+		t.Fatalf("consumed package = %+v, want the oldest (old) with its own expiry %d", pkg, nearly)
+	}
+	var consumedExpiry int64
+	if err := r.db.QueryRow(`SELECT expires_at FROM mls_lobby_keypackages WHERE device = 'x1' AND ref = 'old' AND consumed_room = 'R'`).Scan(&consumedExpiry); err != nil {
+		t.Fatal(err)
+	}
+	if consumedExpiry < before+ttl || consumedExpiry > time.Now().Unix()+ttl {
+		t.Fatalf("consumed row expires_at = %d, want consume time + TTL (%d..%d)", consumedExpiry, before+ttl, time.Now().Unix()+ttl)
+	}
+	var freshAfter int64
+	if err := r.db.QueryRow(`SELECT expires_at FROM mls_lobby_keypackages WHERE device = 'x1' AND ref = 'fresh'`).Scan(&freshAfter); err != nil {
+		t.Fatal(err)
+	}
+	if freshAfter != freshExpiry {
+		t.Fatalf("unconsumed row expires_at moved %d -> %d", freshExpiry, freshAfter)
+	}
+
+	// The Welcome for R names the consumed ref after a sweep (status sweeps).
+	if code, raw := doJSON(t, srv, "POST", "/v2/rooms/R/events",
+		postEventBody(t, "a1", "found", "commit", 0, nil, nil, []byte("commit-R"))); code != http.StatusCreated {
+		t.Fatalf("found R: status=%d body=%s", code, raw)
+	}
+	if code, raw := doJSON(t, srv, "POST", "/v2/rooms/R/events",
+		postEventBody(t, "a1", "welcome", "welcome", 1, nil, []string{"x1"}, []byte("welcome-R"))); code != http.StatusCreated {
+		t.Fatalf("welcome R: status=%d body=%s", code, raw)
+	}
+	if code, raw := doJSON(t, srv, "GET", "/v2/lobby/status?device=x1", nil); code != http.StatusOK || decodeLobbyStatus(t, raw).Live != 1 {
+		t.Fatalf("status x1: status=%d body=%s, want live 1", code, raw)
+	}
+	if code, raw := doJSON(t, srv, "GET", "/v2/lobby/welcomes?device=x1", nil); code != http.StatusOK {
+		t.Fatalf("welcomes x1: status=%d body=%s", code, raw)
+	} else if got := decodeWelcomes(t, raw); len(got) != 1 || got[0].Room != "R" || got[0].KeyPackageRef != "old" {
+		t.Fatalf("welcomes x1 = %+v, want {R, key_package_ref old}", got)
+	}
+
+	// MAX: a package whose own expiry lies beyond consume time + TTL keeps it.
+	far := time.Now().Unix() + 2*ttl
+	if _, err := r.db.Exec(`UPDATE mls_lobby_keypackages SET expires_at = ? WHERE device = 'x1' AND ref = 'fresh'`, far); err != nil {
+		t.Fatal(err)
+	}
+	if code, raw := doJSON(t, srv, "GET", "/v2/lobby/keypackages?device=x1&consumer=a1&room=R2", nil); code != http.StatusOK || decodeStoredKeyPackage(t, raw).Ref != "fresh" {
+		t.Fatalf("consume fresh for R2: status=%d body=%s", code, raw)
+	}
+	if n := tableCount(t, r, `SELECT COUNT(*) FROM mls_lobby_keypackages WHERE device = 'x1' AND ref = 'fresh' AND expires_at = ?`, far); n != 1 {
+		t.Fatalf("a later expiry must not be shortened by the consume")
+	}
+
+	// Bounded: once the restarted clock runs out the row is swept as before.
+	if _, err := r.db.Exec(`UPDATE mls_lobby_keypackages SET expires_at = 1 WHERE device = 'x1' AND ref = 'old'`); err != nil {
+		t.Fatal(err)
+	}
+	if code, raw := doJSON(t, srv, "GET", "/v2/lobby/status?device=x1", nil); code != http.StatusOK {
+		t.Fatalf("status x1 after expiry: status=%d body=%s", code, raw)
+	}
+	if n := tableCount(t, r, `SELECT COUNT(*) FROM mls_lobby_keypackages WHERE device = 'x1' AND ref = 'old'`); n != 0 {
+		t.Fatalf("expired consumed row not swept: %d", n)
 	}
 }
 
