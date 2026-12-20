@@ -1312,7 +1312,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
             val out = h.room.sendFileV2(bytes, null, AttachmentFiles.sendName(name))
             when (val r = out.result) {
                 is SendResult.Sent -> {
-                    db.insert(room, r.seq, h.room.identity(), r.clientId, MessageSchema.KIND_FILE_V2, Strings.attachmentPlaceholder(out.size.toLong()), out.descriptor)
+                    db.insert(room, r.seq, h.room.identity(), r.clientId, MessageSchema.KIND_FILE_V2, FileV2.bubbleText(out.descriptor, out.size.toLong()), out.descriptor)
                     clearNotice()
                 }
                 is SendResult.Queued -> {

@@ -17,6 +17,16 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class StringsTest {
+    // #1140: 첨부 말풍선의 읽기 쉬운 크기(십진, iOS ByteCountFormatter .file 과 같은 단위) · 이름 붙은 말풍선.
+    @Test fun attachmentNamedUsesReadableSize() {
+        assertEquals("999 B", Strings.byteSize(999))
+        assertEquals("553 KB", Strings.byteSize(552_584))
+        assertEquals("1.0 MB", Strings.byteSize(999_600))
+        assertEquals("3.3 MB", Strings.byteSize(3_345_347))
+        assertEquals("12 MB", Strings.byteSize(12_345_678))
+        assertEquals("📎 시험-12쪽.pdf · 3.3 MB", Strings.attachmentNamed("시험-12쪽.pdf", 3_345_347))
+    }
+
     @Test fun candidateTimesShowOnlyWhatIsKnown() {
         assertEquals("요청 21:10 · 21:40에 만료", Strings.candidateTimes("21:10", "21:40"))
         assertEquals("21:40에 만료", Strings.candidateTimes(null, "21:40"), "요청 시각을 모르면 만료만")

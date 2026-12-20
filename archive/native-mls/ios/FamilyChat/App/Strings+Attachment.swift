@@ -53,7 +53,12 @@ extension Strings {
     }
     static let attachmentSave = "저장·공유"
     /// PDF 카드(받은 바이트로 판별) — 첫 장 미리보기 + 아래 줄, 누르면 QuickLook 으로 바로 본다.
-    static func attachmentPDFSize(_ bytes: Int) -> String { "PDF · \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))" }
+    /// #1140: 보낸 쪽 이름 힌트(file-v2 `name`)가 있으면 웹과 같게 「이름 · PDF · 크기」, 없으면 「PDF · 크기」.
+    static func attachmentPDFSize(_ bytes: Int, name: String? = nil) -> String {
+        let size = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+        if let name, !name.isEmpty { return "\(name) · PDF · \(size)" }
+        return "PDF · \(size)"
+    }
     static let attachmentPDFTap = "눌러서 보기"
     static let attachmentPDFLoading = "불러오는 중"
     static let attachmentPDFOpen = "PDF 보기"

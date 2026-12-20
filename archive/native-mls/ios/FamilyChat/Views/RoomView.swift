@@ -2169,7 +2169,7 @@ struct AttachmentBubble: View {
                     .modifier(AttachmentTextInset())
             } else if let url = pdfURL {
                 // PDF(받은 바이트를 sniff 한 결과 — 보낸 쪽 힌트 아님): 첫 장 미리보기 카드, 누르면 QuickLook(#696). 저장·공유 줄은 아래 그대로.
-                Button { openPDF(url) } label: { PDFAttachmentCard(firstPage: preview?.pdfFirstPage, byteCount: byteCount, loading: false) }
+                Button { openPDF(url) } label: { PDFAttachmentCard(firstPage: preview?.pdfFirstPage, byteCount: byteCount, loading: false, name: preview?.name) }
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Strings.attachmentPDFOpen)
@@ -2347,6 +2347,8 @@ struct PDFAttachmentCard: View {
     let firstPage: UIImage?
     let byteCount: Int
     let loading: Bool
+    /// #1140: 보낸 쪽 파일 이름(file-v2 설명자 `name`, 받은 뒤에만). 한 줄 · 가운데 줄임이라 카드 높이는 그대로다(#647).
+    var name: String? = nil
 
     var body: some View {
         VStack(spacing: 0) {
@@ -2367,7 +2369,7 @@ struct PDFAttachmentCard: View {
             .frame(width: PDFFirstPage.cardWidth, height: PDFFirstPage.pageHeight)
             HStack(spacing: 6) {
                 Image(systemName: "doc.fill").foregroundStyle(.red)
-                Text(Strings.attachmentPDFSize(byteCount)).lineLimit(1)
+                Text(Strings.attachmentPDFSize(byteCount, name: name)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 4)
                 Text(loading ? Strings.attachmentPDFLoading : Strings.attachmentPDFTap).foregroundStyle(.secondary)
             }

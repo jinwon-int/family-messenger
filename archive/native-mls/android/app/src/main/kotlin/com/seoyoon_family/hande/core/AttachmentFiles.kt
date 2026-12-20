@@ -55,6 +55,9 @@ object AttachmentFiles {
     fun safeName(name: String?, mime: String): String =
         lastSegment(name)?.let { fileV2DisplayName(it) } ?: ("첨부" + extensionFor(mime))
 
+    /** #1140: 말풍선에 보일 이름 — [safeName] 과 같은 규칙(FILE-V2.md §4)으로 거르고, 못 쓰면 null(이름 없이 자리 표시). */
+    fun displayName(name: String?): String? = lastSegment(name)?.let { fileV2DisplayName(it) }
+
     /** 보낼 때 설명자 `name`: 마지막 경로 조각이 규칙에 맞으면 그것, 아니면 이름 없이 보낸다(null — 받는 쪽이 「첨부.확장자」). */
     fun sendName(name: String?): String? = lastSegment(name)
 
