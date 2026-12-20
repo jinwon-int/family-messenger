@@ -1,5 +1,6 @@
 // #829(오너 2026-11-17): 넓은 뒤로가기가 긴 표의 가로 스크롤과 겹쳐 대화 목록으로 나갔다.
 // 타임라인 스크롤 뷰 아래에서 **가로로 넘치는** 블록만, 타임라인 칸 좌표로 찾는지 확인한다(`TimelineScrollHandle.sideScrollBlocks`).
+// #1144: 그중 맨 왼쪽에서 떨어진(옆으로 밀린) 블록만 — 맨 왼쪽 블록 위 오른쪽 밀기는 뒤로가기 몫.
 import XCTest
 import UIKit
 import FamilyMLSCore
@@ -50,6 +51,25 @@ final class BackSwipeSideScrollTests: XCTestCase {
         handle.scrollView = made.timeline
         made.timeline.contentOffset = CGPoint(x: 0, y: 1100)
         XCTAssertEqual(handle.sideScrollBlocks, [SwipeReply.Zone(minX: 16, minY: 120, maxX: 374, maxY: 280)])
+        _ = made.window
+    }
+
+    // #1144(오너 2026-12-20 「여러 번 밀어야 한 번 됨」): 손대지 않은(맨 왼쪽) 넓은 표 위 오른쪽 밀기는 표를 움직이지 못한다 — 뒤로가기 몫.
+    func testABlockAtItsLeadingEdgeIsNotReported() {
+        let made = makeTimeline()
+        let handle = TimelineScrollHandle()
+        handle.scrollView = made.timeline
+
+        made.wide.contentOffset = .zero
+        XCTAssertEqual(handle.sideScrollBlocks, [], "untouched wide table — the back swipe takes the drag")
+        made.wide.contentOffset = CGPoint(x: -8, y: 0)
+        XCTAssertEqual(handle.sideScrollBlocks, [], "rubber-banding past the leading edge while the finger moves right")
+
+        made.wide.contentOffset = CGPoint(x: 120, y: 0)
+        XCTAssertEqual(handle.sideScrollBlocks, [SwipeReply.Zone(minX: 16, minY: 220, maxX: 374, maxY: 380)],
+                       "scrolled sideways — dragging right scrolls the table back (#829)")
+        let blocks = handle.sideScrollBlocks
+        XCTAssertTrue(BackSwipe.startsOnSideScroll(x: 120, y: 300, blocks: blocks))
         _ = made.window
     }
 
