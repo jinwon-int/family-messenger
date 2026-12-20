@@ -10,10 +10,10 @@
 //   Android 에 데이터가 없는 것(알림함·오프닝·로그아웃·서버 바꾸기·전송 상태·타닥타닥·폐기)은 그리지 않는다. 허브 호출·단계 매핑은 그대로.
 // #715 · #549: 대화 목록 순서 편집(머리의 순서 아이콘 → 「자리 순서」 모드: 행마다 「맨 위로 고정」·▲▼, 방은 열리지 않음) — 순서는 릴레이에 actor 단위로 동기화(`RoomOrderSync`).
 // 한데 디자인 3차-A(Android Material 3 관용구): 투명 TopAppBar(64dp, 제목 왼쪽, 아이콘 버튼) · M3 OutlinedTextField(떠 있는 라벨 · isError + supportingText) · M3 Button/OutlinedButton/TextButton(알약) ·
-//   목록 머리 = 큰 워드마크 + 설정 아이콘, ExtendedFloatingActionButton(56 · 반경 16) = 「참여 요청」(방 만들기가 없어 iOS 「불 피우기」의 Android 짝) · 설정 「화면」 = SingleChoiceSegmentedButtonRow ·
+//   목록 머리 = 큰 워드마크 + 설정 아이콘(떠 있던 「참여 요청」 버튼은 #1137 에서 없앴다 — 로비 키는 허브가 늘 보충한다) · 설정 「화면」 = SingleChoiceSegmentedButtonRow ·
 //   「이 기기 지우기」 확인 = AlertDialog(반경 28, surfaceContainerHigh) — 바텀시트 없음 · 등록되면 목록 + Snackbar 「등록됐어요 — 불 곁으로 오세요」 · 「등록 정보 공유」 = OutlinedButton + share ·
 //   정책 링크 행은 open_in_new. 아이콘은 `ui/theme/HandeIcons.kt`(2차-B 아이콘 세트 + Material Symbols 짝 글리프, 라이브러리 의존 없음).
-// 2차-B 낮불 세부: 꺼진 자리 = 흐림 대신 점선 1.5 회색 테두리 + 회색 글자 · 안 읽음 = 먹 알약 「새 글」 + 이름 800 · 승인 표시 = 먹 채움 + 종이 ✓ · 위험 구역 2px · 토스트 먹 면 · 떠 있는 「참여 요청」 = 먹 선(주황은 보내기 · 답 쓰기만, #1072).
+// 2차-B 낮불 세부: 꺼진 자리 = 흐림 대신 점선 1.5 회색 테두리 + 회색 글자 · 안 읽음 = 먹 알약 「새 글」 + 이름 800 · 승인 표시 = 먹 채움 + 종이 ✓ · 위험 구역 2px · 토스트 먹 면.
 //   전송 상태 말풍선(#837): 보내는 즉시 「보내는 중…」, 실패하면 「전송 안 됨 · 다시 보내기」(`RoomUi.outgoing` → `OutgoingRow`). 「연결되면」은 없다(대기열 글도 보내는 중).
 // #833 하드웨어 키보드 단축키(iOS 규칙 전체, End = Esc): 대화방(작성창 · 대화 읽기 · 선택 모드 + 「선택해서 복사」 창) · 목록(PageUp/Down 표시 · Enter 열기) ·
 //   선택지 Alt+숫자 — 판정은 `core/HardwareKeys`·`AgentChoiceKeys`, 키 읽기는 `ui/HardwareKeyInput.kt`. 방별 초안은 `SaveableStateHolder`.
@@ -91,8 +91,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -151,6 +149,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreInterceptKeyBeforeSoftKeyboard
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -413,7 +413,7 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
                 // 「내 기기」는 설정 → 기기 관리에서 연다(3차-A: 목록 오른쪽 위는 설정 아이콘 하나).
                 val listPane: @Composable () -> Unit = {
                     RoomListScreen(
-                        listedUi, onOpen = { openRoom = it }, onRequestJoin = { hub.requestJoin(scope) },
+                        listedUi, onOpen = { openRoom = it },
                         onCompare = { approveId = it }, onIgnore = { hub.dismissCandidate(scope, it) },
                         onSettings = { showSettings = true }, onNoticeShown = hub::clearNotice,
                         onMoveRoom = hub::moveRoom, onMoveRoomToTop = hub::moveRoomToTop,
@@ -1001,14 +1001,14 @@ fun DevicesScreen(ui: HubUi, onBack: () -> Unit, onGrant: (String) -> Unit, onRe
  * (초대 벨은 Android 에 그 데이터가 없다; 「내 기기」는 설정 → 기기 관리). 낮불은 머리 아래 먹 선 1.5(2차-B). 방 행 카드(`RoomRow`).
  * 순서 편집(#549 · #715, iOS 「↕ 순서」 모드와 같은 결): 머리가 「자리 순서」 + 주황 「완료」 + 안내 한 줄로 바뀌고, 행은 `OrderRow`(이름 + 「맨 위로 고정」 + ▲▼, 끝에서는 비활성).
  * 행을 눌러도 방이 열리지 않는다. 뒤로 가기 = 편집 끝. 자리가 1개 이하가 되면 조용히 끈다. 옮기면 허브가 로컬에 바로 저장하고 릴레이에 올린다(`DeviceHub.moveRoom`).
- * `ExtendedFloatingActionButton`(56 · 반경 16 · 오른쪽 아래 16dp · 밤은 불 면, 낮불은 먹 선 #1072) — iOS 「불 피우기」의 Android 짝이지만 Android 에는 방 만들기가 없어 기존 동작 「참여 요청」(로비 키 게시)을 단다(의도된 차이).
+ * 떠 있는 「참여 요청」 버튼은 없다(#1137, 오너 2026-12-20) — 로비 키 게시는 허브가 주기적으로(`REPLENISH_EVERY`) · 방 참여 뒤에 스스로 한다.
  * 빈 상태(2차-A §A3): 꺼진 장작 그림(불 그림은 여기만) + 「아직 피운 모닥불이 없습니다」 + 1줄.
  * 등록 직후(허브가 WaitingEnrollment → Ready 전환에 `enrolledNow` 알림을 싣는다)는 토스트 대신 M3 Snackbar 「등록됐어요 — 불 곁으로 오세요」.
  * 기기 ID·로비 키·키 보관은 설정 → 이 기기 → 운영자용 정보로 옮겼다(목록 아래 줄 없음).
  */
 @Composable
 fun RoomListScreen(
-    ui: HubUi, onOpen: (String) -> Unit, onRequestJoin: () -> Unit,
+    ui: HubUi, onOpen: (String) -> Unit,
     onCompare: (String) -> Unit, onIgnore: (String) -> Unit, onSettings: () -> Unit, onNoticeShown: () -> Unit,
     onMoveRoom: (String, Int) -> Unit = { _, _ -> }, onMoveRoomToTop: (String) -> Unit = {},
     /** 방금 나온 방(#833) — 표시가 없을 때 PageUp/PageDown 의 출발점. 돌아왔을 때 이 방이 화면에 보이게 한다. */
@@ -1073,29 +1073,6 @@ fun RoomListScreen(
                 }
             }
         },
-        floatingActionButton = {
-            // 순서 편집 중에는 숨긴다 — 마지막 행의 ▼ 를 가리지 않고, 편집 모드가 바뀐 것이 분명하게.
-            if (!ordering) {
-                // #1072: 낮불 ⑦ 기준은 「주황은 보내기 · 답 쓰기 버튼만」 — 늘 떠 있는 「참여 요청」은 낮불에서 먹 선(흰 면 · 먹 테두리 ·
-                // 먹 글자, 그림자 없음)으로 둔다. 밤은 지금처럼 불 면.
-                val fabShape = RoundedCornerShape(16.dp)
-                val fabContent = if (colors.isDay) colors.ink else colors.onEmber
-                ExtendedFloatingActionButton(
-                    text = { Text(Strings.requestJoin, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
-                    icon = { Icon(HandeIcons.add(fabContent), contentDescription = null, tint = Color.Unspecified) },
-                    onClick = onRequestJoin,
-                    modifier = if (colors.isDay) Modifier.border(colors.lineWidth, colors.stroke, fabShape) else Modifier,
-                    shape = fabShape,
-                    containerColor = if (colors.isDay) colors.surface else colors.ember,
-                    contentColor = fabContent,
-                    elevation = if (colors.isDay) {
-                        FloatingActionButtonDefaults.elevation(defaultElevation = 0.dp, pressedElevation = 0.dp, focusedElevation = 0.dp, hoveredElevation = 0.dp)
-                    } else {
-                        FloatingActionButtonDefaults.elevation()
-                    },
-                )
-            }
-        },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().onPreviewKeyEvent(onListKey).focusRequester(listFocus).focusable()) {
             if (ordering) {
@@ -1138,8 +1115,8 @@ fun RoomListScreen(
                     Text(Strings.emptyRoomsHint, color = colors.inkDim, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
                 }
             } else {
-                // 아래 여백 88 = FAB 56 + 16 + 16 — 마지막 행이 FAB 에 가리지 않게.
-                LazyColumn(Modifier.weight(1f), state = roomListState, contentPadding = PaddingValues(top = 6.dp, bottom = 88.dp)) {
+                // 아래 여백 16 — 떠 있던 버튼(#1137 에서 없앰)을 비키던 88 은 필요 없다.
+                LazyColumn(Modifier.weight(1f), state = roomListState, contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp)) {
                     if (ordering) {
                         val last = ui.rooms.lastIndex
                         itemsIndexed(ui.rooms, key = { _, r -> r.room }) { i, r ->
@@ -1342,8 +1319,8 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
                 RoomListSlot.Kind.WORKING, RoomListSlot.Kind.WAITING -> RoomListSlot.detail(r.working).ifEmpty { lastText }
                 RoomListSlot.Kind.PREVIEW -> lastText
             }
-            // 내용이 있는 status 줄만 에이전트 색으로(내용이 없으면 원래 미리보기 그대로 — 웹 `.preview.working`).
-            val workingShown = (slot == RoomListSlot.Kind.WORKING || slot == RoomListSlot.Kind.WAITING) && RoomListSlot.detail(r.working).isNotEmpty()
+            // 작업 중 · 대기 중이면 미리보기 줄은 늘 에이전트 색 · semibold(#1137, iOS `previewText` 와 같게) — 내용이 없으면 평소 미리보기를 그 색으로.
+            val workingShown = RoomListSlot.agentTinted(slot)
             val answerShown = slot == RoomListSlot.Kind.ANSWER
             Text(
                 preview, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -1767,9 +1744,9 @@ fun RoomScreen(
         settled = true
     }
     // 바닥 지키기(iOS `followLatest`): 바닥에 있던 동안 사진 썸네일·링크 카드·선택지 카드가 늦게 그려지거나 키보드로 칸이 줄어
-    // 최신 글이 밀려나면 다시 바닥으로. 손가락·↑ 키로 올려서 멈추면 끈다.
+    // 최신 글이 밀려나면 다시 바닥으로. 손가락·↑ 키·마우스 휠로 올려서 멈추면 끈다(휠은 아래 목록의 `wheel` 신호, #1137).
+    val follow = remember(room.room, listState) { BottomFollow() }
     LaunchedEffect(room.room, listState) {
-        val follow = BottomFollow()
         snapshotFlow { listState.isScrollInProgress to listState.canScrollForward }.collect { (moving, canForward) ->
             if (follow.observe(moving, canForward)) listState.scrollToBottom(animated = false)
         }
@@ -2109,7 +2086,19 @@ fun RoomScreen(
                 }
             }
             LazyColumn(
-                Modifier.weight(1f).fillMaxWidth().alpha(if (halted != null) 0.6f else 1f).focusRequester(timelineFocus).focusable(),
+                Modifier.weight(1f).fillMaxWidth().alpha(if (halted != null) 0.6f else 1f).focusRequester(timelineFocus).focusable()
+                    // #1137: 마우스 휠은 `isScrollInProgress` 를 보이지 않고 끝나 바닥 따라가기가 곧바로 되돌렸다 — 휠을 먼저(Initial) 보고 알린다.
+                    // 소비하지 않는다(스크롤 자체는 목록 · 말풍선 안 가로 블록의 기본 처리 그대로).
+                    .pointerInput(follow) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (event.type != PointerEventType.Scroll) continue
+                                val dy = event.changes.fold(0f) { acc, c -> acc + c.scrollDelta.y }
+                                if (dy != 0f) follow.wheel(up = dy < 0f, canScrollBackward = listState.canScrollBackward, canScrollForward = listState.canScrollForward)
+                            }
+                        }
+                    },
                 state = listState, contentPadding = PaddingValues(12.dp),
             ) {
                 itemsIndexed(room.messages, key = { _, m -> "${m.sender}-${m.seq}" }) { i, m ->

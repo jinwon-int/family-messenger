@@ -1186,18 +1186,6 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
 
     // ---- 화면이 부르는 것 ----
 
-    /** 「참여 요청」: 로비 키를 올려 운영자가 초대할 수 있게 한다. */
-    fun requestJoin(scope: CoroutineScope) = scope.launch(Dispatchers.IO) {
-        mutex.withLock {
-            val l = lobby ?: return@withLock
-            if (!live()) { notice(Strings.connecting); return@withLock } // #766 B: 로비 키 게시는 세션 확인 뒤에만
-            try {
-                replenish(l)
-                notice("참여 요청을 올렸습니다. 운영자가 초대하면 대화방이 나타납니다.")
-            } catch (e: RoomException) { classify(e)?.let { p -> _ui.update { it.copy(phase = p) } } ?: notice(e.message ?: "오류") }
-        }
-    }
-
     /**
      * 글 보내기(#837): 누르는 즉시 「보내는 중…」 말풍선을 올린다 — 허브 잠금(동기화 바퀴)을 기다리지 않는다. 보내기 자체(암호화 → POST,
      * 코어 `send` 그대로)는 뒤에서 누른 순서대로 하나씩. 받으면 이력 행이 되고 말풍선은 빠진다 · 409(Queued)면 「보내는 중」으로 남아 다음 poll 이
