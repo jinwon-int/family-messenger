@@ -133,6 +133,19 @@ class FileV2Test {
         assertContentEquals(bytes, row.attachment)
     }
 
+    // #1140: 받은 · 보낸 file-v2 말풍선에 보낸 쪽 이름 — 새 행은 저장할 때, #1140 전에 자리 표시로 저장된 행은 읽을 때.
+    @Test fun bubbleTextAndRelabelShowTheSenderName() {
+        val named = desc(""","mime":"application/pdf","name":"시험-12쪽.pdf"""").toByteArray()
+        assertEquals("📎 시험-12쪽.pdf · 10 B", FileV2.classify(client, named)!!.body)
+        assertEquals("📎 시험-12쪽.pdf · 10 B", FileV2.relabel(Strings.attachmentPlaceholder(10), named))
+        // 이름 없는 설명자 · 자리 표시가 아닌 글 · 읽을 수 없는 설명자 · 설명자 없음 → 그대로
+        assertEquals(Strings.attachmentPlaceholder(2481920), FileV2.relabel(Strings.attachmentPlaceholder(2481920), minimal.toByteArray()))
+        assertEquals("안녕", FileV2.relabel("안녕", named))
+        assertEquals(Strings.attachmentPlaceholder(10), FileV2.relabel(Strings.attachmentPlaceholder(10), "{}".toByteArray()))
+        assertEquals(Strings.attachmentPlaceholder(10), FileV2.relabel(Strings.attachmentPlaceholder(10), null))
+        assertEquals(Strings.attachmentPlaceholder(10), FileV2.bubbleText(null, 10))
+    }
+
     @Test fun classifyInvalidFileV2IsUndecryptableAndDropsPlaintext() {
         for ((id, text) in listOf(
             client to minimal.replace("\"v\":2", "\"v\":3"),

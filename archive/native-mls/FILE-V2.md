@@ -64,6 +64,8 @@ base64url 정규형: RFC 4648 §5 알파벳, `=` 패딩 없음, 다시 인코딩
 4. 표시: 미리보기 여부와 MIME은 **내용(매직 바이트)으로만** 정한다(v1과 같음). `mime`·`name`은 힌트이며 MIME으로 쓰지 않는다.
    - `name`은 표시 이름과 저장·공유 파일 이름으로만 쓴다: 마지막 경로 조각 · 앞뒤 공백 제거 · 제어 문자와 양방향 제어 문자(확장자 위장) 없음 ·
      점으로 시작하지 않음. 맞지 않으면 이름 없이 다룬다(웹 `safeFileName` · 안드로이드 `AttachmentFiles.safeName` · iOS `AttachmentFormat.safeFileName`).
+   - 이름이 있으면 받는 쪽 파일 줄 · PDF 카드에 보인다(#1140): 웹 `📄 이름 · PDF · 크기`·`📎 이름 · 크기`, iOS `attachmentPDFSize(_:name:)`·`attachmentFile`,
+     안드로이드 `FileV2.bubbleText`(받을 때 · 보낼 때) · `FileV2.relabel`(그 전에 자리 표시로 저장된 행을 읽을 때). 이름이 없으면 종류 · 크기만.
    - iOS(#851)는 내용으로 종류를 아는 파일의 저장 이름 확장자를 내용에 맞춘다 — 어긋나면 내용의 확장자를 덧붙인다(`계약서.html` + PDF 내용 →
      `계약서.html.pdf`). 앱 안 미리보기(QuickLook)가 파일 이름으로 종류를 정하기 때문이다. 내용으로 종류를 모르면(그냥 ZIP · 알 수 없는 바이트) 보낸 이름 그대로.
    - pptx·docx·xlsx는 ZIP 컨테이너라 앞머리만으로는 ZIP이다. iOS는 ZIP 중앙 디렉터리의 항목 이름(`[Content_Types].xml` + 최상위 `ppt/`·`word/`·`xl/` 중 하나)만

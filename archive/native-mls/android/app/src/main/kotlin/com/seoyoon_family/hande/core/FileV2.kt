@@ -52,6 +52,28 @@ object FileV2 {
 
     // ---- 수신 분류 ----
 
+    /**
+     * #1140: file-v2 말풍선 글 — 설명자에 보낸 쪽 이름이 있으면 「📎 이름 · 크기」, 없거나 설명자를 읽을 수 없으면 자리 표시.
+     * 이름은 저장 · 공유 파일 이름과 같은 규칙으로 거른다([AttachmentFiles.displayName], FILE-V2.md §4).
+     */
+    fun bubbleText(descriptor: ByteArray?, size: Long): String {
+        val name = descriptor?.let { runCatching { parseDescriptor(it).name }.getOrNull() }?.let { AttachmentFiles.displayName(it) }
+        return if (name == null) Strings.attachmentPlaceholder(size) else Strings.attachmentNamed(name, size)
+    }
+
+    /**
+     * #1140 이전에 저장된 file-v2 행(말풍선 글 = 자리 표시)을 읽을 때 이름을 붙인다 — 저장 행은 바꾸지 않는다.
+     * 자리 표시가 아닌 글 · 이름 없는 설명자 · 읽을 수 없는 설명자는 그대로 둔다.
+     */
+    fun relabel(body: String, descriptor: ByteArray?): String {
+        if (descriptor == null || !body.startsWith(PLACEHOLDER_PREFIX)) return body
+        val d = runCatching { parseDescriptor(descriptor) }.getOrNull() ?: return body
+        val name = AttachmentFiles.displayName(d.name) ?: return body
+        return Strings.attachmentNamed(name, d.size)
+    }
+
+    private val PLACEHOLDER_PREFIX = Strings.attachmentPlaceholder(0).substringBefore('(') + "("
+
     /** `messages` 표에 넣을 한 행의 kind · body · attachment. */
     class Row(val kind: String, val body: String, val attachment: ByteArray?)
 
@@ -66,7 +88,7 @@ object FileV2 {
     fun classify(clientId: String, plaintext: ByteArray): Row? = when (val kind = fileV2Classify(clientId, plaintext)) {
         MlsFileV2Kind.Status -> null
         MlsFileV2Kind.FileV1 -> Row(MessageSchema.KIND_ATTACHMENT, Strings.attachmentPlaceholder(plaintext.size.toLong()), plaintext)
-        is MlsFileV2Kind.FileV2 -> Row(MessageSchema.KIND_FILE_V2, Strings.attachmentPlaceholder(kind.size.toLong()), plaintext.copyOf())
+        is MlsFileV2Kind.FileV2 -> Row(MessageSchema.KIND_FILE_V2, bubbleText(plaintext, kind.size.toLong()), plaintext.copyOf())
         MlsFileV2Kind.Undecryptable -> Row(MessageSchema.KIND_UNDECRYPTABLE, Strings.fileV2Invalid, null)
         MlsFileV2Kind.Text -> Row(MessageSchema.KIND_TEXT, String(plaintext, Charsets.UTF_8), null)
     }

@@ -202,6 +202,18 @@ object Strings {
 
     // 첨부 자리 표시(v1·v2 같은 모양). 설명자가 잘못된 file-v2 는 웹 `fileV2Invalid` 와 같은 뜻.
     fun attachmentPlaceholder(bytes: Long) = "📎 첨부($bytes B)"
+    /** #1140: 보낸 쪽 이름(file-v2 설명자 `name`)이 있으면 웹·iOS 와 같게 「📎 이름 · 크기」. */
+    fun attachmentNamed(name: String, bytes: Long) = "📎 $name · ${byteSize(bytes)}"
+    /** 읽기 쉬운 크기(십진 — iOS `ByteCountFormatter` .file 과 같은 단위): 999 B · 553 KB · 3.3 MB · 12 MB. */
+    fun byteSize(bytes: Long): String {
+        if (bytes < 1000) return "$bytes B"
+        val units = listOf("KB", "MB", "GB", "TB")
+        var value = bytes / 1000.0
+        var unit = 0
+        while (value >= 999.5 && unit < units.lastIndex) { value /= 1000.0; unit++ }
+        val text = if (value < 10) String.format(java.util.Locale.ROOT, "%.1f", value) else Math.round(value).toString()
+        return "$text ${units[unit]}"
+    }
     // #366 C · #338 C 단계: 첨부 열기·보내기(웹·iOS 와 같은 뜻 — iOS 「첨부를 열 수 없음 — 눌러서 다시 받기」).
     const val attachmentTapHint = "눌러서 열기"
     const val attachmentOpening = "여는 중…"

@@ -175,6 +175,14 @@ final class AttachmentTests: XCTestCase {
         XCTAssertTrue(e.deletingLastPathComponent().path.hasSuffix("/hande-share/family"), e.path)
     }
 
+    /// #1140: PDF 카드 아래 줄 — 보낸 쪽 이름이 있으면 웹처럼 「이름 · PDF · 크기」, 없거나 빈 이름이면 「PDF · 크기」.
+    func testPDFCardLineShowsTheSenderName() {
+        let named = Strings.attachmentPDFSize(3_345_347, name: "시험-12쪽.pdf")
+        XCTAssertTrue(named.hasPrefix("시험-12쪽.pdf · PDF · "), named)
+        XCTAssertTrue(Strings.attachmentPDFSize(3_345_347).hasPrefix("PDF · "))
+        XCTAssertEqual(Strings.attachmentPDFSize(3_345_347, name: ""), Strings.attachmentPDFSize(3_345_347))
+    }
+
     /// #851: 파일 말풍선 — 이름이 있으면 웹처럼 「📎 이름 · 크기」, 없으면 내용으로 정한 종류(OOXML 은 긴 MIME 대신 짧은 이름).
     func testFileBubbleTextShowsTheSenderNameOrTheSniffedKind() {
         let named = Strings.attachmentFile(97_000, AttachmentFormat.pptxMime, name: "교육자료.pptx")

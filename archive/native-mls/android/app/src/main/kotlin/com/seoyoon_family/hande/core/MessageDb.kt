@@ -123,7 +123,9 @@ class MessageDb(context: Context, private val myDevice: () -> String?) : SQLiteO
         } else {
             // 한 줄 더 읽어 「앞에 더 있음」을 안다. limit 은 Int 라 SQL 에 그대로 넣는다(바인딩은 문자열로만 된다).
             val newestFirst = readableDatabase.rawQuery(
-                "SELECT seq, sender_device, kind, body, received_at FROM messages WHERE room = ? ORDER BY seq DESC LIMIT ${maxOf(limit, 0).toLong() + 1}",
+                // #1140: file-v2 행만 설명자(작은 JSON)를 함께 읽어 옛 자리 표시 글에 이름을 붙인다 — v1 첨부(파일 바이트 전체)는 읽지 않는다.
+                "SELECT seq, sender_device, kind, body, received_at, CASE WHEN kind = '${MessageSchema.KIND_FILE_V2}' THEN attachment END " +
+                    "FROM messages WHERE room = ? ORDER BY seq DESC LIMIT ${maxOf(limit, 0).toLong() + 1}",
                 arrayOf(room),
             ).use { c ->
                 val out = ArrayList<MessageUi>(c.count)
@@ -138,8 +140,10 @@ class MessageDb(context: Context, private val myDevice: () -> String?) : SQLiteO
         val sender = c.getString(1)
         val kind = c.getString(2)
         val attachment = kind == KIND_ATTACHMENT || kind == MessageSchema.KIND_FILE_V2
+        val body = c.getString(3)
+        val shown = if (kind == MessageSchema.KIND_FILE_V2 && !c.isNull(5)) FileV2.relabel(body, c.getBlob(5)) else body
         return MessageUi(
-            c.getLong(0), sender, c.getString(3), mine = MessageSchema.isMine(sender, me), attachment = attachment,
+            c.getLong(0), sender, shown, mine = MessageSchema.isMine(sender, me), attachment = attachment,
             undecryptable = kind == MessageSchema.KIND_UNDECRYPTABLE,
             receivedAtMs = MessageSchema.receivedAtMs(if (c.isNull(4)) null else c.getDouble(4)),
         )
