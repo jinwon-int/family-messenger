@@ -2830,6 +2830,7 @@ private fun AttachmentViewer(
     // #698(고7 실측 2026-12-20): 기본 Dialog 창은 화면 전체 높이로 그리는데 실제 창 영역은 상태 표시줄 아래부터라
     // 아래 버튼 줄이 화면 밖으로 잘렸다. 창을 화면 끝까지 펴고(decorFitsSystemWindows = false) 안쪽에서 시스템 막대를 피한다.
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        EdgeToEdgeDialogWindow()
         Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
             // 끄는 자리(바깥 상자)는 움직이지 않고, 안쪽만 옆으로 옮긴다 — 손가락 거리가 되먹임되지 않는다.
             Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().then(swipe), contentAlignment = Alignment.Center) {

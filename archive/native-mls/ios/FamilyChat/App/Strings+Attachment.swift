@@ -59,7 +59,6 @@ extension Strings {
         if let name, !name.isEmpty { return "\(name) · PDF · \(size)" }
         return "PDF · \(size)"
     }
-    static let attachmentPDFTap = "눌러서 보기"
     static let attachmentPDFLoading = "불러오는 중"
     static let attachmentPDFOpen = "PDF 보기"
     /// alert-refs-v1: 플릿 알림의 `#번호` 를 눌렀는데 원래 알림이 지금 불러온 화면에 없다.

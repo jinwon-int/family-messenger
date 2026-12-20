@@ -2371,7 +2371,8 @@ struct PDFAttachmentCard: View {
                 Image(systemName: "doc.fill").foregroundStyle(.red)
                 Text(Strings.attachmentPDFSize(byteCount, name: name)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 4)
-                Text(loading ? Strings.attachmentPDFLoading : Strings.attachmentPDFTap).foregroundStyle(.secondary)
+                // 오너 2026-12-20: 「눌러서 보기」를 빼 파일 이름 자리를 넓힌다(카드 전체가 버튼 — 접근성 라벨이 「열기」를 말한다).
+                if loading { Text(Strings.attachmentPDFLoading).foregroundStyle(.secondary) }
             }
             .font(.subheadline)
             .padding(.horizontal, 12)
