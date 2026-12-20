@@ -7,7 +7,7 @@ import android.content.Context
 import android.util.Base64
 import java.security.SecureRandom
 
-class Settings(context: Context, private val sealer: KeystoreSealer) : RoomOrderSync.Store, PushRegistration.Store, NicknameSync.Store {
+class Settings(context: Context, private val sealer: EnvelopeSealer) : RoomOrderSync.Store, PushRegistration.Store, NicknameSync.Store {
     private val prefs = context.getSharedPreferences("hande", Context.MODE_PRIVATE)
 
     var relayUrl: String?
@@ -37,7 +37,13 @@ class Settings(context: Context, private val sealer: KeystoreSealer) : RoomOrder
     /** CF Access 세션 값(운영자용 직접 입력). 저장은 봉인본. */
     var accessToken: String?
         get() = prefs.getString("access_token_sealed", null)?.let {
-            runCatching { String(sealer.open(Base64.decode(it, Base64.NO_WRAP)), Charsets.UTF_8) }.getOrNull()
+            runCatching {
+                val sealed = Base64.decode(it, Base64.NO_WRAP)
+                val plain = sealer.open(sealed)
+                // #1135: 옛 형식(Keystore 직접 봉인)이면 한 번 데이터 키 봉인으로 바꿔 둔다 — 다음부터는 빠르게 열린다.
+                if (sealer.isLegacy(sealed)) prefs.edit().putString("access_token_sealed", Base64.encodeToString(sealer.seal(plain), Base64.NO_WRAP)).apply()
+                String(plain, Charsets.UTF_8)
+            }.getOrNull()
         }?.takeIf { it.isNotBlank() }
         set(value) {
             if (value.isNullOrBlank()) prefs.edit().remove("access_token_sealed").apply()

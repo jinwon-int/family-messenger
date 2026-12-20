@@ -134,7 +134,7 @@ data class HubUi(
     val rechoose: Boolean = false,
 )
 
-class DeviceHub(context: Context, val settings: Settings, private val sealer: KeystoreSealer) {
+class DeviceHub(context: Context, val settings: Settings, private val sealer: EnvelopeSealer) {
     private val dir = File(context.filesDir, "mls").apply { mkdirs() }
     private val transport = OkHttpTransport()
     /**
@@ -354,6 +354,11 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: Ke
         val identity = settings.deviceId ?: error("no identity")
         val base = settings.relayUrl ?: error("no relay url")
         Log.i(TAG, "boot: identity=$identity relay=${base.substringAfter("://").substringBefore('/')}")
+        // #1135: Keystore 로 바로 봉인한 옛 봉인본(로비 슬롯 · 방 상태)을 데이터 키 봉인으로 한 번 바꾼다 — 기기에 따라 옛 형식은 열 때마다
+        // 10 초 넘게 걸린다. 바꾼 뒤에는 이 단계가 파일을 읽기만 하고 지나간다. 실패한 파일은 그대로 두고(옛 형식으로 열린다) 다음 시작 때 다시.
+        val legacy = listOf(File(File(dir, "lobby"), "lobby.slot")) + dir.listFiles { _, n -> n.endsWith(".state") }.orEmpty()
+        val resealed = sealer.resealLegacy(legacy) { f, e -> Log.w(TAG, "boot: reseal ${f.name}: ${e.javaClass.simpleName}") }
+        if (resealed > 0) Log.i(TAG, "boot: resealed $resealed legacy blob(s) in ${SystemClock.elapsedRealtime() - t0} ms")
         val ls = FileLobbyStore(File(dir, "lobby"), seal = sealer::seal, open = sealer::open)
         lobbyStore = ls
         val slot = ls.load()

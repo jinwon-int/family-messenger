@@ -1,4 +1,6 @@
-// 봉인 훅(#338 §2 키 보호 · HOST-CONTRACT §3 `persist`): 그룹 상태·로비 슬롯·세션 값을 Android Keystore 의 비수출 AES-256 키로 AES-GCM 봉인한다.
+// 봉인 키(KEK, #338 §2 키 보호): Android Keystore 의 비수출 AES-256 키로 AES-GCM 봉인한다 — 지금은 `EnvelopeSealer` 의 데이터 키(32 바이트)
+// 하나만 감싼다(#1135). 그룹 상태 · 로비 슬롯 · 세션 값 같은 큰 봉인본은 `EnvelopeSealer` 가 그 데이터 키로 봉인한다(StrongBox 처리량이
+// 낮아 상태 전체를 여기서 봉인하면 기기에 따라 한 번에 10 초가 넘었다). 옛 봉인본(이 형식으로 직접 봉인한 것)을 열 때도 여기를 쓴다.
 // Jetpack Security(EncryptedFile) 대신 플랫폼 API 만 쓴다 — 의존 0, 같은 키 보호(docs/DEVICE-KEY-CUSTODY.md "Android Keystore 비수출 키").
 // StrongBox(API 28+)가 있으면 거기, 없으면 TEE. 사용자 인증 요구 없음(백그라운드 동기화가 열어야 한다).
 // 형식: `0x01 ‖ iv(12) ‖ ciphertext‖tag`. 키를 잃으면(기기 초기화·앱 삭제) 상태는 복구 불가 — 설계대로(기기 = 신원).
@@ -15,10 +17,10 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-class KeystoreSealer(private val alias: String = "hande-mls-state") {
+class KeystoreSealer(private val alias: String = "hande-mls-state") : Kek {
     private val random = SecureRandom()
 
-    fun seal(plain: ByteArray): ByteArray {
+    override fun seal(plain: ByteArray): ByteArray {
         val iv = ByteArray(12).also(random::nextBytes)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key(), GCMParameterSpec(128, iv))
@@ -26,7 +28,7 @@ class KeystoreSealer(private val alias: String = "hande-mls-state") {
         return byteArrayOf(VERSION) + iv + out
     }
 
-    fun open(sealed: ByteArray): ByteArray {
+    override fun open(sealed: ByteArray): ByteArray {
         require(sealed.size > 13 && sealed[0] == VERSION) { "sealed blob: bad header" }
         val iv = sealed.copyOfRange(1, 13)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -35,7 +37,7 @@ class KeystoreSealer(private val alias: String = "hande-mls-state") {
     }
 
     /** 키 보관 위치 설명(화면·로그용, 비밀 아님). */
-    fun describe(): String {
+    override fun describe(): String {
         val store = KeyStore.getInstance(PROVIDER).apply { load(null) }
         if (!store.containsAlias(alias)) return "키 없음(첫 저장 때 생성)"
         return if (strongBox) "Android Keystore · StrongBox" else "Android Keystore · TEE"
@@ -43,9 +45,12 @@ class KeystoreSealer(private val alias: String = "hande-mls-state") {
 
     private var strongBox = false
 
+    /** 봉인 키가 Keystore 에 있는가(없으면 그 키로 감싼 데이터 키는 다시 열 수 없다). */
+    override fun exists(): Boolean = KeyStore.getInstance(PROVIDER).apply { load(null) }.containsAlias(alias)
+
     /** 이 기기 지우기(#584): 봉인 키를 Keystore 에서 삭제한다(봉인본은 이미 지웠다 — 키만 남겨도 복호화할 것이 없지만 깨끗이). 다음 `seal` 이 새 키를 만든다. */
     @Synchronized
-    fun forget() {
+    override fun forget() {
         val store = KeyStore.getInstance(PROVIDER).apply { load(null) }
         if (store.containsAlias(alias)) store.deleteEntry(alias)
         strongBox = false
