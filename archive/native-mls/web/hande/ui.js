@@ -11,7 +11,7 @@ import { pickTransferFile, transferHasFiles } from './composer-files.js';
 import { lastSentView, collapsedKey, sentDayPrefix, createExpandState } from './last-sent.js';
 import {fileboxRefreshUrl} from './filebox.js';
 import {attachmentTitle} from './attachments.js';
-import {parseBlocks, inlineSpans, hasMarkdown, splitSkills, isReport, MAX_SOURCE} from './agent-markdown.js';
+import {parseBlocks, inlineSpans, hasMarkdown, splitSkills, isReport, foldsReports, MAX_SOURCE} from './agent-markdown.js';
 import {linkParts, agentLinkParts} from './service-links.js';
 import {parseAlertRefs, isFleetDevice, isNodeAlert, alertShareText} from './alert-refs.js';
 import {previewTarget, createLinkPreviews} from './link-preview.js';
@@ -924,8 +924,16 @@ function linkPreviewSlot(text, anchor, links) {
   return slot;
 }
 
-/** 4차-3 결정 1(#954): 접은 보고서 카드의 글 키 — 다시 그려도 접힌 채로(이 탭이 열려 있는 동안만, 저장하지 않는다). */
-const collapsedReports = new Set();
+/**
+ * 4차-3 결정 1(#954): 사용자가 직접 접거나(true) 펼친(false) 보고서 카드의 글 키 — 다시 그려도 그대로(이 탭이 열려 있는 동안만, 저장하지 않는다).
+ * 손대지 않은 카드는 방의 기본값: 보통은 펼침, `foldsReports` 방(커뮤니티 뉴스, 오너 2026-12-21)은 접힘.
+ */
+const reportFoldChoice = new Map();
+
+/** 이 보고서 카드가 지금 접혀 있는가 — 사용자의 선택, 없으면 방의 기본값. */
+function reportCollapsed(entry, roomId) {
+  return reportFoldChoice.get(entry.key) ?? foldsReports(roomId);
+}
 
 /** 보고서 카드의 코드(방향안 1c): 「코드 N줄」 머리 + 접힘이 기본. 펼치면 지금과 같은 코드 상자. */
 function reportCodeBlock(block) {
@@ -954,8 +962,7 @@ export function reportSummary(text) {
 }
 
 /** 보고서 카드 머리(방향안 1c): 「보고서 · 시각」 + 접기/펼치기 + 복사(스킬 줄을 뗀 본문 그대로). */
-function reportHead(entry, text, time) {
-  const collapsed = collapsedReports.has(entry.key);
+function reportHead(entry, text, time, collapsed) {
   const toggle = el('button', {
     type: 'button', class: 'ghost small report-toggle', 'data-testid': 'report-toggle', 'aria-expanded': collapsed ? 'false' : 'true',
     onclick: (event) => {
@@ -963,7 +970,7 @@ function reportHead(entry, text, time) {
       const row = button.closest('li.bubble');
       const now = !row?.classList.contains('collapsed');
       row?.classList.toggle('collapsed', now);
-      if (now) collapsedReports.add(entry.key); else collapsedReports.delete(entry.key);
+      reportFoldChoice.set(entry.key, now);
       button.textContent = now ? strings.chat.reportExpand : strings.chat.reportCollapse;
       button.setAttribute('aria-expanded', now ? 'false' : 'true');
     },
@@ -1255,14 +1262,14 @@ const askOnly = (text) => {
   return blocks.length > 0 && blocks.every((b) => b.type === 'ask');
 };
 
-function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, links = FALLBACK_LINKS, onRetrySend = null, onDiscardSend = null) {
+function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, links = FALLBACK_LINKS, onRetrySend = null, onDiscardSend = null, roomId = null) {
   const time = formatTime(entry.ts);
   // 전송 상태(2차-B B3): entry.state 'sending'(보내는 중, #837) · 'queued'(연결되면 보냄) · 'failed'(전송 안 됨) 가 오면 내 말풍선의 면·선과
   // 아래 줄이 바뀐다. app.js 는 누르는 즉시 'sending' 말풍선을 올리고, 실패하면 'failed' + 「다시 보내기」(onRetrySend). 웹 글 보내기에는 대기열이 없어 'queued' 는 오지 않는다.
   const sendState = entry.isMe && (entry.state === 'sending' || entry.state === 'queued' || entry.state === 'failed') ? entry.state : null;
   const signature = JSON.stringify([entry.key, entry.kind, Boolean(entry.isMe), Boolean(entry.isAgent), entry.senderName ?? null, entry.body ?? '', time, entry.size ?? null, entry.image?.url ?? null, Boolean(entry.replay), entry.seq ?? null,
     entry.fileName ?? null, Boolean(entry.previewFailed), Boolean(entry.previewFailed) && Boolean(entry.previewBusy), choiceSignature(choice), sendState,
-    entry.dims ? [entry.dims.w, entry.dims.h] : null, pendingMedia(entry), linksSignature(entry, links), entry.pdf?.url ?? null]);
+    entry.dims ? [entry.dims.w, entry.dims.h] : null, pendingMedia(entry), linksSignature(entry, links), entry.pdf?.url ?? null, foldsReports(roomId)]);
   if (entry.kind === 'system') {
     return signed(el('li', { class: 'system', 'data-key': entry.key, 'data-testid': 'system-row' }, el('span', { class: 'body' }, entry.body), time ? el('span', { class: 'foot' }, time) : null), signature);
   }
@@ -1275,6 +1282,8 @@ function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, l
   // 릴레이 글은 긴 것(다이제스트)만. 본문은 서비스 봇 평문 그대로(허용 링크 · `#번호` 이동), 회신 확인 · 재통지는 말풍선 그대로.
   const fleetReport = entry.kind === 'text' && isFleetDevice(entry.sender) && (isNodeAlert(entry.body) || isReport(entry.body));
   const report = agentReport || fleetReport;
+  // 접힘: 사용자가 손댄 카드는 그 선택, 아니면 방의 기본값(커뮤니티 뉴스 방은 처음부터 접힘 — 오너 2026-12-21).
+  const collapsed = report && reportCollapsed(entry, roomId);
   // 머리의 「복사」·「공유」 글: 플릿 알림은 끝의 ok/hold 선택지 블록을 뗀다(alert-refs.js alertShareText).
   const reportText = fleetReport ? alertShareText(entry.body) : agentText;
   // 내가 공유·붙여넣은 긴 보고서(#987 「공유」 등): 먹·불 덩어리 대신 종이 면으로 그린다(styles.css .me-report, 오너 2026-12-07).
@@ -1337,9 +1346,9 @@ function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, l
   if (askOpen && entry.isAgent && !preview && askOnly(agentText)) body = null;
   // 허락 카드(#1058): 요청 글의 내용(요약 · 대상 · 내용 · 영향 · 답장 안내)은 카드가 대신 보인다 — 본문 글은 그리지 않는다.
   if (choice?.state === 'approval' && choice.approval && entry.isAgent) body = null;
-  return signed(el('li', { class: `bubble kind-${entry.kind}${entry.isAgent ? ' agent' : ''}${askOpen ? ' turn-ask-open' : ''}${report ? ' report' : ''}${fleetReport ? ' fleet-report' : ''}${meReport ? ' me-report' : ''}${report && collapsedReports.has(entry.key) ? ' collapsed' : ''}${sendState ? ` ${sendState}` : ''}`, 'data-key': entry.key, 'data-alert-id': alertId, 'data-me': entry.isMe ? 'true' : 'false', 'data-testid': entry.kind === 'undecryptable' ? 'system-row' : 'bubble' },
+  return signed(el('li', { class: `bubble kind-${entry.kind}${entry.isAgent ? ' agent' : ''}${askOpen ? ' turn-ask-open' : ''}${report ? ' report' : ''}${fleetReport ? ' fleet-report' : ''}${meReport ? ' me-report' : ''}${collapsed ? ' collapsed' : ''}${sendState ? ` ${sendState}` : ''}`, 'data-key': entry.key, 'data-alert-id': alertId, 'data-me': entry.isMe ? 'true' : 'false', 'data-testid': entry.kind === 'undecryptable' ? 'system-row' : 'bubble' },
     entry.isMe ? null : el('span', { class: 'who' }, senderLabel(entry.senderName || displayName(entry.sender), entry.isAgent)),
-    report ? reportHead(entry, reportText, time) : null,
+    report ? reportHead(entry, reportText, time, collapsed) : null,
     report ? el('p', { class: 'report-summary', 'data-testid': 'report-summary' }, reportSummary(fleetReport ? reportText.split('\n', 1)[0] : reportText)) : null,
     body,
     skillChips(skillSplit?.skills),
@@ -1393,7 +1402,7 @@ function activityRows(statuses, typing) {
  * choices: entry 키 → 선택지 상태(#620, app.js 가 open·answered 인 에이전트 글만 넣는다).
  * links: preview-sites.js 링크 집합(#690) — 없으면 폴백(v1).
  */
-function timelineRows(timeline, onOpenAttachment, onRetryPreview = null, choices = null, links = FALLBACK_LINKS, onRetrySend = null, onDiscardSend = null) {
+function timelineRows(timeline, onOpenAttachment, onRetryPreview = null, choices = null, links = FALLBACK_LINKS, onRetrySend = null, onDiscardSend = null, roomId = null) {
   const rows = [];
   let day = '';
   for (const entry of timeline) {
@@ -1402,7 +1411,7 @@ function timelineRows(timeline, onOpenAttachment, onRetryPreview = null, choices
       day = key;
       rows.push(signed(el('li', { class: 'day-divider', 'data-key': `day:${key}`, role: 'separator' }, el('span', {}, dayLabel(entry.ts))), key));
     }
-    rows.push(bubble(entry, onOpenAttachment, onRetryPreview, choices?.get(entry.key) ?? null, links, onRetrySend, onDiscardSend));
+    rows.push(bubble(entry, onOpenAttachment, onRetryPreview, choices?.get(entry.key) ?? null, links, onRetrySend, onDiscardSend, roomId));
   }
   return rows;
 }
@@ -1701,7 +1710,7 @@ function buildRoom(room) {
   JSON.stringify([room.name, room.roomId, participantCount(members), Boolean(room.halted), room.halted?.reason ?? null, Boolean(room.joined), Boolean(room.onOpenBox), typeof room.muted === 'boolean' ? room.muted : null, room.fire ?? null]));
   const notice = room.notice?.text ? signed(el('p', { class: `status ${room.notice.tone || 'info'}`, role: 'status', 'data-part': 'notice' }, room.notice.text), JSON.stringify(room.notice)) : null;
   const list = el('ul', { class: 'timeline', tabindex: '-1', 'aria-live': 'polite', 'aria-label': strings.chat.timelineLabel, 'data-testid': 'timeline' },
-    room.timeline.length === 0 ? signed(el('li', { class: 'empty', 'data-key': 'empty' }, strings.chat.empty), 'empty') : timelineRows(room.timeline, room.onOpenAttachment, room.onRetryPreview ?? null, room.choices ?? null, room.links ?? FALLBACK_LINKS, (entry) => liveProps.get(screen)?.onRetrySend?.(entry), (entry) => liveProps.get(screen)?.onDiscardSend?.(entry)),
+    room.timeline.length === 0 ? signed(el('li', { class: 'empty', 'data-key': 'empty' }, strings.chat.empty), 'empty') : timelineRows(room.timeline, room.onOpenAttachment, room.onRetryPreview ?? null, room.choices ?? null, room.links ?? FALLBACK_LINKS, (entry) => liveProps.get(screen)?.onRetrySend?.(entry), (entry) => liveProps.get(screen)?.onDiscardSend?.(entry), room.roomId),
     activityRows(room.statuses, room.typingPeople));
   const badge = el('button', { type: 'button', class: 'new-messages', hidden: true, onclick: () => { list.scrollTop = list.scrollHeight; badge.hidden = true; } }, strings.chat.newMessages);
   list.addEventListener('scroll', () => { if (isNearBottom(list)) badge.hidden = true; syncTurnDock(list.closest('.room-screen')); }, { passive: true });

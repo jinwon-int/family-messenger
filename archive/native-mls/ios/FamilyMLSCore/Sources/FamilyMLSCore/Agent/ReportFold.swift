@@ -10,6 +10,8 @@
 //   화면이 밀리지 않는다. 위로 올려 더 읽은 과거 글(#472)은 seq 가 작아 접힌 채로 붙는다.
 // - 보고서가 `keepLatest` 개보다 적으면 경계 없음(아무것도 접지 않음). 그 뒤 과거 글을 더 읽어 개수가 차면 그때 정한다 —
 //   새로 붙는 행만 경계 아래에 놓이므로 이미 보이던 카드는 바뀌지 않는다.
+// - 접는 방(`foldedRooms`, 오너 2026-12-21)은 경계와 상관없이 모든 보고서 카드가 접힌 채로 열린다(마지막 3개 · 들어온 뒤 온 보고서도).
+//   다른 방은 위 규칙 그대로.
 // - 열린 「내 차례」 질문 글은 접지 않는다(질문을 읽고 답해야 한다).
 // - 사용자가 직접 펼치거나 접은 카드는 그 선택을 따른다(화면 쪽 상태).
 import Foundation
@@ -40,8 +42,14 @@ public enum ReportFold {
         return reports[reports.count - keep]
     }
 
-    /// 이 보고서 카드가 기본으로 접혀 있는가(사용자가 손대기 전). `openTurnSeq` = 열린 「내 차례」 질문 글.
-    public static func foldedByDefault(seq: Int64, foldBelow: Int64?, openTurnSeq: Int64?) -> Bool {
+    /// 보고서 카드를 모두 접은 채로 여는 방(오너 2026-12-21) — 가장 새 보고서도 한 줄 요약으로 열고, 읽는 사람이 펼칠 때까지 접어 둔다.
+    /// 공유 벡터 `report.fold_rooms` · 웹 `REPORT_FOLD_ROOMS` · Android `AgentMarkdown.REPORT_FOLD_ROOMS` 와 같은 목록.
+    public static let foldedRooms: Set<String> = ["community-news"]
+
+    /// 이 보고서 카드가 기본으로 접혀 있는가(사용자가 손대기 전). `openTurnSeq` = 열린 「내 차례」 질문 글. `room` = 지금 방.
+    /// 접는 방(`foldedRooms`)이면 경계와 상관없이 접는다(열린 차례 · 보내는 중인 글은 빼고). 아니면 마지막 3개 규칙.
+    public static func foldedByDefault(seq: Int64, foldBelow: Int64?, openTurnSeq: Int64?, room: String? = nil) -> Bool {
+        if let room, foldedRooms.contains(room) { return seq > 0 && seq != openTurnSeq }
         guard let foldBelow, seq > 0, seq < foldBelow else { return false }
         return seq != openTurnSeq
     }

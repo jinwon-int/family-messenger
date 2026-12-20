@@ -87,4 +87,36 @@ final class ReportFoldTests: XCTestCase {
         let rows = [record(-2, "sogyo-bot", Self.report), record(1, "sogyo-bot", Self.report), record(2, "sogyo-bot", Self.report)]
         XCTAssertNil(ReportFold.foldBelow(rows, roster: roster, myDevice: me), "negative seq rows are not reports of the room yet")
     }
+
+    // MARK: - 접는 방(오너 2026-12-21, 공유 벡터 `report.fold_rooms` — 목록 자체는 AgentMarkdownReportTests 가 벡터와 맞춘다)
+
+    /// 접는 방은 가장 새 보고서도 접은 채로 연다 — 경계 위(마지막 3개 · 들어온 뒤 온 글)도, 경계가 없어도(보고서 3개 미만).
+    func testFoldedRoomFoldsEveryReport() {
+        let room = "community-news"
+        XCTAssertTrue(ReportFold.foldedRooms.contains(room))
+        XCTAssertTrue(ReportFold.foldedByDefault(seq: 250, foldBelow: 100, openTurnSeq: nil, room: room), "a report newer than the boundary")
+        XCTAssertTrue(ReportFold.foldedByDefault(seq: 100, foldBelow: 100, openTurnSeq: nil, room: room), "the boundary report itself")
+        XCTAssertTrue(ReportFold.foldedByDefault(seq: 1, foldBelow: nil, openTurnSeq: nil, room: room), "no boundary yet (fewer than three reports)")
+        XCTAssertTrue(ReportFold.foldedByDefault(seq: 3, foldBelow: 100, openTurnSeq: nil, room: room), "an older report stays folded")
+        XCTAssertFalse(ReportFold.foldedByDefault(seq: -1, foldBelow: nil, openTurnSeq: nil, room: room), "sending rows (negative seq) are never folded")
+    }
+
+    func testFoldedRoomKeepsTheOpenTurnOpen() {
+        let room = "community-news"
+        XCTAssertFalse(ReportFold.foldedByDefault(seq: 250, foldBelow: 100, openTurnSeq: 250, room: room), "the open question is read and answered — never folded")
+        XCTAssertFalse(ReportFold.foldedByDefault(seq: 5, foldBelow: nil, openTurnSeq: 5, room: room))
+        XCTAssertTrue(ReportFold.foldedByDefault(seq: 6, foldBelow: nil, openTurnSeq: 5, room: room))
+    }
+
+    /// 다른 방 · 방 없음(nil)은 마지막 3개 규칙 그대로.
+    func testOtherRoomsKeepTheLatestThreeRule() {
+        for room: String? in [nil, "family-acc", "community-news-archive"] {
+            let label = room ?? "nil"
+            XCTAssertFalse(ReportFold.foldedByDefault(seq: 250, foldBelow: 100, openTurnSeq: nil, room: room), "[\(label)] a new report stays open")
+            XCTAssertFalse(ReportFold.foldedByDefault(seq: 100, foldBelow: 100, openTurnSeq: nil, room: room), "[\(label)] boundary report is open")
+            XCTAssertTrue(ReportFold.foldedByDefault(seq: 3, foldBelow: 100, openTurnSeq: nil, room: room), "[\(label)] older report is folded")
+            XCTAssertFalse(ReportFold.foldedByDefault(seq: 1, foldBelow: nil, openTurnSeq: nil, room: room), "[\(label)] no boundary → nothing folded")
+            XCTAssertFalse(ReportFold.foldedByDefault(seq: 5, foldBelow: 20, openTurnSeq: 5, room: room), "[\(label)] open turn stays open")
+        }
+    }
 }

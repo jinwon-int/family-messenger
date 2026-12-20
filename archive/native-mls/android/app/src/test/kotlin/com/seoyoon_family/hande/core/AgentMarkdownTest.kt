@@ -108,6 +108,15 @@ class AgentMarkdownTest {
         }
     }
 
+    /** 보고서 카드가 접힌 채로 열리는 방(오너 2026-12-21) — 웹 `REPORT_FOLD_ROOMS` · iOS `ReportFold.foldedRooms` 와 같은 공유 벡터 `report.fold_rooms`. */
+    @Test fun reportFoldRoomsMatchTheSharedVectors() {
+        val report = fixture["report"] as Map<*, *>
+        assertEquals((report["fold_rooms"] as List<*>).toSet(), AgentMarkdown.REPORT_FOLD_ROOMS)
+        assertTrue(AgentMarkdown.foldsReports("community-news"), "community-news folds")
+        assertFalse(AgentMarkdown.foldsReports("family"), "family stays unfolded")
+        assertFalse(AgentMarkdown.foldsReports(null), "unknown room stays unfolded")
+    }
+
     /** 판정 상한을 넘는 글은 블록을 보지 않고 줄 수로만 본다(웹 `isReport` 와 같다). */
     @Test fun reportOverSourceLimitCountsLinesOnly() {
         assertFalse(AgentMarkdown.isReport(null))
