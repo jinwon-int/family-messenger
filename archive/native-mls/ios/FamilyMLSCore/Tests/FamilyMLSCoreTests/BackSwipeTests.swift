@@ -58,6 +58,54 @@ final class BackSwipeTests: XCTestCase {
         XCTAssertFalse(BackSwipe.overflowsSideways(contentWidth: 620, viewportWidth: 0), "not laid out yet")
     }
 
+    // #1144 D: 뒤로가지 않은 이유 — 첫 번째로 걸린 조건. 블록 조건은 맨 마지막(짧거나 비스듬한 끌기를 "표 때문"으로 적지 않게).
+    func testRejectionNamesTheFirstFailingCondition() {
+        XCTAssertNil(BackSwipe.rejection(startX: 100, width: width, dx: 120, dy: 4))
+        XCTAssertEqual(BackSwipe.rejection(startX: 10, width: 0, dx: 200, dy: 0), .widthUnknown)
+        XCTAssertEqual(BackSwipe.rejection(startX: 300, width: width, dx: 150, dy: 0), .startOutsideZone)
+        XCTAssertEqual(BackSwipe.rejection(startX: -1, width: width, dx: 200, dy: 0), .startOutsideZone)
+        XCTAssertEqual(BackSwipe.rejection(startX: 50, width: width, dx: 60, dy: 0), .tooShort, "a short quick flick")
+        XCTAssertEqual(BackSwipe.rejection(startX: 50, width: width, dx: 90, dy: -60), .tooDiagonal)
+        XCTAssertEqual(BackSwipe.rejection(startX: 100, width: width, dx: 120, dy: 4, startedOnSideScroll: true), .sideScrollBlock)
+        XCTAssertEqual(BackSwipe.rejection(startX: 100, width: width, dx: 60, dy: 4, startedOnSideScroll: true), .tooShort,
+                       "too short anyway — not blamed on the block")
+        XCTAssertEqual(BackSwipe.Rejection.allCases.map(\.rawValue),
+                       ["no-width", "start-zone", "too-short", "diagonal", "side-scroll"], "diagnostic names are a contract")
+    }
+
+    func testShouldGoBackIsExactlyNoRejection() {
+        for startX in [-1.0, 0, 5, 120, 234, 235, 380] {
+            for dx in [-120.0, 0, 60, 79.9, 80, 91, 300] {
+                for dy in [-200.0, -60, 0, 4, 60, 200] {
+                    for onBlock in [false, true] {
+                        XCTAssertEqual(BackSwipe.shouldGoBack(startX: startX, width: width, dx: dx, dy: dy, startedOnSideScroll: onBlock),
+                                       BackSwipe.rejection(startX: startX, width: width, dx: dx, dy: dy, startedOnSideScroll: onBlock) == nil,
+                                       "x=\(startX) dx=\(dx) dy=\(dy) block=\(onBlock)")
+                    }
+                }
+            }
+        }
+    }
+
+    func testOnlyRightwardHorizontalDragsAreLoggedAsAttempts() {
+        XCTAssertTrue(BackSwipe.looksLikeAttempt(dx: 30, dy: 0))
+        XCTAssertTrue(BackSwipe.looksLikeAttempt(dx: 60, dy: -50))
+        XCTAssertFalse(BackSwipe.looksLikeAttempt(dx: 29.9, dy: 0), "a jitter")
+        XCTAssertFalse(BackSwipe.looksLikeAttempt(dx: 40, dy: 300), "a timeline scroll")
+        XCTAssertFalse(BackSwipe.looksLikeAttempt(dx: -120, dy: 0), "leftward — swipe to reply")
+    }
+
+    // #1144(오너 2026-12-20): 맨 왼쪽 블록은 오른쪽 밀기로 움직일 수 없다 — 그 위 끌기는 뒤로가기 몫.
+    func testOnlyBlocksScrolledAwayFromTheirLeadingEdgeTakeTheDrag() {
+        XCTAssertFalse(BackSwipe.awayFromLeadingEdge(contentOffsetX: 0), "untouched wide table")
+        XCTAssertFalse(BackSwipe.awayFromLeadingEdge(contentOffsetX: -8), "rubber-banding past the leading edge while dragging right")
+        XCTAssertFalse(BackSwipe.awayFromLeadingEdge(contentOffsetX: 1), "exactly the slack")
+        XCTAssertTrue(BackSwipe.awayFromLeadingEdge(contentOffsetX: 1.5))
+        XCTAssertTrue(BackSwipe.awayFromLeadingEdge(contentOffsetX: 240), "scrolled sideways — #829 stays in the room")
+        XCTAssertFalse(BackSwipe.awayFromLeadingEdge(contentOffsetX: -16, leadingInset: 16), "leading edge with an inset")
+        XCTAssertTrue(BackSwipe.awayFromLeadingEdge(contentOffsetX: -10, leadingInset: 16))
+    }
+
     func testUnmeasuredWidthOrNegativeStartDoesNotGoBack() {
         XCTAssertFalse(BackSwipe.shouldGoBack(startX: 10, width: 0, dx: 200, dy: 0), "width not measured yet")
         XCTAssertFalse(BackSwipe.shouldGoBack(startX: -1, width: width, dx: 200, dy: 0))

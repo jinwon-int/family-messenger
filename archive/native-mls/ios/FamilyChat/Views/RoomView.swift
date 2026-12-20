@@ -229,27 +229,37 @@ struct RoomView: View {
                 // 손가락을 따라 밀리지는 않는다(공개 API만). 기본 가장자리 스와이프는 그대로 — 둘 다 와도 `backToList` 는 같은 결과다.
                 // 작성창에는 붙이지 않는다(글자 선택 끌기와 섞이지 않게). 창이 떠 있거나 맨 위가 아니면 쓰지 않는다(`keysBlocked`).
                 // #829(오너 2026-11-17): 가로로 넘치는 표·코드 블록 위에서 시작한 끌기는 그 블록의 스크롤 몫 — 뒤로가지 않는다.
-                // 끌기가 인식된 첫 변화에서 한 번만 잰다(`TimelineScrollHandle.sideScrollBlocks`).
+                // 끌기가 인식된 첫 변화에서 한 번만 잰다(`TimelineScrollHandle.sideScrollBlocks`). #1144: 맨 왼쪽에 있는 블록은 제외하지 않는다.
+                // #1144 D(오너 2026-12-20 「여러 번 밀어야 한 번 됨」): 뒤로가지 않은 오른쪽 밀기는 이유를 진단 기록에 남긴다 —
+                // `back-swipe no reason=<BackSwipe.Rejection|blocked|cancelled>`. SwiftUI 는 취소된 끌기에 onEnded 를 부르지 않으므로,
+                // 앞 끌기가 끝나지 않은 채 다음 끌기가 시작되면 그때 앞 끌기를 `cancelled` 로 적는다(상태는 참조 상자 — body 를 다시 그리지 않는다).
                 .simultaneousGesture(DragGesture(minimumDistance: 20)
                     .onChanged { value in
-                        guard tracking.backSwipeStart != value.startLocation else { return }
+                        let previous = tracking.backSwipeStart
+                        guard previous != value.startLocation else {
+                            tracking.backSwipeLast = value.translation
+                            return
+                        }
+                        if let previous {
+                            noteBackSwipeRejected("cancelled", start: previous, translation: tracking.backSwipeLast)
+                        }
                         tracking.backSwipeStart = value.startLocation
+                        tracking.backSwipeLast = value.translation
                         tracking.backSwipeOnSideScroll = backSwipeStartsOnSideScroll(value.startLocation)
                     }
                     .onEnded { value in
                         let onSideScroll = tracking.backSwipeStart == value.startLocation
                             ? tracking.backSwipeOnSideScroll : backSwipeStartsOnSideScroll(value.startLocation)
                         tracking.backSwipeStart = nil
-                        if onSideScroll,
-                           BackSwipe.shouldGoBack(startX: Double(value.startLocation.x), width: timelineWidth,
-                                                  dx: Double(value.translation.width), dy: Double(value.translation.height)) {
-                            model.noteScroll("\(room) back-swipe skipped (side-scroll block) x=\(Self.pt(value.startLocation.x)) dx=\(Self.pt(value.translation.width))")
+                        tracking.backSwipeLast = .zero
+                        let rejected: String? = keysBlocked ? "blocked"
+                            : BackSwipe.rejection(startX: Double(value.startLocation.x), width: timelineWidth,
+                                                  dx: Double(value.translation.width), dy: Double(value.translation.height),
+                                                  startedOnSideScroll: onSideScroll)?.rawValue
+                        if let rejected {
+                            noteBackSwipeRejected(rejected, start: value.startLocation, translation: value.translation)
+                            return
                         }
-                        guard !keysBlocked,
-                              BackSwipe.shouldGoBack(startX: Double(value.startLocation.x), width: timelineWidth,
-                                                     dx: Double(value.translation.width), dy: Double(value.translation.height),
-                                                     startedOnSideScroll: onSideScroll)
-                        else { return }
                         model.noteScroll("\(room) back-swipe x=\(Self.pt(value.startLocation.x)) dx=\(Self.pt(value.translation.width)) width=\(Self.pt(timelineWidth))")
                         navigator.backToList()
                     })
@@ -1145,6 +1155,13 @@ struct RoomView: View {
     /// #829: 끌기 시작점(타임라인 칸 좌표)이 가로로 넘치는 표·코드 블록 위인가.
     private func backSwipeStartsOnSideScroll(_ start: CGPoint) -> Bool {
         BackSwipe.startsOnSideScroll(x: Double(start.x), y: Double(start.y), blocks: timelineScroll.sideScrollBlocks)
+    }
+
+    /// #1144 D: 뒤로가지 않은 끌기의 진단 줄 — 오른쪽 밀기로 보이는 것만(`BackSwipe.looksLikeAttempt`, 세로 스크롤마다 쌓이지 않게).
+    private func noteBackSwipeRejected(_ reason: String, start: CGPoint, translation: CGSize) {
+        guard BackSwipe.looksLikeAttempt(dx: Double(translation.width), dy: Double(translation.height)) else { return }
+        model.noteScroll("\(room) back-swipe no reason=\(reason) x=\(Self.pt(start.x)) dx=\(Self.pt(translation.width)) "
+                         + "dy=\(Self.pt(translation.height)) width=\(Self.pt(timelineWidth))")
     }
 
     private var keysBlocked: Bool {

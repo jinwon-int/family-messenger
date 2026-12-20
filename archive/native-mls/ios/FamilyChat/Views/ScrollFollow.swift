@@ -187,6 +187,8 @@ final class ScrollTracking {
     /// (손을 뗄 때 다시 재면 그사이 타임라인이 움직였을 수 있다).
     var backSwipeStart: CGPoint?
     var backSwipeOnSideScroll = false
+    /// #1144 D: 지금 끌기의 마지막 이동. 끝(onEnded) 없이 다음 끌기가 오면 앞 끌기는 취소된 것 — 그 이동으로 진단 줄을 남긴다.
+    var backSwipeLast: CGSize = .zero
     /// 다음 런루프에 낼 스크롤 명령이 이미 있다(같은 틱의 요청은 하나로 합친다).
     var pendingScroll = false
     /// 합친 명령의 애니메이션 여부 — 하나라도 즉시면 즉시.
