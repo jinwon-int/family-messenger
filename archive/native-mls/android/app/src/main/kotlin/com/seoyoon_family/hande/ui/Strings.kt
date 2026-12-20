@@ -141,8 +141,6 @@ object Strings {
     // 모닥불 용어(한데 디자인 1차, docs/design/HANDE-DESIGN-SYSTEM.md §4): 채팅방 = 자리 · AI 에이전트 = 불지기 · 닫힌 방 = 불이 꺼진 자리. 동작어(보내기·설정)는 일반어 고정.
     const val roomsTitle = "자리"
     const val campfireSubtitle = "오늘 밤, 모닥불에 한데 모여"
-    const val noRooms = "아직 피운 모닥불이 없습니다. 아래 「참여 요청」을 누르고, 운영자가 초대하면 여기 나타납니다."
-    const val requestJoin = "참여 요청"
     const val lobbyKeys = "로비 키"
     const val notJoined = "초대를 기다려 주세요"
     const val halted = "불이 꺼진 자리"

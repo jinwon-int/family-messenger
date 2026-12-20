@@ -37,6 +37,12 @@ object RoomListSlot {
      */
     fun <T> listed(rooms: List<T>, halted: (T) -> String?): List<T> = rooms.filter { halted(it) != CLOSED }
 
+    /**
+     * 미리보기 줄을 에이전트 색(파랑) · semibold 로 그리나(#1137, iOS `RoomListView.previewText` 와 같게): 작업 중 · 대기 중이면 내용
+     * 유무와 상관없이 그린다 — 내용이 없으면 평소 미리보기를 그 색으로. 전에는 내용이 있을 때만이라 상태 열의 「작업 중」만 파랬다(웹 `.preview.working`).
+     */
+    fun agentTinted(kind: Kind): Boolean = kind == Kind.WORKING || kind == Kind.WAITING
+
     /** WORKING·WAITING 자리의 미리보기 내용(웹 `roomPreviewSlot` 의 `activity.detail`). 내용이 없으면 "" — 화면은 원래 미리보기를 둔다. */
     fun detail(working: String?): String = ActivityLine.of(working)?.detail.orEmpty()
 }
