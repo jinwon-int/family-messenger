@@ -3,12 +3,15 @@ package com.seoyoon_family.hande
 
 import android.app.Application
 import com.seoyoon_family.hande.core.DeviceHub
+import com.seoyoon_family.hande.core.EnvelopeSealer
 import com.seoyoon_family.hande.core.KeystoreSealer
 import com.seoyoon_family.hande.core.Settings
 import com.seoyoon_family.hande.push.PushSetup
+import java.io.File
 
 class HandeApp : Application() {
-    val sealer by lazy { KeystoreSealer() }
+    // #1135: 데이터 키(봉투)는 백업 제외 폴더에 — 감싼 키는 이 기기의 Keystore 로만 열린다.
+    val sealer by lazy { EnvelopeSealer(File(noBackupFilesDir, "hande-state.dek"), KeystoreSealer()) }
     val settings by lazy { Settings(this, sealer) }
     val hub by lazy { DeviceHub(this, settings, sealer) }
 
