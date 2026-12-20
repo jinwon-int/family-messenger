@@ -149,6 +149,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreInterceptKeyBeforeSoftKeyboard
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -1742,9 +1744,9 @@ fun RoomScreen(
         settled = true
     }
     // 바닥 지키기(iOS `followLatest`): 바닥에 있던 동안 사진 썸네일·링크 카드·선택지 카드가 늦게 그려지거나 키보드로 칸이 줄어
-    // 최신 글이 밀려나면 다시 바닥으로. 손가락·↑ 키로 올려서 멈추면 끈다.
+    // 최신 글이 밀려나면 다시 바닥으로. 손가락·↑ 키·마우스 휠로 올려서 멈추면 끈다(휠은 아래 목록의 `wheel` 신호, #1137).
+    val follow = remember(room.room, listState) { BottomFollow() }
     LaunchedEffect(room.room, listState) {
-        val follow = BottomFollow()
         snapshotFlow { listState.isScrollInProgress to listState.canScrollForward }.collect { (moving, canForward) ->
             if (follow.observe(moving, canForward)) listState.scrollToBottom(animated = false)
         }
@@ -2084,7 +2086,19 @@ fun RoomScreen(
                 }
             }
             LazyColumn(
-                Modifier.weight(1f).fillMaxWidth().alpha(if (halted != null) 0.6f else 1f).focusRequester(timelineFocus).focusable(),
+                Modifier.weight(1f).fillMaxWidth().alpha(if (halted != null) 0.6f else 1f).focusRequester(timelineFocus).focusable()
+                    // #1137: 마우스 휠은 `isScrollInProgress` 를 보이지 않고 끝나 바닥 따라가기가 곧바로 되돌렸다 — 휠을 먼저(Initial) 보고 알린다.
+                    // 소비하지 않는다(스크롤 자체는 목록 · 말풍선 안 가로 블록의 기본 처리 그대로).
+                    .pointerInput(follow) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (event.type != PointerEventType.Scroll) continue
+                                val dy = event.changes.fold(0f) { acc, c -> acc + c.scrollDelta.y }
+                                if (dy != 0f) follow.wheel(up = dy < 0f, canScrollBackward = listState.canScrollBackward, canScrollForward = listState.canScrollForward)
+                            }
+                        }
+                    },
                 state = listState, contentPadding = PaddingValues(12.dp),
             ) {
                 itemsIndexed(room.messages, key = { _, m -> "${m.sender}-${m.seq}" }) { i, m ->

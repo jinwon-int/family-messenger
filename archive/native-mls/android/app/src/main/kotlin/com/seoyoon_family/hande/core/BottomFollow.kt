@@ -3,7 +3,7 @@ package com.seoyoon_family.hande.core
 
 /**
  * 바닥(최신 글)에 머물던 동안 뒤늦게 커지는 행(사진 썸네일 · 링크 미리보기 카드 · 선택지 카드)이나 작성창 키보드로 칸이 줄어
- * 최신 글이 칸 아래로 밀려나면 다시 바닥으로 내린다. 손가락·↑ 키로 올려서 멈추면 따라가기를 끄고, 스크롤이 바닥에서 멈추면 다시 켠다.
+ * 최신 글이 칸 아래로 밀려나면 다시 바닥으로 내린다. 손가락·↑ 키·마우스 휠([wheel])로 올려서 멈추면 따라가기를 끄고, 스크롤이 바닥에서 멈추면 다시 켠다.
  *
  * 화면은 `LazyListState` 의 (스크롤 중인가, 아래로 더 갈 수 있나)가 바뀔 때마다 [observe] 를 부르고, true 면 바닥으로 내린다.
  * 스크롤 중이 아닌데 아래로 더 갈 수 있게 됐다 = 스크롤이 아니라 내용·칸 크기가 바뀌었다는 뜻이다.
@@ -14,6 +14,17 @@ class BottomFollow {
 
     /** 지금 따라가는 중인가(바닥에 있거나, 마지막 스크롤이 바닥에서 멈췄다). */
     val isFollowing: Boolean get() = following
+
+    /**
+     * 마우스 휠 한 칸(#1137). 휠 스크롤은 한 번의 `scrollBy` 로 곧바로 끝나 `isScrollInProgress` 가 화면이 볼 틈 없이 켜졌다 꺼지고(말풍선 안
+     * 가로 스크롤 블록 위에서는 아예 켜지지 않는다), 그대로면 [observe] 가 「스크롤 없이 아래로 갈 수 있게 됨 = 내용이 커짐」으로 읽어 곧바로
+     * 바닥으로 되돌린다 — 휠로 올려도 전혀 안 움직이는 것처럼 보였다. 실제로 움직일 수 있는 방향의 휠이면 사람의 스크롤로 쳐서 다음 [observe] 가
+     * 끝난 자리로 따라가기를 정하게 한다. 움직일 수 없는 방향(바닥에서 아래로 · 맨 위에서 위로)은 무시한다 — 남은 표시가 뒤의 새 글 따라가기를 끄지 않게.
+     * [up] = 위로(옛 글 쪽, Compose `scrollDelta.y < 0`).
+     */
+    fun wheel(up: Boolean, canScrollBackward: Boolean, canScrollForward: Boolean) {
+        if (if (up) canScrollBackward else canScrollForward) scrolling = true
+    }
 
     /** true = 지금 바닥으로 다시 내려야 한다. */
     fun observe(scrollInProgress: Boolean, canScrollForward: Boolean): Boolean {

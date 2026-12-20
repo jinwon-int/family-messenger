@@ -51,4 +51,39 @@ class BottomFollowTest {
         assertTrue(f.isFollowing)
         assertTrue(f.observe(scrollInProgress = false, canScrollForward = true))
     }
+
+    @Test fun wheelWithoutSeenScrollUsedToSnapBack() {
+        // #1137 원인: 휠 한 칸은 isScrollInProgress 를 보이지 않고 끝난다 — 표시가 없으면 「내용이 커짐」으로 읽고 바닥으로 되돌린다.
+        val f = BottomFollow()
+        f.observe(scrollInProgress = false, canScrollForward = false)
+        assertTrue(f.observe(scrollInProgress = false, canScrollForward = true), "wheel() 없이는 되돌린다(종전 동작)")
+    }
+
+    @Test fun wheelUpFromBottomStopsFollowing() {
+        val f = BottomFollow()
+        f.observe(scrollInProgress = false, canScrollForward = false)
+        f.wheel(up = true, canScrollBackward = true, canScrollForward = false)
+        assertFalse(f.observe(scrollInProgress = false, canScrollForward = true), "휠로 올림 = 읽는 중 — 되돌리지 않는다")
+        assertFalse(f.isFollowing)
+        assertFalse(f.observe(scrollInProgress = false, canScrollForward = true), "읽는 동안 커지는 행에도 끌어내리지 않는다")
+    }
+
+    @Test fun wheelDownToBottomResumesFollowing() {
+        val f = BottomFollow()
+        f.wheel(up = true, canScrollBackward = true, canScrollForward = false)
+        f.observe(scrollInProgress = false, canScrollForward = true)
+        assertFalse(f.isFollowing)
+        f.wheel(up = false, canScrollBackward = true, canScrollForward = true)
+        assertFalse(f.observe(scrollInProgress = false, canScrollForward = false), "휠로 바닥까지 내림")
+        assertTrue(f.isFollowing)
+        assertTrue(f.observe(scrollInProgress = false, canScrollForward = true), "그 뒤 새 글은 다시 따라간다")
+    }
+
+    @Test fun wheelThatCannotMoveIsIgnored() {
+        val f = BottomFollow()
+        f.observe(scrollInProgress = false, canScrollForward = false)
+        f.wheel(up = false, canScrollBackward = true, canScrollForward = false) // 바닥에서 아래로 — 움직이지 않는다
+        assertTrue(f.observe(scrollInProgress = false, canScrollForward = true), "남은 표시가 새 글 따라가기를 끄지 않는다")
+        assertTrue(f.isFollowing)
+    }
 }
