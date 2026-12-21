@@ -2528,8 +2528,8 @@ private fun MessageRow(
         }
         // 에이전트 · 사람(내 글 포함) 말풍선은 http·https 주소면 어떤 호스트든 링크(`TextLinks.agentLinks` — 에이전트 오너 2026-11-16,
         // 사람 #1033 오너 2026-12-11 「가족끼리 쓰는 채팅」). 서비스 봇(카드 · 번개장터 알림은 문자 · 모르는 판매자 글을 옮긴다)만
-        // 허용 호스트(사이트 목록 hosts 합집합, 폴백 = x.com 계열 — #683 · #690 v2)의 https 주소. 웹·iOS 와 같은 규칙.
-        // 미리보기 카드는 이와 상관없이 사이트 목록 안에서만 고른다.
+        // 허용 호스트(사이트 목록 hosts 합집합, 폴백 = x.com 계열 — #683 · #690 v2)의 https 주소 — 목록이 open(#1162)이면 평범한 호스트 이름 아무거나
+        // (`sites.links` 가 고른다). 웹·iOS 와 같은 규칙. 미리보기 카드는 이와 상관없이 `sites.target`(사이트 목록 안, open 이면 첫 https 링크)으로 고른다.
         // 말풍선 글은 remember 로 캐시된다 — 그 안 클릭은 늘 최신 콜백(최신 목록·index)을 부르게.
         val latestOnAlertRef by rememberUpdatedState(onAlertRef)
         val body = remember(shown, m.text, agent, sites, opening, onAttachment != null, markdown != null) {
@@ -2623,8 +2623,8 @@ private fun MessageRow(
         // 접은 보고서는 스킬 칩도 숨긴다(웹 `.bubble.report.collapsed .skill-chips`).
         val skills = skillSplit?.skills.orEmpty()
         if (skills.isNotEmpty() && !(report && reportCollapsed)) AgentSkillChips(skills, Modifier.padding(start = 4.dp, top = 6.dp).fillMaxWidth(0.88f))
-        // #683 2단계 · #690 v2: 사람 말풍선(내 글 포함, 첨부 자리 글 제외)의 카드 대상(v2 = preview 사이트의 첫 링크, 폴백 = 첫 x.com 글 링크)
-        // → 릴레이 미리보기 카드. 없거나 실패면 아무것도 그리지 않는다. 접은 플릿 알림 카드는 미리보기도 숨긴다(웹 `.bubble.fleet-report.collapsed .link-preview`).
+        // #683 2단계 · #690 v2: 사람 말풍선(내 글 포함, 첨부 자리 글 제외)의 카드 대상(v2 = preview 사이트의 첫 링크, open #1162 = 첫 https 링크 —
+        // 목록 밖 호스트면 `siteOf` 가 null 이라 작은 이름은 응답 `site`, 폴백 = 첫 x.com 글 링크) → 릴레이 미리보기 카드. 없거나 실패면 아무것도 그리지 않는다. 접은 플릿 알림 카드는 미리보기도 숨긴다(웹 `.bubble.fleet-report.collapsed .link-preview`).
         if (!agent && !m.attachment && previews != null && !(fleetReport && reportCollapsed)) {
             val target = remember(shown, sites) { sites.target(shown) }
             if (target != null) LinkPreviewCard(target, previews, siteName = remember(target, sites) { sites.siteOf(target)?.name.orEmpty() })

@@ -51,6 +51,53 @@ class TextLinksTest {
         assertTrue(TextLinks.links("").isEmpty())
     }
 
+    // ---- open 모드(#1162) — 같은 규칙, 호스트만 평범한 호스트 이름 아무거나 ----
+
+    @Test fun openUrlAcceptsAnyPlainHttpsHost() {
+        for (ok in listOf(
+            "https://example.co.kr",
+            "https://example.co.kr/news/1?id=2#top",
+            "https://Sub.Example.COM/x",
+            "https://xn--3e0b707e.xn--3e0b707e/a",
+            "https://www.instagram.com/p/A/",
+            "https://x.com/a/status/1",
+        )) {
+            assertEquals(ok, TextLinks.openUrl(ok), ok)
+        }
+        for (bad in listOf(
+            "http://example.com/a",
+            "ftp://example.com/a",
+            "https://1.2.3.4/a",
+            "https://10.0.0.1/a",
+            "https://localhost/a",
+            "https://intranet/a",
+            "https://a_b.com/a",
+            "https://user@example.com/a",
+            "https://u:p@example.com/a",
+            "https://example.com:443/a",
+            "https://example.com:8443/a",
+            "https://[::1]/a",
+            "https://서울.kr/a",
+            "https://example.com./a",
+            "https://",
+            "javascript:alert(1)",
+            "example.com/a",
+        )) {
+            assertNull(TextLinks.openUrl(bad), bad)
+        }
+    }
+
+    @Test fun openLinksKeepRangesAndTrailingPunctuationRule() {
+        val text = "보기: https://example.co.kr/a). 그리고 https://www.instagram.com/p/A/, 끝 http://example.org/b https://1.2.3.4/c"
+        val links = TextLinks.openLinks(text)
+        assertEquals(listOf("https://example.co.kr/a", "https://www.instagram.com/p/A/"), links.map { it.url })
+        for (l in links) assertEquals(l.url, text.substring(l.start, l.end))
+        // 기본(허용 호스트) 규칙은 그대로
+        assertTrue(TextLinks.links(text).isEmpty())
+        assertNull(TextLinks.allowedUrl("https://example.co.kr/a"))
+        assertTrue(TextLinks.openLinks("그냥 글").isEmpty())
+    }
+
     // ---- 에이전트 말풍선(오너 2026-11-16) — 호스트 제한 없이 http·https. 웹 tests/service-links.test.mjs · iOS ServiceLinksTests 와 같은 벡터. ----
 
     private fun agentUrls(text: String) = TextLinks.agentLinks(text).map { it.url }

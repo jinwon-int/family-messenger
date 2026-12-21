@@ -70,7 +70,7 @@ class LinkPreviews(
                 }
             }
             val registry = (outcome as? LinkPreview.Outcome.Hit<PreviewSites.Registry>)?.value
-            Log.i(TAG, if (registry != null) "preview sites: v2 ${registry.sites.size} sites" else "preview sites: fallback (v1) permanent=${(outcome as? LinkPreview.Outcome.Miss)?.permanent}")
+            Log.i(TAG, if (registry != null) "preview sites: v2 ${registry.sites.size} sites open=${registry.open}" else "preview sites: fallback (v1) permanent=${(outcome as? LinkPreview.Outcome.Miss)?.permanent}")
         }
     }
 

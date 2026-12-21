@@ -3,7 +3,7 @@
 // `/i/web/status/{id}`). 요청: `<relay>/v2/preview?url=<URL-encoded>`, 이미지는 응답의 릴레이 상대 경로(`/v2/preview/image?u=…`)만 —
 // 절대 주소는 버린다(인증 헤더를 릴레이 밖으로 보내지 않는다). 404/400/502/네트워크 실패/라우트 없음 → 카드 없음(조용히).
 // 캐시(앱 메모리, URL 별 한 번): 성공·확정 실패(400·404·200 인데 읽을 수 없음)는 프로세스 동안, 일시 실패(네트워크·5xx·401·302 등)는 10분 뒤 다시.
-// v2(#690): 어느 링크를 보낼지는 `PreviewSites.Registry.target` 이 정한다 — 여기의 x status 경로 규칙(`isStatusUrl`·`target`)은 폴백(v1) 모드 전용.
+// v2(#690): 어느 링크를 보낼지는 `PreviewSites.Registry.target` 이 정한다(open 모드 #1162 = 첫 링크) — 여기의 x status 경로 규칙(`isStatusUrl`·`target`)은 폴백(v1) 모드 전용.
 package com.seoyoon_family.hande.core
 
 import java.net.URI

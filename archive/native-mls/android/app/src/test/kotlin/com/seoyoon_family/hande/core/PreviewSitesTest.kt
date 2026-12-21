@@ -243,6 +243,126 @@ class PreviewSitesTest {
         assertNull(r.target("https://threads.net/@a https://x.com/a/status/1"))
     }
 
+    // ---- open 확장(#1162) — 같은 version 2 문서의 최상위 "open": true ----
+
+    /** 계약 표 문서에 최상위 `"open": <value>` 를 더한 것. */
+    private fun withOpen(value: String): String {
+        val json = contractJson.replaceFirst("{\"version\":2,", "{\"version\":2,\"open\":$value,")
+        check(json != contractJson)
+        return json
+    }
+
+    private val open: PreviewSites.Registry get() = assertNotNull(PreviewSites.parse(withOpen("true")))
+
+    @Test fun openTrueIsParsed() {
+        val r = open
+        assertTrue(r.open)
+        assertFalse(r.fallback)
+        assertEquals(v2.sites, r.sites, "사이트 목록은 그대로")
+        assertEquals(v2.linkHosts, r.linkHosts)
+        assertFalse(v2.open, "open 없음 = 꺼짐")
+        assertFalse(r == v2, "open 이 바뀌면 다른 목록(화면 remember 키)")
+        // 자리와 상관없이(끝에 와도) 같은 값
+        val tail = assertNotNull(PreviewSites.parse("""{"version":2,"sites":[{"id":"x","name":"X","hosts":["x.com"],"preview":true}],"open":true}"""))
+        assertTrue(tail.open)
+    }
+
+    @Test fun openIsOnlyTheJsonBooleanTrue() {
+        for (value in listOf("false", "\"true\"", "\"yes\"", "1", "1.0", "0", "null", "{}", "[]", "[true]", "{\"on\":true}")) {
+            val r = assertNotNull(PreviewSites.parse(withOpen(value)), "open=$value 는 문서를 거절하지 않는다")
+            assertFalse(r.open, "open=$value")
+            assertEquals(v2, r, "open=$value = open 없는 목록과 같다")
+        }
+        // 엄격 읽기 규칙은 그대로 — 같은 키 두 번은 문서째 거절(→ 폴백)
+        assertNull(PreviewSites.parse(withOpen("true,\"open\":true")))
+        // 쓸 수 있는 사이트가 없으면 open 이어도 지금처럼 null(→ 폴백 = v1)
+        assertNull(PreviewSites.parse("""{"version":2,"open":true,"sites":[]}"""))
+        assertNull(PreviewSites.parse("""{"version":1,"open":true,"sites":[{"id":"x","name":"X","hosts":["x.com"],"preview":true}]}"""))
+        assertFalse(PreviewSites.FALLBACK.open)
+    }
+
+    @Test fun plainHostRule() {
+        for ((raw, want) in listOf(
+            "example.co.kr" to "example.co.kr",
+            "WWW.Example.CO.KR" to "www.example.co.kr",
+            "xn--3e0b707e.xn--3e0b707e" to "xn--3e0b707e.xn--3e0b707e",
+            "xn--bj0bj06e.kr" to "xn--bj0bj06e.kr",
+            "news.example.c0m" to "news.example.c0m",
+            "1.2.3.example" to "1.2.3.example",
+            "a-b.example" to "a-b.example",
+        )) {
+            assertEquals(want, PreviewSites.plainHost(raw), raw)
+        }
+        for (bad in listOf(
+            "1.2.3.4", "10.0.0.1", "255.255.255.255", "1.2.3.44", "example.123", "0x7f.1",
+            "localhost", "intranet", "a_b.com", "example.com.", ".example.com", "example..com", "-a.example", "a-.example",
+            "example.com:443", "user@example.com", "[::1]", "::1", "서울.kr", "*.example.com", "", " example.com",
+        )) {
+            assertNull(PreviewSites.plainHost(bad), bad)
+        }
+    }
+
+    @Test fun openModeLinksAnyPlainHttpsHost() {
+        val r = open
+        val text = "인스타 https://www.instagram.com/p/A/ 뉴스 https://news.example.co.kr/article/1?id=2. " +
+            "유튜브 (https://youtu.be/dQw4w9WgXcQ) 국문 https://xn--3e0b707e.xn--3e0b707e/a " +
+            "안 됨 http://example.com/a https://1.2.3.4/a https://localhost/a https://a_b.com/a https://user@example.com/a " +
+            "https://example.com:443/a https://example.com:8443/a https://서울.kr/a https://[::1]/a https://example.com./a ftp://example.com/a"
+        val links = r.links(text)
+        assertEquals(
+            listOf(
+                "https://www.instagram.com/p/A/",
+                "https://news.example.co.kr/article/1?id=2",
+                "https://youtu.be/dQw4w9WgXcQ",
+                "https://xn--3e0b707e.xn--3e0b707e/a",
+            ),
+            links.map { it.url },
+        )
+        for (l in links) assertEquals(l.url, text.substring(l.start, l.end))
+        assertEquals(TextLinks.openLinks(text), links)
+        // 목록이 open 이 아니면 지금처럼 hosts 합집합만
+        assertEquals(listOf("https://youtu.be/dQw4w9WgXcQ"), v2.links(text).map { it.url })
+    }
+
+    @Test fun openModeTargetIsTheFirstLinkAsWritten() {
+        val r = open
+        val cases = listOf(
+            // 목록 밖 호스트도 카드 대상
+            "기사 https://news.example.co.kr/article/1?id=2 끝" to "https://news.example.co.kr/article/1?id=2",
+            "https://www.instagram.com/p/A/ https://github.com/a/b" to "https://www.instagram.com/p/A/",
+            // 링크만 사이트(preview:false)도 이제 첫 링크면 그것 — 카드 여부는 릴레이가 정한다(실패 = 카드 없음)
+            "https://www.reuters.com/world/a https://www.youtube.com/watch?v=dQw4w9WgXcQ" to "https://www.reuters.com/world/a",
+            // 목록 사이트는 지금처럼 그대로
+            "봐 https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s" to "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s",
+            "https://x.com/home 그리고 https://x.com/b/status/9" to "https://x.com/home",
+            // 링크가 아닌 주소는 건너뛴다(http · IP · localhost · 사용자 정보 · 포트)
+            "http://example.com/a https://1.2.3.4/a https://localhost/a https://u@example.com/a https://example.com:8443/a https://example.org/ok." to "https://example.org/ok",
+            "(https://example.org/x)" to "https://example.org/x",
+        )
+        for ((text, want) in cases) assertEquals(want, r.target(text), text)
+        for (text in listOf("그냥 글", "", "http://example.com/a", "https://1.2.3.4/a", "https://localhost/a", "example.com/a")) {
+            assertNull(r.target(text), text)
+        }
+        // 목록 밖 호스트의 사이트는 null(화면은 응답 site 를 쓴다), 목록 사이트는 지금처럼 이름
+        assertNull(r.siteOf("https://news.example.co.kr/article/1"))
+        assertEquals("YouTube", r.siteOf("https://youtu.be/dQw4w9WgXcQ")?.name)
+        assertEquals("Reuters", r.siteOf("https://www.reuters.com/world/a")?.name)
+    }
+
+    @Test fun openFalseAndFallbackKeepTodaysBehavior() {
+        val off = assertNotNull(PreviewSites.parse(withOpen("false")))
+        val text = "https://www.instagram.com/p/A/ https://www.reuters.com/a https://github.com/a/b https://news.example.co.kr/1"
+        assertEquals(v2.links(text), off.links(text))
+        assertEquals(listOf("https://www.reuters.com/a", "https://github.com/a/b"), off.links(text).map { it.url })
+        assertEquals("https://github.com/a/b", off.target(text), "open 꺼짐 = preview 사이트의 첫 링크")
+        // 폴백은 open 이 켜진 값이어도 v1 그대로(parse 만 open 을 켠다 — 방어)
+        val weird = PreviewSites.FALLBACK.copy(open = true)
+        assertEquals(PreviewSites.FALLBACK.links(text), weird.links(text))
+        assertTrue(weird.links(text).isEmpty())
+        assertEquals("https://x.com/b/status/9", weird.target("https://example.org/a https://x.com/home https://x.com/b/status/9"))
+        assertNull(weird.target("https://example.org/a"))
+    }
+
     // ---- 음성 캐시(URL 별) ----
 
     @Test fun negativeCachePerUrl() {
