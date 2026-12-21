@@ -16,6 +16,10 @@
 // canonical page identity. Logs carry site, status, host and duration only —
 // never a URL path or an id, so the relay keeps no record of which pages the
 // family looked at.
+//
+// With -link-preview-open (#1162) the sites body carries "open": true and
+// links outside the registry are previewed too — see preview_open.go for
+// the open URL rule, fetch and log policy.
 package main
 
 import (
@@ -232,11 +236,12 @@ func cleanOGValue(v string) string {
 
 // previewResult is one cached outcome for a page. status is 200, 404
 // (no_preview) or 502 (upstream_failed); image is the relay-relative image
-// path or "".
+// path or "". siteName is set by open fetches only (og:site_name or host).
 type previewResult struct {
 	status             int
 	title, description string
 	image              string
+	siteName           string
 }
 
 type previewEntry struct {
@@ -256,8 +261,12 @@ type linkPreviewer struct {
 	pageClient    *http.Client
 	imageClient   *http.Client
 	resolveClient *http.Client // shorteners: one request, redirect read, never followed
+	openClient    *http.Client // open pages and images (#1162): redirects only to open URLs
 	sem           chan struct{}
 	now           func() time.Time
+	// open = -link-preview-open: links outside the registry are previewed
+	// and the sites body says "open": true. Set once before serving.
+	open bool
 
 	mu       sync.Mutex
 	cache    map[string]*previewEntry
@@ -285,6 +294,7 @@ func newLinkPreviewer(rt http.RoundTripper) *linkPreviewer {
 	return &linkPreviewer{
 		pageClient:  previewClient(rt, pageRedirectHosts),
 		imageClient: previewClient(rt, imageRedirectHosts),
+		openClient:  openPreviewClient(rt),
 		resolveClient: &http.Client{
 			Transport: rt,
 			Timeout:   previewTimeout,
@@ -508,7 +518,13 @@ func (p *linkPreviewer) preview(ctx context.Context, site *previewSite, fetch, k
 	p.inflight[id] = c
 	p.mu.Unlock()
 
-	res, cacheable := p.fetchPage(ctx, site, fetch)
+	var res previewResult
+	var cacheable bool
+	if site == previewOpenSite {
+		res, cacheable = p.fetchOpenPage(ctx, fetch)
+	} else {
+		res, cacheable = p.fetchPage(ctx, site, fetch)
+	}
 
 	p.mu.Lock()
 	delete(p.inflight, id)
@@ -611,9 +627,10 @@ func previewErrClass(err error) string {
 	}
 }
 
-// fetchImage fetches an allowlisted image: 200, an allowed Content-Type and
-// at most previewImageMaxBytes, else ok=false.
-func (p *linkPreviewer) fetchImage(ctx context.Context, src string) (body []byte, ctype string, ok bool) {
+// fetchImage fetches an allowlisted image (open = an open-mode image URL,
+// #1162): 200, an allowed Content-Type and at most previewImageMaxBytes, else
+// ok=false. Open images log host=open, never the real host.
+func (p *linkPreviewer) fetchImage(ctx context.Context, src string, open bool) (body []byte, ctype string, ok bool) {
 	if !p.acquire(ctx) {
 		log.Printf("preview: image busy (no upstream slot)")
 		return nil, "", false
@@ -630,13 +647,20 @@ func (p *linkPreviewer) fetchImage(ctx context.Context, src string) (body []byte
 	req.Header.Set("User-Agent", ua)
 	req.Header.Set("Accept", "image/webp,image/png,image/jpeg,image/gif;q=0.9")
 	start := time.Now()
-	resp, err := p.imageClient.Do(req)
+	client := p.imageClient
+	if open {
+		client = p.openClient
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		log.Printf("preview: image upstream error=%s dur=%s", previewErrClass(err), time.Since(start).Round(time.Millisecond))
 		return nil, "", false
 	}
 	defer resp.Body.Close()
 	host := resp.Request.URL.Hostname()
+	if open {
+		host = "open"
+	}
 	log.Printf("preview: image upstream host=%s status=%d dur=%s", host, resp.StatusCode, time.Since(start).Round(time.Millisecond))
 	if resp.StatusCode != http.StatusOK {
 		return nil, "", false
@@ -674,7 +698,14 @@ func (s *relay) handlePreview(w http.ResponseWriter, req *http.Request) {
 	if _, ok := s.authenticate(w, req); !ok {
 		return
 	}
-	site, canonical, key, ok := normalizePreviewURL(req.URL.Query().Get("url"))
+	link := req.URL.Query().Get("url")
+	site, canonical, key, ok := normalizePreviewURL(link)
+	if !ok && s.preview.open {
+		// #1162: outside the registry (or off a site's path rule) → open fetch.
+		if c, cok := normalizeOpenURL(link); cok {
+			site, canonical, key, ok = previewOpenSite, c, c, true
+		}
+	}
 	if !ok {
 		s.fail(w, http.StatusBadRequest, apiError{Error: "bad_url"})
 		return
@@ -689,6 +720,11 @@ func (s *relay) handlePreview(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		tsite, tcanonical, tkey, tok := normalizePreviewURL(target)
+		if status == http.StatusOK && (!tok || tsite.shortener()) && s.preview.open {
+			if c, cok := normalizeOpenURL(target); cok {
+				tsite, tcanonical, tkey, tok = previewOpenSite, c, c, true
+			}
+		}
 		if status != http.StatusOK || !tok || tsite.shortener() {
 			s.fail(w, http.StatusNotFound, apiError{Error: "no_preview"})
 			return
@@ -705,7 +741,11 @@ func (s *relay) handlePreview(w http.ResponseWriter, req *http.Request) {
 		s.fail(w, http.StatusBadGateway, apiError{Error: "upstream_failed"})
 		return
 	}
-	out := previewResponse{URL: canonical, Site: site.name, Title: res.title, Description: res.description}
+	name := site.name
+	if site == previewOpenSite {
+		name = res.siteName
+	}
+	out := previewResponse{URL: canonical, Site: name, Title: res.title, Description: res.description}
 	if res.image != "" {
 		img := res.image
 		out.Image = &img
@@ -733,12 +773,19 @@ func (s *relay) handlePreviewImage(w http.ResponseWriter, req *http.Request) {
 	if _, ok := s.authenticate(w, req); !ok {
 		return
 	}
-	src, ok := normalizeImageURL(req.URL.Query().Get("u"))
+	raw := req.URL.Query().Get("u")
+	src, ok := normalizeImageURL(raw)
+	open := false
+	if !ok && s.preview.open {
+		// #1162: any public https image an open page named.
+		src, ok = normalizeOpenURL(raw)
+		open = ok
+	}
 	if !ok {
 		s.fail(w, http.StatusBadRequest, apiError{Error: "bad_url"})
 		return
 	}
-	body, ctype, ok := s.preview.fetchImage(req.Context(), src)
+	body, ctype, ok := s.preview.fetchImage(req.Context(), src, open)
 	if !ok {
 		s.fail(w, http.StatusBadGateway, apiError{Error: "upstream_failed"})
 		return
