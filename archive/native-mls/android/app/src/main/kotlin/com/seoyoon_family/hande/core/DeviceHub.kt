@@ -197,6 +197,13 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
     /** 「이 기기 지우기」가 끝났다 — 앱 계층이 FCM 토큰도 지운다. */
     @Volatile var onDeviceWiped: (() -> Unit)? = null
     @Volatile private var pushTokenAskedAt = 0L
+    /**
+     * 방침 4-3 B안: 이 기기에서 한데 알림이 켜져 있나(Android 13+ 알림 권한 · 12 이하 앱 알림 설정). 앱 계층(`PushSetup`)이 건다.
+     * 꺼져 있으면 FCM 토큰을 받지도 릴레이에 올리지도 않고, 올려 둔 등록·토큰·설치 ID 를 지운다 — Google 로 가는 것이 없다.
+     */
+    @Volatile var pushAllowed: () -> Boolean = { true }
+    /** 알림이 꺼졌다 — 앱 계층이 FCM 토큰과 Firebase 설치 ID 를 지운다. */
+    @Volatile var onPushTokenUnwanted: (() -> Unit)? = null
     /** 화면이 앞에 있나(`MainActivity` onResume/onPause) — 앞에 있으면 깨움 알림을 띄우지 않는다(목록·대화에 바로 보인다). */
     @Volatile var foreground = false
         private set
@@ -698,6 +705,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
     /** 준비 단계에서 올릴 것이 있으면 IO 에 띄운다. 토큰이 없으면 앱 계층에 한 번 청한다(1분에 한 번). 네트워크 없이 바로 돌아온다. */
     private fun kickPush() {
         if (!live()) return
+        if (!pushAllowed()) { stopPush(); return }
         val token = pushToken
         if (token == null) {
             val now = SystemClock.elapsedRealtime()
@@ -710,6 +718,17 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
         if (!push.due(token)) return
         pushScope.launch { pushMutex.withLock { if (live()) push.sync(token) } }
     }
+
+    /** 알림이 꺼진 기기: 올려 둔 것이 있을 때만 한 번 지운다(틱마다 부르지만 지울 것이 없으면 아무것도 안 한다). */
+    private fun stopPush() {
+        if (pushToken == null && settings.pushRegistered == null) return
+        pushToken = null; pushTokenAskedAt = 0L
+        pushScope.launch { pushMutex.withLock { runCatching { push.unregister() }.onFailure { e -> Log.w(TAG, "push off: unregister: $e") } } }
+        runCatching { onPushTokenUnwanted?.invoke() }.onFailure { e -> Log.w(TAG, "push off: token: $e") }
+    }
+
+    /** 알림 설정이 바뀌었을 수 있다(권한 응답 · 전면 복귀) — 켜졌으면 등록, 꺼졌으면 지운다. */
+    fun recheckPush() = kickPush()
 
     /** 화면이 뒤로 갔다(`MainActivity.onPause`). */
     fun onBackground() { foreground = false }
