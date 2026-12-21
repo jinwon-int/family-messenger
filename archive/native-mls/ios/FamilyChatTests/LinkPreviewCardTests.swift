@@ -3,7 +3,7 @@ import UIKit
 import FamilyMLSCore
 @testable import FamilyChat
 
-/// 링크 미리보기(#683 2단계 계약 v1 · #690 계약 v2 클라이언트 절): 대상 링크 표 · 앱 메모리 캐시(실패 포함) · 카드 이미지 높이.
+/// 링크 미리보기(#683 2단계 계약 v1 · #690 계약 v2 클라이언트 절 · #1162 open 확장): 대상 링크 표 · 앱 메모리 캐시(실패 포함) · 카드 이미지 높이.
 @MainActor
 final class LinkPreviewCardTests: XCTestCase {
 
@@ -117,6 +117,48 @@ final class LinkPreviewCardTests: XCTestCase {
         XCTAssertNil(ServiceLinks.previewTarget(in: "https://x.com/a/status/2", sites: sites))
         XCTAssertEqual(ServiceLinks.previewTarget(in: "https://x.com/a/status/2 https://youtu.be/dQw4w9WgXcQ", sites: sites)?.absoluteString,
                        "https://youtu.be/dQw4w9WgXcQ")
+    }
+
+    // MARK: 대상 — open 모드 (#1162): 사이트와 상관없이 말풍선의 첫 링크, 등록 사이트 판정·일반 수집은 릴레이
+
+    func testOpenTargetIsTheFirstLink() {
+        let yt = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        let coupang = "https://www.coupang.com/vp/products/123?itemId=4"
+        let skipped = "http://example.com/a https://1.2.3.4/a https://localhost/a https://user@example.com/a https://example.com:8443/a https://a_b.com/a"
+        let cases: [(String, String?)] = [
+            ("쿠팡 \(coupang). 그리고 \(yt)", coupang),
+            ("\(yt) 그리고 \(coupang)", yt),
+            ("블로그 https://blog.example.co.kr/2026/12/21/a 끝", "https://blog.example.co.kr/2026/12/21/a"),
+            ("https://xn--3e0b707e.kr/a", "https://xn--3e0b707e.kr/a"),
+            // 링크만 사이트 · 경로 규칙에 안 맞는 x 링크 · 인스타그램도 첫 링크면 그대로 묻는다(맞지 않으면 릴레이가 400/404 → 카드 없음)
+            ("https://www.threads.net/t/AbC 그리고 \(yt)", "https://www.threads.net/t/AbC"),
+            ("https://x.com/jack 그리고 https://x.com/a/status/2", "https://x.com/jack"),
+            ("https://www.instagram.com/p/A/ 그리고 \(yt)", "https://www.instagram.com/p/A/"),
+            // 호스트 대소문자는 무시, 링크는 쓴 그대로
+            ("https://Blog.Example.co.kr/a", "https://Blog.Example.co.kr/a"),
+            // open 링크 규칙에 안 맞는 주소는 건너뛰고 다음 링크
+            ("\(skipped) \(yt)", yt),
+        ]
+        for (text, expected) in cases {
+            XCTAssertEqual(ServiceLinks.previewTarget(in: text, sites: .contractV2Open)?.absoluteString, expected, text)
+        }
+        for text in ["그냥 글", "http://example.com/a", "https://1.2.3.4/a", "https://10.0.0.1/a", "https://localhost:8080/a",
+                     "https://user@example.com/a", "https://example.com:8443/a", "https://a_b.com/a"] {
+            XCTAssertNil(ServiceLinks.previewTarget(in: "보기 \(text) 끝", sites: .contractV2Open), text)
+        }
+    }
+
+    /// open 이 false(키 없음·다른 타입)거나 폴백이면 지금 규칙 그대로 — 목록 밖 링크는 대상이 아니다.
+    func testOpenFalseOrFallbackKeepsListTargets() {
+        let coupang = "https://www.coupang.com/vp/products/123"
+        XCTAssertNil(ServiceLinks.previewTarget(in: coupang, sites: .contractV2))
+        XCTAssertNil(ServiceLinks.previewTarget(in: coupang, sites: .fallback))
+        XCTAssertNil(ServiceLinks.previewTarget(in: "\(coupang) https://x.com/jack", sites: .fallback))
+        XCTAssertEqual(ServiceLinks.previewTarget(in: "\(coupang) https://www.threads.net/t/AbC https://youtu.be/dQw4w9WgXcQ", sites: .contractV2)?.absoluteString,
+                       "https://youtu.be/dQw4w9WgXcQ")
+        let forcedFallback = PreviewSites(sites: PreviewSites.contractV2.sites, isFallback: true, isOpen: true)
+        XCTAssertFalse(forcedFallback.isOpen, "폴백은 open 을 켜지 않는다")
+        XCTAssertNil(ServiceLinks.previewTarget(in: coupang, sites: forcedFallback))
     }
 
     // MARK: 캐시 — 같은 주소는 한 번, 실패도 담는다

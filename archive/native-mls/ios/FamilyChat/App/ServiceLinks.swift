@@ -5,7 +5,10 @@
 //   #690 계약 v2: 허용 호스트 = 인스타그램 + 릴레이 `GET /v2/preview/sites`(`PreviewSites`, AppModel 이 세션당 한 번 받아 메모리에 둔다)의
 //   **모든 사이트 hosts 합집합**(`serviceHosts`). 받기 전·실패·404 는 내장 폴백(`PreviewSites.fallback` = v1: x.com 계열만).
 //   http·다른 호스트·사용자 정보·포트가 붙은 주소는 글 그대로.
-// - 미리보기 카드 대상(`previewTarget`)은 말풍선 종류와 상관없이 사이트 목록의 호스트만 — 릴레이가 받아 오는 주소라 넓히지 않는다.
+//   #1162 open 모드(사이트 목록 `"open": true` → `PreviewSites.isOpen`): 호스트 조건만 「목록」→「평범한 호스트 이름 아무거나」
+//   (`PreviewSites.isOpenHost`, 인자 `open:`) — https · 사용자 정보/포트 없음은 그대로.
+// - 미리보기 카드 대상(`previewTarget`)은 말풍선 종류와 상관없이 사이트 목록의 호스트만 — 릴레이가 받아 오는 주소라 목록으로 좁힌다.
+//   open 모드에서만 말풍선의 첫 링크(평범한 호스트 이름의 https) — 일반 페이지 수집·주소 검사는 릴레이가 한다.
 import Foundation
 import FamilyMLSCore
 
@@ -25,18 +28,20 @@ enum ServiceLinks {
     private static let trailing = Set<Character>(".,!?;:)]}'\"…")
 
     /// `https://…` 한 덩어리가 허용 링크면 그 URL, 아니면 nil.
-    static func allowedURL(_ text: String, hosts: Set<String> = ServiceLinks.hosts) -> URL? {
+    /// `open`(#1162 open 모드): `hosts` 밖이어도 평범한 호스트 이름(`PreviewSites.isOpenHost`)이면 허용 — 나머지 조건은 같다.
+    static func allowedURL(_ text: String, hosts: Set<String> = ServiceLinks.hosts, open: Bool = false) -> URL? {
         guard let parts = URLComponents(string: text),
               parts.scheme?.lowercased() == "https",
               parts.user == nil, parts.password == nil, parts.port == nil,
-              let host = parts.host?.lowercased(), hosts.contains(host),
+              // `encodedHost`: 퓨니코드(`xn--…`) 그대로 — `host` 는 한글 등으로 풀어 돌려준다(#1162).
+              let host = parts.encodedHost?.lowercased(), hosts.contains(host) || (open && PreviewSites.isOpenHost(host)),
               let url = parts.url
         else { return nil }
         return url
     }
 
     /// 글 속 허용 링크의 위치(NSRange, UTF-16)와 URL. 앞에서부터, 겹치지 않게.
-    static func links(in text: String, hosts: Set<String> = ServiceLinks.hosts) -> [(range: NSRange, url: URL)] {
+    static func links(in text: String, hosts: Set<String> = ServiceLinks.hosts, open: Bool = false) -> [(range: NSRange, url: URL)] {
         let whole = NSRange(text.startIndex..<text.endIndex, in: text)
         var found: [(range: NSRange, url: URL)] = []
         for match in candidate.matches(in: text, range: whole) {
@@ -44,7 +49,7 @@ enum ServiceLinks {
             while range.lowerBound < range.upperBound, trailing.contains(text[text.index(before: range.upperBound)]) {
                 range = range.lowerBound..<text.index(before: range.upperBound)
             }
-            guard range.lowerBound < range.upperBound, let url = allowedURL(String(text[range]), hosts: hosts) else { continue }
+            guard range.lowerBound < range.upperBound, let url = allowedURL(String(text[range]), hosts: hosts, open: open) else { continue }
             found.append((NSRange(range, in: text), url))
         }
         return found
@@ -110,7 +115,10 @@ enum ServiceLinks {
     /// 사람 말풍선은 어떤 주소든 링크지만(#1033) 카드는 이 규칙대로 사이트 목록 안에서만 고른다.
     /// 경로 규칙은 릴레이가 판정한다(맞지 않으면 400 → 카드 없음, 음성 캐시). 링크만 사이트(Threads·Reuters 등)는 건너뛴다.
     /// 폴백 목록(사이트 목록을 못 받음)에서는 v1 규칙 — x.com 계열 상태 글 주소(`isStatusURL`)인 첫 링크.
+    /// #1162 open 모드(`sites.isOpen`, 폴백은 언제나 false)에서는 사이트와 상관없이 **첫 링크**(https · 평범한 호스트 이름 · 사용자 정보/포트
+    /// 없음) — 등록 사이트 판정과 일반 수집은 릴레이 몫. 요청·실패 처리·캐시·카드는 같다.
     static func previewTarget(in text: String, sites: PreviewSites = .fallback) -> URL? {
+        if sites.isOpen { return links(in: text, hosts: sites.linkHosts, open: true).first?.url }
         let candidates = links(in: text, hosts: sites.linkHosts)
         if sites.isFallback { return candidates.first { isStatusURL($0.url) }?.url }
         return candidates.first { link in
@@ -148,10 +156,10 @@ enum ServiceLinks {
     /// 링크는 색이 아니라 밑줄로 구별한다(디자인 시스템 「링크 = 밑줄(색 대신)」 · Android 와 같다). 색은 말풍선이 `.tint` 로 글자색에 맞춘다
     /// — 앱 tint(불색) 그대로면 밤 테마 내 말풍선(불색 면)에서 링크가 면에 묻혀 안 보였다.
     /// `alertRefs`(플릿 알림 봇 글): 참조 `#번호` 에 `hande-alert://<번호>` — 방 화면의 openURL 이 가로채 원래 알림으로 간다(ALERT-REFS-V1).
-    /// 허용 링크와 겹치는 번호는 링크가 이긴다.
-    static func attributed(_ text: String, hosts: Set<String> = ServiceLinks.hosts, alertRefs: Bool = false) -> AttributedString {
+    /// 허용 링크와 겹치는 번호는 링크가 이긴다. `open`(#1162): `allowedURL` 과 같다 — 목록 밖이어도 평범한 호스트 이름이면 링크.
+    static func attributed(_ text: String, hosts: Set<String> = ServiceLinks.hosts, open: Bool = false, alertRefs: Bool = false) -> AttributedString {
         var value = AttributedString(text)
-        let found = links(in: text, hosts: hosts)
+        let found = links(in: text, hosts: hosts, open: open)
         for link in found {
             guard let range = Range(link.range, in: value) else { continue }
             value[range].link = link.url

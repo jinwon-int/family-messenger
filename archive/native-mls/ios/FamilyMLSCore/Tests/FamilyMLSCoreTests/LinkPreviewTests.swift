@@ -97,6 +97,13 @@ final class LinkPreviewTests: XCTestCase {
         }
     }
 
+    /// #1162 open 모드: 일반 페이지 이미지도 같은 릴레이 경로(`/v2/preview/image?u=<공개 https 주소>`)로 온다 — 검증은 종전 그대로(모양만).
+    func testImageSourceAcceptsOpenModeImagesShapeOnly() {
+        for host in ["cdn.example.co.kr", "img.xn--3e0b707e.kr", "static.news.example"] {
+            XCTAssertEqual(LinkPreview.imageSource("/v2/preview/image?u=https%3A%2F%2F\(host)%2Fog%2Fa.png%3Fv%3D2"), "https://\(host)/og/a.png?v=2", host)
+        }
+    }
+
     func testImageSourceRejectsOtherShapes() {
         for bad in [
             "https://evil.example/v2/preview/image?u=https%3A%2F%2Fpbs.twimg.com%2Fa.jpg",   // 절대 주소

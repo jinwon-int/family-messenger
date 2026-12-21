@@ -3,6 +3,9 @@
 // 엄격한 디코드: version 이 정확히 2 가 아니면 실패, 형식이 틀린 항목(필드 없음·타입 다름·빈 이름·평범한 소문자 호스트 이름이 아닌 호스트)은
 // 그 항목만 버린다, 남는 사이트가 없으면 실패. 실패·404(옛 릴레이·플래그 꺼짐)·로그인 전에는 **내장 폴백** = v1 동작
 // (x 호스트 링크 + x status 경로 미리보기, 경로 규칙은 앱 `ServiceLinks.isStatusURL`). 순수 값·검증만 여기(Linux CI 대상).
+// #1162 「open」 확장: 같은 version 2 문서에 최상위 `"open": true`(릴레이 `-link-preview-open` 켠 때만)가 붙으면 `isOpen` — 사람·서비스 봇
+// 말풍선의 https 링크는 호스트가 평범한 호스트 이름(`isOpenHost`)이기만 하면 링크, 카드는 말풍선의 첫 링크(일반 수집은 릴레이).
+// JSON 불리언 true 만 켠다 — 키 없음·false·다른 타입(`"true"`·`1`·null)은 false 이고 문서 디코드는 실패시키지 않는다. 폴백은 언제나 false.
 import Foundation
 
 /// 사이트 하나(계약 v2 레지스트리 한 줄).
@@ -35,10 +38,13 @@ public struct PreviewSites: Equatable, Sendable, Decodable {
     public let linkHosts: Set<String>
     /// 카드를 물을 호스트 = preview:true 사이트 hosts 의 합집합.
     public let previewHosts: Set<String>
+    /// #1162 open 모드: 링크 = https + 평범한 호스트 이름(`isOpenHost`) 아무거나, 카드 = 말풍선의 첫 링크. 폴백은 언제나 false.
+    public let isOpen: Bool
 
-    public init(sites: [PreviewSite], isFallback: Bool = false) {
+    public init(sites: [PreviewSite], isFallback: Bool = false, isOpen: Bool = false) {
         self.sites = sites
         self.isFallback = isFallback
+        self.isOpen = isOpen && !isFallback
         linkHosts = sites.reduce(into: Set<String>()) { $0.formUnion($1.hosts) }
         previewHosts = sites.filter(\.preview).reduce(into: Set<String>()) { $0.formUnion($1.hosts) }
     }
@@ -61,7 +67,7 @@ public struct PreviewSites: Equatable, Sendable, Decodable {
 
     // MARK: - 디코드 (엄격)
 
-    private enum Keys: String, CodingKey { case version, sites }
+    private enum Keys: String, CodingKey { case version, sites, open }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: Keys.self)
@@ -81,7 +87,9 @@ public struct PreviewSites: Equatable, Sendable, Decodable {
         guard !sites.isEmpty else {
             throw DecodingError.dataCorruptedError(forKey: .sites, in: container, debugDescription: "no valid sites")
         }
-        self.init(sites: sites)
+        // #1162: JSON 불리언 true 만 open. 타입이 다르면(문자열·숫자) 던지는 것을 삼켜 false — 문서 전체는 살린다.
+        let open = (try? container.decodeIfPresent(Bool.self, forKey: .open)) == true
+        self.init(sites: sites, isOpen: open)
     }
 
     private struct Entry: Decodable {
@@ -139,5 +147,14 @@ public struct PreviewSites: Equatable, Sendable, Decodable {
             else { return false }
         }
         return !labels[labels.count - 1].utf8.allSatisfy { (b: UInt8) -> Bool in UInt8(ascii: "0") <= b && b <= UInt8(ascii: "9") }
+    }
+
+    /// #1162 open 모드에서 링크·카드로 삼는 호스트(대소문자 무시): 소문자로 바꿔 `isPlainHost` + 마지막 라벨에 영문자(a-z)가 하나 이상
+    /// (최상위 도메인은 늘 글자가 있다 — `1.2.3.4` 같은 IP 모양과 `1.2.3.4-5` 처럼 숫자·`-` 만인 끝 라벨을 뺀다). `localhost`(라벨 하나)·
+    /// `a_b.com`·비 ASCII(퓨니코드 `xn--…` 는 받는다)는 거부. 이미지 경로(`LinkPreview.imageSource`)는 종전 `isPlainHost` 그대로.
+    public static func isOpenHost(_ host: String) -> Bool {
+        let host = host.lowercased()
+        guard isPlainHost(host), let last = host.split(separator: ".").last else { return false }
+        return last.utf8.contains { (b: UInt8) -> Bool in UInt8(ascii: "a") <= b && b <= UInt8(ascii: "z") }
     }
 }

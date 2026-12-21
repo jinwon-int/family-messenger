@@ -37,15 +37,17 @@ public struct LinkPreview: Equatable, Decodable, Sendable {
 
     /// 응답 `image`(릴레이 상대 경로)에서 원본 이미지 주소(`u`)를 꺼낸다. 경로가 정확히 `/v2/preview/image` 이고 스킴·호스트가 없으며,
     /// `u` 가 https + 평범한 호스트 이름(`PreviewSites.isPlainHost`, 사용자 정보·포트 없음)일 때만 — 아니면 nil(이미지 없이 글만 카드).
-    /// 이미지 호스트 허용 목록(계약 v2: preview 사이트들의 이미지 호스트 합집합)은 **릴레이가** 판정한다 — 사이트가 늘어도 앱을 고치지
-    /// 않게. 요청은 어떤 경우에도 이 릴레이 기준 주소(같은 인증)로만 나가므로 클라이언트에서 다른 호스트로 새지 않는다.
+    /// 이미지 호스트 허용 목록(계약 v2: preview 사이트들의 이미지 호스트 합집합, #1162 open 모드: 그 밖의 공개 https 이미지도)은
+    /// **릴레이가** 판정한다 — 사이트가 늘어도 앱을 고치지 않게. 요청은 어떤 경우에도 이 릴레이 기준 주소(같은 인증)로만 나가므로
+    /// 클라이언트에서 다른 호스트로 새지 않는다.
     public static func imageSource(_ path: String) -> String? {
         guard let parts = URLComponents(string: path), parts.scheme == nil, parts.host == nil,
               parts.percentEncodedPath == imageRoutePath,
               let source = parts.queryItems?.first(where: { $0.name == "u" })?.value,
               let target = URLComponents(string: source), target.scheme?.lowercased() == "https",
               target.user == nil, target.password == nil, target.port == nil,
-              let host = target.host?.lowercased(), PreviewSites.isPlainHost(host)
+              // `encodedHost`: 퓨니코드(`xn--…`) 그대로 — `host` 는 한글 등으로 풀어 돌려줘 평범한 호스트 검사에 걸린다(#1162).
+              let host = target.encodedHost?.lowercased(), PreviewSites.isPlainHost(host)
         else { return nil }
         return source
     }
