@@ -46,6 +46,16 @@ final class AgentMarkdownReportTests: XCTestCase {
         }
     }
 
+    /// 접는 방(오너 2026-12-21): `report.fold_rooms` 와 Core `ReportFold.foldedRooms` 가 같은 목록(웹 `REPORT_FOLD_ROOMS` · Android 도 같은 벡터).
+    func testReportFoldRoomsVector() throws {
+        let root = try loadRoot()
+        let report = try XCTUnwrap(root["report"] as? [String: Any], "fixture must have a report object")
+        let rooms = try XCTUnwrap(report["fold_rooms"] as? [String], "report.fold_rooms")
+        XCTAssertFalse(rooms.isEmpty, "fold_rooms loaded")
+        XCTAssertEqual(rooms.count, Set(rooms).count, "fold_rooms has no duplicates")
+        XCTAssertEqual(ReportFold.foldedRooms, Set(rooms))
+    }
+
     /// 웹 tests/agent-markdown.test.mjs 「isReport: 상한을 넘는 글은 줄 수로만」.
     func testReportOverTheSourceCapCountsLinesOnly() {
         XCTAssertFalse(AgentMarkdown.isReport("# 제목\n" + String(repeating: "a", count: AgentMarkdown.maxSource)))

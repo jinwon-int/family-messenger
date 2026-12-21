@@ -2130,6 +2130,7 @@ fun RoomScreen(
                                 onSelectCopy = { text -> selectCopyText = text },
                                 hideAsk = ask != null,
                                 time = time,
+                                room = room.room,
                             ) { id -> onAlertRef(i, id) }
                         }
                     }
@@ -2462,6 +2463,8 @@ private fun MessageRow(
     hideAsk: Boolean = false,
     /** #1128: 이 글에 보일 시각(「오후 3:05」, 묶음의 마지막 글에만 — `TimelineStamps`). null 이면 없다. 말풍선 옆 아래, 보고서 카드는 머리. */
     time: String? = null,
+    /** 이 글이 있는 방 ID — 보고서 카드의 처음 접힘(`AgentMarkdown.foldsReports`, 오너 2026-12-21). null 이면 펼친 채로. */
+    room: String? = null,
     // 마지막 자리 유지: 호출부가 끝 람다 `{ id -> … }` 로 넘긴다.
     onAlertRef: ((String) -> Unit)? = null,
 ) {
@@ -2501,9 +2504,10 @@ private fun MessageRow(
     // 선택 카드는 지금처럼 카드 아래에 그대로 보인다. 에이전트 보고서는 종전대로 스킬 줄을 뗀 본문.
     val reportText = remember(shown, m.text, fleetReport) { if (fleetReport) AlertRefs.shareText(m.text) else shown }
     val askOnly = askHidden && bodyBlocks.isNullOrEmpty()
-    // 접은 보고서는 글마다 기억한다(웹 `collapsedReports` 와 같은 뜻 — 대화 목록 행(글 키)의 저장 상태라 스크롤로 나갔다 와도 접힌 채로.
-    // 설정·messages.db 에는 저장하지 않는다).
-    var reportCollapsed by rememberSaveable(m.seq) { mutableStateOf(false) }
+    // 접은 보고서는 글마다 기억한다(웹 `reportFoldChoice` 와 같은 뜻 — 대화 목록 행(글 키)의 저장 상태라 스크롤로 나갔다 와도 접힌 채로.
+    // 설정·messages.db 에는 저장하지 않는다). 처음 값만 방이 정한다(`AgentMarkdown.REPORT_FOLD_ROOMS` — 오너 2026-12-21, 그 방은 접힌 채로,
+    // 다른 방은 펼친 채로). 한 번 누르면 그 뒤로는 읽는 이가 고른 값. 키는 글 seq 그대로 — 저장 상태가 이미 방마다 따로라(`roomStates.SaveableStateProvider(방)`) 방끼리 섞이지 않는다.
+    var reportCollapsed by rememberSaveable(m.seq) { mutableStateOf(AgentMarkdown.foldsReports(room)) }
     Column(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalAlignment = if (m.mine) Alignment.End else Alignment.Start) {
         if (!m.mine) {
             // #1077: 사람은 릴레이 닉네임 → 기본 표 → actor. v1.1: 봇은 주인이 정한 이름(주인 표에 있을 때만) → 고정 이름.

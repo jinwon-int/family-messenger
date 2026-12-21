@@ -61,7 +61,7 @@ struct RoomView: View {
     /// 선택지 카드의 체크(글 seq → 번호). 카드가 아니라 방이 들고 있어 §3.1(#629) ⌥1~9 단축키도 같은 선택을 토글한다.
     @State private var choiceSelections: [Int64: Set<Int>] = [:]
     /// #954 보고서 카드를 사용자가 직접 접거나(true) 펼친(false) 글 seq — 다시 그려도(lazy 행이 다시 생겨도) 그대로. 이 방 화면이 열려 있는
-    /// 동안만(저장 안 함, 웹 `collapsedReports`). 손대지 않은 카드는 아래 기본값을 따른다.
+    /// 동안만(저장 안 함, 웹 `reportFoldChoice`). 손대지 않은 카드는 아래 기본값을 따른다.
     @State private var reportFoldChoice: [Int64: Bool] = [:]
     /// #1029(오너 선택 2026-12-11): 이 seq 보다 오래된 보고서 카드는 기본 접힘(Core `ReportFold` — 방의 마지막 보고서 3개만 펼침).
     /// 방에 들어올 때 한 번 정하고 고정한다(들어온 뒤 새로 온 보고서는 펼친 채 — 읽는 중에 위 카드가 접혀 화면이 밀리지 않게).
@@ -882,10 +882,11 @@ struct RoomView: View {
         _ = await model.send(room: room, text: text)
     }
 
-    /// #954 보고서 카드 접힘(글 seq 별) 바인딩.
+    /// #954 보고서 카드 접힘(글 seq 별) 바인딩. 접는 방(`ReportFold.foldedRooms`, 오너 2026-12-21)은 모든 보고서가 기본 접힘.
     private func reportCollapse(_ seq: Int64) -> Binding<Bool> {
         Binding(get: { reportFoldChoice[seq] ?? ReportFold.foldedByDefault(seq: seq, foldBelow: reportFoldBelow,
-                                                                      openTurnSeq: openTurns.contains { $0.turn.seq == seq } ? seq : nil) },
+                                                                      openTurnSeq: openTurns.contains { $0.turn.seq == seq } ? seq : nil,
+                                                                      room: room) },
                 set: { reportFoldChoice[seq] = $0 })
     }
 

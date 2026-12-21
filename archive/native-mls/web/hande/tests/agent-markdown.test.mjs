@@ -2,7 +2,7 @@
 // 앞 다섯 개는 iOS AgentConversationTests.swift 의 AgentMarkdownTests 를 그대로 옮긴 것 — 두 화면이 같은 글을 같게 나눈다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseBlocks, inlineSpans, hasMarkdown, askText, isReport, REPORT_MIN_LINES, MAX_ROWS, MAX_SOURCE } from '../agent-markdown.js';
+import { parseBlocks, inlineSpans, hasMarkdown, askText, isReport, foldsReports, REPORT_MIN_LINES, REPORT_FOLD_ROOMS, MAX_ROWS, MAX_SOURCE } from '../agent-markdown.js';
 
 const P = (text) => ({ type: 'paragraph', text });
 
@@ -222,6 +222,15 @@ test('공유 벡터: isReport', () => {
   assert.equal(vectors.report.min_lines, REPORT_MIN_LINES);
   assert.ok(vectors.report.cases.length >= 12);
   for (const c of vectors.report.cases) assert.equal(isReport(c.text), c.expected, c.name);
+});
+
+// 커뮤니티 뉴스 방은 보고서 카드를 처음부터 접는다(오너 2026-12-21) — 같은 파일의 `report.fold_rooms`(iOS · Android 와 같은 목록).
+test('공유 벡터: 보고서 기본 접힘 방', () => {
+  assert.deepEqual([...REPORT_FOLD_ROOMS], vectors.report.fold_rooms);
+  for (const room of vectors.report.fold_rooms) assert.equal(foldsReports(room), true, room);
+  for (const room of ['family', 'fleet-alerts', 'insta-news', '', 'Community-News']) assert.equal(foldsReports(room), false, room);
+  assert.equal(foldsReports(null), false);
+  assert.equal(foldsReports(undefined), false);
 });
 
 test('isReport: 문자열이 아니면 false, 상한을 넘는 글은 줄 수로만', () => {
