@@ -30,6 +30,10 @@ var previewOpenSite = &previewSite{id: "open", name: "open"}
 
 var (
 	openLabelRe = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
+	// openURLRe is the shape of a rebuilt open URL: https, a lower-case
+	// dotted host, then an escaped path and optional query with no space,
+	// control character, backslash or fragment.
+	openURLRe = regexp.MustCompile(`^https://[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?/[^\s\x00-\x1f\x7f\\#]*$`)
 	// titleTagRe matches the first <title>…</title>.
 	titleTagRe = regexp.MustCompile(`(?is)<title\b[^>]*>(.*?)</title\s*>`)
 	// metaCharsetRe finds <meta charset=…> or the charset in a
@@ -90,7 +94,10 @@ func normalizeOpenURL(raw string) (string, bool) {
 	if u.RawQuery != "" {
 		out += "?" + u.RawQuery
 	}
-	if len(out) > previewURLMaxBytes {
+	// Whole-URL shape check on the rebuilt string (also the CodeQL
+	// go/request-forgery barrier for open fetches; the dial check is what
+	// keeps them off non-public addresses).
+	if len(out) > previewURLMaxBytes || !openURLRe.MatchString(out) {
 		return "", false
 	}
 	return out, true
