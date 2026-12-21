@@ -15,6 +15,8 @@ extension PreviewSites {
         PreviewSite(id: "threads", name: "Threads", hosts: ["threads.net", "www.threads.net", "threads.com", "www.threads.com"], preview: false),
         PreviewSite(id: "reuters", name: "Reuters", hosts: ["reuters.com", "www.reuters.com"], preview: false),
     ])
+    /// #1162 open 확장: 같은 목록 + 최상위 `"open": true`.
+    static let contractV2Open = PreviewSites(sites: PreviewSites.contractV2.sites, isOpen: true)
 }
 
 /// 서비스 봇 말풍선 링크: https + 허용 호스트만(웹 tests/service-links.test.mjs 와 같은 사례).
@@ -164,6 +166,57 @@ final class ServiceLinksTests: XCTestCase {
             "https://t.co/abc",
         ] {
             XCTAssertTrue(ServiceLinks.links(in: "보기 \(bad) 끝", hosts: person).isEmpty, bad)
+        }
+    }
+
+    // MARK: open 모드 (#1162) — 호스트 조건만 「목록 합집합」→「평범한 호스트 이름 아무거나」
+
+    func testOpenModeLinksAnyPlainHostHttps() {
+        let text = "쿠팡 https://www.coupang.com/vp/products/123?itemId=4. 블로그 https://blog.example.co.kr/a 인스타 https://www.instagram.com/p/A/ "
+            + "퓨니코드 https://xn--3e0b707e.kr/ 영상 https://youtu.be/dQw4w9WgXcQ"
+        let expected = ["https://www.coupang.com/vp/products/123?itemId=4", "https://blog.example.co.kr/a", "https://www.instagram.com/p/A/",
+                        "https://xn--3e0b707e.kr/", "https://youtu.be/dQw4w9WgXcQ"]
+        let sites = PreviewSites.contractV2Open
+        XCTAssertTrue(sites.isOpen)
+        let service = ServiceLinks.serviceHosts(sites)
+        XCTAssertEqual(ServiceLinks.links(in: text, hosts: service, open: sites.isOpen).map { $0.url.absoluteString }, expected)
+        let attributed = ServiceLinks.attributed(text, hosts: service, open: sites.isOpen, alertRefs: true)
+        XCTAssertEqual(String(attributed.characters), text)
+        XCTAssertEqual(attributed.runs.compactMap { $0.link }.map { $0.absoluteString }, expected)
+        for run in attributed.runs where run.link != nil { XCTAssertEqual(run.underlineStyle, .single) }
+        // 목록이 비어도 호스트 규칙만으로(대소문자 무시, 링크는 쓴 그대로).
+        XCTAssertEqual(ServiceLinks.allowedURL("https://Example.COM/a", hosts: [], open: true)?.absoluteString, "https://Example.COM/a")
+        XCTAssertNil(ServiceLinks.allowedURL("https://Example.COM/a", hosts: [], open: false))
+    }
+
+    func testOpenModeStillRejectsHttpUserInfoPortsAndNonPlainHosts() {
+        for bad in [
+            "http://example.com/a",
+            "https://user@example.com/a",
+            "https://u:p@example.com/a",
+            "https://example.com:8443/a",
+            "https://example.com:443/a",
+            "https://1.2.3.4/a",
+            "https://10.0.0.1:8080/a",
+            "https://localhost/a",
+            "https://a_b.com/a",
+            "https://[::1]/a",
+            "ftp://example.com/a",
+            "javascript:alert(1)",
+        ] {
+            XCTAssertTrue(ServiceLinks.links(in: "보기 \(bad) 끝", hosts: [], open: true).isEmpty, bad)
+            XCTAssertTrue(ServiceLinks.attributed("보기 \(bad) 끝", open: true).runs.allSatisfy { $0.link == nil }, bad)
+        }
+    }
+
+    /// open 이 false(키 없음·다른 타입)거나 폴백이면 지금 규칙 그대로 — 목록 밖 호스트는 글.
+    func testOpenFalseOrFallbackKeepsTheListHosts() {
+        let text = "https://www.coupang.com/vp/products/123"
+        let lists: [PreviewSites] = [.contractV2, .fallback, PreviewSites(sites: PreviewSites.contractV2.sites, isFallback: true, isOpen: true)]
+        for sites in lists {
+            XCTAssertFalse(sites.isOpen)
+            XCTAssertTrue(ServiceLinks.links(in: text, hosts: ServiceLinks.serviceHosts(sites), open: sites.isOpen).isEmpty)
+            XCTAssertTrue(ServiceLinks.attributed(text, hosts: ServiceLinks.serviceHosts(sites), open: sites.isOpen).runs.allSatisfy { $0.link == nil })
         }
     }
 

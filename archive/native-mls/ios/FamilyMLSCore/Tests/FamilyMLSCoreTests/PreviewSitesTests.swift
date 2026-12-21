@@ -1,4 +1,5 @@
-// 미리보기 사이트 목록(#690 「계약 v2」) — `GET /v2/preview/sites` 엄격 디코드 · 내장 폴백 · 호스트 합집합 · 요청 URL/인증 헤더.
+// 미리보기 사이트 목록(#690 「계약 v2」 · #1162 「open」 확장) — `GET /v2/preview/sites` 엄격 디코드 · 내장 폴백 · 호스트 합집합 · open
+// 플래그와 open 모드 호스트 규칙 · 요청 URL/인증 헤더.
 // 실제 왕복은 RelayTransportTests 와 같은 이유(Linux corelibs URLSession 모킹 불가)로 순수 함수만 고정한다.
 import XCTest
 #if canImport(FoundationNetworking)
@@ -143,6 +144,75 @@ final class PreviewSitesTests: XCTestCase {
                     "1.2.3.4", "*.x.com", "x.com/", "[::1]", "한국.kr", String(repeating: "a", count: 64) + ".com"] {
             XCTAssertFalse(PreviewSites.isPlainHost(bad), bad)
         }
+    }
+
+    // MARK: - open 확장 (#1162) — 같은 version 2 문서의 최상위 `"open": true`
+
+    func testOpenTrueTurnsOnOpenModeAndKeepsTheList() throws {
+        let sites = try decode(#"{"version":2,"open":true,"sites":[{"id":"x","name":"X","hosts":["x.com"],"preview":true}]}"#)
+        XCTAssertTrue(sites.isOpen)
+        XCTAssertFalse(sites.isFallback)
+        XCTAssertEqual(sites.sites, [PreviewSite(id: "x", name: "X", hosts: ["x.com"], preview: true)], "사이트 목록은 그대로")
+        XCTAssertEqual(sites.linkHosts, ["x.com"])
+        XCTAssertEqual(sites, PreviewSites(sites: sites.sites, isOpen: true))
+        XCTAssertNotEqual(sites, PreviewSites(sites: sites.sites), "open 만 달라도 다른 값(앱이 다시 게시한다)")
+        // 키 순서와 상관없다(사이트 뒤에 와도).
+        XCTAssertTrue(try decode(#"{"version":2,"sites":[{"id":"x","name":"X","hosts":["x.com"],"preview":true}],"open":true}"#).isOpen)
+        XCTAssertFalse(try decode(contractJSON).isOpen, "키 없음 = false")
+    }
+
+    /// JSON 불리언 true 만 켠다. 다른 타입은 false 이고 문서 전체 디코드는 실패시키지 않는다(사이트 목록은 그대로 쓴다).
+    func testOpenOtherThanBooleanTrueIsFalseWithoutFailingTheDecode() throws {
+        let site = entry("x", #"["x.com"]"#)
+        let cases: [(String, Bool)] = [
+            ("true", true), ("false", false), (#""true""#, false), ("1", false), ("0", false), ("null", false),
+            ("{}", false), ("[true]", false), ("\"\"", false),
+        ]
+        for (value, expected) in cases {
+            let sites = try decode(#"{"version":2,"open":\#(value),"sites":[\#(site)]}"#)
+            XCTAssertEqual(sites.isOpen, expected, value)
+            XCTAssertEqual(sites.sites.map(\.id), ["x"], value)
+        }
+        XCTAssertFalse(try decode(body([site])).isOpen)
+    }
+
+    /// open 이 있어도 엄격 디코드는 그대로 — 버전·유효 항목이 틀리면 던지고(앱은 폴백), 틀린 항목은 그 항목만 버린다.
+    func testOpenDoesNotRelaxTheStrictDecode() throws {
+        for bad in [
+            #"{"version":1,"open":true,"sites":[{"id":"x","name":"X","hosts":["x.com"],"preview":true}]}"#,
+            #"{"version":2,"open":true,"sites":[]}"#,
+            #"{"version":2,"open":true}"#,
+            #"{"open":true,"sites":[{"id":"x","name":"X","hosts":["x.com"],"preview":true}]}"#,
+        ] {
+            XCTAssertThrowsError(try decode(bad), bad)
+        }
+        let sites = try decode(#"{"version":2,"open":true,"sites":[{"id":"a","name":"N","hosts":["Evil.com"],"preview":true},"#
+                               + #"{"id":"x","name":"X","hosts":["x.com"],"preview":true}]}"#)
+        XCTAssertEqual(sites.sites.map(\.id), ["x"])
+        XCTAssertTrue(sites.isOpen)
+    }
+
+    /// open 모드 링크 호스트: `isPlainHost`(소문자로 바꾼 뒤) + 마지막 라벨에 영문자 하나 이상.
+    func testOpenHostRule() {
+        for good in ["example.com", "example.co.kr", "www.example.co.kr", "blog.example.co.kr", "xn--3e0b707e.kr",
+                     "xn--hxajbheg2az3al.xn--qxam", "a-b.c0.example", "1.example.com", "x.com", "Example.COM", "WWW.Example.Co.Kr"] {
+            XCTAssertTrue(PreviewSites.isOpenHost(good), good)
+        }
+        for bad in ["", "localhost", "LOCALHOST", "com", "1.2.3.4", "10.0.0.1", "1.2.3.4-5", "example.123", "a_b.com", "x.com.", ".x.com",
+                    "x..com", "-x.com", "x-.com", "x.com:443", "u@x.com", "*.x.com", "x.com/", "[::1]", "::1", "한국.kr",
+                    String(repeating: "a", count: 64) + ".com"] {
+            XCTAssertFalse(PreviewSites.isOpenHost(bad), bad)
+        }
+        // 사이트 목록·이미지 경로 검사(`isPlainHost`)는 종전 그대로 — 대문자는 거부, 끝 라벨이 숫자·`-` 만이어도 받는다.
+        XCTAssertFalse(PreviewSites.isPlainHost("Example.COM"))
+        XCTAssertTrue(PreviewSites.isPlainHost("1.2.3.4-5"))
+    }
+
+    func testFallbackIsNeverOpen() {
+        XCTAssertFalse(PreviewSites.fallback.isOpen)
+        let forced = PreviewSites(sites: PreviewSites.fallback.sites, isFallback: true, isOpen: true)
+        XCTAssertFalse(forced.isOpen, "폴백은 open 을 켜지 않는다(지금 동작 그대로)")
+        XCTAssertEqual(forced, PreviewSites.fallback)
     }
 
     // MARK: - 폴백 (= v1)

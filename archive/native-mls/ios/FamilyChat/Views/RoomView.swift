@@ -1713,12 +1713,14 @@ struct MessageRow: View {
         let shareText = AlertRefs.shareText(message.body)
         return AgentReportCard(name: names.participant(device: message.senderDevice), text: shareText, time: time,
                                collapsed: reportCollapsed, copyText: shareText, copied: copied,
-                               plain: ServiceLinks.attributed(message.body, hosts: ServiceLinks.serviceHosts(previewSites), alertRefs: true))
+                               plain: ServiceLinks.attributed(message.body, hosts: ServiceLinks.serviceHosts(previewSites),
+                                                              open: previewSites.isOpen, alertRefs: true))
             .messageCopyMenu(shareText, select: selectText, reply: reply)
     }
 
     /// 미리보기 대상(#690 계약 v2): 저장된 사람·서비스 봇 글 말풍선 링크 중 preview 사이트의 첫 링크(`ServiceLinks.previewTarget`,
-    /// 폴백 목록이면 v1 x status 규칙). 에이전트 글은 `agentRow`(링크 지움)로 가서 여기 오지 않는다. 보내는 중·실패한 내 글은 저장된 뒤에.
+    /// 폴백 목록이면 v1 x status 규칙, #1162 open 모드면 평범한 호스트 이름의 첫 https 링크). 에이전트 글은 `agentRow`(링크 지움)로 가서
+    /// 여기 오지 않는다. 보내는 중·실패한 내 글은 저장된 뒤에.
     private var previewTarget: URL? {
         guard message.kind == .text, item.outgoing == nil else { return nil }
         // 답장 글은 인용 머리(원문 요약)의 링크가 아니라 내 글의 링크로.
@@ -1761,8 +1763,8 @@ struct MessageRow: View {
         default:
             // 링크 색 = 말풍선 글자색(+ ServiceLinks 의 밑줄). 앱 tint(불색)를 그대로 쓰면 밤 테마 내 말풍선(불색 면)에서 링크가 안 보였다.
             if Strings.serviceNames[message.senderActor] != nil {
-                // 서비스 봇(알림 전용): 허용 링크(인스타그램 + 사이트 목록 호스트)를 누를 수 있게.
-                Text(ServiceLinks.attributed(message.body, hosts: ServiceLinks.serviceHosts(previewSites),
+                // 서비스 봇(알림 전용): 허용 링크(인스타그램 + 사이트 목록 호스트, #1162 open 모드면 평범한 호스트 이름 아무거나)를 누를 수 있게.
+                Text(ServiceLinks.attributed(message.body, hosts: ServiceLinks.serviceHosts(previewSites), open: previewSites.isOpen,
                                              alertRefs: message.senderActor == AlertRefs.fleetActor))
                     .tint(bubbleText)
             } else {
@@ -1781,8 +1783,8 @@ struct MessageRow: View {
     }
 
     /// 사람 말풍선 글. 서식 글(에이전트 보고서를 전달·붙여넣은 글 등 — `AgentMarkdown.hasMarkdown`)은 에이전트 카드와 같은 블록 · 같은 링크
-    /// 규칙으로, 평범한 글은 한 덩어리 평문으로. 링크는 둘 다 http·https 주소면 어떤 호스트든(#1033 오너 2026-12-11). 미리보기 카드는
-    /// `previewTarget`(사이트 목록 안) 그대로.
+    /// 규칙으로, 평범한 글은 한 덩어리 평문으로. 링크는 둘 다 http·https 주소면 어떤 호스트든(#1033 오너 2026-12-11 — #1162 open 모드의
+    /// 링크 규칙보다 넓어 open 이어도 그대로). 미리보기 카드는 `previewTarget`(사이트 목록 안, open 모드면 첫 링크) 그대로.
     @ViewBuilder private func personText(_ text: String) -> some View {
         if AgentMarkdown.hasMarkdown(text) {
             MarkdownBlocksView(blocks: AgentMarkdown.parse(text))
