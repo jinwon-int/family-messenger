@@ -33,7 +33,8 @@ enum ServiceLinks {
         guard let parts = URLComponents(string: text),
               parts.scheme?.lowercased() == "https",
               parts.user == nil, parts.password == nil, parts.port == nil,
-              let host = parts.host?.lowercased(), hosts.contains(host) || (open && PreviewSites.isOpenHost(host)),
+              // `encodedHost`: 퓨니코드(`xn--…`) 그대로 — `host` 는 한글 등으로 풀어 돌려준다(#1162).
+              let host = parts.encodedHost?.lowercased(), hosts.contains(host) || (open && PreviewSites.isOpenHost(host)),
               let url = parts.url
         else { return nil }
         return url

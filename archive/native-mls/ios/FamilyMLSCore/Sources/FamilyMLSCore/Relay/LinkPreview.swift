@@ -46,7 +46,8 @@ public struct LinkPreview: Equatable, Decodable, Sendable {
               let source = parts.queryItems?.first(where: { $0.name == "u" })?.value,
               let target = URLComponents(string: source), target.scheme?.lowercased() == "https",
               target.user == nil, target.password == nil, target.port == nil,
-              let host = target.host?.lowercased(), PreviewSites.isPlainHost(host)
+              // `encodedHost`: 퓨니코드(`xn--…`) 그대로 — `host` 는 한글 등으로 풀어 돌려줘 평범한 호스트 검사에 걸린다(#1162).
+              let host = target.encodedHost?.lowercased(), PreviewSites.isPlainHost(host)
         else { return nil }
         return source
     }
