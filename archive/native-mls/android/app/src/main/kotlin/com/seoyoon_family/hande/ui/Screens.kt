@@ -299,7 +299,6 @@ private fun roomTitle(room: String): String = AgentActors.roomLabel(room, LocalN
 @Composable
 fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, onThemeMode: (HandeThemeMode) -> Unit = {}) {
     val ui by hub.ui.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
     var openRoom by rememberSaveable { mutableStateOf<String?>(null) }
 
     var showDevices by rememberSaveable { mutableStateOf(false) }
@@ -366,17 +365,17 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
         }
         if (approveOpen && approveTarget != null) {
             ApproveScreen(
-                ui, deviceId = approveTarget, onApprove = { hub.approve(scope, it) }, onIgnore = { hub.dismissCandidate(scope, it) },
+                ui, deviceId = approveTarget, onApprove = { hub.approve(it) }, onIgnore = { hub.dismissCandidate(it) },
                 onClose = { approveId = null }, onNoticeShown = hub::clearNotice,
             )
             return@CampfireBackground
         }
         when (val phase = ui.phase) {
             Phase.Setup -> SetupScreen(hub.settings, hub::discover) { hub.start() }
-            is Phase.WaitingEnrollment -> EnrollScreen(ui, phase, onSettings = { showSettings = true }, onWipe = wipe, onRechoose = { hub.rechooseActor() }) { hub.retryEnrollment(scope) }
+            is Phase.WaitingEnrollment -> EnrollScreen(ui, phase, onSettings = { showSettings = true }, onWipe = wipe, onRechoose = { hub.rechooseActor() }) { hub.retryEnrollment() }
             Phase.NeedsLogin -> {
                 val context = LocalContext.current
-                LoginScreen(hub.settings, ui, onGoogle = { hub.beginLogin(context) }, onSaved = { hub.reconfigure(scope) }, onSettings = { showSettings = true }, onNoticeShown = hub::clearNotice)
+                LoginScreen(hub.settings, ui, onGoogle = { hub.beginLogin(context) }, onSaved = { hub.reconfigure() }, onSettings = { showSettings = true }, onNoticeShown = hub::clearNotice)
             }
             is Phase.Fatal -> MessageScreen("앱을 시작할 수 없습니다", phase.message, action = { TextButton(onClick = { showSettings = true }) { Text(Strings.settingsButton) } })
             Phase.Starting -> MessageScreen(Strings.appName, Strings.starting)
@@ -389,18 +388,18 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
                 val listedUi = remember(ui) { ui.copy(rooms = RoomListSlot.listed(ui.rooms) { it.halted }) }
                 if (room != null) {
                     // 보고 있는 방의 읽음 위치(#571 후속): 열 때 한 번, 그 뒤 마지막 seq 가 움직일 때마다(새 글·내 전송) · 세션이 확인될 때(#766 B).
-                    LaunchedEffect(room.room, room.messages.lastOrNull()?.seq, live) { hub.markRead(scope, room.room) }
+                    LaunchedEffect(room.room, room.messages.lastOrNull()?.seq, live) { hub.markRead(room.room) }
                 }
                 val roomPane: @Composable (RoomUi) -> Unit = { r ->
                     roomStates.SaveableStateProvider(r.room) {
                     RoomScreen(
                         r, ui, onBack = { openRoom = null }, onSend = { text -> hub.send(r.room, text) }, onNoticeShown = hub::clearNotice,
                         onRetrySend = { id -> hub.retrySend(r.room, id) },
-                        onLoadOlder = { hub.loadOlder(scope, r.room) },
+                        onLoadOlder = { hub.loadOlder(r.room) },
                         previews = if (live) hub.linkPreviews else null,
                         onOpenAttachment = { seq -> hub.openAttachment(r.room, seq) },
                         onAttachmentPreview = { seq -> hub.attachmentPreview(r.room, seq) },
-                        onSendAttachment = { bytes, name -> hub.sendAttachment(scope, r.room, bytes, name) },
+                        onSendAttachment = { bytes, name -> hub.sendAttachment(r.room, bytes, name) },
                         live = live,
                         // #833 PageUp/PageDown: 목록 순서의 이전·다음 방(끝에서는 그대로).
                         onSwitchRoom = { step -> HardwareKeys.neighbor(r.room, listedUi.rooms.map { it.room }, step)?.let { openRoom = it } },
@@ -414,7 +413,7 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
                 val listPane: @Composable () -> Unit = {
                     RoomListScreen(
                         listedUi, onOpen = { openRoom = it },
-                        onCompare = { approveId = it }, onIgnore = { hub.dismissCandidate(scope, it) },
+                        onCompare = { approveId = it }, onIgnore = { hub.dismissCandidate(it) },
                         onSettings = { showSettings = true }, onNoticeShown = hub::clearNotice,
                         onMoveRoom = hub::moveRoom, onMoveRoomToTop = hub::moveRoomToTop,
                         anchorRoom = lastRoom,
@@ -423,8 +422,8 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
                     )
                 }
                 if (showDevices && live && room == null) {
-                    LaunchedEffect(Unit) { hub.refreshDevices(scope) }
-                    DevicesScreen(ui, onBack = { showDevices = false }, onGrant = { hub.setRoles(scope, it, true) }, onRelease = { hub.setRoles(scope, it, false) }, onNoticeShown = hub::clearNotice)
+                    LaunchedEffect(Unit) { hub.refreshDevices() }
+                    DevicesScreen(ui, onBack = { showDevices = false }, onGrant = { hub.setRoles(it, true) }, onRelease = { hub.setRoles(it, false) }, onNoticeShown = hub::clearNotice)
                 } else if (twoPane) {
                     TwoPaneLayout(list = listPane, detail = { if (room != null) roomPane(room) else PickRoomPlaceholder() })
                 } else if (room != null) {

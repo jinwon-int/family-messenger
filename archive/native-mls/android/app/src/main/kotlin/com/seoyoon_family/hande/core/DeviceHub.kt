@@ -227,8 +227,9 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
      */
     private val loop = HubLoop(CoroutineScope(SupervisorJob() + Dispatchers.IO))
     /**
-     * 되돌릴 수 없는 동작(「이 기기 지우기」 · 「이름 다시 입력」)도 허브 수명 scope 에서 끝까지 돈다(#1047 B-2) — 화면 scope 에서 돌면 루프를 멈추고
-     * mutex 를 기다리는 사이 회전·Activity 회수로 취소되어 루프만 멈춘 채 지우기가 실행되지 않을 수 있다. 수명 규칙은 `HubActions`.
+     * 화면이 부르는 허브 동작(지우기 · 승인 · 역할 · 첨부 보내기 · 읽음 · 다시 접촉 등)은 모두 허브 수명 scope 에서 끝까지 돈다(#1047 B-2) — 화면
+     * scope 에서 돌면 mutex 를 기다리는 사이 회전·Activity 회수로 취소된다(예: 루프만 멈춘 채 지우기가 실행되지 않음, 안내 없이 첨부가 보내지지 않음).
+     * 그래서 허브의 공개 메서드는 scope 를 받지 않는다(`DeviceHubScopeTest`). 수명 규칙은 `HubActions`.
      */
     private val actions = HubActions(CoroutineScope(SupervisorJob() + Dispatchers.IO))
     /** #755: 다음 `watch` 의 방별 커서(틱 끝에 잠금 안에서 찍는다) · 릴레이가 `/v2/watch` 를 모르면 참. */
@@ -889,7 +890,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
      * 후보 공개키로 지문을 다시 계산해 다르면 거부하고, `sign_approval` → `POST /v2/devices/approvals`. 409 stale_revision 이면 릴레이가 준
      * revision 으로 한 번 다시 서명. 403 은 `detail` 을 카드에. 201 이면 `/v2/me` 를 새로 읽고 내가 있는 방마다 초대를 대기열에 넣는다.
      */
-    fun approve(scope: CoroutineScope, deviceId: String) = scope.launch(Dispatchers.IO) {
+    fun approve(deviceId: String) = actions.launch {
         mutex.withLock {
             val l = lobby ?: return@withLock
             val c = candidates.firstOrNull { it.deviceId == deviceId } ?: return@withLock
@@ -939,7 +940,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
      * 카드의 「무시」(#574 후속): 프로세스가 다시 떠도 숨긴다 — `Settings.dismissedCandidates` 에 (기기 ID, 그 후보의 `created_at`) 을 적고
      * 후보 TTL(10분) 뒤 만료한다(`SelfService.dismiss`; 재게시로 `created_at` 이 바뀌어도 ID 로 숨긴다). 영영 숨기지는 않는다.
      */
-    fun dismissCandidate(scope: CoroutineScope, deviceId: String) = scope.launch(Dispatchers.IO) {
+    fun dismissCandidate(deviceId: String) = actions.launch {
         mutex.withLock {
             val nowSec = System.currentTimeMillis() / 1000L
             val createdAt = candidates.firstOrNull { it.deviceId == deviceId }?.createdAt ?: 0L
@@ -1154,7 +1155,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
      * `POST /v2/devices/roles`. 409 stale_revision 이면 `/v2/me` 를 다시 읽고(대상의 역할도 움직였을 수 있다) 한 번 다시 서명.
      * 가능 여부는 화면이 `SelfService.rolesActions` 로 미리 가린다; 서버가 거절하면(403) `detail` 을 알린다.
      */
-    fun setRoles(scope: CoroutineScope, targetId: String, grant: Boolean) = scope.launch(Dispatchers.IO) {
+    fun setRoles(targetId: String, grant: Boolean) = actions.launch {
         mutex.withLock {
             val l = lobby ?: return@withLock
             var base: ULong? = me?.policyRevision
@@ -1187,7 +1188,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
     }
 
     /** 「내 기기」를 열 때: `/v2/me` 를 바로 새로 읽는다(다음 4틱을 기다리지 않게). */
-    fun refreshDevices(scope: CoroutineScope) = scope.launch(Dispatchers.IO) { mutex.withLock { lobby?.let { refreshMe(it) } } }
+    fun refreshDevices() = actions.launch { mutex.withLock { lobby?.let { refreshMe(it) } } }
 
     // ---- 화면이 부르는 것 ----
 
@@ -1309,7 +1310,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
      * 허브 mutex 밖(업로드가 길 수 있다). 보내졌으면 내 이력에 `file-v2` 행(본문 = 자리 표시, attachment = 설명자 — 파일 키 포함, 글로
      * 보이지 않는다). 글 보내기와 같이 `Queued` 는 안내만 한다(다음 poll 이 다시 보낸다).
      */
-    fun sendAttachment(scope: CoroutineScope, room: String, bytes: ByteArray, name: String?) = scope.launch(Dispatchers.IO) {
+    fun sendAttachment(room: String, bytes: ByteArray, name: String?) = actions.launch {
         val h = mutex.withLock { rooms[room] } ?: return@launch
         if (!live()) { notice(Strings.connecting); return@launch } // #766 B: 글 보내기와 같이 세션 확인 뒤에만
         notice(Strings.attachmentSending)
@@ -1346,7 +1347,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
      * `POST /v2/rooms/{room}/read` 로 올린다(`MlsRoom.markRead` — 릴레이가 actor 단위로 보관, 이미 아는 위치 이하면 보내지 않음).
      * 안내 신호라 실패(옛 릴레이 404 는 코어가 무시 · 410/403/전송 실패)는 로그만 남긴다. MLS 커서·ack 와 무관.
      */
-    fun markRead(scope: CoroutineScope, room: String) = scope.launch(Dispatchers.IO) {
+    fun markRead(room: String) = actions.launch {
         mutex.withLock {
             val h = rooms[room] ?: return@withLock
             val seq = db.latestSeq(room)
@@ -1362,7 +1363,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
      * 대화 맨 위의 「이전 글 더 보기」(#1024): 이 방의 창을 한 쪽(`MessageWindow.PAGE`) 넓혀 화면에 다시 준다 — 네트워크는 쓰지 않는다(보관된 글만).
      * 넓힌 방은 한 번에 하나만 둔다: 다른 방은 처음 크기로 되돌린다(여러 방을 차례로 거슬러 읽어도 메모리가 쌓이지 않게).
      */
-    fun loadOlder(scope: CoroutineScope, room: String) = scope.launch(Dispatchers.IO) {
+    fun loadOlder(room: String) = actions.launch {
         mutex.withLock {
             val h = rooms[room] ?: return@withLock
             for (other in rooms.values) if (other !== h) other.limit = MessageWindow.PAGE
@@ -1372,7 +1373,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
     }
 
     /** 설정 저장 뒤(세션 값 포함) 다시 접촉. 새 세션이면 `/v2/me` 와 후보 게시도 처음부터. */
-    fun reconfigure(scope: CoroutineScope) = scope.launch(Dispatchers.IO) {
+    fun reconfigure() = actions.launch {
         linkPreviews.resetSites() // 새 세션 — 사이트 목록은 준비 단계에서 다시 받는다
         roomOrder.resetSession() // 새 세션 — 방 순서도 준비 단계에서 바로 다시 묻는다(404 판정도 지운다)
         nicknameSync.resetSession() // #1077: 닉네임 표도(404 판정을 지우고 바로)
@@ -1380,7 +1381,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
         mutex.withLock { applyAccessToken(); me = null; meUnsupported = false; selfServiceUnsupported = false; nextPostAt = 0L; fullSweepAt = null; auxAt = null; _ui.update { it.copy(phase = Phase.Starting) }; probe() }
     }
 
-    fun retryEnrollment(scope: CoroutineScope) = reconfigure(scope)
+    fun retryEnrollment() = reconfigure()
 
     // ---- 가족 로그인(B2, iOS §12-C A) ----
 
@@ -1400,7 +1401,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
     }
 
     /** 콜백 `hande://auth#jwt=…&state=…`: 내 `state` 인지 확인하고 세션 값으로 저장한 뒤 다시 접촉한다. 모르는 콜백은 무시(알림만). */
-    fun completeLogin(scope: CoroutineScope, callback: String) {
+    fun completeLogin(callback: String) {
         val expected = settings.pendingLoginState ?: ""
         val jwt = try {
             AppLogin.tokenFromCallback(callback, expected)
@@ -1412,7 +1413,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
         settings.pendingLoginState = null
         settings.accessToken = jwt
         Log.i(TAG, "login: session accepted via app-login → probe")
-        reconfigure(scope)
+        reconfigure()
     }
 
     fun clearNotice() = _ui.update { it.copy(notice = null) }

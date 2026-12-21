@@ -19,7 +19,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.lifecycleScope
 import com.seoyoon_family.hande.core.AppLogin
 import com.seoyoon_family.hande.core.HandeThemeMode
 import com.seoyoon_family.hande.push.PushNotifier
@@ -89,7 +88,7 @@ class MainActivity : ComponentActivity() {
     private fun handleCallback(intent: Intent?) {
         val data = intent?.data ?: return
         if (intent.action != Intent.ACTION_VIEW || data.scheme?.lowercase() != AppLogin.CALLBACK_SCHEME) return
-        (application as HandeApp).hub.completeLogin(lifecycleScope, data.toString())
+        (application as HandeApp).hub.completeLogin(data.toString())
         intent.data = null // 회전·재생성 때 같은 콜백을 두 번 처리하지 않는다
     }
 
