@@ -20,7 +20,7 @@ func TestPreviewRegistryMatchesContract(t *testing.T) {
 		imageHosts []string
 	}
 	want := []row{
-		{"x", "X", []string{"x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"}, true, []string{"pbs.twimg.com", "abs.twimg.com"}},
+		{"x", "X", []string{"x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"}, true, []string{"pbs.twimg.com", "abs.twimg.com", "jf.x.com"}},
 		{"youtube", "YouTube", []string{"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"}, true, []string{"i.ytimg.com"}},
 		{"naver-news", "네이버 뉴스", []string{"n.news.naver.com", "news.naver.com", "m.news.naver.com"}, true, []string{"imgnews.pstatic.net"}},
 		{"wikipedia", "위키백과", []string{"ko.wikipedia.org", "en.wikipedia.org", "ko.m.wikipedia.org", "en.m.wikipedia.org"}, true, []string{"thumb.wikimedia.org", "upload.wikimedia.org"}},

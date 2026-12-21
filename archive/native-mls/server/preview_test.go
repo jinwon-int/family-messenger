@@ -170,6 +170,7 @@ func TestNormalizeImageURL(t *testing.T) {
 		"https://pbs.twimg.com/media/AbC.jpg?format=jpg&name=small",
 		"https://abs.twimg.com/responsive-web/client-web/icon.png",
 		"https://PBS.twimg.com/media/x.jpg",
+		"https://jf.x.com/images/media-preview/1585341984679469056",
 	} {
 		if _, ok := normalizeImageURL(g); !ok {
 			t.Errorf("%q refused", g)
@@ -179,6 +180,7 @@ func TestNormalizeImageURL(t *testing.T) {
 		"", "http://pbs.twimg.com/media/x.jpg", "https://pbs.twimg.com:443/media/x.jpg",
 		"https://u@pbs.twimg.com/media/x.jpg", "https://pbs.twimg.com.evil.example/x.jpg",
 		"https://video.twimg.com/x.mp4", "https://x.com/x.jpg", "https://127.0.0.1/x.jpg",
+		"https://jf.x.com.evil.example/x.png", "https://evil.jf.x.com/x.png", "https://jf.x.com:443/x.png",
 		"/relative.jpg", "data:image/png;base64,AAAA",
 	} {
 		if _, ok := normalizeImageURL(b); ok {
@@ -310,6 +312,8 @@ func TestPreviewImageFieldAllowlist(t *testing.T) {
 			"/a/status/2": "http://pbs.twimg.com/a.jpg",
 			"/a/status/3": "https://abs.twimg.com/a.png",
 			"/a/status/4": "",
+			// A post with a video: X's own rendered preview image.
+			"/a/status/5": "https://jf.x.com/images/media-preview/5",
 		}[r.URL.Path]
 		io.WriteString(w, ogPage("t", "", img))
 	}))
@@ -318,6 +322,7 @@ func TestPreviewImageFieldAllowlist(t *testing.T) {
 		"2": `"image":null`,
 		"3": `"image":"` + previewImagePath + "?u=" + url.QueryEscape("https://abs.twimg.com/a.png") + `"`,
 		"4": `"image":null`,
+		"5": `"image":"` + previewImagePath + "?u=" + url.QueryEscape("https://jf.x.com/images/media-preview/5") + `"`,
 	} {
 		resp, body := getPreview(t, srv, previewQuery("https://x.com/a/status/"+id), nil)
 		if resp.StatusCode != 200 || !bytes.Contains(body, []byte(want)) || !bytes.Contains(body, []byte(`"description":""`)) {

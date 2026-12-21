@@ -109,7 +109,7 @@ Host로 추정하지 않고 운영자가 명시해야 켜진다(`-well-known-nam
 
 | id | 이름 | hosts | 미리보기 | 경로 → 정규 URL | 이미지 호스트 |
 |---|---|---|---|---|---|
-| `x` | X | x.com, www./mobile.x.com, twitter.com, www./mobile.twitter.com | ✓ | `/{handle}/status/{id}`, `/i/web/status/{id}` → `https://x.com/…`(v1 그대로) | pbs.twimg.com, abs.twimg.com |
+| `x` | X | x.com, www./mobile.x.com, twitter.com, www./mobile.twitter.com | ✓ | `/{handle}/status/{id}`, `/i/web/status/{id}` → `https://x.com/…`(v1 그대로) | pbs.twimg.com, abs.twimg.com, jf.x.com(동영상 글의 og:image) |
 | `youtube` | YouTube | youtube.com, www./m.youtube.com, youtu.be | ✓ | `/watch?v={id}`, `/shorts/{id}`, youtu.be `/{id}` → `https://www.youtube.com/watch?v={id}` | i.ytimg.com |
 | `naver-news` | 네이버 뉴스 | n.news.naver.com, news.naver.com, m.news.naver.com | ✓ | `/article/{oid}/{aid}`, `/mnews/article/{oid}/{aid}` → `https://n.news.naver.com/article/{oid}/{aid}` | imgnews.pstatic.net |
 | `wikipedia` | 위키백과 | ko./en.wikipedia.org, ko.m./en.m.wikipedia.org | ✓ | `/wiki/{title}`(1–300 바이트, 인코딩 유지) → `https://{ko\|en}.wikipedia.org/wiki/{title}` | thumb.wikimedia.org, upload.wikimedia.org |
