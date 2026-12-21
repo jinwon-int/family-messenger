@@ -3,11 +3,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  parseSites, parseSite, linkSet, createPreviewSites, FALLBACK_LINKS, FALLBACK_SITES, SITES_PATH, MAX_SITES,
+  parseSites, parseSite, parseOpen, parseSitesDocument, linkSet, createPreviewSites, FALLBACK_LINKS, FALLBACK_SITES, SITES_PATH, MAX_SITES,
 } from '../preview-sites.js';
-import { linkParts, xHosts, linkHosts } from '../service-links.js';
+import { linkParts, xHosts, linkHosts, plainHosts } from '../service-links.js';
 import { previewTarget, createLinkPreviews } from '../link-preview.js';
 import { SHELL_ASSETS } from '../sw-policy.js';
+import { renderShell } from '../ui.js';
+import { installFakeDom } from './_fakes.mjs';
 
 /** 계약 v2 레지스트리(릴레이 `GET /v2/preview/sites` 가 줄 모양). */
 const CONTRACT = {
@@ -298,6 +300,209 @@ test('v2 에서 카드 요청: /v2/preview?url=<링크 그대로>, 400·404·502
   const asked = calls.length;
   for (const t of [yt, gh, wiki, bbc, naver]) await previews.get(t);
   assert.equal(calls.length, asked, '다시 묻지 않는다');
+});
+
+// ---- 「open」 확장(#1162): 같은 version 2 본문 + 최상위 `open: true` ----
+
+const OPEN = { ...CONTRACT, open: true };
+const open = () => { const doc = parseSitesDocument(OPEN); return linkSet(doc.sites, 'v2', { open: doc.open }); };
+
+test('parseOpen·parseSitesDocument(#1162): open 은 JSON 불리언 true 만 — "true"·1·null·없음·false 는 지금 그대로', () => {
+  const doc = parseSitesDocument(OPEN);
+  assert.equal(doc.open, true);
+  assert.equal(doc.sites.length, 8);
+  assert.ok(Object.isFrozen(doc));
+  assert.equal(parseOpen(OPEN), true);
+  for (const [why, value] of [['문자열', 'true'], ['숫자 1', 1], ['null', null], ['false', false], ['객체', { on: true }], ['배열', [true]]]) {
+    assert.equal(parseOpen({ ...CONTRACT, open: value }), false, why);
+    assert.equal(parseSitesDocument({ ...CONTRACT, open: value }).open, false, why);
+  }
+  assert.equal(parseSitesDocument(CONTRACT).open, false, '없음');
+  for (const bad of [null, undefined, 'x', 42, true, [true]]) {
+    assert.equal(parseOpen(bad), false, String(bad));
+    assert.equal(parseSitesDocument(bad), null, String(bad));
+  }
+  // 나머지 본문 검사는 그대로 — open 이어도 version·사이트 항목이 틀리면 폴백(null).
+  for (const bad of [
+    { version: 1, sites: CONTRACT.sites, open: true },
+    { version: '2', sites: CONTRACT.sites, open: true },
+    { version: 2, open: true },
+    { version: 2, sites: [], open: true },
+    { version: 2, sites: [{ id: 'x' }], open: true },
+    { open: true },
+  ]) {
+    assert.equal(parseSitesDocument(bad), null, JSON.stringify(bad));
+  }
+  // parseSites(사이트 배열)는 open 이 있어도 같은 결과.
+  assert.deepEqual(parseSites(OPEN).map((s) => s.id), parseSites(CONTRACT).map((s) => s.id));
+});
+
+test('linkSet open(#1162): 사람·서비스 봇 호스트 = 평범한 호스트 아무거나, 키가 바뀐다, 폴백·open:false 는 그대로', () => {
+  const set = open();
+  assert.equal(set.mode, 'v2');
+  assert.equal(set.open, true);
+  assert.equal(set.hosts, plainHosts);
+  assert.equal(set.serviceHosts, plainHosts);
+  assert.match(set.key, /^v2\+open:/);
+  assert.notEqual(set.key, v2().key, 'open 이 켜지면 렌더 서명 키가 바뀐다');
+  assert.notEqual(set.key, FALLBACK_LINKS.key);
+  assert.equal(set.previewSiteFor('youtu.be').id, 'youtube', 'previewSiteFor 는 그대로');
+  const text = '쿠팡 https://www.coupang.com/vp/products/123 · 인스타 https://www.instagram.com/p/A/ · 로이터 https://www.reuters.com/a · 한국 https://example.co.kr/a';
+  for (const hosts of [set.hosts, set.serviceHosts]) {
+    assert.deepEqual(links(linkParts(text, hosts)), [
+      'https://www.coupang.com/vp/products/123', 'https://www.instagram.com/p/A/', 'https://www.reuters.com/a', 'https://example.co.kr/a',
+    ]);
+    for (const bad of ['https://1.2.3.4/a', 'https://localhost/a', 'https://a_b.com/a', 'https://user@example.com/a', 'https://example.com:8443/a', 'http://example.com/a']) {
+      assert.deepEqual(links(linkParts(`보기 ${bad} 끝`, hosts)), [], bad);
+    }
+  }
+  // open:false · 불리언 아닌 값 · 폴백 모드는 지금 동작 그대로(합집합 Set, 키 v2:/fallback).
+  for (const value of [false, 'true', 1, null, undefined]) {
+    const plain = linkSet(parseSites(CONTRACT), 'v2', { open: value });
+    assert.equal(plain.open, false, String(value));
+    assert.equal(plain.key, v2().key, String(value));
+    assert.ok(plain.hosts instanceof Set && plain.serviceHosts instanceof Set);
+    assert.deepEqual(links(linkParts('https://www.coupang.com/a https://github.com/a/b', plain.hosts)), ['https://github.com/a/b']);
+  }
+  const fallbackOpen = linkSet(FALLBACK_SITES, 'fallback', { open: true });
+  assert.equal(fallbackOpen.open, false, '폴백은 open 이 될 수 없다');
+  assert.equal(fallbackOpen.key, 'fallback');
+  assert.equal(FALLBACK_LINKS.open, false);
+});
+
+test('previewTarget open(#1162): 말풍선의 첫 링크(평범한 호스트 아무거나)를 그대로 — 목록·preview 값과 상관없이', () => {
+  const set = open();
+  assert.equal(previewTarget('쿠팡 https://www.coupang.com/vp/products/123?itemId=4. 그리고 https://youtu.be/AAAAAAAAAAA', set),
+    'https://www.coupang.com/vp/products/123?itemId=4', '첫 링크만');
+  assert.equal(previewTarget('https://youtu.be/AAAAAAAAAAA https://example.com/a', set), 'https://youtu.be/AAAAAAAAAAA');
+  assert.equal(previewTarget('https://www.reuters.com/a https://github.com/a/b', set), 'https://www.reuters.com/a', 'preview:false 사이트도 첫 링크면 대상');
+  assert.equal(previewTarget('https://x.com/jack/status/20?s=20', set), 'https://x.com/jack/status/20?s=20', '정규화하지 않는다(릴레이 몫)');
+  assert.equal(previewTarget('https://example.co.kr/a', set), 'https://example.co.kr/a');
+  assert.equal(previewTarget('https://한국.kr/p', set), 'https://xn--3e0b707e.kr/p');
+  assert.equal(previewTarget('https://WWW.Example.COM/A', set), 'https://www.example.com/A');
+  // 평범한 호스트가 아닌 링크는 건너뛰고 다음 링크를 본다.
+  assert.equal(previewTarget('http://example.com/a https://1.2.3.4/a https://localhost/a https://a_b.com/a https://u@example.com/a https://example.com:8443/a https://example.org/b', set),
+    'https://example.org/b');
+  assert.equal(previewTarget('http://example.com/a https://1.2.3.4/a', set), null);
+  assert.equal(previewTarget('그냥 글', set), null);
+  assert.equal(previewTarget('', set), null);
+  assert.equal(previewTarget(null, set), null);
+});
+
+test('previewTarget: open 이 아니면(open:false·"true"·폴백) 지금 규칙 그대로', () => {
+  const text = 'https://www.coupang.com/a https://www.reuters.com/a https://github.com/a/b';
+  for (const value of [false, 'true', 1, null]) {
+    const set = linkSet(parseSites({ ...CONTRACT, open: value }), 'v2', { open: parseOpen({ ...CONTRACT, open: value }) });
+    assert.equal(previewTarget(text, set), 'https://github.com/a/b', String(value));
+  }
+  // 목록을 못 받은 폴백: v1(x status) 그대로.
+  assert.equal(previewTarget(text, FALLBACK_LINKS), null);
+  assert.equal(previewTarget(`${text} https://x.com/a/status/1/photo/1`, FALLBACK_LINKS), 'https://x.com/a/status/1');
+  // 링크 집합이 v2 가 아니면 open 표시가 있어도 무시한다.
+  assert.equal(previewTarget(text, { ...FALLBACK_LINKS, open: true }), null);
+});
+
+test('load open(#1162): open:true 면 open 링크 집합으로, "true"·1·null 은 v2 그대로, 실패는 폴백 그대로', async () => {
+  const { fetch, calls } = fakeFetch(() => jsonResponse(200, OPEN));
+  const sites = createPreviewSites({ fetch });
+  assert.equal(sites.current.open, false, '오기 전에는 폴백');
+  assert.equal(await sites.load(), true);
+  assert.equal(calls.length, 1);
+  assert.equal(sites.current.mode, 'v2');
+  assert.equal(sites.current.open, true);
+  assert.equal(sites.current.sites.length, 8);
+  assert.match(sites.current.key, /^v2\+open:/);
+  for (const value of ['true', 1, null, false]) {
+    const plain = createPreviewSites({ fetch: fakeFetch(() => jsonResponse(200, { ...CONTRACT, open: value })).fetch });
+    assert.equal(await plain.load(), true, String(value));
+    assert.equal(plain.current.open, false, String(value));
+    assert.match(plain.current.key, /^v2:/, String(value));
+  }
+  for (const handler of [() => jsonResponse(404, OPEN), () => jsonResponse(200, { ...OPEN, version: 1 }), () => jsonResponse(200, { version: 2, sites: [], open: true })]) {
+    const failed = createPreviewSites({ fetch: fakeFetch(handler).fetch });
+    assert.equal(await failed.load(), false);
+    assert.equal(failed.current, FALLBACK_LINKS);
+  }
+});
+
+test('open 에서 카드 요청(#1162): /v2/preview?url=<첫 링크 그대로>, 실패 처리·음성 캐시·카드 모양은 v2 그대로', async () => {
+  const set = open();
+  const shop = previewTarget('이거 https://www.coupang.com/vp/products/123?itemId=4&q=a b 어때', set);
+  const blog = previewTarget('https://blog.example.co.kr/post/1', set);
+  const blocked = previewTarget('https://www.reuters.com/world/x', set);
+  const broken = previewTarget('https://broken.example/a', set);
+  const offline = previewTarget('https://offline.example/a', set);
+  const gone = previewTarget('https://gone.example/a', set);
+  const outcomes = {
+    [shop]: () => jsonResponse(200, { url: shop, site: '쿠팡', title: '상품', description: '설명', image: '/v2/preview/image?u=https%3A%2F%2Fimg.example%2Fa.jpg' }),
+    [blog]: () => jsonResponse(200, { url: blog, site: 'blog.example.co.kr', title: '글', description: '', image: 'https://img.example/a.jpg' }),
+    [blocked]: () => jsonResponse(404, { error: 'no_preview' }),
+    [broken]: () => jsonResponse(502, { error: 'upstream_failed' }),
+    [offline]: () => { throw new TypeError('Failed to fetch'); },
+    [gone]: () => jsonResponse(410, { error: 'gone' }),
+  };
+  const { fetch, calls } = fakeFetch((path) => outcomes[decodeURIComponent(path.split('url=')[1])]());
+  const previews = createLinkPreviews({ fetch });
+  const card = await previews.get(shop);
+  assert.equal(calls[0].path, `/v2/preview?url=${encodeURIComponent('https://www.coupang.com/vp/products/123?itemId=4&q=a')}`);
+  assert.equal(calls[0].init.credentials, 'same-origin');
+  assert.deepEqual(card, { url: shop, site: '쿠팡', title: '상품', description: '설명', image: '/v2/preview/image?u=https%3A%2F%2Fimg.example%2Fa.jpg' });
+  const blogCard = await previews.get(blog);
+  assert.equal(blogCard.site, 'blog.example.co.kr');
+  assert.equal(blogCard.image, null, '릴레이 상대 경로가 아닌 이미지는 버린다(지금 그대로)');
+  for (const t of [blocked, broken, offline, gone]) {
+    assert.equal(await previews.get(t), null, t);
+    assert.equal(previews.peek(t), null, `${t} 음성 캐시`);
+  }
+  const asked = calls.length;
+  for (const t of [shop, blog, blocked, broken, offline, gone]) await previews.get(t);
+  assert.equal(calls.length, asked, '다시 묻지 않는다');
+});
+
+test('말풍선 open(#1162): 서비스 봇 링크 넓힘 · 사람·서비스 봇 첫 링크 카드 자리 · 에이전트 그대로 · 목록이 오면 한 번 다시 그림', (t) => {
+  // 가짜 DOM(_fakes.mjs)에 실제 renderShell 로 그린다. root 는 document 에 붙이지 않는다 — 카드 자리는 붙은 말풍선만
+  // 릴레이에 묻는다(ui.js watchPreview). 이 테스트가 네트워크로 나가지 않게.
+  const dom = installFakeDom();
+  t.after(() => dom.restore());
+  const TS = new Date(2026, 11, 21, 9, 5).getTime();
+  const timeline = [
+    { key: 'svc', sender: 'card-1a2b3c', body: '결제 https://www.coupang.com/vp/products/1 · https://1.2.3.4/a · http://example.com/a · https://www.instagram.com/p/A/' },
+    { key: 'person', sender: 'owner-web-1a2b3c', body: '이거 https://example.co.kr/a 그리고 https://youtu.be/AAAAAAAAAAA' },
+    { key: 'agent', sender: 'gongmyoung-vps2', isAgent: true, body: '참고 https://example.org/a' },
+  ].map((entry) => ({ kind: 'text', ts: TS, isMe: false, isAgent: false, ...entry }));
+  const root = dom.document.createElement('div');
+  const draw = (links) => renderShell(root, {
+    list: { rooms: [], onSelect() {}, onOpenMenu() {} },
+    room: { roomId: 'r1', name: '방', joined: true, members: [], timeline, links },
+  });
+  const li = (key) => root.querySelector(`li.bubble[data-key="${key}"]`);
+  const hrefs = (key) => li(key).querySelectorAll('.body a').map((a) => a.getAttribute('href'));
+  const slot = (key) => li(key).querySelector('.link-preview')?.dataset.target ?? null;
+
+  draw(v2());   // open 없는 v2: 지금 그대로
+  assert.deepEqual(hrefs('svc'), ['https://www.instagram.com/p/A/'], '서비스 봇은 합집합 + 인스타그램만');
+  assert.equal(slot('svc'), null);
+  assert.deepEqual(hrefs('person'), ['https://example.co.kr/a', 'https://youtu.be/AAAAAAAAAAA'], '사람 말풍선은 #1033 그대로');
+  assert.equal(slot('person'), 'https://youtu.be/AAAAAAAAAAA', 'v2 = preview:true 사이트의 첫 링크');
+  assert.deepEqual(hrefs('agent'), ['https://example.org/a']);
+  assert.equal(slot('agent'), null);
+  const before = { svc: li('svc'), person: li('person'), agent: li('agent') };
+
+  draw(open());   // 목록이 open 으로 옴 → 서명 키가 바뀐 말풍선만 다시 그린다
+  assert.notEqual(li('svc'), before.svc, '서비스 봇 말풍선은 다시 그린다');
+  assert.notEqual(li('person'), before.person, '사람 말풍선은 다시 그린다');
+  assert.equal(li('agent'), before.agent, '에이전트 말풍선은 그대로');
+  assert.deepEqual(hrefs('svc'), ['https://www.coupang.com/vp/products/1', 'https://www.instagram.com/p/A/'], 'IP·http 는 글 그대로');
+  assert.equal(slot('svc'), 'https://www.coupang.com/vp/products/1', '서비스 봇도 첫 링크 카드');
+  assert.deepEqual(hrefs('person'), ['https://example.co.kr/a', 'https://youtu.be/AAAAAAAAAAA']);
+  assert.equal(slot('person'), 'https://example.co.kr/a', 'open = 목록 밖이어도 첫 링크');
+  assert.deepEqual(hrefs('agent'), ['https://example.org/a']);
+  assert.equal(slot('agent'), null, '에이전트 말풍선은 카드 없음');
+
+  const settled = { svc: li('svc'), person: li('person') };
+  draw(open());   // 같은 open 목록으로 다시 그려도 말풍선은 그대로(한 번만 다시 그림)
+  assert.equal(li('svc'), settled.svc);
+  assert.equal(li('person'), settled.person);
 });
 
 test('preview-sites.js 가 build.sh 배포 목록과 SHELL_ASSETS 에 있고, app.js 가 불러 ui 에 links 로 넘긴다', () => {

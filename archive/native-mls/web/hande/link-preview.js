@@ -5,6 +5,9 @@
  *   `links` 는 preview-sites.js 의 링크 집합이다.
  *   · v2(릴레이가 사이트 목록을 줌): 말풍선의 링크 중 **preview:true 사이트에 속하는 첫 링크**를 그대로(링크의 href) 돌려준다.
  *     경로 규칙 판정은 릴레이의 몫이다(400 bad_url → 카드 없음, 음성 캐시). 링크만 사이트(Threads·Reuters)는 건너뛴다.
+ *   · v2 「open」 확장(#1162, 목록의 `open: true`): 말풍선의 **첫 링크**(https · 사용자 정보/포트 없음 · 평범한 호스트 이름
+ *     아무거나 — service-links.js `plainHosts`)를 그대로 돌려준다. 등록 사이트인지·일반 수집인지는 릴레이의 몫이고,
+ *     실패 처리·캐시·카드 모양은 v2 그대로다.
  *   · 폴백(목록 전·옛 릴레이·실패): 아래 v1 규칙 — **첫 번째 x.com 글(status) 주소**를 정규 URL 로.
  *   1단계 `xHosts`·`linkParts` 규칙(https, 사용자 정보·포트 없음, 호스트 정확히 일치) 위에 경로 규칙을 더한다:
  *   `/{handle}/status/{id}` 또는 `/i/web/status/{id}` (handle = `[A-Za-z0-9_]{1,15}`, id = 숫자 1–25자리).
@@ -15,9 +18,9 @@
  *   404(라우트 꺼짐 `-link-preview` off · no_preview)·502·400·401·네트워크 실패·이상한 본문은 전부 조용히 「카드 없음」(null).
  * - 응답의 `image` 는 릴레이 상대 경로 `/v2/preview/image?u=…` 일 때만 받는다(그 밖의 값은 버림). 같은 origin 이라
  *   CSP `img-src 'self'` 안이고, <img> 요청에도 같은 Access 쿠키가 실린다.
- * iOS·Android 클라이언트도 같은 규칙(계약 v1).
+ * iOS·Android 클라이언트도 같은 규칙(계약 v1 → v2 + open).
  */
-import {linkParts, xHosts} from './service-links.js';
+import {linkParts, xHosts, plainHosts} from './service-links.js';
 import {FALLBACK_LINKS} from './preview-sites.js';
 
 const HANDLE = /^[A-Za-z0-9_]{1,15}$/;
@@ -54,14 +57,17 @@ export function statusUrl(href) {
  * 말풍선 글에서 미리보기를 물을 링크, 없으면 null.
  * - 폴백(v1): 첫 x.com 글 주소(정규형). x.com 링크라도 글 주소가 아니면(프로필 `https://x.com/name` 등) 건너뛴다.
  * - v2: preview:true 사이트 호스트의 첫 링크(href 그대로). 카드를 누르면 이 주소로 간다(응답 url 은 쓰지 않음).
+ * - v2 + open(#1162): 평범한 호스트의 첫 https 링크(href 그대로) — 사이트 목록·preview 값과 상관없이.
  * @param {string} text
- * @param {{mode: string, hosts: Set<string>, previewSiteFor: (host: string) => object|null}} [links] preview-sites.js 링크 집합
+ * @param {{mode: string, open?: boolean, hosts: {has: (host: string) => boolean}, previewSiteFor: (host: string) => object|null}} [links] preview-sites.js 링크 집합
  * @returns {string|null}
  */
 export function previewTarget(text, links = FALLBACK_LINKS) {
   const v2 = links?.mode === 'v2';
-  for (const part of linkParts(text, v2 ? links.hosts : xHosts)) {
+  const open = v2 && links.open === true;
+  for (const part of linkParts(text, open ? plainHosts : v2 ? links.hosts : xHosts)) {
     if (typeof part === 'string') continue;
+    if (open) return part.href;
     if (!v2) {
       const target = statusUrl(part.href);
       if (target) return target;
