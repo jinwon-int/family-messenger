@@ -1,6 +1,7 @@
 // Siri·단축어 「공명에게 묻기」·「공명에게 기록 맡기기」의 규칙(AgentAsk) — 금지어 · `[Siri·…]` 머리글 · 길이 · 기다리기 흐름(가짜 송신·수신).
 // AppIntents 파일과 같은 앱 타깃이라 macOS(ios-build)에서만 돈다. AppModel 쪽(seq·답 찾기·기다리기 루프)은 OutgoingTests(Linux 스모크도 돈다).
 import XCTest
+import FamilyMLSCore
 @testable import FamilyChat
 
 @MainActor
@@ -81,10 +82,58 @@ final class AskAgentTests: XCTestCase {
         XCTAssertEqual(AgentAsk.refusal(.note, String(repeating: "가", count: 1001)), Strings.siriTooLong(1000))
     }
 
-    func testSnippetTruncatesLongReplies() {
-        XCTAssertEqual(AgentAsk.snippet("  짧은 답 \n"), "짧은 답")
+    func testSpokenTruncatesLongRepliesAndHandlesEmpty() {
+        XCTAssertEqual(AgentAsk.spoken("  짧은 답 \n"), "짧은 답")
         let long = String(repeating: "나", count: AgentAsk.snippetLimit + 5)
-        XCTAssertEqual(AgentAsk.snippet(long), String(repeating: "나", count: AgentAsk.snippetLimit) + Strings.siriMoreInApp)
+        let clipped = String(repeating: "나", count: AgentAsk.snippetLimit) + Strings.siriMoreInApp
+        XCTAssertEqual(AgentAsk.spoken(long), clipped)
+        XCTAssertEqual(AgentAsk.spoken("[음성] " + long), clipped, "the voice line has the same cap")
+        XCTAssertEqual(AgentAsk.spoken("   \n "), "")
+    }
+
+    /// #1142: 첫 줄(빈 줄 건너뜀)이 `[음성] …` 이면 그 줄만 읽는다 — 굵게 감싼 머리글도 받는다. 그 아래 자세한 내용은 읽지 않는다.
+    func testSpokenPrefersTheVoiceLine() {
+        XCTAssertEqual(AgentAsk.spoken("[음성] 플릿은 정상이에요. 확인할 것 1개.\n\n## 자세히\n| a | b |\n- 항목"),
+                       "플릿은 정상이에요. 확인할 것 1개.")
+        XCTAssertEqual(AgentAsk.spoken("\n  **[음성]** 결론입니다.\n본문"), "결론입니다.")
+        XCTAssertEqual(AgentAsk.spoken("[음성]\n둘째 줄"), "둘째 줄", "an empty voice line falls back to the cleaned reply")
+        XCTAssertEqual(AgentAsk.spoken("본문 먼저\n[음성] 늦은 줄"), "본문 먼저 늦은 줄", "only the first line is the voice line")
+    }
+
+    /// #1142: `[음성]` 줄이 없는 답은 마크다운을 걷어 읽는다 — 표 · 코드 · 제목 · 목록 기호 · 강조 · 링크 주소 없이.
+    func testSpokenWithoutVoiceLineStripsMarkdown() {
+        let reply = "## 요약\n**확정 사실**\n- 노드 12개 정상\n1. (권장) 계속\n| 표 | 값 |\n|---|---|\n```\ncode\n```\n---\n[링크](https://x.example) 참고 `id`"
+        XCTAssertEqual(AgentAsk.spoken(reply), "요약 확정 사실 노드 12개 정상 (권장) 계속 링크 참고 id")
+        XCTAssertEqual(AgentAsk.plain("> 인용\n*기울임* 끝"), "인용 기울임 끝")
+    }
+
+    // MARK: - #1142 2단계: 늦은 답 다시 듣기
+
+    private func record(_ seq: Int64, _ device: String, _ body: String, kind: MessageRecord.Kind = .text) -> MessageRecord {
+        MessageRecord(room: "family-acc", seq: seq, senderDevice: device, clientId: "c\(seq)", kind: kind, body: body,
+                      attachment: nil, receivedAt: Date(timeIntervalSince1970: 0), decryptedBy: .app)
+    }
+
+    func testLatestAnswerFollowsTheLastSiriQuestion() {
+        let mine: (MessageRecord) -> Bool = { $0.isMine(device: "owner-iphone-abc123") }
+        let agent: (MessageRecord) -> Bool = { $0.senderActor == "gongmyoung" }
+        let none = [record(1, "owner-iphone-abc123", "안녕"), record(2, "gongmyoung-bot", "네"),
+                    record(3, "owner-iphone-abc123", "[Siri·기록] 우유 사기")]
+        XCTAssertEqual(AgentAsk.latestAnswer(none, mine: mine, isAgent: agent), .noQuestion, "a record request is not a question")
+        XCTAssertEqual(AgentAsk.dialog(AgentAsk.Latest.noQuestion, room: "family-acc"), Strings.siriNoQuestion("family-acc"))
+
+        let asked = [record(1, "owner-iphone-abc123", "[Siri·질문] 첫 질문"), record(2, "gongmyoung-bot", "[음성] 첫 답"),
+                     record(3, "owner-iphone-abc123", "[Siri·질문] 둘째 질문"), record(4, "owner-ipad-def456", "다른 글"),
+                     record(5, "gongmyoung-bot", "", kind: .attachment)]
+        XCTAssertEqual(AgentAsk.latestAnswer(asked, mine: mine, isAgent: agent), .pending, "the last question's answer has not come yet")
+        XCTAssertEqual(AgentAsk.dialog(AgentAsk.Latest.pending, room: "family-acc"), Strings.siriNoAnswerYet("family-acc"))
+        XCTAssertEqual(AgentAsk.value(AgentAsk.Latest.pending), "")
+
+        let answered = asked + [record(6, "gongmyoung-bot", "   "), record(7, "gongmyoung-bot", "[음성] 둘째 답\n자세히")]
+        let latest = AgentAsk.latestAnswer(answered, mine: mine, isAgent: agent)
+        XCTAssertEqual(latest, .answered("[음성] 둘째 답\n자세히"))
+        XCTAssertEqual(AgentAsk.dialog(latest, room: "family-acc"), Strings.siriAnswered("family-acc", "둘째 답"))
+        XCTAssertEqual(AgentAsk.value(latest), "[음성] 둘째 답\n자세히", "the shortcut value is the full answer")
     }
 
     // MARK: - 흐름(가짜 송신·수신)
@@ -155,12 +204,16 @@ final class AskAgentTests: XCTestCase {
     func testIntentsOpenTheAppSoTheSameModelSends() {
         XCTAssertTrue(AskAgentIntent.openAppWhenRun, "single writer: the app process, not a background extension")
         XCTAssertTrue(RecordNoteIntent.openAppWhenRun)
+        XCTAssertTrue(ReadLatestAgentReplyIntent.openAppWhenRun)
+        if case .requiresAuthentication = ReadLatestAgentReplyIntent.authenticationPolicy {} else {
+            XCTFail("#1142: reading an answer aloud needs an unlocked device (#520)")
+        }
         XCTAssertEqual(AgentAsk.defaultRoom, "family-acc")
         XCTAssertEqual(AgentAsk.replyTimeout, 20)
     }
 
-    func testAppShortcutsCoverAskRecordNavigateAndDictate() {  // #911: 「한데에서 목적지 찾기」가 세 번째 · #934: 「한데에 말로 입력」이 네 번째
-        XCTAssertEqual(HandeAppShortcuts.appShortcuts.count, 4)
+    func testAppShortcutsCoverAskRecordReplayNavigateAndDictate() {  // #911 목적지 찾기 · #934 말로 입력 · #1142 답 들려줘
+        XCTAssertEqual(HandeAppShortcuts.appShortcuts.count, 5)
     }
 
     /// #911: Siri가 기본 기능으로 먼저 잡는 말은 문구에 쓰지 않는다 — 「한데에서 길안내」가 Apple 지도 길안내로 넘어가
