@@ -246,6 +246,15 @@ enum Strings {
     static let pushFallbackBody = "새 메시지가 도착했습니다"
     /// #520: 미리보기를 숨길 때(잠금 상태 · 설정 「잠금 해제 시」) 잠금화면에 보이는 일반 문구. 제목(보낸 사람)도 함께 숨는다.
     static let pushHiddenPreviewPlaceholder = "불씨가 튀었어요"
+    // #1143 A: 알림에서 바로 결정하는 버튼 — 이름에는 질문 내용이 없다(잠금 화면에 선택지 글이 새지 않게). 누르면 Face ID 부터.
+    static let notificationActionAllow = "허락"
+    static let notificationActionDeny = "거절"
+    static func notificationActionPick(_ number: Int) -> String { "\(number)번" }
+    static let notificationActionDismiss = "답변 안 함"
+    /// 버튼으로 보내지 못했을 때의 로컬 알림(자동으로 다시 보내지 않는다 — 탭하면 그 방이 열린다).
+    static let notificationActionNoticeTitle = "보내지 못했어요"
+    static let notificationActionFailed = "연결이 안 돼 보내지 않았어요. 앱에서 다시 보내 주세요."
+    static let notificationActionClosed = "이미 답했거나 닫힌 질문이라 보내지 않았어요. 앱에서 확인해 주세요."
 
     // 잠금화면 미리보기(#520) — 설정 화면 값·경고 배너
     static let lockPreviewLabel = "잠금화면 미리보기"

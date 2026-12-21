@@ -38,15 +38,24 @@ final class LockScreenPreviewTests: XCTestCase {
 
     // MARK: - 앱이 등록하는 카테고리
 
-    /// #1143 A 1단계: 등록하는 모든 카테고리(일반 + 결정 3개)가 같은 숨김 문구 · 제목 숨김이고, 아직 버튼이 없다.
-    func testEveryRegisteredCategoryHidesBodyAndHasNoButtonsYet() {
+    /// #1143 A: 등록하는 모든 카테고리(일반 + 결정 3개)가 같은 숨김 문구 · 제목 숨김. 결정 카테고리의 버튼은 이름에 내용이 없고,
+    /// 모두 Face ID 뒤에만(`.authenticationRequired`) · 앱을 앞으로 띄우지 않는다(`.foreground` 없음).
+    func testEveryRegisteredCategoryHidesBodyAndDecisionButtonsNeedAuthentication() {
         let categories = NotificationCategory.registered()
         XCTAssertEqual(Set(categories.map(\.identifier)), ["fc.message", "fc.approval", "fc.choice2", "fc.choice3"])
         for category in categories {
             XCTAssertEqual(category.hiddenPreviewsBodyPlaceholder, Strings.pushHiddenPreviewPlaceholder, category.identifier)
             XCTAssertFalse(category.options.contains(.hiddenPreviewsShowTitle), category.identifier)
-            XCTAssertTrue(category.actions.isEmpty, category.identifier)
+            for action in category.actions {
+                XCTAssertTrue(action.options.contains(.authenticationRequired), action.identifier)
+                XCTAssertFalse(action.options.contains(.foreground), action.identifier)
+            }
         }
+        func titles(_ id: String) -> [String] { categories.first { $0.identifier == id }?.actions.map(\.title) ?? [] }
+        XCTAssertEqual(titles("fc.message"), [])
+        XCTAssertEqual(titles("fc.approval"), ["허락", "거절"])
+        XCTAssertEqual(titles("fc.choice2"), ["1번", "2번", "답변 안 함"])
+        XCTAssertEqual(titles("fc.choice3"), ["1번", "2번", "3번", "답변 안 함"])
     }
 
     /// 숨김 일반 문구 = 「새 메시지」, 제목(보낸 사람)도 숨김(`hiddenPreviewsShowTitle` 없음), 동작 버튼 없음.

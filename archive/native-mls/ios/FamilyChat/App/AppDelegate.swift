@@ -67,6 +67,18 @@ final class NotificationCenterDelegate: NSObject, UNUserNotificationCenterDelega
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         let model = self.model
         let userInfo = response.notification.request.content.userInfo
+        // #1143 A: 알림의 결정 버튼(Face ID 를 시스템이 이미 거쳤다) — 앱은 배경에서 깨어 재판정 · 한 번만 송신하고, 방을 열지 않는다.
+        if let action = NotificationDecision.Action(rawValue: response.actionIdentifier),
+           let payload = NotificationPayload(userInfo: userInfo) {
+            Task { @MainActor in
+                BackgroundDrain.run(named: "fc.decision") {
+                    let result = await model.performNotificationAction(action, room: payload.room, seq: payload.seq)
+                    if case .notSent(let reason) = result { await NotificationActionNotice.post(room: payload.room, reason: reason) }
+                    completionHandler()
+                }
+            }
+            return
+        }
         let room = NotificationPayload.room(in: userInfo)
         // #643: 공유 확장이 띄운 「탭하면 보냅니다」 알림 — 맡김을 보낸다(방은 같은 `room` 키라 위에서 이미 연다).
         let share = userInfo[ShareHandoff.notificationKey] != nil
