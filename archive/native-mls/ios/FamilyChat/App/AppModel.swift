@@ -2209,6 +2209,20 @@ final class AppModel: ObservableObject {
         }?.body
     }
 
+    /// #1142 「답 들려줘」가 읽는 범위(방의 최신 몇 건).
+    static let siriAnswerScan = 200
+
+    /// 방의 최신 `limit` 건(seq 오름차순, 첨부 바이트 없이). 저장소만 읽는다 — #1142 「답 들려줘」(`AgentAsk.swift` 의 `latestSiriAnswer`)가 쓴다.
+    /// 판정은 `AgentAsk` 쪽에 둔다(이 파일은 Linux 스모크에 복사되고 `AgentAsk` 는 복사되지 않는다).
+    func recentRecords(room: RoomID, limit: Int) -> [MessageRecord] {
+        guard !suspended else { return [] }   // #701: 백그라운드에서는 DB 를 열지 않는다
+        if let loading = deps.messageStore as? AttachmentLoading,
+           let heads = try? loading.messageHeadsTail(room: room, limit: limit) {
+            return heads.map(\.record)
+        }
+        return Array(((try? deps.messageStore.messages(room: room, after: 0, limit: Int.max)) ?? []).suffix(limit))
+    }
+
     /// 내 글(seq `after`) 뒤의 에이전트 답을 최대 `timeout` 초 기다린다. 시간 안에 오지 않으면 nil — 다시 보내지 않는다(중복 질문 방지).
     func awaitAgentReply(room: RoomID, after seq: Int64, timeout: TimeInterval) async -> String? {
         await Self.waitForReply(timeout: timeout, step: Self.replyPollStep, now: deps.uptime,

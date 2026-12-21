@@ -62,6 +62,30 @@ struct RecordNoteIntent: AppIntent {
     }
 }
 
+/// #1142 2단계: 「한데에서 답 들려줘」 — 이 방에서 Siri 로 마지막에 물은 질문의 답을 `[음성]` 줄(없으면 걷은 앞부분)로 읽는다.
+/// 답 내용을 드러내므로 잠금을 풀어야 한다(`requiresAuthentication`, 잠금화면 본문 비노출 #520 과 맞춤). 아무것도 보내지 않는다.
+struct ReadLatestAgentReplyIntent: AppIntent {
+    static var title: LocalizedStringResource = "공명 답 들려주기"
+    static var description = IntentDescription(
+        "「공명에게 묻기」로 마지막에 물은 질문의 답을 결론 한두 문장으로 읽어 줍니다. 답을 읽으므로 잠금을 풀어야 하고, 아무것도 보내지 않습니다.")
+    static var openAppWhenRun: Bool = true
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+
+    @Parameter(title: "에이전트 방", description: "비우면 공명 방")
+    var agent: AgentRoomEntity?
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("\(\.$agent)의 답 들려주기")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
+        let room = agent?.id ?? AgentAsk.defaultRoom
+        let latest = await AppModelHost.shared.latestSiriAnswer(room: room)
+        return .result(value: AgentAsk.value(latest), dialog: IntentDialog(stringLiteral: AgentAsk.dialog(latest, room: room)))
+    }
+}
+
 /// Spotlight·동작 버튼·Siri(앱 이름과 함께)에서 바로 쓰는 문구. 문구마다 앱 이름(`.applicationName`)이 한 번 있어야 한다.
 /// 한국어 문구는 `ko.lproj/AppShortcuts.strings` 에도 같은 키로 둔다(프로젝트 개발 언어와 무관하게 한국어 Siri 가 읽게).
 struct HandeAppShortcuts: AppShortcutsProvider {
@@ -74,6 +98,11 @@ struct HandeAppShortcuts: AppShortcutsProvider {
         AppShortcut(intent: RecordNoteIntent(), phrases: [
             "\(.applicationName)에서 공명에게 기록 맡기기",
             "\(.applicationName)에서 공명에게 기록하기",
+        ])
+        // #1142: 늦은 답 다시 듣기 — 잠금 해제가 필요하다.
+        AppShortcut(intent: ReadLatestAgentReplyIntent(), phrases: [
+            "\(.applicationName)에서 답 들려줘",
+            "\(.applicationName)에서 공명 답 듣기",
         ])
         // #911: 목적지는 「어디로 갈까요?」로 묻는다. 「길안내」·「안내」·「길찾기」는 Siri가 기본 지도 길안내로 먼저 잡는다
         // (2026-11-29 0.1.0 (140): 「한데에서 길안내」 → 「대한민국에서는 지도 길안내 기능을 지원하지 않습니다」) → 그 말을 쓰지 않는다.

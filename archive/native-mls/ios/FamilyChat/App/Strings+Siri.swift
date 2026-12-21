@@ -9,7 +9,13 @@ extension Strings {
     static let siriMoreInApp = "… (전체는 한데에서)"
     /// 시간 안에 답이 오지 않았다 — 성공으로 끝내고 다시 보내지 않는다(중복 질문 방지).
     static func siriWaiting(_ room: String) -> String {
-        "\(roomLabel(room))에게 물었어요. 아직 생각 중이라 답은 한데 「\(roomLabel(room))」 방과 알림으로 옵니다."
+        "\(roomLabel(room))에게 물었어요. 아직 생각 중이라 답은 한데 「\(roomLabel(room))」 방과 알림으로 옵니다. 나중에 「한데에서 답 들려줘」로 들을 수 있어요."
+    }
+    /// #1142 「답 들려줘」: 이 방에 Siri 로 물은 질문이 없다.
+    static func siriNoQuestion(_ room: String) -> String { "\(roomLabel(room))에게 Siri로 물어본 질문이 아직 없어요." }
+    /// #1142 「답 들려줘」: 마지막 질문의 답이 아직 오지 않았다.
+    static func siriNoAnswerYet(_ room: String) -> String {
+        "\(roomLabel(room))의 답이 아직 없어요. 오면 한데 「\(roomLabel(room))」 방과 알림으로 옵니다."
     }
     static func siriNoted(_ room: String) -> String { "\(roomLabel(room))에게 기록을 맡겼어요. 한데 「\(roomLabel(room))」 방에 남았습니다." }
 }
