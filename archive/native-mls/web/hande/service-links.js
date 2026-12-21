@@ -5,8 +5,9 @@
  *   (에이전트 오너 2026-11-16, 사람 #1033 오너 2026-12-11 「가족끼리 쓰는 채팅」).
  * - 서비스 봇(알림 전용 — 카드 · 번개장터 알림은 문자 · 모르는 판매자 글을 옮긴다): `linkParts` — 허용 호스트의 https 주소만.
  *   v1 기본은 `linkHosts`(인스타그램 + x.com), 릴레이가 미리보기 사이트 목록(v2, #690)을 주면 그 hosts 합집합 + 인스타그램
- *   (preview-sites.js). 그 밖의 주소(http, 다른 호스트, 사용자 정보·포트가 붙은 주소)는 글 그대로 둔다.
- * - 미리보기 카드 대상은 말풍선 종류와 상관없이 사이트 목록의 호스트만(preview-sites.js · link-preview.js).
+ *   (preview-sites.js). 목록에 `open: true`(#1162 「open」 확장)가 있으면 호스트 조건만 「평범한 호스트 이름 아무거나」
+ *   (`plainHosts` · `isPlainHost`)로 바뀐다. 그 밖의 주소(http, 목록 밖 호스트, 사용자 정보·포트가 붙은 주소)는 글 그대로 둔다.
+ * - 미리보기 카드 대상은 말풍선 종류와 상관없이 사이트 목록의 호스트만, open 모드면 첫 링크(preview-sites.js · link-preview.js).
  * iOS `ServiceLinks`·Android `TextLinks` 와 같은 규칙.
  */
 
@@ -21,6 +22,28 @@ export const instagramHosts = new Set(['instagram.com', 'www.instagram.com']);
  * 미리보기 사이트 목록 v2(#690)가 오면 ui.js 는 preview-sites.js 의 `serviceHosts`(합집합 + 인스타그램)를 넘긴다.
  */
 export const linkHosts = new Set([...instagramHosts, ...xHosts]);
+
+/** 평범한 호스트 이름의 라벨 하나: 1–63자 `[a-z0-9-]`, 하이픈으로 시작·끝 없음. */
+const PLAIN_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/**
+ * 평범한 호스트 이름인가(#1162 「open」 확장 — 릴레이 일반 수집과 같은 조건): 소문자, 1–253자, 점으로 나눈 라벨 2개 이상,
+ * 라벨마다 `PLAIN_LABEL`, 마지막 라벨에 글자(a-z)가 하나 이상(IP 숫자 주소 `1.2.3.4` 거절). `localhost`·점 없는 이름·
+ * 끝 점(`example.com.`)·`_`·대문자·IPv6 는 거절. 국제화 도메인은 URL 이 바꾼 `xn--…` 모양으로 받는다.
+ * @param {unknown} host `URL.hostname`(소문자로 맞춘 값)
+ */
+export function isPlainHost(host) {
+  if (typeof host !== 'string' || host.length < 1 || host.length > 253) return false;
+  const labels = host.split('.');
+  if (labels.length < 2 || !labels.every((label) => PLAIN_LABEL.test(label))) return false;
+  return /[a-z]/.test(labels[labels.length - 1]);
+}
+
+/**
+ * open 모드(#1162)의 링크 호스트 — 「평범한 호스트 이름 아무거나」. `Set` 자리(`allowedHref`·`linkParts` 의 `hosts`)에 넘긴다
+ * (두 함수는 `has` 만 쓴다). https · 사용자 정보/포트 없음 조건은 `allowedHref` 그대로다.
+ */
+export const plainHosts = Object.freeze({ has: isPlainHost });
 
 const CANDIDATE = /https:\/\/[^\s<>"'`]+/g;
 /** 문장부호로 끝나는 주소에서 떼어 낼 꼬리(괄호·마침표 등은 주소가 아니라 문장의 일부일 때가 많다). */
@@ -42,7 +65,7 @@ export function allowedHref(candidate, hosts = linkHosts) {
 /**
  * 글 → 조각 배열. 문자열은 글 그대로, `{text, href}` 는 링크. 조각을 이으면 원래 글과 같다.
  * @param {string} text
- * @param {Set<string>} [hosts] 링크로 바꿀 호스트(기본: 서비스 봇 집합 `linkHosts`)
+ * @param {{has: (host: string) => boolean}} [hosts] 링크로 바꿀 호스트(기본: 서비스 봇 집합 `linkHosts`, open 모드 `plainHosts`)
  * @returns {Array<string | {text: string, href: string}>}
  */
 export function linkParts(text, hosts = linkHosts) {

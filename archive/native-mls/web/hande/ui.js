@@ -848,8 +848,9 @@ function jumpToAlert(anchor, id) {
   setTimeout(() => hint.remove(), ALERT_MISSING_MS);
 }
 
-// ---- 링크 미리보기 카드(#683 2단계 「계약 v1」 → #690 「계약 v2」, link-preview.js · preview-sites.js) ----
-// 사람·서비스 봇 말풍선에서 preview:true 사이트의 첫 링크(폴백 = 첫 x.com 글 주소)에만. 말풍선(.body)이 화면 근처에 오면 그때 /v2/preview 를 묻는다(lazy).
+// ---- 링크 미리보기 카드(#683 2단계 「계약 v1」 → #690 「계약 v2」 → #1162 「open」 확장, link-preview.js · preview-sites.js) ----
+// 사람·서비스 봇 말풍선에서 preview:true 사이트의 첫 링크(폴백 = 첫 x.com 글 주소, open 모드 = 평범한 호스트의 첫 https 링크)에만.
+// 말풍선(.body)이 화면 근처에 오면 그때 /v2/preview 를 묻는다(lazy).
 // 카드 위에 응답의 사이트 이름(`site`)을 작게, 카드를 누르면 말풍선의 원 링크로 간다(응답 url 은 쓰지 않는다).
 // 릴레이 라우트가 꺼져 있거나(404) 실패하면 카드 없이 링크만 — 조용히. 카드 글은 전부 텍스트 노드(innerHTML 없음).
 // 이미지는 릴레이 상대 경로(/v2/preview/image?u=…, 같은 origin = CSP img-src 'self', Access 쿠키가 같이 실린다)를 그대로 쓴다.
@@ -1242,7 +1243,8 @@ export function openChoiceCard(root) {
 
 /**
  * 미리보기 카드 · 링크가 사이트 목록에 따라 달라지는 말풍선(사람 글의 카드 · 서비스 봇 글의 링크와 카드, https 주소가 있을 때)만
- * 링크 집합 키를 서명에 넣는다 — 사이트 목록(v2)이 뒤늦게 오면 그 말풍선만 다시 그려진다(#690). 사진·에이전트 마크다운 행은 그대로 둔다.
+ * 링크 집합 키를 서명에 넣는다 — 사이트 목록(v2, open 이면 키가 `v2+open:…`, #1162)이 뒤늦게 오면 그 말풍선만 다시 그려진다(#690).
+ * 사진·에이전트 마크다운 행은 그대로 둔다.
  */
 const linksSignature = (entry, links) => (entry.kind === 'text' && (isServiceDevice(entry.sender) || !entry.isAgent) && String(entry.body ?? '').includes('https://')
   ? links.key : null);
@@ -1316,17 +1318,18 @@ function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, l
           download)
       : el('div', { class: 'body file' }, el('span', { class: 'file-label' }, strings.chat.file(humanSize(entry.size ?? 0), entry.fileName)), previewRetry(entry, onRetryPreview), download);
   } else if (entry.isAgent && entry.kind === 'text' && hasMarkdown(agentText)) body = agentMarkdownBody(agentText);
-  // 서비스 봇: 사이트 hosts 합집합 + 인스타그램(#690, 폴백 = v1 linkHosts 와 같음).
+  // 서비스 봇: 사이트 hosts 합집합 + 인스타그램(#690, 폴백 = v1 linkHosts 와 같음). open 모드(#1162)면 평범한 호스트의 https 링크 모두.
   else if (entry.kind === 'text' && isServiceDevice(entry.sender)) body = el('div', { class: 'body' }, serviceLinkNodes(entry.body, links.serviceHosts, isFleetDevice(entry.sender)));
   // 사람 말풍선의 서식 글(전달·붙여넣은 에이전트 보고서): 에이전트 글과 같은 블록 · 같은 링크 규칙.
   else if (entry.kind === 'text' && !entry.isAgent && hasMarkdown(entry.body)) body = personMarkdownBody(entry.body);
   // 사람 말풍선(내 글 포함): http·https 주소면 어떤 호스트든 링크(#1033 오너 2026-12-11 「가족끼리 쓰는 채팅」 — 에이전트 말풍선과 같은 규칙).
-  // 미리보기 카드는 아래 linkPreviewSlot 이 사이트 목록으로만 고른다(릴레이가 받아 오는 주소라 넓히지 않는다).
+  // 미리보기 카드는 아래 linkPreviewSlot 이 사이트 목록으로만 고른다(릴레이가 받아 오는 주소라 넓히지 않는다) — 릴레이가 목록에
+  // `open: true`(#1162)를 줄 때만 평범한 호스트의 첫 https 링크로 넓힌다.
   else if (entry.kind === 'text' && !entry.isAgent) body = el('div', { class: 'body' }, agentLinkNodes(entry.body));
   // 에이전트 말풍선(서식 없는 글): http·https 주소면 어떤 호스트든 링크(오너 2026-11-16, iOS·Android 와 같은 규칙). 미리보기 카드는 없다.
   else if (entry.kind === 'text' && entry.isAgent) body = el('div', { class: 'body' }, agentLinkNodes(agentText));
   else body = el('div', { class: 'body' }, entry.body);
-  // 사람·서비스 봇 말풍선의 첫 미리보기 사이트 링크 → 미리보기 카드(#683 2단계 · #690). 에이전트 말풍선은 대상이 아니다.
+  // 사람·서비스 봇 말풍선의 첫 미리보기 사이트 링크(open 모드 = 첫 링크) → 미리보기 카드(#683 2단계 · #690 · #1162). 에이전트 말풍선은 대상이 아니다.
   const preview = entry.kind === 'text' && (isServiceDevice(entry.sender) || !entry.isAgent) && !(entry.isAgent && hasMarkdown(agentText))
     ? linkPreviewSlot(entry.body, body, links) : null;
   // 보고서 카드는 시각을 머리(「보고서 · 시각」)에 둔다.

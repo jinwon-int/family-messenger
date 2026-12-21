@@ -525,7 +525,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     refreshMe().then(render);
     let dev = null;
     // 렌더는 기다리지 않는다 — 폴백으로 먼저 그리고, v2 목록이 오면 다시 그린다(타임라인 스크롤 규칙은 updateTimeline 그대로).
-    previewSites.load().then(changed => { if (changed) { logLine(`미리보기 사이트 ${previewSites.current.sites.length}곳(v2)`); render(); } });
+    previewSites.load().then(changed => { if (changed) { logLine(`미리보기 사이트 ${previewSites.current.sites.length}곳(v2${previewSites.current.open ? ' + open' : ''})`); render(); } });
     try {
       // Stage-2 install: the default room's single-store database holds the signer → migrate it.
       const legacy = {database: databaseFor(app.defaultRoom), room: app.defaultRoom};

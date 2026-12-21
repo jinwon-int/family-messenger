@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {linkParts, allowedHref, xHosts, linkHosts, agentLinkParts, agentHref} from '../service-links.js';
+import {linkParts, allowedHref, xHosts, linkHosts, agentLinkParts, agentHref, isPlainHost, plainHosts} from '../service-links.js';
 
 const join = (parts) => parts.map((p) => (typeof p === 'string' ? p : p.text)).join('');
 const links = (parts) => parts.filter((p) => typeof p !== 'string').map((p) => p.href);
@@ -136,4 +136,58 @@ test('사람 말풍선(#1033): 가족이 보낸 글의 http·https 주소는 호
   }
   // 서비스 봇 규칙(linkParts)은 그대로 — 사이트 목록 밖 호스트는 링크가 아니다.
   assert.deepEqual(linkParts('https://www.coupang.com/vp/products/123'), ['https://www.coupang.com/vp/products/123']);
+});
+
+// ---- 「open」 확장(#1162): 평범한 호스트 이름 아무거나. iOS·Android 와 같은 벡터. ----
+
+test('isPlainHost(#1162): 소문자 · 라벨 2개 이상 · 라벨 1–63자 [a-z0-9-] · 마지막 라벨에 글자', () => {
+  for (const host of [
+    'example.com', 'example.co.kr', 'www.coupang.com', 'n.news.naver.com', 'a.b', 'a-b.example', '1password.com',
+    'xn--3e0b707e.kr', 'xn--9n2bp8q.xn--3e0b707e', 'example.xn--p1ai', '1.2.3.a4', 'a.b2',
+    `${'a'.repeat(63)}.com`, `${'a.'.repeat(125)}ab`,               // 라벨 63자 · 전체 252자
+  ]) {
+    assert.equal(isPlainHost(host), true, host);
+  }
+  for (const host of [
+    '1.2.3.4', '127.0.0.1', '10.0.0.1', '100.64.0.1', '192.168.0.10', '8.8.8.8',   // IP 숫자 주소(마지막 라벨에 글자 없음)
+    'example.123', 'a.1-2',
+    'localhost', 'example', 'com',                                                 // 점 없는 이름
+    'a_b.com', 'ex ample.com', '-a.com', 'a-.com', 'a..com', '.a.com', 'a.com.',    // 라벨 규칙 밖 · 빈 라벨 · 끝 점
+    'Example.com', 'EXAMPLE.COM',                                                  // 대문자(URL hostname 은 이미 소문자)
+    '[::1]', '::1', 'example.com:443', 'user@example.com', '*.example.com',
+    '한국.kr', 'ex%41mple.com',
+    `${'a'.repeat(64)}.com`,                                                       // 라벨 64자
+    `${'a.'.repeat(126)}ab`,                                                       // 254자
+    '', null, undefined, 42, ['example.com'],
+  ]) {
+    assert.equal(isPlainHost(host), false, String(host));
+  }
+});
+
+test('plainHosts(#1162): linkParts 의 호스트 자리에 넣으면 https · 사용자 정보/포트 없음 · 평범한 호스트 링크는 모두 링크', () => {
+  const text = '쿠팡 https://www.coupang.com/vp/products/123?itemId=4. 한국 https://example.co.kr/a 와 https://한국.kr/p (https://github.com/a/b)';
+  const parts = linkParts(text, plainHosts);
+  assert.equal(join(parts), text);
+  assert.deepEqual(links(parts), [
+    'https://www.coupang.com/vp/products/123?itemId=4',
+    'https://example.co.kr/a',
+    'https://xn--3e0b707e.kr/p',                         // 국제화 도메인 → URL 이 바꾼 xn-- 모양
+    'https://github.com/a/b',
+  ]);
+  // 대문자 호스트·443 포트는 URL 이 맞춘 모양으로(기존 allowedHref 규칙 그대로).
+  assert.equal(allowedHref('https://WWW.Example.COM/A', plainHosts), 'https://www.example.com/A');
+  assert.equal(allowedHref('https://example.com:443/a', plainHosts), 'https://example.com/a');
+  for (const bad of [
+    'https://1.2.3.4/a', 'https://127.1/a', 'https://0x7f000001/a',   // IP(정규화한 모양도)
+    'https://localhost/a', 'https://intranet/a',                       // 점 없는 이름
+    'https://a_b.com/a',
+    'https://user@example.com/a', 'https://user:pw@example.com/a',     // 사용자 정보
+    'https://example.com:8443/a',                                      // 포트
+    'http://example.com/a',                                            // http
+    'https://[::1]/a', 'https://example.com./a',
+  ]) {
+    assert.deepEqual(links(linkParts(`보기 ${bad} 끝`, plainHosts)), [], bad);
+    assert.equal(join(linkParts(`보기 ${bad} 끝`, plainHosts)), `보기 ${bad} 끝`);
+  }
+  assert.ok(Object.isFrozen(plainHosts));
 });
