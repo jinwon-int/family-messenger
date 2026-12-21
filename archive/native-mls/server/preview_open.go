@@ -7,7 +7,8 @@
 // addresses (previewDialControl: loopback, private, link-local, CGNAT/tailnet,
 // multicast, unspecified), so a name resolving inward is never followed.
 // Only text/html (UTF-8 or ASCII) pages are read; fields fall back from og:
-// to twitter: to <title> / meta description. Open fetches log "site=open",
+// to twitter: to <title> / meta description. A bot wall, access-denied, login
+// or not-found page that answers 200 gets no card (openBlockedTitleRe). Open fetches log "site=open",
 // status and duration only — not even the host, so the relay keeps no record
 // of which sites the family shared.
 package main
@@ -36,6 +37,20 @@ var (
 	openURLRe = regexp.MustCompile(`^https://[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?/[^\s\x00-\x1f\x7f\\#]*$`)
 	// titleTagRe matches the first <title>…</title>.
 	titleTagRe = regexp.MustCompile(`(?is)<title\b[^>]*>(.*?)</title\s*>`)
+	// openBlockedTitleRe matches the titles of pages that are not what the
+	// link points to — bot walls, access-denied and login pages, "not found"
+	// pages served with 200 (#1162 follow-up: 쿠팡 "Sorry! Access denied",
+	// 인스타그램 "로그인 • Instagram"). The phrase must be the whole title or be
+	// followed only by a separator (• | · - – —, not ":" — subtitles use it)
+	// and the site name, so a real title that merely starts with such a word
+	// ("로그인 없이 쓰는 …", "Access denied: a novel") still gets a card.
+	openBlockedTitleRe = regexp.MustCompile(`(?i)^(?:sorry[!.,]?\s*)?(?:` +
+		`access denied|403 forbidden|forbidden|just a moment(?:\.{3}|…)?|attention required!?|` +
+		`are you a robot\??|robot check|captcha|security check|verify you are human|` +
+		`page not found|404 not found|not found|` +
+		`로그인|log ?in|sign ?in|(?:log ?in|sign ?in) to [^•|·–—-]+|` +
+		`접근(?:이)? 거부(?:되었습니다|됨)?|접근 권한이 없습니다|보안 확인|비정상적인 접근|페이지를 찾을 수 없습니다\.?` +
+		`)\s*[!.]*(?:\s*[•|·–—-].*)?$`)
 	// metaCharsetRe finds <meta charset=…> or the charset in a
 	// <meta http-equiv="Content-Type" content="…; charset=…">.
 	metaCharsetRe = regexp.MustCompile(`(?is)<meta\b[^>]*?\bcharset\s*=\s*["']?\s*([A-Za-z0-9._:-]+)`)
@@ -251,6 +266,10 @@ func (p *linkPreviewer) fetchOpenPage(ctx context.Context, canonical string) (pr
 	log.Printf("preview: page site=open upstream status=200 dur=%s", dur)
 	m := parseOpenMeta(body)
 	if m.Title == "" && m.Description == "" {
+		return previewResult{status: http.StatusNotFound}, true
+	}
+	if openBlockedTitleRe.MatchString(m.Title) {
+		log.Printf("preview: page site=open upstream status=200 blocked page")
 		return previewResult{status: http.StatusNotFound}, true
 	}
 	final := resp.Request.URL
