@@ -1604,12 +1604,14 @@ final class AppModel: ObservableObject {
 
     /// `_lobby` 보충(`LobbyKeyring.replenish`). 404 = 로비 없음(이 세션에서 다시 묻지 않음), 403 device_not_allowed = 등록 전(다음에).
     /// #518: 아직 참여하지 않은 Welcome 이 쓴 key package 의 비밀은 지우지 않는다 — 릴레이가 준 `key_package_ref` 를 보호하고, ref 를 모르는
-    /// Welcome(옛 릴레이)이 있는데 실패한 Welcome 이 남아 있으면 이번에는 아무것도 지우지 않는다(발행은 계속, 웹과 동일).
+    /// Welcome(옛 릴레이, 또는 수락 전에 릴레이의 소비 행이 만료된 경우)이 하나라도 있으면 이번에는 아무것도 지우지 않는다(발행은 계속, 웹 `lobbyPrune` 과 동일).
+    /// #1134: 예전에는 자동 수락 실패 기록이 있을 때만 그랬다 — 가족 기기(B)는 자동 수락을 하지 않아 실패 기록이 없으므로, 누르기 전의 초대 비밀을 지워
+    /// 그 초대를 영영 열 수 없게 됐다.
     private func replenishLobbyLocked() async throws {
         guard let keyring = lobbyKeyring() else { return }
         let refs = unadoptedWelcomes.compactMap { $0.keyPackageRef }.filter { !$0.isEmpty }
         let unknown = unadoptedWelcomes.contains { ($0.keyPackageRef ?? "").isEmpty }
-        let prune = !(unknown && !adoptFailed.isEmpty)
+        let prune = !unknown
         do {
             let report = try await keyring.replenish(target: deps.lobbyTarget, protect: Set(refs), prune: prune)
             publish(\.lobbyLive, report.live)

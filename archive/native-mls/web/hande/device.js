@@ -18,6 +18,15 @@ export const LOBBY_TARGET = 8;   // facade cap on outstanding key packages (`key
  * replenish that pruned its package at 11:59:22). Short on purpose: a kept secret occupies a facade slot.
  */
 export const LOBBY_CONSUMED_GRACE_MS = 2 * 60_000;
+/**
+ * #1134: may this round's replenish delete consumed lobby secrets? Only when every still-unadopted
+ * Welcome carries its `key_package_ref` (`refs.complete`) — then `protect` keeps exactly those.
+ * One Welcome without a ref (an older relay, or the relay's consumed row expired before this device
+ * accepted) keeps them all, whether or not an adoption has failed: a family device has no automatic
+ * adoption, so "no failure recorded" does not mean "nothing pending", and deleting the secret made
+ * that invite unopenable for good (iOS `AppModel.replenishLobbyLocked`, same rule).
+ */
+export function lobbyPrune(refs) { return refs?.complete === true; }
 
 export function createDevice({device, worker, relay, storage, on = {}, now = () => Date.now(), lobbyGraceMs = LOBBY_CONSUMED_GRACE_MS}) {
   const D = {started: false, fresh: false, migrated: false, unlock: null, publicKey: '', fingerprint: '', lobby: {live: null, max: null, unsupported: false}, enrolled: null,

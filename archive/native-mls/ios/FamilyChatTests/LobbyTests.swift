@@ -125,6 +125,24 @@ final class LobbyTests: XCTestCase {
                        "B: no automatic retry — the next round keeps the invite and its state")
     }
 
+    /// #1134: 가족 기기(B)는 자동 수락을 하지 않으므로 실패 기록이 없다. ref 를 모르는 초대가 수락 대기 중이면(가짜 릴레이는 `key_package_ref` 를
+    /// 주지 않는다 — 옛 릴레이 · 수락 전에 소비 행이 만료된 경우와 같은 모양) 보충은 소비분 비밀을 지우지 않는다. 예전 규칙은 여기서 지웠다.
+    func testFamilyDeviceKeepsConsumedSecretsWhileAnInviteWithoutRefIsPending() async throws {
+        let relay = CountingRelay()
+        let (model, _, _) = makeModel(actor: "mom", relay: relay)
+        await model.bootstrap(); model.login(.bearer("t")); await model.refresh()
+        XCTAssertEqual(model.lobbyLive, 8)
+        relay.inner.seedWelcome(room: "ops-yukson", target: model.deviceId)
+        await model.foregrounded()   // 전면 복귀 = 이번 바퀴에 Welcome 발견 → 보충
+        XCTAssertEqual(model.pendingInvites.map(\.room), ["ops-yukson"])
+        XCTAssertTrue(model.inviteStates.values.allSatisfy { if case .failed = $0 { return false } else { return true } },
+                      "B: no automatic adoption, so no failure is recorded")
+        let report = model.diagnosticsReport(now: Date(timeIntervalSince1970: 0))
+        XCTAssertTrue(report.contains("lobby replenish: live 8 protect 0 prune=true"), "the first round had nothing pending: \(report)")
+        XCTAssertTrue(report.contains("lobby replenish: live 8 protect 0 prune=false"),
+                      "a pending invite without a ref keeps every consumed secret: \(report)")
+    }
+
     /// #389: 「이 기기 지우기」는 옛 신원의 로비 키를 먼저 거둔다. 로비가 없는 릴레이(404)·꺼진 릴레이여도 리셋은 끝난다.
     func testWipeDeviceWithdrawsTheLobbyKeysFirst() async throws {
         let relay = CountingRelay()
