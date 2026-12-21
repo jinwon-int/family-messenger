@@ -5,8 +5,9 @@
 - 앱 이름: **한데**(Hande) — Android `com.seoyoon_family.hande` · iOS `com.seoyoon-family.hande`
 - 개발·운영 주체(개인정보처리자): **rnmaru.com 을 운영하는 법인**(Apple Developer Program·Google Play 개발자 계정의 조직 명의와 동일. 법인명·주소는 스토어 등록 명의와 같게 기입: 주식회사 진원인터내셔널)
 - 문의·요청 연락처: **support@rnmaru.com**
-- 시행일(최종 수정일): **2026-12-17**
-  - 이번 개정(2026-12-17 시행): **Android 새 메시지 알림**을 더했다 — 2-1 「푸시 토큰」, 2-2, 2-3 권한, 4절을 처리 위탁·제3자 제공·국외 이전으로 나누고 Google(Firebase Cloud Messaging)의 국외 이전 사항을 적었다. Android 알림은 이 기능이 든 앱 버전부터 적용되고, 그 전 버전은 알림이 없다. 같은 개정에서 **iOS 「사진 보내기」의 사진 보관함 접근**(2-3 권한)을 더했다 — 이 기능이 든 iOS 앱 버전부터 적용된다.
+- 시행일(최종 수정일): **2026-12-21**
+  - 이번 개정(2026-12-21 시행): 4절을 처리 위탁(4-1)·제3자 제공(4-2)·국외 이전(4-3)·이용자가 기기에서 직접 쓰는 외부 서비스(4-4)로 나누고, Google(Firebase Cloud Messaging)·Apple(APNs)·Cloudflare 의 국외 이전 사항(이전받는 자·국가·항목·일시와 방법·목적·기간·거부 방법)을 적었다. Android 에서 알림을 거절하거나 끈 기기는 FCM 에 등록하지 않는다 — 이 동작이 든 앱 버전부터 적용된다.
+  - 직전 개정(2026-12-17 시행): **Android 새 메시지 알림**을 더했다 — 2-1 「푸시 토큰」, 2-2, 2-3 권한, 4절 Google(Firebase Cloud Messaging). Android 알림은 이 기능이 든 앱 버전부터 적용되고, 그 전 버전은 알림이 없다. 같은 개정에서 **iOS 「사진 보내기」의 사진 보관함 접근**(2-3 권한)을 더했다 — 이 기능이 든 iOS 앱 버전부터 적용된다.
 - 적용 범위: 한데 Android·iOS 앱과, 위 운영 주체가 운영하는 한데 릴레이 서버(`relay.seoyoon-family.com`)·한데 웹(`hande.seoyoon-family.com`)
 
 ## 0. 먼저 알아 둘 것 — 서버는 운영자마다 다르다
