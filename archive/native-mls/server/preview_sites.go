@@ -62,8 +62,10 @@ func (s *previewSite) ua() string {
 var previewSites = []*previewSite{
 	{
 		id: "x", name: "X",
+		// jf.x.com: X names /images/media-preview/{id} as og:image for posts
+		// with a video (and other non-photo media) — a 1200×675 PNG it renders.
 		hosts:      []string{"x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"},
-		imageHosts: []string{"pbs.twimg.com", "abs.twimg.com"},
+		imageHosts: []string{"pbs.twimg.com", "abs.twimg.com", "jf.x.com"},
 		page:       xPage,
 	},
 	{

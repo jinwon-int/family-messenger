@@ -128,6 +128,8 @@ func normalizeImageURL(raw string) (string, bool) {
 		return "https://pbs.twimg.com/" + rest, true
 	case "abs.twimg.com":
 		return "https://abs.twimg.com/" + rest, true
+	case "jf.x.com":
+		return "https://jf.x.com/" + rest, true
 	case "i.ytimg.com":
 		return "https://i.ytimg.com/" + rest, true
 	case "imgnews.pstatic.net":
