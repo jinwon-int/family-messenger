@@ -226,6 +226,11 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
      * 취소된 채 남아 프로세스를 다시 시작할 때까지 새 글이 오지 않는다. 수명 규칙은 `HubLoop`.
      */
     private val loop = HubLoop(CoroutineScope(SupervisorJob() + Dispatchers.IO))
+    /**
+     * 되돌릴 수 없는 동작(「이 기기 지우기」 · 「이름 다시 입력」)도 허브 수명 scope 에서 끝까지 돈다(#1047 B-2) — 화면 scope 에서 돌면 루프를 멈추고
+     * mutex 를 기다리는 사이 회전·Activity 회수로 취소되어 루프만 멈춘 채 지우기가 실행되지 않을 수 있다. 수명 규칙은 `HubActions`.
+     */
+    private val actions = HubActions(CoroutineScope(SupervisorJob() + Dispatchers.IO))
     /** #755: 다음 `watch` 의 방별 커서(틱 끝에 잠금 안에서 찍는다) · 릴레이가 `/v2/watch` 를 모르면 참. */
     @Volatile private var watchTargets: List<MlsWatchRoom> = emptyList()
     @Volatile private var watchUnsupported = false
@@ -1417,8 +1422,9 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
      * `files/mls`(봉인된 MLS 상태·로비 슬롯·정지 마커) · `messages.db` · SharedPreferences(세션 값·기기 ID 접미 포함) · Keystore 봉인 키를 지운다.
      * 다음 처음 설정은 **새 기기**(새 접미) — 옛 기기 ID 는 릴레이 체인에 남아 다시 쓸 수 없고, 그 폐기(E3)·방 데이터 삭제는 앱 권한 밖이라
      * 웹 안내(`BuildConfig.DELETE_ACCOUNT_URL`, docs/hande/delete-account.md)로 요청한다. 처음 설정 뒤 `start` 를 다시 부를 수 있도록 `loop` 를 멈춘다.
+     * 허브 수명 scope(`actions`)에서 돈다(#1047 B-2) — 화면을 닫거나 돌려도 루프만 멈춘 채 끝나지 않는다.
      */
-    fun wipeDevice(scope: CoroutineScope) = scope.launch(Dispatchers.IO) {
+    fun wipeDevice() = actions.launch {
         loop.stop()
         mutex.withLock {
             discardDeviceLocked("wipe")
@@ -1469,8 +1475,9 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
      * 안에서 루프를 멈추고(틱이 끼지 않게) 「이 기기 지우기」와 같은 로컬 정리를 한 뒤, 설정은 기기에 묶인 값만 지운다(`Settings.forgetDevice` —
      * 서버 주소·봉인된 세션 값·화면 설정은 남기고, 그래서 Keystore 봉인 키도 남긴다). 처음 설정의 ② 이름부터 다시 — 이름을 고르면 `start` 가 새 ID 로
      * 연다. 릴레이에 새로 보내는 것은 없다(푸시 해제만 최선 노력) — 우편함의 옛 후보는 TTL(10분)로 사라진다.
+     * 「이 기기 지우기」와 같이 허브 수명 scope(`actions`)에서 돈다(#1047 B-2).
      */
-    fun rechooseActor(scope: CoroutineScope) = scope.launch(Dispatchers.IO) {
+    fun rechooseActor() = actions.launch {
         val done = mutex.withLock {
             val l = lobby
             val waiting = _ui.value.phase as? Phase.WaitingEnrollment
