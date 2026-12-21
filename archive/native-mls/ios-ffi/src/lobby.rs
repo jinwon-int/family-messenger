@@ -359,7 +359,10 @@ impl MlsLobby {
         // ① 소비·만료분의 로컬 비밀 — 아직 참여하지 않은 Welcome 이 쓸 수 있는 것은 장부 앞쪽에 남긴다(#616). 지우는 것은 이미
         //    없는(모르는) 비밀이어도 장부에서는 뺀다.
         let consumed = inner.published.len().saturating_sub(live);
-        let waiting = if consumed > 0 { Self::waiting_refs(&mut inner, &self.identity)? } else { HashSet::new() };
+        // #1134: ref 를 모르는 대기 Welcome(수락 전에 릴레이의 소비 행이 만료됐거나 옛 릴레이)이 하나라도 있으면 이번에는 소비분을
+        // 하나도 지우지 않는다 — 그 Welcome 이 어느 비밀을 쓰는지 모르기 때문이다(iOS `replenishLobbyLocked` · 웹 `lobbyPrune` 과 같은 규칙).
+        let (waiting, unknown_waiting) =
+            if consumed > 0 { Self::waiting_refs(&mut inner, &self.identity)? } else { (HashSet::new(), false) };
         let now = Instant::now();
         let mut pruned = 0u32;
         let Inner { device, published, held, hold, .. } = &mut *inner;
@@ -367,7 +370,9 @@ impl MlsLobby {
         for bytes in published.drain(..consumed) {
             let key_ref = api::ref_hex(&bytes);
             let memory = held.entry(key_ref.clone()).or_insert(Held { since: now, seen_waiting: false });
-            let keep = waiting.contains(&key_ref) || (!memory.seen_waiting && now.duration_since(memory.since) < *hold);
+            let keep = unknown_waiting
+                || waiting.contains(&key_ref)
+                || (!memory.seen_waiting && now.duration_since(memory.since) < *hold);
             if keep {
                 kept.push(bytes);
                 continue;
@@ -651,14 +656,16 @@ impl MlsLobby {
     /// 지금 이 기기를 기다리는 Welcome 들이 쓴 로비 key package 의 ref(`replenish` 가 지우기 전에 묻는다). 로비 Welcome 목록이 없는
     /// 옛 릴레이(404)는 「모름」 — 빈 집합을 돌려주고, 그때는 [`CONSUMED_HOLD`] 만이 비밀을 지킨다. 그 밖의 오류는 그대로 올린다:
     /// 무엇이 기다리는지 모르는 채로 비밀을 지우지 않는다(이번 보충은 실패하고 다음 틱이 다시 한다).
-    fn waiting_refs(inner: &mut Inner, identity: &str) -> Result<HashSet<String>, RoomError> {
+    /// 둘째 값은 ref 가 빈 대기 Welcome 이 있는지(#1134) — 있으면 `replenish` 가 소비분을 모두 남긴다.
+    fn waiting_refs(inner: &mut Inner, identity: &str) -> Result<(HashSet<String>, bool), RoomError> {
         let list = match inner.client.lobby_welcomes(identity) {
             Ok(list) => list,
             Err(api::RelayError::Api { status: 404, .. }) | Err(api::RelayError::Status { status: 404 }) => Vec::new(),
             Err(err) => return Err(relay_err(err)),
         };
         Self::note_waiting(inner, list.iter().map(|w| w.key_package_ref.as_str()));
-        Ok(list.into_iter().map(|w| w.key_package_ref).filter(|r| !r.is_empty()).collect())
+        let unknown = list.iter().any(|w| w.key_package_ref.is_empty());
+        Ok((list.into_iter().map(|w| w.key_package_ref).filter(|r| !r.is_empty()).collect(), unknown))
     }
 
     fn committed(answer: api::Answer<api::PolicyCommitted>) -> Result<MlsPolicyCommit, RoomError> {

@@ -217,6 +217,35 @@ fn replenish_keeps_the_secret_of_a_consumed_package_until_its_welcome_is_joined(
     assert_eq!(store.last().published.len(), 2);
 }
 
+/// #1134: 수락 전에 릴레이의 소비 행이 만료돼(#1132 이전 보관 · 30일 뒤) 대기 Welcome 의 ref 가 비었다 — 시간 보류가 끝나도 소비분 비밀을
+/// 하나도 지우지 않고, 초대는 여전히 열린다. 예전에는 빈 ref 를 건너뛰어 시간 보류만 남았고, 그 뒤 보충이 비밀을 지워 초대를 영영 열 수 없었다.
+#[test]
+fn a_waiting_welcome_without_a_ref_keeps_every_consumed_secret() {
+    let h = Harness::new();
+    let (lobby, store) = h.lobby("owner-phone");
+    ok(lobby.replenish(2), "publish");
+    let seq = steward_invites(&h, "bot-steward", "room-b", "owner-phone", || {});
+    // 소비 행 만료 흉내: 목록에 Welcome 은 남지만 `key_package_ref` 가 없다.
+    h.relay.lobby_consumed.lock().unwrap().remove(&("owner-phone".to_string(), "room-b".to_string()));
+    let pending = ok(lobby.welcomes(), "welcomes");
+    assert_eq!((pending.len(), pending[0].seq), (1, seq));
+    assert!(pending[0].key_package_ref.is_empty(), "the relay no longer names the lobby package");
+
+    ok(lobby.set_consumed_hold(Duration::ZERO), "no time-based hold: only the ref-less Welcome protects the secrets");
+    let report = ok(lobby.replenish(2), "replenish while a ref-less Welcome waits");
+    assert_eq!((report.pruned, report.kept, report.minted), (0, 1, 1), "{report:?}");
+    assert_eq!(store.last().published.len(), 3, "the consumed package stays at the head of the ledger");
+
+    let (phone, joined) = adopt_and_poll(&h, &lobby, "owner-phone", "room-b", seq);
+    assert!(joined, "the invite still opens: its secret was kept ({:?})", h.trace());
+    // 읽고 지나가면(ack) 기다리는 Welcome 이 없다 — 다음 보충이 그 비밀을 지운다.
+    ok(phone.poll(), "ack the page");
+    assert!(ok(lobby.welcomes(), "welcomes after ack").is_empty());
+    let report = ok(lobby.replenish(2), "replenish after the join");
+    assert_eq!((report.pruned, report.kept), (1, 0), "{report:?}");
+    assert_eq!(store.last().published.len(), 2);
+}
+
 /// #616: 기기가 꺼져 있는 동안 초대가 여러 개 쌓였을 때 — 하나를 받아들인 뒤의 보충이 나머지 Welcome 의 비밀을 지우면 안 된다.
 #[test]
 fn several_waiting_welcomes_are_all_joined_with_a_replenish_after_each() {
