@@ -12,6 +12,7 @@
 //
 // 이 파일은 앱·NSE·Linux 스모크가 함께 컴파일한다. UserNotifications 가 없는 Linux 에서는 순수 판정만 남는다.
 import Foundation
+import FamilyMLSCore
 #if canImport(UserNotifications)
 import UserNotifications
 #endif
@@ -19,6 +20,8 @@ import UserNotifications
 /// 알림 카테고리 — NSE 가 달고 앱이 등록한다. 서버 페이로드(apns.go)는 카테고리를 싣지 않는다.
 enum NotificationCategory {
     static let message = "fc.message"
+    /// #1143 A: 에이전트의 승인 요청 · 작은 「하나만 선택」 질문에 NSE 가 다는 카테고리(id 정본은 Core `NotificationDecision.Category`).
+    static let decisions = NotificationDecision.Category.allCases.map(\.rawValue)
 }
 
 /// 이 기기에서 잠금화면에 메시지 본문이 보일 수 있는가 — 설정 화면 표시와 경고 판정용.
@@ -55,8 +58,16 @@ enum LockScreenPreview: Equatable {
 #if canImport(UserNotifications)
 extension NotificationCategory {
     /// 앱이 등록하는 카테고리. 동작 버튼 없음, 숨김 시 제목도 숨김(옵션 비움).
-    static func messageCategory() -> UNNotificationCategory {
-        UNNotificationCategory(identifier: message, actions: [], intentIdentifiers: [],
+    static func messageCategory() -> UNNotificationCategory { plainCategory(message) }
+
+    /// 앱이 시작할 때 등록하는 카테고리 전부. #1143 A 1단계: 결정 카테고리도 지금은 **버튼 없이** 일반과 같은 숨김 문구로 등록한다 —
+    /// NSE 가 단 카테고리가 등록돼 있지 않으면 잠금 상태 일반 문구(#520)가 적용되지 않기 때문이다. 버튼은 다음 단계에서 붙인다.
+    static func registered() -> Set<UNNotificationCategory> {
+        Set(([message] + decisions).map(plainCategory))
+    }
+
+    private static func plainCategory(_ identifier: String) -> UNNotificationCategory {
+        UNNotificationCategory(identifier: identifier, actions: [], intentIdentifiers: [],
                                hiddenPreviewsBodyPlaceholder: Strings.pushHiddenPreviewPlaceholder, options: [])
     }
 }
@@ -66,7 +77,7 @@ enum NotificationContentWriter {
     static func apply(_ result: ProcessedNotification, to content: UNMutableNotificationContent) {
         content.title = result.title
         content.body = result.body
-        content.categoryIdentifier = NotificationCategory.message
+        content.categoryIdentifier = result.category ?? NotificationCategory.message
     }
 }
 
