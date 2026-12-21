@@ -6,7 +6,7 @@
 // node --test archive/native-mls/web/hande/tests/device.test.mjs
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createDevice, LOBBY_TARGET, LOBBY_CONSUMED_GRACE_MS} from '../device.js';
+import {createDevice, LOBBY_TARGET, LOBBY_CONSUMED_GRACE_MS, lobbyPrune} from '../device.js';
 import {LOBBY_ROOM, LOBBY_DATABASE, IDENTITY_ROOM} from '../identity.js';
 import {memStorage} from './_fakes.mjs';
 
@@ -68,6 +68,16 @@ test('replenish({prune: false}): 수락 안 된 Welcome 이 있으면 소비분 
   assert.deepEqual([later.minted, later.pruned, later.kept], [0, 3, 0]);
   assert.deepEqual(w.deleted.map(b => b[0]), [1, 2, 3]);
   assert.equal(published(storage).length, 8);
+});
+
+test('lobbyPrune: ref 를 모르는 미수락 Welcome 이 하나라도 있으면 지우지 않는다 — 자동 수락 실패 기록과 상관없이 (#1134)', () => {
+  // discoverLobbyWelcomes 가 만드는 모양: 미수락 Welcome 의 ref 모음 + 하나라도 ref 가 없으면 complete=false.
+  assert.equal(lobbyPrune({set: new Set(), complete: true}), true, '미수락 Welcome 없음 → 지움');
+  assert.equal(lobbyPrune({set: new Set(['ab12']), complete: true}), true, '모두 ref 있음 → 지우되 protect 가 그 비밀을 지킨다');
+  // 가족 기기(B): 자동 수락을 하지 않으므로 실패 기록이 없다. 예전 규칙(complete || adoptFailed.size === 0)은 여기서 지웠다.
+  assert.equal(lobbyPrune({set: new Set(), complete: false}), false, 'ref 없는 초대가 수락 대기 → 지우지 않음');
+  assert.equal(lobbyPrune({set: new Set(['ab12']), complete: false}), false, 'ref 있는 것과 없는 것이 섞여도 지우지 않음');
+  assert.equal(lobbyPrune(undefined), false, '모양을 모르면 지우지 않는 쪽');
 });
 
 test('openLobby: 로비 스토어를 identity 사본으로 연다 — adoptWelcome 이 replenish 없이도 먼저 호출할 수 있다', async () => {

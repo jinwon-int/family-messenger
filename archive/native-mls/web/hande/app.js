@@ -24,7 +24,7 @@ import {createPreviewSites} from './preview-sites.js';
 import {createIdentityStore, databaseFor, ROOM, IDENTITY_DATABASE, LOBBY_DATABASE, IDENTITY_UNLOCK_DATABASE, PASSPHRASE_IS_GENERATED} from './identity.js';
 import {createRoomSession, nextDeviceId, clock, WORKER} from './room.js';
 import {createSkipLogSummary} from './skip-log.js';
-import {createDevice, LOBBY_TARGET} from './device.js';
+import {createDevice, LOBBY_TARGET, lobbyPrune} from './device.js';
 import {createPreviewLoader} from './preview-loader.js';
 import {mediaDims} from './attachment-view.js';
 import {installSyncRecovery} from './sync-recovery.js';
@@ -678,10 +678,11 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
       if (app.lobbyDue) {
         // While a lobby Welcome is still unadopted, the package it was built from keeps its
         // secret (#517): precisely by `key_package_ref` when the relay reports it, otherwise
-        // (older relay) by not pruning at all while an adoption is outstanding. Minting is unaffected.
+        // by not pruning at all while any Welcome without a ref is pending (#1134 — not only after a
+        // failed adoption: a family device never auto-adopts). Minting is unaffected.
         const refs = app.pendingWelcomeRefs;
         try {
-          const report = await app.dev.replenish(LOBBY_TARGET, {prune: refs.complete || app.adoptFailed.size === 0, protect: refs.set});
+          const report = await app.dev.replenish(LOBBY_TARGET, {prune: lobbyPrune(refs), protect: refs.set});
           if (report) { app.lobbyDue = false; app.lobbyRetryAt = report.graceUntil ?? null; }   // #616: prune the graced ones once their grace ends
         }
         catch (error) { logLine(`로비 키 보충 실패: ${error.message}`); }
