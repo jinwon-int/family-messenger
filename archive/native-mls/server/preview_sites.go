@@ -131,8 +131,9 @@ var (
 	// previewImageHosts is the union of the preview sites' image hosts: the
 	// /v2/preview/image allowlist.
 	previewImageHosts map[string]bool
-	// previewSitesBody is the precomputed GET /v2/preview/sites body.
-	previewSitesBody []byte
+	// previewSitesBody is the precomputed GET /v2/preview/sites body;
+	// previewSitesOpenBody is the same with "open": true (#1162).
+	previewSitesBody, previewSitesOpenBody []byte
 )
 
 func init() {
@@ -141,14 +142,15 @@ func init() {
 		panic(err)
 	}
 	previewSiteByHost, previewSiteByImageHost = idx.byHost, idx.byImageHost
-	previewPageHosts, previewImageHosts, previewSitesBody = idx.pageHosts, idx.imageHosts, idx.body
+	previewPageHosts, previewImageHosts = idx.pageHosts, idx.imageHosts
+	previewSitesBody, previewSitesOpenBody = idx.body, idx.openBody
 }
 
 // previewIndex is what indexPreviewSites derives from a registry.
 type previewIndex struct {
 	byHost, byImageHost   map[string]*previewSite
 	pageHosts, imageHosts map[string]bool
-	body                  []byte
+	body, openBody        []byte
 }
 
 // indexPreviewSites checks the registry's shape and builds the lookup maps
@@ -167,6 +169,7 @@ func indexPreviewSites(sites []*previewSite) (*previewIndex, error) {
 	out := struct {
 		Version int        `json:"version"`
 		Sites   []siteJSON `json:"sites"`
+		Open    bool       `json:"open,omitempty"` // #1162: every https link may be previewed
 	}{Version: previewSitesVersion}
 	ids := map[string]bool{}
 	for _, s := range sites {
@@ -202,7 +205,12 @@ func indexPreviewSites(sites []*previewSite) (*previewIndex, error) {
 	if err != nil {
 		return nil, err
 	}
-	idx.body = body
+	out.Open = true
+	openBody, err := json.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	idx.body, idx.openBody = body, openBody
 	return idx, nil
 }
 
@@ -413,7 +421,8 @@ func imageRedirectHosts(firstHost string) map[string]bool {
 	return nil
 }
 
-// handlePreviewSites answers GET /v2/preview/sites with the registry.
+// handlePreviewSites answers GET /v2/preview/sites with the registry (plus
+// "open": true under -link-preview-open, #1162).
 func (s *relay) handlePreviewSites(w http.ResponseWriter, req *http.Request) {
 	h := w.Header()
 	h.Set("X-Content-Type-Options", "nosniff")
@@ -423,8 +432,12 @@ func (s *relay) handlePreviewSites(w http.ResponseWriter, req *http.Request) {
 	}
 	h.Set("Content-Type", "application/json; charset=utf-8")
 	h.Set("Cache-Control", "private, max-age=3600")
+	body := previewSitesBody
+	if s.preview.open {
+		body = previewSitesOpenBody
+	}
 	w.WriteHeader(http.StatusOK)
-	if _, err := w.Write(previewSitesBody); err != nil {
+	if _, err := w.Write(body); err != nil {
 		log.Printf("write response: %v", err)
 	}
 }
