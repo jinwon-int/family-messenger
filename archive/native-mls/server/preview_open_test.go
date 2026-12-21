@@ -266,3 +266,46 @@ func TestPreviewOpenRegistryRouting(t *testing.T) {
 		t.Fatalf("upstream fetches %v, want %v", hosts, want)
 	}
 }
+
+// Bot walls, access-denied, login and not-found pages answering 200 get no
+// card; real titles that only start with such a word still do (#1162 follow-up).
+func TestOpenBlockedTitles(t *testing.T) {
+	for _, b := range []string{
+		"Sorry! Access denied", "Access Denied", "403 Forbidden", "Forbidden", "Just a moment...", "Just a moment…",
+		"Attention Required! | Cloudflare", "Are you a robot?", "Robot Check", "Security check", "Verify you are human",
+		"Page Not Found", "404 Not Found - Example", "로그인 • Instagram", "로그인", "Login - Example", "Log in | Example",
+		"Sign in to GitHub · GitHub", "Sign In", "접근이 거부되었습니다", "접근 거부", "접근 권한이 없습니다", "보안 확인",
+		"비정상적인 접근", "페이지를 찾을 수 없습니다.",
+	} {
+		if !openBlockedTitleRe.MatchString(b) {
+			t.Errorf("not blocked: %q", b)
+		}
+	}
+	for _, g := range []string{
+		"연합뉴스", "로그인 없이 쓰는 앱 추천", "Instagram에서 로그인하는 법", "How to sign in faster", "Login screen design ideas",
+		"The New York Times - Breaking News", "Forbidden City tour", "Access denied: a novel", "Not found yet — a podcast",
+		"티스토리", "네이버 공식블로그 : 네이버 블로그", "iPhone", "",
+	} {
+		if openBlockedTitleRe.MatchString(g) {
+			t.Errorf("blocked a real title: %q", g)
+		}
+	}
+}
+
+func TestPreviewOpenBlockedPage(t *testing.T) {
+	base, _ := openSrv(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/denied":
+			io.WriteString(w, "<html><head><title>Sorry! Access denied</title></head></html>")
+		case "/login":
+			io.WriteString(w, ogPage("로그인 • Instagram", "Instagram에 로그인하세요", "https://cdn.example.net/a.png"))
+		case "/ok":
+			io.WriteString(w, ogPage("로그인 없이 쓰는 앱 추천", "", ""))
+		}
+	}), true)
+	for path, want := range map[string]int{"/denied": 404, "/login": 404, "/ok": 200} {
+		if resp, body := openGet(t, base, previewQuery("https://example.com"+path)); resp.StatusCode != want {
+			t.Errorf("%s: %d %s (want %d)", path, resp.StatusCode, body, want)
+		}
+	}
+}
