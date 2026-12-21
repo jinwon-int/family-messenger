@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity() {
 
     /** 알림 권한 응답(B안): 허용이면 이제 FCM 에 등록하고, 거절이면 등록하지 않는다. */
     @Deprecated("기본 requestPermissions 의 결과 — ActivityResult API 를 쓰지 않는 이유는 maybeAskNotifications 주석")
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQUEST_NOTIFICATIONS) (application as HandeApp).hub.recheckPush()
     }
