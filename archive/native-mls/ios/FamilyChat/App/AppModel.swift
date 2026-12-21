@@ -430,6 +430,8 @@ final class AppModel: ObservableObject {
     /// #701: 앱이 백그라운드에 있다(scenePhase `.background` → `.active` 사이). 새 동기화 바퀴·outbox 재전송·화면의 타임라인 DB 읽기를
     /// 하지 않는다 — App Group 의 messages.db 를 읽는 중에 정지되면 RunningBoard 가 `0xdead10cc` 로 앱을 죽인다(TestFlight 7건).
     private(set) var suspended = false
+    /// #1143 A: 배경 · 전면 전환 횟수 — 알림 버튼 일 동안 사용자가 앱을 열었으면(전면) 끝난 뒤 다시 멈추지 않는다.
+    private var suspendGeneration = 0
     /// #701: 방마다 마지막으로 읽은 타임라인. 백그라운드 동안 화면이 다시 그려지면 DB 대신 이것을 준다.
     private var timelineSnapshots: [RoomID: [TimelineItem]] = [:]
     private(set) var push: PushRegistrar
@@ -1633,12 +1635,26 @@ final class AppModel: ObservableObject {
     /// `beginBackgroundTask` 로 시간을 받는다 — 진행 중인 SQLite 읽기가 끝나기 전에 정지되지 않게. outbox 는 그대로 남아 복귀 뒤 재전송된다.
     func backgrounded() async {
         suspended = true
+        suspendGeneration &+= 1
         try? await serial.run {}
+    }
+
+    /// #1143 A: 알림 버튼(배경 실행)이 깨운 일 — #701 의 「배경에서는 동기화 · DB 읽기 · 송신 안 함」을 **그 일 동안만** 푼다. 호출부는
+    /// `BackgroundDrain` 으로 시스템 배경 시간을 받은 채 부른다. 끝나면 그 사이 앱이 전면으로 오지 않았을 때만 다시 멈추고 진행 중인
+    /// 일이 끝나기를 기다린다(`backgrounded`, 정지 중 SQLite 읽기 방지).
+    func runWhileWokenByNotification<T>(_ work: () async -> T) async -> T {
+        guard suspended else { return await work() }
+        let generation = suspendGeneration
+        suspended = false
+        let result = await work()
+        if generation == suspendGeneration { await backgrounded() }
+        return result
     }
 
     /// 앱이 전면으로 돌아왔다(scenePhase active) — 다음 바퀴에 로비 보충을 다시 본다.
     func foregrounded() async {
         suspended = false   // #701: 폴링·재전송·타임라인 읽기 재개
+        suspendGeneration &+= 1
         lobbyCheckDue = true
         meDue = true
         roomOrderDue = true   // #715: 다른 기기에서 바꾼 순서(≥60초 간격)
@@ -2146,6 +2162,21 @@ final class AppModel: ObservableObject {
     func send(room: RoomID, text: String) async -> SendOutcome? {
         let pending = PendingOwn(room: room, kind: .text, body: text, attachment: nil)
         return await sendOwn(room: room, pending: pending, outgoing: enqueueOutgoing(pending)) { try await $0.send(text: text) }
+    }
+
+    /// #1143 A: 한 번만 보내기 — 평소 송신과 같은 경로지만, 릴레이가 받지 않았으면(보관 · 실패) 그 글을 버린다(`discard`). 알림 버튼의
+    /// 결정은 나중에 저절로 다시 나가지 않는다(질문이 그 사이 바뀌었을 수 있어 중복 · 늦은 승인을 막는다). 받았으면 true.
+    func sendOnce(room: RoomID, text: String) async -> Bool {
+        let pending = PendingOwn(room: room, kind: .text, body: text, attachment: nil)
+        let id = enqueueOutgoing(pending)
+        let outcome = await sendOwn(room: room, pending: pending, outgoing: id) { try await $0.send(text: text) }
+        switch outcome {
+        case .sent?, .reconciled?:
+            return true
+        case .queued?, nil:
+            await discard(outgoingId: id, room: room)
+            return false
+        }
     }
 
     /// 단축어 「에이전트에게 보내기」의 결과(화면 위임 1단계 — 텍스트).

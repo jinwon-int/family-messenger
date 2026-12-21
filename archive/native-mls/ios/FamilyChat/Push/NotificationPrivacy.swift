@@ -60,10 +60,30 @@ extension NotificationCategory {
     /// 앱이 등록하는 카테고리. 동작 버튼 없음, 숨김 시 제목도 숨김(옵션 비움).
     static func messageCategory() -> UNNotificationCategory { plainCategory(message) }
 
-    /// 앱이 시작할 때 등록하는 카테고리 전부. #1143 A 1단계: 결정 카테고리도 지금은 **버튼 없이** 일반과 같은 숨김 문구로 등록한다 —
-    /// NSE 가 단 카테고리가 등록돼 있지 않으면 잠금 상태 일반 문구(#520)가 적용되지 않기 때문이다. 버튼은 다음 단계에서 붙인다.
+    /// 앱이 시작할 때 등록하는 카테고리 전부. 결정 카테고리(#1143 A)는 일반과 같은 숨김 문구(#520) + 버튼:
+    /// 버튼 이름에는 내용이 없고(「허락」「1번」), 모두 `.authenticationRequired`(Face ID · 암호 뒤에만 실행), `.foreground` 는 없다 —
+    /// 앱이 배경에서 깨어 같은 모델로 보낸다(단일 작성자). 거절은 `.destructive`.
     static func registered() -> Set<UNNotificationCategory> {
-        Set(([message] + decisions).map(plainCategory))
+        var all: Set<UNNotificationCategory> = [plainCategory(message)]
+        for category in NotificationDecision.Category.allCases {
+            let actions = NotificationDecision.actions(for: category).map { action in
+                UNNotificationAction(identifier: action.rawValue, title: actionTitle(action),
+                                     options: action == .deny ? [.authenticationRequired, .destructive] : [.authenticationRequired])
+            }
+            all.insert(UNNotificationCategory(identifier: category.rawValue, actions: actions, intentIdentifiers: [],
+                                              hiddenPreviewsBodyPlaceholder: Strings.pushHiddenPreviewPlaceholder, options: []))
+        }
+        return all
+    }
+
+    /// 버튼 이름(내용 없음).
+    static func actionTitle(_ action: NotificationDecision.Action) -> String {
+        switch action {
+        case .allow: return Strings.notificationActionAllow
+        case .deny: return Strings.notificationActionDeny
+        case .pick1, .pick2, .pick3: return Strings.notificationActionPick(action.pick ?? 0)
+        case .dismiss: return Strings.notificationActionDismiss
+        }
     }
 
     private static func plainCategory(_ identifier: String) -> UNNotificationCategory {
