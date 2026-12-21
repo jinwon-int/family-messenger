@@ -623,8 +623,6 @@ function buildRoomList({ rooms = [], currentRoomId = null, onSelect, onOpenMenu,
       el('div', { class: 'turn-rooms-list' }, turnRooms.map((room) => el('button', { type: 'button', class: 'turn-room', 'data-room-id': room.roomId,
         'aria-current': room.roomId === currentRoomId ? 'true' : null, onclick: () => onSelect(room.roomId) }, room.name || room.roomId)))),
     JSON.stringify(['turn-rooms', currentRoomId, turnRooms.map((room) => [room.roomId, room.name ?? null])])) : null,
-    // office 의 게시판 목록 머리줄 「대화 | 상태」(5차) — 장식이라 보조기기에는 숨긴다. 다른 테마에서는 CSS 가 숨긴다.
-    rooms.length > 0 ? el('div', { class: 'rooms-columns', 'aria-hidden': 'true' }, el('span', {}, strings.rooms.columnRoom), el('span', {}, strings.rooms.columnStatus)) : null,
     body,
     el('p', { class: 'device-line meta' }, el('span', { class: 'label' }, strings.rooms.deviceLabel, ' '), el('span', { class: 'mono', 'data-testid': 'device-label' }, deviceLabel))), frame);
 }

@@ -38,16 +38,17 @@ test('반경은 토큰으로 — 숫자로 적은 큰 반경(10px 이상 · 999p
   assert.deepEqual([...css.matchAll(/border-radius: (999px|[1-9][0-9]px)/g)].map((m) => m[1]), []);
 });
 
-test('office 목록 머리 A안 「업무 연락」과 「대화 | 상태」 머리줄 — 다른 테마에서는 숨김', () => {
+test('office 목록 머리 A안 「업무 연락」 — 다른 테마에서는 숨김 · 「대화 | 상태」 머리줄은 뺐다(오너 2026-12-21)', () => {
   assert.match(ui, /el\('span', \{ class: 'office-title' \}, strings\.rooms\.officeTitle\)/);
-  assert.match(ui, /el\('div', \{ class: 'rooms-columns', 'aria-hidden': 'true' \}, el\('span', \{\}, strings\.rooms\.columnRoom\), el\('span', \{\}, strings\.rooms\.columnStatus\)\)/);
+  assert.doesNotMatch(ui, /rooms-columns/);
+  assert.doesNotMatch(strings, /columnRoom|columnStatus/);
+  assert.doesNotMatch(css, /rooms-columns/);
   assert.match(strings, /officeTitle: '업무 연락'/);
-  assert.match(css, /\.office-title, \.rooms-columns \{ display: none; \}/);
+  assert.match(css, /\.office-title \{ display: none; \}/);
   assert.match(css, /html\[data-theme="office"\] \.pane-list \.appbar \.brand \{ display: none; \}/);
   assert.match(css, /html\[data-theme="office"\] \.pane-list \.appbar \.office-title \{ display: block;/);
   // 도구 아이콘은 오른쪽 끝(오너 2026-12-17) — 숨긴 워드마크(.brand { flex: 1 }) 대신 제목이 남는 폭을 차지한다.
   assert.match(css, /html\[data-theme="office"\] \.pane-list \.appbar \.office-title \{ display: block; flex: 1; min-width: 0;/);
-  assert.match(css, /html\[data-theme="office"\] \.rooms-columns \{ display: flex;/);
 });
 
 test('테마 고르기 카드(3단계): 축소판 · 라디오 · 「사용 중」 · 한 줄 설명, 「시스템」은 밤 | 볕 반반, 고른 카드는 굵은 테두리', () => {
