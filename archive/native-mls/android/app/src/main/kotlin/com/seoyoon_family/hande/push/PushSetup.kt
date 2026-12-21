@@ -5,8 +5,10 @@
 package com.seoyoon_family.hande.push
 
 import android.util.Log
+import androidx.core.app.NotificationManagerCompat
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
+import com.google.firebase.installations.FirebaseInstallations
 import com.google.firebase.messaging.FirebaseMessaging
 import com.seoyoon_family.hande.BuildConfig
 import com.seoyoon_family.hande.HandeApp
@@ -41,12 +43,16 @@ object PushSetup {
             Log.w(TAG, "push off: Firebase init failed: ${e.javaClass.simpleName}")
             return
         }
+        // 방침 4-3 B안: 알림이 꺼진 기기는 FCM 에 등록하지 않는다(Android 13+ 권한·12 이하 앱 알림 설정 모두 이 한 줄로 본다).
+        app.hub.pushAllowed = { NotificationManagerCompat.from(app).areNotificationsEnabled() }
         app.hub.onPushTokenWanted = { fetchToken(app) }
-        app.hub.onDeviceWiped = { deleteToken() }
+        app.hub.onPushTokenUnwanted = { deleteToken(); deleteInstallation() }
+        app.hub.onDeviceWiped = { deleteToken(); deleteInstallation() }
     }
 
     /** 준비 단계의 허브가 청할 때: 지금 토큰을 받아 허브에 넘긴다(Google Play 서비스가 없으면 실패 — 푸시 없이 계속). */
     private fun fetchToken(app: HandeApp) {
+        if (!NotificationManagerCompat.from(app).areNotificationsEnabled()) return // B안: 알림이 꺼져 있으면 토큰을 받지 않는다
         try {
             FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
                 if (task.isSuccessful) app.hub.onPushToken(task.result)
@@ -63,6 +69,15 @@ object PushSetup {
             FirebaseMessaging.getInstance().deleteToken()
         } catch (e: RuntimeException) {
             Log.w(TAG, "delete token: ${e.javaClass.simpleName}")
+        }
+    }
+
+    /** Firebase 설치 ID(FID)도 지운다 — Google 은 고객이 지우라고 할 때까지 FID 를 둔다(Privacy and Security in Firebase). */
+    private fun deleteInstallation() {
+        try {
+            FirebaseInstallations.getInstance().delete()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "delete installation: ${e.javaClass.simpleName}")
         }
     }
 }

@@ -27,6 +27,7 @@
 **FCM(#904 D)으로 Google 에 가는 것** — Firebase 「Prepare for Google Play's data disclosure requirements」·「Privacy and Security in Firebase」(2026-12-10 확인):
 - 기기 → Google(SDK 가 직접): **Firebase 설치 ID(FID)**(`firebase-installations` — 설치마다 하나, 사람·기기를 고유하게 식별하지 않음), 앱 버전, Firebase user agent, FCM 등록 토큰 발급에 필요한 앱 식별자. IP 주소 등 서비스 이용 정보는 Google 개인정보처리방침 적용(「Firebase Service Data」).
 - 릴레이 → Google: 등록 토큰 + data 메시지 `{room, seq}`(대화방 ID·순번 — 내용·보낸 사람 없음), TTL 1일. 기기가 꺼져 있으면 Google 이 그동안 보관한다.
+- **알림이 꺼진 기기**(방침 4-3 B안): 알림 권한 거절 또는 앱 알림 끔이면 토큰·FID 를 받지 않고 릴레이에 올리지 않는다. 켜져 있다가 꺼지면 릴레이 등록·FCM 토큰·FID 를 지운다.
 - **보내지 않는 것**: Google Analytics SDK 없음(알림 상호작용 이벤트 없음). 전달 지표 BigQuery 내보내기는 기본 꺼짐이고 켜지 않았다(`delivery_metrics_exported_to_big_query_enabled` 미설정). 메시지 내용은 FCM 을 지나지 않는다 — 기기가 릴레이에서 암호문을 직접 받아 푼다.
 - Google 은 FCM 에서 처리자(서비스 제공자)로 동작한다고 밝힌다(Firebase Data Processing and Security Terms). Play 정의상 서비스 제공자에게 넘기는 것은 「공유」가 아니지만 **「수집」에는 해당**한다(SDK 가 기기 밖으로 보내면 수집).
 
@@ -46,7 +47,7 @@
 | 개인 정보 › **이메일 주소** | 예 | 아니오 | 필수 | 앱 기능, 계정 관리 | 전송 중 암호화, 삭제 요청 가능 | CF Access `subject`(이메일 형식) — 기기 정책 체인·`device_candidates`. 로그인 자체는 Cloudflare/Google 이 처리 |
 | 개인 정보 › **이름** | 예 | 아니오 | 필수 | 앱 기능 | 〃 | `actor`(운영자가 정해 준 영문 이름 — 실명일 수 있음) — `mls_members`·`mls_read`·체인. 실명이 아니면 「사용자 ID」로 바꿔도 됨(오너 판단) |
 | 개인 정보 › **사용자 ID** | 예 | 아니오 | 필수 | 앱 기능, 계정 관리 | 〃 | 기기 정책 체인의 기기 기록(actor+기기 ID, 공개키·지문) |
-| **기기 또는 기타 ID** | 예 | 아니오 | 필수 | 앱 기능 | 〃 | 앱이 만든 기기 ID `<actor>-android-<6 hex>`(IMEI·광고 ID 아님), APNs 토큰(iOS), **FCM 등록 토큰**(Android — 릴레이 저장), **Firebase 설치 ID**(Android — FCM SDK 가 Google 로 전송; Play 도움말이 이 유형의 예로 든다). 공유 「아니오」의 근거: Google 은 서비스 제공자(위 문단) — Google 의 표현이 「generally」로 단서가 붙어 있어 보수적으로 「공유: 예」로 답할지는 오너 판단 |
+| **기기 또는 기타 ID** | 예 | 아니오 | 필수 | 앱 기능 | 〃 | 앱이 만든 기기 ID `<actor>-android-<6 hex>`(IMEI·광고 ID 아님), APNs 토큰(iOS), **FCM 등록 토큰**(Android — 릴레이 저장), **Firebase 설치 ID**(Android — FCM SDK 가 Google 로 전송; Play 도움말이 이 유형의 예로 든다). 공유 「아니오」의 근거: Google 은 서비스 제공자(위 문단 · 방침 4-1 처리 위탁 · 4-3 국외 이전). 「필수」는 앱이 만든 기기 ID 때문이며, FCM 토큰·FID 만 보면 알림을 끄면 수집하지 않으므로 선택이다 — Google 의 표현이 「generally」로 단서가 붙어 있어 보수적으로 「공유: 예」로 답할지는 오너 판단 |
 | 메시지 › **기타 인앱 메시지** | **신고 안 함** | — | — | — | — | 내용은 MLS E2EE — 서버·운영자가 읽을 수 없음(도움말 「End-to-end encryption」 면제). 단 **메타데이터**(발신 기기·순번·시각·대화방 이름·읽음 위치)는 서버가 보므로 아래 「앱 활동」으로 신고 |
 | 앱 활동 › **기타 사용자 생성 콘텐츠** | 예 | 아니오 | 필수 | 앱 기능 | 〃 | 대화방 이름(사용자가 지음, 평문) · 참여 목록 · 읽음 위치 · 발신 시각(메타데이터). 오너 판단: 「앱 상호작용」으로 분류해도 됨 |
 | 파일 및 문서 | **신고 안 함** | — | — | — | — | 첨부 바이트·파일 키 모두 E2EE(`mls_blobs` 메타: 크기·발신 기기만 — 위 「앱 활동」에 포함) |

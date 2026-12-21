@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
 
     /**
      * 알림 권한을 한 번만 묻는다(#904 D): Android 13+ · Firebase 설정이 든 빌드 · 처음 설정을 마친 기기에서만.
-     * 거절하면 다시 묻지 않는다 — 다시 켜기는 시스템 설정의 앱 알림에서. 결과는 쓰지 않는다(거절해도 앱은 그대로 돌고 알림만 뜨지 않는다).
+     * 거절하면 다시 묻지 않는다 — 다시 켜기는 시스템 설정의 앱 알림에서. 결과는 `onRequestPermissionsResult` 가 허브에 알린다(방침 4-3 B안: 거절이면 FCM 에 등록하지 않는다 · 앱은 그대로 돈다).
      * ActivityResult API 대신 기본 `requestPermissions` 를 쓴다: FCM 이 끌어오는 옛 `androidx.fragment` 때문에 릴리스 lint 가 막고
      * (InvalidFragmentVersionForActivityResult), 결과를 쓰지 않는 요청 하나를 위해 의존성을 늘리지 않는다.
      */
@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         (application as HandeApp).hub.onForeground()
+        (application as HandeApp).hub.recheckPush() // B안: 시스템 설정에서 알림을 껐다 켰을 수 있다
         PushNotifier.clearAll(this) // #904 D: 앞으로 나오면 떠 있던 메시지 알림을 걷는다
     }
 
@@ -85,6 +86,13 @@ class MainActivity : ComponentActivity() {
         handleCallback(intent)
     }
 
+    /** 알림 권한 응답(B안): 허용이면 이제 FCM 에 등록하고, 거절이면 등록하지 않는다. */
+    @Deprecated("기본 requestPermissions 의 결과 — ActivityResult API 를 쓰지 않는 이유는 maybeAskNotifications 주석")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_NOTIFICATIONS) (application as HandeApp).hub.recheckPush()
+    }
+
     private fun handleCallback(intent: Intent?) {
         val data = intent?.data ?: return
         if (intent.action != Intent.ACTION_VIEW || data.scheme?.lowercase() != AppLogin.CALLBACK_SCHEME) return
@@ -93,7 +101,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
-        /** `requestPermissions` 요청 번호(결과를 받지 않으므로 구분용일 뿐). */
+        /** `requestPermissions` 요청 번호 — `onRequestPermissionsResult` 에서 이 요청의 결과를 가린다. */
         const val REQUEST_NOTIFICATIONS = 904
     }
 }
