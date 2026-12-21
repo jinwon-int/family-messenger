@@ -28,7 +28,26 @@ final class LockScreenPreviewTests: XCTestCase {
         XCTAssertEqual(content.categoryIdentifier, NotificationCategory.message)
     }
 
+    /// #1143 A: NSE 가 결정 카테고리를 정했으면 그것을 단다(일반 글은 지금처럼 `fc.message`).
+    func testDecisionCategoryIsWrittenWhenTheProcessorChoseOne() {
+        let content = UNMutableNotificationContent()
+        let result = ProcessedNotification(title: "공명", body: "승인 필요", outcome: .decrypted(seq: 80), category: "fc.approval")
+        NotificationContentWriter.apply(result, to: content)
+        XCTAssertEqual(content.categoryIdentifier, "fc.approval")
+    }
+
     // MARK: - 앱이 등록하는 카테고리
+
+    /// #1143 A 1단계: 등록하는 모든 카테고리(일반 + 결정 3개)가 같은 숨김 문구 · 제목 숨김이고, 아직 버튼이 없다.
+    func testEveryRegisteredCategoryHidesBodyAndHasNoButtonsYet() {
+        let categories = NotificationCategory.registered()
+        XCTAssertEqual(Set(categories.map(\.identifier)), ["fc.message", "fc.approval", "fc.choice2", "fc.choice3"])
+        for category in categories {
+            XCTAssertEqual(category.hiddenPreviewsBodyPlaceholder, Strings.pushHiddenPreviewPlaceholder, category.identifier)
+            XCTAssertFalse(category.options.contains(.hiddenPreviewsShowTitle), category.identifier)
+            XCTAssertTrue(category.actions.isEmpty, category.identifier)
+        }
+    }
 
     /// 숨김 일반 문구 = 「새 메시지」, 제목(보낸 사람)도 숨김(`hiddenPreviewsShowTitle` 없음), 동작 버튼 없음.
     func testRegisteredCategoryHidesBodyAndTitleWhenPreviewsHidden() {

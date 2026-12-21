@@ -246,4 +246,25 @@ final class NotificationProcessorTests: XCTestCase {
         XCTAssertEqual(processor.content(for: record("alice-pc", .fileV2, ""))?.body, Strings.pushFile)
         XCTAssertEqual(processor.content(for: record("alice-pc", .fileV2, "application/pdf"))?.body, Strings.pushFile)
     }
+
+    /// #1143 A: 에이전트의 승인 요청 · 작은 「하나만 선택」 질문만 결정 카테고리를 단다. 사람 글 · 큰 질문 · 여러 개 선택 · 첨부는 일반(nil).
+    func testDecisionCategoryOnlyForAgentQuestions() {
+        var env = environment()
+        env.agentActors = NotificationProcessor.agentActors(from: "bot")
+        let processor = NotificationProcessor(env)
+        func record(_ device: DeviceID, _ kind: MessageRecord.Kind, _ body: String) -> MessageRecord {
+            MessageRecord(room: room, seq: 6, senderDevice: device, clientId: "c", kind: kind, body: body, attachment: nil,
+                          receivedAt: Date(), decryptedBy: .nse)
+        }
+        let one2 = "**[답변 필요]** 하나만 선택\n1. 계속\n2. 보류"
+        let one3 = "**[답변 필요]** 하나만 선택\n1. 가\n2. 나\n3. 다"
+        let approval = "⚠️ 승인 필요 #3: 방 만들기\n답장: 「승인 3」 또는 「거절 3」 (owner 만)"
+        XCTAssertEqual(processor.content(for: record("bot-gongmyoung", .text, approval))?.category, "fc.approval")
+        XCTAssertEqual(processor.content(for: record("bot-gongmyoung", .text, one2))?.category, "fc.choice2")
+        XCTAssertEqual(processor.content(for: record("bot-gongmyoung", .text, one3))?.category, "fc.choice3")
+        XCTAssertNil(processor.content(for: record("bot-gongmyoung", .text, "**[답변 필요]** 여러 개 선택 가능\n1. 가\n2. 나"))?.category)
+        XCTAssertNil(processor.content(for: record("bot-gongmyoung", .text, "보고입니다."))?.category)
+        XCTAssertNil(processor.content(for: record("owner-iphone-27a879", .text, one2))?.category, "a person's text never gets buttons")
+        XCTAssertNil(processor.content(for: record("bot-gongmyoung", .attachment, "image/jpeg"))?.category)
+    }
 }

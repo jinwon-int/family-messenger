@@ -20,6 +20,8 @@ struct ProcessedNotification: Equatable {
     var title: String
     var body: String
     var outcome: Outcome
+    /// #1143 A: 결정 카테고리(Core `NotificationDecision.Category` 의 id) — 에이전트의 승인 요청 · 작은 「하나만 선택」 질문만. nil = 일반.
+    var category: String? = nil
 
     static func fallback(_ reason: String) -> Self {
         Self(title: "", body: Strings.pushFallbackBody, outcome: .fallback(reason))
@@ -166,7 +168,12 @@ final class NotificationProcessor {
         case .undecryptable:
             return nil
         }
-        return ProcessedNotification(title: title, body: body, outcome: .decrypted(seq: record.seq))
+        // #1143 A: 에이전트 글이면 알림에서 바로 결정할 수 있는 질문인지 본다(사람 글 · 첨부는 언제나 일반).
+        var category: String?
+        if record.kind == .text, AgentRoster(actors: environment.agentActors).isAgent(record) {
+            category = NotificationDecision.category(for: record.body)?.rawValue
+        }
+        return ProcessedNotification(title: title, body: body, outcome: .decrypted(seq: record.seq), category: category)
     }
 
     /// 첨부 표시 메타(MIME 또는 파일명)가 이미지인가.
