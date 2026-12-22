@@ -131,6 +131,13 @@ async function evaluate(page, expression) {
   if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
   return result.value;
 }
+/** 페이지 안에서 함수를 부른다. 값은 인자로 넘긴다 — 글자로 이어 붙여 코드를 만들지 않는다. fn 은 바깥 변수를 쓰지 않는다. */
+async function call(page, fn, ...args) {
+  const {result: {objectId}} = await page.cmd('Runtime.evaluate', {expression: 'globalThis'});
+  const {result, exceptionDetails} = await page.cmd('Runtime.callFunctionOn', {objectId, functionDeclaration: fn.toString(), arguments: args.map((value) => ({value})), returnByValue: true, awaitPromise: true});
+  if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+  return result.value;
+}
 /** 페이지가 body[data-ready] 를 붙일 때까지 기다린다. 장면이 오류를 냈으면 그 글을 던진다. */
 async function open(page, url, [width, height, mobile], scale = 1) {
   await page.cmd('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: scale, mobile});
@@ -138,7 +145,7 @@ async function open(page, url, [width, height, mobile], scale = 1) {
   await page.cmd('Page.navigate', {url});
   const until = Date.now() + 15_000;
   while (Date.now() < until) {
-    const state = await evaluate(page, `(() => { const d = document.body?.dataset; return location.href === ${JSON.stringify(url)} && d ? [d.ready ?? null, d.error ?? null] : [null, null]; })()`).catch(() => [null, null]);
+    const state = await call(page, (want) => { const d = document.body?.dataset; return location.href === want && d ? [d.ready ?? null, d.error ?? null] : [null, null]; }, url).catch(() => [null, null]);
     if (state[1]) throw new Error(state[1]);
     if (state[0]) return;
     await new Promise((r) => setTimeout(r, 25));
@@ -149,8 +156,10 @@ async function open(page, url, [width, height, mobile], scale = 1) {
 async function show(page, scene, theme) {
   await evaluate(page, "document.getElementById('app').replaceChildren()");
   for (const type of ['mousePressed', 'mouseReleased']) await page.cmd('Input.dispatchMouseEvent', {type, x: 4, y: 4, button: 'left', clickCount: 1});
-  const problem = await evaluate(page, `handeShow(${JSON.stringify(scene)}, ${JSON.stringify(theme)})`);
+  const problem = await call(page, (name, look) => globalThis.handeShow(name, look), scene, theme);
   if (problem) throw new Error(`${theme}: ${problem}`);
+  // 움직이는 것은 끝까지 보내고, 끝이 없는 것(불러오는 원)은 처음에 세운다 — 찍는 때에 따라 그림이 달라지지 않게.
+  await call(page, () => { for (const motion of document.getAnimations()) { try { motion.finish(); } catch { motion.pause(); motion.currentTime = 0; } } });
 }
 async function capture(page, file, clip = null) {
   const {data} = await page.cmd('Page.captureScreenshot', {format: 'png', ...(clip ? {clip: {...clip, scale: 1}, captureBeyondViewport: true} : {})});
@@ -306,7 +315,7 @@ async function audit(opts) {
       await open(page, `${base}?scene=${job.scene}&theme=${themes[0]}`, sizeOf(job.size));
       for (const theme of themes) {
         await show(page, job.scene, theme);
-        for (const item of await evaluate(page, `(${auditPage.toString()})()`)) {
+        for (const item of await call(page, auditPage)) {
           const key = `${item.kind}|${item.where}`, row = rows.get(key) ?? {kind: item.kind, where: item.where, score: Infinity, detail: '', themes: new Set(), sizes: new Set(), scenes: new Set()};
           if (item.score < row.score) { row.score = item.score; row.detail = item.detail; }
           row.themes.add(theme); row.sizes.add(job.size); row.scenes.add(job.scene); rows.set(key, row);
@@ -391,7 +400,7 @@ async function board(opts) {
     writeFileSync(join(temp, 'blank.html'), '<!doctype html><body data-ready="1">');
     const failed = await run(chrome, shots.map((s) => ({...s, name: basename(s.file)})), async (page, shot) => {
       if (!page.blank) { await open(page, pathToFileURL(join(temp, 'blank.html')).href, SIZES.pc); page.blank = true; }
-      const data = await evaluate(page, `(async () => { const i = new Image(); i.src = ${JSON.stringify(pathToFileURL(shot.file).href)}; await i.decode(); const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0); return c.toDataURL('image/webp', 0.8); })()`);
+      const data = await call(page, async (src) => { const i = new Image(); i.src = src; await i.decode(); const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0); return c.toDataURL('image/webp', 0.8); }, pathToFileURL(shot.file).href);
       ((pictures[`${shot.scene}|${shot.size}|${shot.theme}`] ??= []))[shot.at] = data;
     }, 2);
     if (failed.length) throw new Error(failed.join('\n'));
