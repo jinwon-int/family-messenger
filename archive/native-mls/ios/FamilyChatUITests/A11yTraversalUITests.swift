@@ -49,8 +49,21 @@ final class A11yTraversalUITests: XCTestCase {
         traverse(rows: 8)
     }
 
+    /// 종전 방식(모든 행이 트리에) — 비교 기준으로 **기록만** 한다(#1121, 오너 결정 2026-12-22). 운영 화면은 이 경로를 쓰지 않는다.
+    /// 3,496개 요소라 느린 러너에서는 첫 질의가 XCUITest 의 질의 시간 상한에 걸려 숫자를 재기도 전에 끊긴다. 그 경우만 예상된 실패로
+    /// 받고 `not-recorded` 줄을 남긴다. 앱 충돌 같은 다른 실패는 그대로 실패다. 재현 화면 자체가 깨지면 아래 두 창과 8행 시험이 잡는다.
     func testTraversalTimeOneTwentyAgentRows() {
+        XCTExpectFailure("full 120-row traversal is record-only (#1121)", strict: false, issueMatcher: { issue in
+            guard Self.isTimeLimit(issue.compactDescription) else { return false }
+            print("[a11y] rows=120 window=all not-recorded reason=\(issue.compactDescription.prefix(160))")
+            return true
+        })
         traverse(rows: 120)
+    }
+
+    /// 시간 상한에 걸린 실패인가: XCUITest 질의 시간 초과, 또는 `launchWait` 안에 재현 화면이 보이지 않음.
+    private static func isTimeLimit(_ description: String) -> Bool {
+        description.contains("Timed out while evaluating UI query") || description.contains("harness did not appear")
     }
 
     /// E2(#937): 최근 30행만 트리에 — 같은 실행 안의 비교 기준.
