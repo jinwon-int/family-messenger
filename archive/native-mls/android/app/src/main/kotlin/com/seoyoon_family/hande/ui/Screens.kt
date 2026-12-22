@@ -22,12 +22,8 @@ package com.seoyoon_family.hande.ui
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.res.Configuration
-import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -162,7 +158,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.seoyoon_family.hande.core.AttachmentFiles
-import com.seoyoon_family.hande.core.PdfPages
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -1565,150 +1560,12 @@ fun RoomScreen(
     showBack: Boolean = true,
 ) {
     val colors = LocalHandeColors.current
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val toast: (String) -> Unit = { text -> android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show() }
     // #366 C · #338 C 단계 — 첨부: 말풍선을 누르면 열고(이미지·PDF 는 화면 안 뷰어 — PDF 는 #698 C3, 그 밖은 다른 앱으로), 작성창 📎 로 파일을 골라 보낸다.
-    // 연 바이트는 화면 상태에만 있고 이력에는 저장하지 않는다(FILE-V2 §4-2). 한 번에 하나만 연다.
-    val attachScope = rememberCoroutineScope()
-    val attachContext = LocalContext.current
-    var opening by remember(room.room) { mutableStateOf<Long?>(null) }
-    var viewing by remember(room.room) { mutableStateOf<AttachmentFiles.Opened?>(null) }
-    /** #960: 보고 있는 사진의 seq(좌우 넘기기의 기준)와, 넘겨서 연 사진의 미리 디코드한 비트맵(처음 연 사진은 null — 뷰어가 디코드한다). */
-    var viewingSeq by remember(room.room) { mutableStateOf<Long?>(null) }
-    var viewingBitmap by remember(room.room) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
-    var paging by remember(room.room) { mutableStateOf(false) }
-    /** 보고 있는 사진의 다음(first)·이전(second) 쪽에 넘길 사진 후보가 있는지 — 없는 쪽은 끝(뷰어가 고무줄로 끌리다 튕겨 돌려놓는다). 계산 전엔 있다고 본다. */
-    var photoNeighbors by remember(room.room, viewingSeq) { mutableStateOf(true to true) }
-    var pdfViewing by remember(room.room) { mutableStateOf<AttachmentFiles.Opened?>(null) }
-    val toast: (String) -> Unit = { text -> android.widget.Toast.makeText(attachContext, text, android.widget.Toast.LENGTH_SHORT).show() }
-    val openAttachment: ((MessageUi) -> Unit)? = onOpenAttachment?.let { open ->
-        { m: MessageUi ->
-            if (opening == null) {
-                opening = m.seq
-                attachScope.launch {
-                    val result = open(m.seq)
-                    opening = null
-                    when (result) {
-                        is AttachmentFiles.Opened -> when {
-                            result.kind == "image" -> { viewing = result; viewingSeq = m.seq; viewingBitmap = null }
-                            // 받은 바이트로 PDF 라고 판별한 것만 앱 안에서(평문이 다른 앱으로 가지 않게). 다른 앱은 뷰어 메뉴로만.
-                            PdfPages.opensInApp(result.mime) -> pdfViewing = result
-                            else -> AttachmentIo.openWith(attachContext, result, Strings.attachmentOpenWith)
-                        }
-                        is AttachmentFiles.OpenFailed -> toast(result.message)
-                    }
-                }
-            }
-        }
-    }
-    // #960 사진 보기 좌우 넘기기(오너 2026-12-05): 같은 방 첨부 중 `step` 방향으로 가까운 것부터. 이력의 미리보기 판정이 사진 후보가 아닌 것
-    // (PDF 힌트·큰 파일)은 받지 않고 건너뛰고, 받은 것도 사진으로 디코드될 때만 바꾼다 — 디코드 실패로 다른 앱이 열리지 않게(처음 열 때의 규칙).
-    // 실제로 받는 것은 한 번 밀 때 최대 `PHOTO_PAGE_OPENS` 개. 끝이면 그대로. 넘기는 동안 더 민 것은 무시한다.
-    // 결과는 `done(넘겼는지)` 로 뷰어에 알린다 — 못 넘겼으면 뷰어가 사진을 튕겨 제자리로(오너 2026-12-05 2차). 넘기지 않을 때도 꼭 한 번 부른다.
-    val photoSeqs = remember(room.messages) { room.messages.filter { it.attachment && !it.undecryptable }.map { it.seq } }
-    LaunchedEffect(viewingSeq, photoSeqs) {
-        val from = viewingSeq ?: return@LaunchedEffect
-        // 사진 후보만 센다(넘기기와 같은 미리보기 판정). 가까운 것부터 보므로 보통 첫 것에서 끝난다.
-        suspend fun has(step: Int) = PhotoSwipePage.candidates(photoSeqs, from, step)
-            .any { seq -> onAttachmentPreview == null || onAttachmentPreview(seq)?.candidate == true }
-        photoNeighbors = has(1) to has(-1)
-    }
-    val pagePhoto: ((Int, (Boolean) -> Unit) -> Unit)? = onOpenAttachment?.let { open ->
-        { step: Int, done: (Boolean) -> Unit ->
-            val from = viewingSeq
-            if (paging || from == null) {
-                done(false)
-            } else {
-                paging = true
-                val seqs = photoSeqs
-                attachScope.launch {
-                    var moved = false
-                    try {
-                        var opens = 0
-                        for (seq in PhotoSwipePage.candidates(seqs, from, step)) {
-                            if (opens >= PHOTO_PAGE_OPENS) break
-                            if (onAttachmentPreview != null && onAttachmentPreview(seq)?.candidate != true) continue
-                            opens++
-                            val result = open(seq)
-                            if (result !is AttachmentFiles.Opened || result.kind != "image") continue
-                            val bitmap = withContext(Dispatchers.Default) { AttachmentIo.decodeImage(result.bytes) } ?: continue
-                            if (viewingSeq != from) break   // 그사이 닫았거나 다른 사진을 열었다
-                            viewing = result
-                            viewingBitmap = bitmap
-                            viewingSeq = seq
-                            moved = true
-                            break
-                        }
-                    } finally {
-                        paging = false
-                        done(moved)
-                    }
-                }
-            }
-        }
-    }
-    // #947 「사진 찍기」: 시스템 카메라 앱(TakePicture) → cache `camera/` 임시 파일 → 고른 파일과 같은 읽기·크기 검사 → 보내고 지운다.
-    // 카메라 앱에 가 있는 사이 프로세스가 죽을 수 있어 임시 파일 URI 는 저장 상태에 둔다. CAMERA 권한은 선언하지 않는다(시스템 카메라 앱이 찍는다).
-    var cameraUri by rememberSaveable { mutableStateOf<String?>(null) }
-    val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
-        val target = cameraUri?.let(Uri::parse)
-        cameraUri = null
-        val send = onSendAttachment
-        if (target != null) {
-            attachScope.launch {
-                if (taken && send != null) {
-                    when (val picked = withContext(Dispatchers.IO) { AttachmentIo.readPicked(attachContext, target) }) {
-                        is AttachmentIo.Picked.Ok -> send(picked.bytes, picked.name)
-                        AttachmentIo.Picked.Empty, AttachmentIo.Picked.Unreadable -> toast(Strings.cameraUnreadable)
-                        AttachmentIo.Picked.TooLarge -> toast(Strings.attachmentTooLarge)
-                    }
-                }
-                withContext(Dispatchers.IO) { AttachmentIo.deleteCameraFile(attachContext, target) }
-            }
-        }
-    }
-    val hasCamera = remember { attachContext.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
-    val openCamera: () -> Unit = {
-        val target = AttachmentIo.newCameraUri(attachContext)
-        cameraUri = target.toString()
-        try {
-            takePhoto.launch(target)
-        } catch (e: ActivityNotFoundException) {
-            cameraUri = null
-            AttachmentIo.deleteCameraFile(attachContext, target)
-            toast(Strings.cameraNoApp)
-        }
-    }
-    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val send = onSendAttachment
-        if (uri != null && send != null) {
-            attachScope.launch {
-                when (val picked = withContext(Dispatchers.IO) { AttachmentIo.readPicked(attachContext, uri) }) {
-                    is AttachmentIo.Picked.Ok -> send(picked.bytes, picked.name)
-                    AttachmentIo.Picked.Empty -> toast(Strings.attachmentEmpty)
-                    AttachmentIo.Picked.TooLarge -> toast(Strings.attachmentTooLarge)
-                    AttachmentIo.Picked.Unreadable -> toast(Strings.attachmentUnreadable)
-                }
-            }
-        }
-    }
-    viewing?.let { v ->
-        AttachmentViewer(
-            v,
-            preDecoded = viewingBitmap,
-            onShare = { if (!AttachmentIo.share(attachContext, v, Strings.attachmentShare)) toast(Strings.attachmentNoApp) },
-            onOpenWith = { AttachmentIo.openWith(attachContext, v, Strings.attachmentOpenWith) },
-            onClose = { viewing = null; viewingSeq = null; viewingBitmap = null },
-            onPage = pagePhoto,
-            hasNeighbor = { step -> if (step > 0) photoNeighbors.first else photoNeighbors.second },
-        )
-    }
-    pdfViewing?.let { v ->
-        PdfViewer(
-            v,
-            onShare = { if (!AttachmentIo.share(attachContext, v, Strings.attachmentShare)) toast(Strings.attachmentNoApp) },
-            onOpenWith = { AttachmentIo.openWith(attachContext, v, Strings.attachmentOpenWith) },
-            onClose = { pdfViewing = null },
-        )
-    }
+    val attachments = rememberRoomAttachments(room.room, onSendAttachment, toast)
+    RoomAttachmentViewers(attachments, room.messages, toast, onOpenAttachment, onAttachmentPreview)
     var draft by rememberSaveable(room.room) { mutableStateOf("") }
     val listState = rememberLazyListState()
     val halted = room.halted
@@ -1829,7 +1686,7 @@ fun RoomScreen(
         // 보낸 글이 타임라인에 오면 카드가 answered(「답변 안 함」이면 dismissed · 직접 답변 카드는 닫힘)로 바뀐다. 전송이 실패해 글이 안 오면 10초 뒤 다시 켠다.
         choiceSending[seq] = true
         onSend(text)
-        attachScope.launch {
+        scope.launch {
             delay(10_000)
             choiceSending.remove(seq)
         }
@@ -1914,7 +1771,7 @@ fun RoomScreen(
         keyCursor = target
         selectingByKey = true
         val index = room.messages.indexOfFirst { it.seq == target }
-        if (index >= 0) attachScope.launch { listState.reveal(index) }
+        if (index >= 0) scope.launch { listState.reveal(index) }
     }
     fun scrollByKey(up: Boolean) {
         selectingByKey = false
@@ -1925,9 +1782,9 @@ fun RoomScreen(
             // 작게·보통·크게: 보이는 칸의 비율만큼 픽셀로. 말풍선 커서는 비운다(손가락 스크롤과 같은 취급).
             keyCursor = null
             when (val t = HardwareKeys.pixelScroll(viewport, fraction, up, listState.canScrollBackward, listState.canScrollForward)) {
-                is HardwareKeys.PixelScroll.By -> attachScope.launch { listState.animateScrollBy(t.pixels) }
+                is HardwareKeys.PixelScroll.By -> scope.launch { listState.animateScrollBy(t.pixels) }
                 // 이미 바닥이면 제자리(예전에는 마지막 말풍선의 위로 올라가 ↓ 를 누를수록 바닥과 위를 오갔다).
-                HardwareKeys.PixelScroll.Latest -> attachScope.launch { listState.scrollToBottom(animated = true) }
+                HardwareKeys.PixelScroll.Latest -> scope.launch { listState.scrollToBottom(animated = true) }
                 null -> {}
             }
             return
@@ -1937,11 +1794,11 @@ fun RoomScreen(
             is HardwareKeys.ScrollTarget.Row -> {
                 keyCursor = t.seq
                 val index = room.messages.indexOfFirst { it.seq == t.seq }
-                if (index >= 0) attachScope.launch { listState.animateScrollToItem(index) }
+                if (index >= 0) scope.launch { listState.animateScrollToItem(index) }
             }
             HardwareKeys.ScrollTarget.Latest -> {
                 keyCursor = null
-                attachScope.launch { listState.scrollToBottom(animated = true) }
+                scope.launch { listState.scrollToBottom(animated = true) }
             }
             null -> {}
         }
@@ -1981,7 +1838,7 @@ fun RoomScreen(
                 selectingByKey = false
                 keyFocusAt = event.nativeKeyEvent.eventTime
                 runCatching { composerFocus.requestFocus() }
-                attachScope.launch { listState.scrollToBottom(animated = true) }
+                scope.launch { listState.scrollToBottom(animated = true) }
             }
             RoomAction.SCROLL_UP -> scrollByKey(up = true)
             RoomAction.SCROLL_DOWN -> scrollByKey(up = false)
@@ -2103,7 +1960,7 @@ fun RoomScreen(
                     // #1039(§10.1 · §10.6): §10 질문의 열린 차례면 카드 머리에 관리번호 `Q<seq>`, 답·「답변 안 함」은 번호 인용(§10.3).
                     val number = m.seq.takeIf { multiTurn(i, m) }
                     val approval = if (card == null && ask == null) approvalStates[i] else null
-                    val onAttachment = if (m.attachment) openAttachment?.let { open -> { open(m) } } else null
+                    val onAttachment = if (m.attachment) onOpenAttachment?.let { load -> { attachments.open(m.seq, load) } } else null
                     // #698 C2: 사진 첨부는 말풍선에 썸네일(보이는 행만 받아 디코드, 메모리 LRU 만).
                     val thumb = if (m.attachment && onAttachmentPreview != null && onOpenAttachment != null) {
                         ThumbSource("${room.room}/${m.seq}", preview = { onAttachmentPreview(m.seq) }, open = { onOpenAttachment(m.seq) })
@@ -2119,7 +1976,7 @@ fun RoomScreen(
                     val row: @Composable () -> Unit = {
                         SwipeToReply(enabled = hasComposer, onReply = { startReply(m) }) {
                             MessageRow(
-                                m, previews, sites, opening = opening == m.seq, onAttachment = onAttachment, thumb = thumb,
+                                m, previews, sites, opening = attachments.opening == m.seq, onAttachment = onAttachment, thumb = thumb,
                                 onReplyQuote = onReplyQuote,
                                 onReply = if (hasComposer) ({ startReply(m) }) else null,
                                 onSelectCopy = { text -> selectCopyText = text },
@@ -2204,8 +2061,8 @@ fun RoomScreen(
                 replying?.let { target -> ReplyBanner(target, onCancel = { replying = null }) }
                 Composer(
                     currentComposer(), onValue = setComposer, onSend = sendDraft,
-                    onAttach = if (onSendAttachment != null && live) ({ pickFile.launch(arrayOf("*/*")) }) else null,
-                    onTakePhoto = if (onSendAttachment != null && live && hasCamera) openCamera else null,
+                    onAttach = if (onSendAttachment != null && live) attachments.pickFile else null,
+                    onTakePhoto = if (onSendAttachment != null && live) attachments.takePhoto else null,
                     enabled = live,
                     fieldModifier = Modifier.focusRequester(composerFocus).onFocusChanged { state ->
                         composerFocused = state.hasFocus
@@ -2721,9 +2578,6 @@ private fun AttachmentThumbnail(thumb: ThumbSource, shape: Shape, opening: Boole
     }
 }
 
-/** #960: 사진 보기에서 한 번 밀 때 실제로 받아 볼 첨부 수 상한 — 열 수 없는 사진이 이어져도 받기를 끝없이 하지 않는다. */
-private const val PHOTO_PAGE_OPENS = 5
-
 /**
  * 첨부 이미지 뷰어(#366 C): 검은 바탕 전체 화면 Dialog — 이미지(긴 변 ≤ 2048px 로 줄여 디코딩, 비율 유지) + 아래 「공유」·「다른 앱으로 열기」·「닫기」.
  * 디코딩은 화면 스레드 밖에서. 디코딩할 수 없으면(형식·손상) 다른 앱으로 넘기고 닫는다. 바이트는 이 화면 상태에만 있다(이력 저장 안 함).
@@ -2734,7 +2588,7 @@ private const val PHOTO_PAGE_OPENS = 5
  * [onPage] 는 결과를 `done(넘겼는지)` 로 꼭 한 번 알려야 한다 — 못 넘겼으면 끝처럼 튕겨 돌려놓는다.
  */
 @Composable
-private fun AttachmentViewer(
+internal fun AttachmentViewer(
     opened: AttachmentFiles.Opened,
     preDecoded: androidx.compose.ui.graphics.ImageBitmap? = null,
     onShare: () -> Unit,
