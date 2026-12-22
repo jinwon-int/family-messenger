@@ -37,6 +37,12 @@ through cgo; Go standard library/toolchain (BSD) and the host libc/loader remain
 dependencies. No Tinode, ntfy or Gotify code/assets were copied. See
 [server/README.md](server/README.md) for the runtime/build inventory and limits.
 
+## 한데 릴레이
+
+`archive/native-mls/server/go.mod`와 `go.sum`은 `github.com/mattn/go-sqlite3` v1.14.52(MIT)와
+`golang.org/x/text` v0.45.0(https://pkg.go.dev/golang.org/x/text, BSD-3-Clause)을 고정합니다.
+x/text는 링크 미리보기에서 UTF-8이 아닌 페이지의 글자를 UTF-8로 바꾸는 데 씁니다(#1179).
+
 ## 암호화·브라우저 실험
 
 OpenMLS/Rust 의존성의 버전·출처·라이선스는

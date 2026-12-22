@@ -175,12 +175,12 @@ func TestPreviewOpenRefusals(t *testing.T) {
 		case "/pdf":
 			w.Header().Set("Content-Type", "application/pdf")
 			io.WriteString(w, "%PDF")
-		case "/euckr-header":
-			w.Header().Set("Content-Type", "text/html; charset=euc-kr")
+		case "/unknown-charset-header":
+			w.Header().Set("Content-Type", "text/html; charset=x-made-up")
 			io.WriteString(w, ogPage("t", "d", ""))
-		case "/euckr-meta":
+		case "/unknown-charset-meta":
 			w.Header().Set("Content-Type", "text/html")
-			io.WriteString(w, `<html><head><meta http-equiv="Content-Type" content="text/html; charset=EUC-KR">`+ogPage("t", "d", ""))
+			io.WriteString(w, `<html><head><meta http-equiv="Content-Type" content="text/html; charset=x-made-up">`+ogPage("t", "d", ""))
 		case "/utf8-meta":
 			w.Header().Set("Content-Type", "text/html")
 			io.WriteString(w, `<meta charset="UTF-8">`+ogPage("t", "", ""))
@@ -203,7 +203,7 @@ func TestPreviewOpenRefusals(t *testing.T) {
 		case "/loop":
 			http.Redirect(w, r, "/loop", http.StatusFound)
 		case "/bad-image":
-			io.WriteString(w, ogPage("t", "", "http://cdn.example.net/a.png"))
+			io.WriteString(w, ogPage("t", "", "https://cdn.example.net:8443/a.png"))
 		case "/not-image.png":
 			w.Header().Set("Content-Type", "text/html")
 			io.WriteString(w, "<html>")
@@ -212,7 +212,7 @@ func TestPreviewOpenRefusals(t *testing.T) {
 		}
 	}), true)
 	for path, want := range map[string]int{
-		"/pdf": 404, "/euckr-header": 404, "/euckr-meta": 404, "/utf8-meta": 200, "/empty": 404,
+		"/pdf": 404, "/unknown-charset-header": 404, "/unknown-charset-meta": 404, "/utf8-meta": 200, "/empty": 404,
 		"/forbidden": 404, "/broken": 502, "/to-http": 502, "/to-port": 502, "/to-ip": 502, "/to-other": 200, "/loop": 502,
 	} {
 		resp, body := openGet(t, base, previewQuery("https://example.com"+path))
@@ -236,6 +236,121 @@ func TestPreviewOpenRefusals(t *testing.T) {
 	// A non-image response on the open image route is refused.
 	if resp, _ := openGet(t, base, previewImagePath+"?u="+url.QueryEscape("https://example.com/not-image.png")); resp.StatusCode != 502 {
 		t.Errorf("non-image: %d (want 502)", resp.StatusCode)
+	}
+}
+
+// A page that declares another encoding is converted to UTF-8 before it is read
+// (#1179). The bytes below come from Python's codecs, not from the Go encoder.
+func TestPreviewOpenCharsets(t *testing.T) {
+	const (
+		court     = "\xb4\xeb\xb9\xfd\xbf\xf8"                          // 대법원 (EUC-KR)
+		courtDesc = "\xb4\xeb\xc7\xd1\xb9\xce\xb1\xb9 \xb9\xfd\xbf\xf8" // 대한민국 법원 (EUC-KR)
+		login     = "\xb7\xce\xb1\xd7\xc0\xce"                          // 로그인 (EUC-KR)
+		cp949Only = "\x8c\x63\xb9\xe6\xb0\xa2\xc7\xcf"                  // 똠방각하 — 똠 is in code page 949 only
+		kakaku    = "\x89\xbf\x8a\x69.com \x8d\xc5\x88\xc0\x92\x6c"     // 価格.com 最安値 (Shift_JIS)
+	)
+	cases := map[string]struct {
+		ctype, page string
+		title, desc string // want; no title = no card (404)
+	}{
+		"/header":      {"text/html; charset=euc-kr", ogPage(court, courtDesc, ""), "대법원", "대한민국 법원"},
+		"/meta":        {"text/html", `<meta http-equiv="Content-Type" content="text/html; charset=EUC-KR">` + ogPage(court, courtDesc, ""), "대법원", "대한민국 법원"},
+		"/title":       {"text/html; charset=ks_c_5601-1987", "<title>" + court + " &amp; " + court + "</title>", "대법원 & 대법원", ""},
+		"/ms949":       {"text/html;charset=MS949", ogPage(cp949Only, "", ""), "똠방각하", ""},
+		"/cp949":       {"text/html", `<meta charset="cp949">` + ogPage(cp949Only, "", ""), "똠방각하", ""},
+		"/sjis":        {"text/html; charset=Shift_JIS", ogPage(kakaku, "", ""), "価格.com 最安値", ""},
+		"/latin1":      {"text/html; charset=ISO-8859-1", ogPage("Caf\xe9", "", ""), "Café", ""},
+		"/header-wins": {"text/html; charset=utf-8", `<meta charset="euc-kr">` + ogPage("가족", "", ""), "가족", ""},
+		"/empty-label": {`text/html; charset=""`, `<meta charset="euc-kr">` + ogPage(court, "", ""), "대법원", ""},
+		"/bom":         {"text/html", "\xef\xbb\xbf" + `<meta charset="euc-kr">` + ogPage("가족", "", ""), "가족", ""},
+		// The page is cut at previewPageMaxBytes in the middle of a two-byte character.
+		"/cut": {"text/html; charset=euc-kr", ogPage(court, "", "") + strings.Repeat(" ", 1-len(ogPage(court, "", ""))%2) + strings.Repeat("\xb0\xa1", previewPageMaxBytes/2), "대법원", ""},
+		// The blocked-page rule reads the converted title.
+		"/login": {"text/html; charset=euc-kr", ogPage(login, "", ""), "", ""},
+	}
+	var logs bytes.Buffer
+	captureLog(t, &logs)
+	base, _ := openSrv(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c := cases[r.URL.Path]
+		w.Header().Set("Content-Type", c.ctype)
+		io.WriteString(w, c.page)
+	}), true)
+	for path, c := range cases {
+		resp, body := openGet(t, base, previewQuery("https://example.com"+path))
+		if c.title == "" {
+			if resp.StatusCode != 404 {
+				t.Errorf("%s: %d %s (want 404)", path, resp.StatusCode, body)
+			}
+			continue
+		}
+		var got previewResponse
+		if resp.StatusCode != 200 || json.Unmarshal(body, &got) != nil || got.Title != c.title || got.Description != c.desc {
+			t.Errorf("%s: %d %s (want title %q, description %q)", path, resp.StatusCode, body, c.title, c.desc)
+		}
+	}
+	// The log says that a page was converted, not from what.
+	if !strings.Contains(logs.String(), "preview: page site=open upstream status=200 charset converted dur=") {
+		t.Errorf("no conversion line:\n%s", logs.String())
+	}
+	for _, leak := range []string{"euc-kr", "EUC-KR", "949", "example.com"} {
+		if strings.Contains(logs.String(), leak) {
+			t.Errorf("log leaks %q:\n%s", leak, logs.String())
+		}
+	}
+}
+
+// An image written with http:// is asked for over https at the same address;
+// everything else about an open URL still holds (#1179).
+func TestOpenImageURL(t *testing.T) {
+	page, err := url.Parse("https://www.example.com/news/1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for in, want := range map[string]string{
+		"http://cdn.example.net/a.png?w=1":    "https://cdn.example.net/a.png?w=1",
+		"HTTP://CDN.example.net:80/a.png":     "https://cdn.example.net/a.png",
+		"https://cdn.example.net/a.png":       "https://cdn.example.net/a.png",
+		"//cdn.example.net/a.png":             "https://cdn.example.net/a.png",
+		"/img/a.png":                          "https://www.example.com/img/a.png",
+		"http://cdn.example.net:8080/a.png":   "",
+		"http://cdn.example.net:443/a.png":    "",
+		"http://10.0.0.1/a.png":               "",
+		"http://[::1]/a.png":                  "",
+		"http://localhost/a.png":              "",
+		"http://user@cdn.example.net/a.png":   "",
+		"ftp://cdn.example.net/a.png":         "",
+		"data:image/png;base64,AAAA":          "",
+		"http://cdn.example.net/%zz/bad.png":  "",
+		"https://cdn.example.net:8443/a.png":  "",
+		"http://cdn.example.net:80:80/a.png":  "",
+		"javascript:alert(1)//http://a.b/c.d": "",
+	} {
+		if got, ok := openImageURL(page, in); got != want || ok != (want != "") {
+			t.Errorf("openImageURL(%q) = %q, %v; want %q", in, got, ok, want)
+		}
+	}
+
+	// End to end: the card names the https address and the relay asks for it over https.
+	base, fake := openSrv(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Host == "cdn.example.net" {
+			w.Header().Set("Content-Type", "image/png")
+			io.WriteString(w, "pngbytes")
+			return
+		}
+		io.WriteString(w, ogPage("t", "", "http://cdn.example.net/a.png"))
+	}), true)
+	resp, body := openGet(t, base, previewQuery("https://www.example.com/news/1"))
+	var card previewResponse
+	if resp.StatusCode != 200 || json.Unmarshal(body, &card) != nil || card.Image == nil {
+		t.Fatalf("card: %d %s", resp.StatusCode, body)
+	}
+	if resp, img := openGet(t, base, *card.Image); resp.StatusCode != 200 || string(img) != "pngbytes" {
+		t.Fatalf("image: %d %q", resp.StatusCode, img)
+	}
+	for _, r := range fake.requests() {
+		if r.scheme != "https" {
+			t.Errorf("upstream asked over %s: %s%s", r.scheme, r.host, r.path)
+		}
 	}
 }
 

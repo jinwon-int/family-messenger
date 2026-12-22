@@ -134,9 +134,12 @@ URL 경로·id 는 남기지 않는다(캐시는 메모리 전용, 재시작하�
 `"open": true` 가 붙고(같은 version 2 문서 — 옛 앱은 무시), 레지스트리 밖 링크(레지스트리 사이트라도 경로 규칙이 안 맞거나 링크만
 사이트인 링크 포함)도 미리보기한다. 조건: `https` · 사용자 정보 없음 · 포트 없음(또는 443) · 평범한 DNS 호스트(라벨 `[a-z0-9-]`,
 2개 이상, 마지막 라벨에 글자 — IP 리터럴·`localhost` 거절) · 2048 B 이하, 조각 버림. 리다이렉트·이미지도 같은 조건으로만(최대 3회),
-다이얼 검사(사설·루프백·링크로컬·CGNAT/tailnet·멀티캐스트 거절)는 그대로. `text/html`(UTF-8/ASCII) 페이지만 읽고 다른 문자셋은
-404, 상류 4xx 는 404 · 5xx·전송 실패는 502. 필드는 og → twitter → `<title>`/meta description, 사이트 이름은 `og:site_name` → 호스트
-(`www.` 뺌), 이미지는 최종 페이지 기준으로 푼 주소. open 이미지 라우트는 공개 https 이미지 아무거나(jpeg/png/webp/gif, 2 MiB).
+다이얼 검사(사설·루프백·링크로컬·CGNAT/tailnet·멀티캐스트 거절)는 그대로. `text/html` 페이지만 읽는다. 선언된 문자셋(HTTP 머리 →
+`<meta>`)이 UTF-8/ASCII 가 아니면 UTF-8 로 바꿔 읽고(#1179 — WHATWG 이름표 + `ms949`·`cp949`·`x-windows-949`·`euckr`, BOM 이
+있으면 BOM 이 먼저), 모르는 이름이면 404, 선언이 없으면 UTF-8 로 본다(추측하지 않는다). 상류 4xx 는 404 · 5xx·전송 실패는 502.
+필드는 og → twitter → `<title>`/meta description, 사이트 이름은 `og:site_name` → 호스트(`www.` 뺌), 이미지는 최종 페이지 기준으로
+푼 주소(`http://` 로 적혀 있으면 같은 주소를 https 로 받는다 — #1179, http 로는 접속하지 않는다). open 이미지 라우트는 공개 https
+이미지 아무거나(jpeg/png/webp/gif, 2 MiB).
 open 수집 로그는 `site=open`/`host=open` + 상태·시간만 — **호스트도 남기지 않는다**. **프라이버시:** 켜면 릴레이는 가족이 공유한
 모든 https 링크 페이지를 대신 받는다(받은 사이트는 릴레이 IP 를 본다).
 
