@@ -34,8 +34,6 @@ final class AgentStringsTests: XCTestCase {
         XCTAssertEqual(Strings.reportCollapse, "접기")
         XCTAssertEqual(Strings.reportExpand, "펼치기")
         XCTAssertEqual(Strings.reportCode(5), "코드 5줄")
-        XCTAssertEqual(Strings.reportHead(nil), "보고서")
-        XCTAssertTrue(Strings.reportHead(Date(timeIntervalSince1970: 0)).hasPrefix("보고서 · "))
     }
 
     /// 리디자인 4차 1b 「내 차례」(#954 ④): 웹 tests/my-turn.test.mjs 「문구」와 같은 말.

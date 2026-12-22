@@ -84,11 +84,10 @@ final class DesignRound2Tests: XCTestCase {
         XCTAssertTrue(Strings.haltedDeviceHint.contains("운영자에게"))
     }
 
-    /// 공용 부품: 배너 종류 2개(info/warn), 위험 버튼(OnboardingKit)·설정 카드가 존재한다(컴파일 확인).
+    /// 공용 부품: 머리 아래의 띠 · 위험 버튼(OnboardingKit) · 설정 카드가 존재한다(컴파일 확인).
     func testThemeParts() {
-        XCTAssertNotEqual(HandeBanner.Kind.info, HandeBanner.Kind.warn)
         _ = HandeDangerButtonStyle()
-        _ = HandeBanner(kind: .warn, text: Strings.relayUnreachableBanner)
+        _ = HandeStrip(Strings.relayUnreachableBanner)
         _ = SectionHeader(Strings.settingsAbout)
         _ = SectionCard { SectionRow(divider: false) { Text("row") } }
         _ = DotsRow(color: HandePalette.night.disabledFg, size: 12)

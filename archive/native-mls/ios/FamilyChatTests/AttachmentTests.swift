@@ -175,23 +175,31 @@ final class AttachmentTests: XCTestCase {
         XCTAssertTrue(e.deletingLastPathComponent().path.hasSuffix("/hande-share/family"), e.path)
     }
 
-    /// #1140: PDF 카드 아래 줄 — 보낸 쪽 이름이 있으면 웹처럼 「이름 · PDF · 크기」, 없거나 빈 이름이면 「PDF · 크기」.
-    func testPDFCardLineShowsTheSenderName() {
-        let named = Strings.attachmentPDFSize(3_345_347, name: "시험-12쪽.pdf")
-        XCTAssertTrue(named.hasPrefix("시험-12쪽.pdf · PDF · "), named)
-        XCTAssertTrue(Strings.attachmentPDFSize(3_345_347).hasPrefix("PDF · "))
-        XCTAssertEqual(Strings.attachmentPDFSize(3_345_347, name: ""), Strings.attachmentPDFSize(3_345_347))
+    /// #1140: PDF 카드 — 보낸 쪽 이름이 있으면 그 이름, 없거나 빈 이름이면 「PDF 파일」. 아래 줄은 「PDF · 크기」.
+    func testPDFCardShowsTheSenderName() {
+        let pdf = "application/pdf"
+        XCTAssertEqual(Strings.attachmentName("시험-12쪽.pdf", mime: pdf), "시험-12쪽.pdf")
+        XCTAssertEqual(Strings.attachmentName(nil, mime: pdf), "PDF 파일")
+        XCTAssertEqual(Strings.attachmentName("", mime: pdf), Strings.attachmentName(nil, mime: pdf))
+        XCTAssertTrue(Strings.attachmentDetail(3_345_347, mime: pdf, name: "시험-12쪽.pdf").hasPrefix("PDF · "))
+        XCTAssertTrue(Strings.attachmentDetail(3_345_347, mime: pdf, name: nil).hasPrefix("PDF · "))
     }
 
-    /// #851: 파일 말풍선 — 이름이 있으면 웹처럼 「📎 이름 · 크기」, 없으면 내용으로 정한 종류(OOXML 은 긴 MIME 대신 짧은 이름).
-    func testFileBubbleTextShowsTheSenderNameOrTheSniffedKind() {
-        let named = Strings.attachmentFile(97_000, AttachmentFormat.pptxMime, name: "교육자료.pptx")
-        XCTAssertTrue(named.hasPrefix("📎 교육자료.pptx · "), named)
-        XCTAssertFalse(named.contains("vnd."), named)
-        let unnamed = Strings.attachmentFile(97_000, AttachmentFormat.pptxMime)
-        XCTAssertTrue(unnamed.hasPrefix("📎 파일 · "), unnamed)
+    /// #851: 파일 줄 — 이름이 있으면 이름과 크기, 없으면 내용으로 정한 종류까지(OOXML 은 긴 MIME 대신 짧은 이름).
+    func testFileLineShowsTheSenderNameOrTheSniffedKind() {
+        XCTAssertEqual(Strings.attachmentName("교육자료.pptx", mime: AttachmentFormat.pptxMime), "교육자료.pptx")
+        XCTAssertEqual(Strings.attachmentDetail(97_000, mime: AttachmentFormat.pptxMime, name: "교육자료.pptx"), Strings.fileSize(97_000))
+        XCTAssertEqual(Strings.attachmentName(nil, mime: AttachmentFormat.pptxMime), "파일")
+        let unnamed = Strings.attachmentDetail(97_000, mime: AttachmentFormat.pptxMime, name: nil)
         XCTAssertTrue(unnamed.hasSuffix(" · PowerPoint"), unnamed)
-        XCTAssertTrue(Strings.attachmentFile(10, "application/x-thing", name: "").hasSuffix(" · application/x-thing"))
+        XCTAssertTrue(Strings.attachmentDetail(10, mime: "application/x-thing", name: "").hasSuffix(" · application/x-thing"))
+    }
+
+    /// 방 목록의 미리보기와 「내 마지막 말」의 한 줄 — PDF 와 문서를 「사진」이라고 하지 않는다.
+    func testOneLineKindNamesWhatWasSent() {
+        XCTAssertEqual(Strings.attachmentKind(mime: "image/jpeg"), "사진")
+        XCTAssertEqual(Strings.attachmentKind(mime: "application/pdf"), "PDF 파일")
+        XCTAssertEqual(Strings.attachmentKind(mime: AttachmentFormat.pptxMime), "파일")
     }
 
     /// #497: 말풍선 미리보기는 축소 디코드 — 긴 변이 말풍선 최대 × 배율을 넘지 않고, 가로세로 비는 지킨다.
@@ -226,12 +234,13 @@ final class AttachmentTests: XCTestCase {
         XCTAssertEqual(AttachmentPreviewCache.cost(of: made), 1, "no bitmap — minimal cost")
     }
 
-    /// 오너 요청(2026-10-27): 사진을 크게(가로 280 · 세로 360pt), 베젤 최소화(3pt). 축소 비트맵 비용은 픽셀 바이트로 센다.
+    /// 오너 요청(2026-10-27): 사진을 크게(가로 280 · 세로 360pt), 테두리는 최소로 — 말풍선 모서리까지 사진이 채운다.
+    /// 축소 비트맵 비용은 픽셀 바이트로 센다.
     func testLargerPhotoBubbleAndBitmapCost() throws {
         XCTAssertEqual(AttachmentThumbnail.maxWidth, 280)
         XCTAssertEqual(AttachmentThumbnail.maxHeight, 360)
         XCTAssertEqual(AttachmentThumbnail.maxPoints, max(AttachmentThumbnail.maxWidth, AttachmentThumbnail.maxHeight))
-        XCTAssertEqual(MessageRow.mediaInset, 3)
+        XCTAssertEqual(AttachmentThumbnail.cornerRadius, Hande.bubbleRadius)
         let size = CGSize(width: 1200, height: 1600)   // 세로 사진
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

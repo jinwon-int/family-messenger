@@ -21,8 +21,7 @@ final class HandeThemeTests: XCTestCase {
     /// 볕 = 밝은 바탕 + 밤과 같은 모양 규칙(● · 실선), 시스템 = 라이트면 볕 · 아니면 밤.
     func testSunAndSystemFollow() {
         let sun = HandePalette.sun
-        XCTAssertFalse(sun.isDay, "볕은 e-ink 모양 규칙(점선 · ◆)을 쓰지 않는다")
-        XCTAssertTrue(sun.agentDash.isEmpty)
+        XCTAssertFalse(sun.isDay, "볕은 e-ink 모양 규칙(◆ · 굵은 선)을 쓰지 않는다")
         XCTAssertEqual(sun.lineWidth, 1)
         XCTAssertNil(sun.edgeGlow, "잉걸불은 밤의 목록 아래에만")
         XCTAssertEqual(sun.paneEdge, .clear, "볕의 묶음은 면 색으로 갈라진다 — 테두리는 낮불만")
@@ -46,11 +45,8 @@ final class HandeThemeTests: XCTestCase {
         XCTAssertNotNil(night.edgeGlow)
         XCTAssertEqual(day.lineWidth, 1.5, "e-ink 1px 끊김 방지")
         XCTAssertEqual(night.lineWidth, 1)
-        XCTAssertEqual(day.glow, 0, "낮불: 빛남·그림자 0")
         XCTAssertEqual(day.paneEdge, day.line, "낮불은 면이 모두 흰색이라 묶음을 먹 선으로 가른다")
         XCTAssertEqual(night.paneEdge, .clear)
-        XCTAssertEqual(day.agentDash, [6, 4], "낮불 에이전트는 점선 — 회색 16단계에서도 모양으로 구별")
-        XCTAssertTrue(night.agentDash.isEmpty)
         XCTAssertEqual(HandeThemeMode.day.colorScheme, .light)
         XCTAssertEqual(HandeThemeMode.night.colorScheme, .dark)
     }
@@ -66,7 +62,7 @@ final class HandeThemeTests: XCTestCase {
         for palette in [HandePalette.night, .day, .sun] { XCTAssertNotEqual(palette.me, palette.primary) }
     }
 
-    /// 사람과 에이전트는 색으로도 갈린다(모양은 낮불의 ◆ · 점선이 맡는다).
+    /// 사람과 에이전트는 색으로도 갈린다(모양은 낮불의 ◆ 가 맡는다. 점선은 꺼진 것 · 기다리는 것 · 못 보낸 것의 표시라 쓰지 않는다).
     func testPeopleAndAgentsNeverShareAColour() {
         for palette in [HandePalette.night, .day, .sun] {
             XCTAssertNotEqual(palette.person, palette.agent)

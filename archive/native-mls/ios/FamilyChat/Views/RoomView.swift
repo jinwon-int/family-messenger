@@ -82,7 +82,7 @@ struct RoomView: View {
     @State private var albums = PhotoAlbums.Layout.empty
     /// lead seq → 묶음의 타임라인 항목(그 순서).
     @State private var albumItems: [Int64: [AppModel.TimelineItem]] = [:]
-    /// 최하단 표지(높이 1pt, 항상 있음) — 진입·새 메시지·내용 증가 때의 스크롤 목표. 「생각하는 중」 줄은 에이전트가 바로 답하는 방
+    /// 최하단 표지(높이 = 맨 아래 여백, 항상 있음) — 진입·새 메시지·내용 증가 때의 스크롤 목표. 「생각하는 중」 줄은 에이전트가 바로 답하는 방
     /// (family-acc)에서는 높이 0이라 그 줄을 목표로 삼으면 끝까지 가지 않았다(오너 보고 build 31: family 는 되고 family-acc 는 2~3번째).
     private static let bottomSentinelID: Int64 = -2
     /// #472: 맨 위 표지(높이 1pt) — 위로 끌어 올려 이 표지가 가까워지면 과거 글을 한 페이지 더 읽어 위에 붙인다.
@@ -112,32 +112,52 @@ struct RoomView: View {
     @State private var toast: String?
     /// 「내 마지막 말」 패널이 내려와 있다(우측 상단 버튼으로 여닫음, 오너 2026-11-19). 방을 나가면 닫는다.
     @State private var showLastSent = false
+    /// 방 명단(MLS 자리)을 사람 · 에이전트 단위로 본 것 — 방 머리의 표지 · 종류 · 「멤버 N」. 읽기 전에는 nil(말한 사람으로 근사한다).
+    @State private var roster: RoomRoster?
+    /// 이 방에서 이름을 불러 말을 걸 수 있는 에이전트 — 내 말풍선이 부른 이름을 보인다.
+    @State private var callable = CalledAgents.none
+    /// 앞 글에 이어 쓴 글(Core `MessageRuns`) — 이름을 다시 보이지 않고 앞 글에 붙인다.
+    @State private var followUps: Set<Int64> = []
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// 화면이 스스로 움직이는 속도. 「움직임 줄이기」와 낮불(e-ink)에서는 바로 바뀐다.
+    private var ease: Animation? { p.isDay || reduceMotion ? nil : .easeOut(duration: 0.2) }
+
+    /// `lastSentShown`: 「내 마지막 말」을 내린 채로 연다(장면 촬영).
+    init(room: RoomID, lastSentShown: Bool = false) {
+        self.room = room
+        _showLastSent = State(initialValue: lastSentShown)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            // 디자인 2차 2d: 릴레이에 닿지 않는 동안 제목 아래 배너 한 줄(붉은 잉걸 10% 면 + 45% 선, 좌우 16). 연결되면 교체 없이 사라진다.
+            Rectangle().fill(p.line).frame(height: p.lineWidth).accessibilityHidden(true)
+            // 디자인 2차 2d: 릴레이에 닿지 않는 동안 방 머리 아래 띠 한 줄. 연결되면 사라진다.
             if model.reconnecting {
-                HandeBanner(kind: .warn, text: Strings.relayUnreachableBanner)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
+                HandeStrip(Strings.relayUnreachableBanner)
                     .transition(.opacity)
                     .accessibilityIdentifier("room-reconnecting")
             }
             // #813·#942: 이 방이 릴레이와 어긋났다 — 어긋난 동안 방 위 경고 안내(웹 app.js 방 notice, warn). 알리기만 하고 보내기는 막지 않는다.
-            // ⛔ 정지가 더 세다: 정지 안내 상자가 보이는 방에는 띄우지 않는다.
+            // ⛔ 정지가 더 세다: 정지 안내가 보이는 방에는 띄우지 않는다.
             if haltedReason == nil, model.relayDiverged[room] != nil {
-                HandeBanner(kind: .warn, text: Strings.relayDiverged)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
+                HandeStrip(Strings.relayDiverged)
                     .transition(.opacity)
                     .accessibilityIdentifier("room-relay-diverged-notice")
+            }
+            // 멈춘 방: 까닭 한 줄과 「자세히」. 지난 글은 흐리지 않는다 — 읽을 수는 있는 글이다.
+            if let halted = haltedReason, halted != SyncHaltReason.roomClosed {
+                HaltedStrip(room: room, reason: halted, onForgotten: { dismiss() })
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("room-halted-notice")
             }
             // #385: 타임라인은 seq 오름차순(오래된 것이 위)이라 기본 ScrollView 는 최상단에서 열린다.
             // 진입 시 최신 메시지(최하단)로 바로 가고, 새 메시지가 붙으면 따라 내려간다.
             ScrollViewReader { proxy in
               VStack(spacing: 0) {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
+                    // 줄 사이는 행이 스스로 띄운다(`row`) — 이어 쓴 글은 앞 글에 붙는다.
+                    VStack(alignment: .leading, spacing: 0) {
                         // #927 E3: 화면에 걸친 행만 접근성 트리에 올린다(배치는 그대로 — `OnScreenAccessibility`). iOS 17 이하는 E2 그대로
                         // 최근 `TimelineTail.accessibleRows` 행. 아래 두 집합은 그 기본값(E2 창 · 화면 보고 전의 최근 행)이다.
                         let timelineIds = shownIDs
@@ -152,11 +172,11 @@ struct RoomView: View {
                             // ↑/↓ 픽셀 이동용 — 행 바깥(가로 스크롤 표·코드 블록보다 먼저 타임라인 스크롤 뷰를 만나게).
                             .background(TimelineScrollViewFinder(handle: timelineScroll))
                         // 오래된 글은 lazy(화면에 보일 때 만든다).
-                        LazyVStack(alignment: .leading, spacing: 8) {
+                        LazyVStack(alignment: .leading, spacing: 0) {
                             // 사진 묶음의 lead 가 아닌 사진은 lead 행이 함께 그린다(`albums`).
                             ForEach(lazyRows) { item in
                                 // 2차 계측: 손을 댄 직후 lazy 행이 새로 만들어지면(=새 측정 → 추정치 변동) 그 사실을 남긴다.
-                                Group { row(item, proxy) }
+                                row(item, proxy)
                                     .onScreenAccessibility(id: item.id, recentHidden: a11yHidden, unreportedHidden: a11yUnreportedHidden)
                                     .onAppear {
                                         let sinceDrag = Date().timeIntervalSince(tracking.lastDrag)
@@ -175,15 +195,18 @@ struct RoomView: View {
                         // 입력 중(#562 — 머리글에서 옮겨 옴). 저장하지 않는다(안 읽음 · 새 메시지 판정 밖).
                         let lines = activityLines
                         ForEach(lines) { line in
-                            ActivityLineRow(line: line, name: model.personNames.participant(device: line.sender), first: line.id == lines.first?.id)
+                            ActivityLineRow(line: line, name: model.personNames.participant(device: line.sender))
+                                .padding(.top, line.id == lines.first?.id ? Self.rowGap : 0)
                         }
-                        Color.clear.frame(height: 1).id(Self.bottomSentinelID)
+                        // 맨 아래 여백이 곧 표지다. 여백을 표지 밖에 두면 표지로 내려갔을 때 마지막 글이 입력줄에 붙는다.
+                        Color.clear.frame(height: ScrollFollow.bottomInset).id(Self.bottomSentinelID)
                             // 표지의 **실제** 위치(스크롤 뷰 좌표) — 배치가 끝난 뒤 표지가 화면 아래에 남아 있으면 한 번 더 맞춘다.
                             .background(GeometryReader { geo in
                                 Measured(value: Double(geo.frame(in: .named("timeline")).maxY)) { bottomSentinelChanged($0, proxy) }
                             })
                     }
-                    .padding()
+                    // 맨 위는 표지(1pt)와 첫 행의 위 여백까지 더해 16이 된다.
+                    .padding(EdgeInsets(top: 1, leading: 14, bottom: 0, trailing: 14))
                     // 내용이 커지면(lazy 행의 실제 배치·이미지 로딩·구분선) 따라가는 중일 때 최하단을 다시 맞춘다.
                     .background(GeometryReader { geo in
                         Measured(value: Double(geo.size.height)) { contentHeightChanged($0, proxy) }
@@ -274,24 +297,30 @@ struct RoomView: View {
                             hasNewBelow = false
                             scrollToLatest(proxy, animated: true)
                         } label: {
-                            // 디자인 2차 2d: 높이 36 알약 — 면 + 또렷한 선, 불색 점 + 「새 메시지 ↓」. 개수 없음.
+                            // 디자인 2차 2d: 높이 36 알약 — 불색 점 + 「새 메시지 ↓」. 개수 없음. 누르는 자리는 위아래로 4씩 넓다(44).
                             HStack(spacing: 6) {
                                 Circle().fill(p.accentText).frame(width: 7, height: 7).accessibilityHidden(true)
                                 Text(Strings.newMessagesBelow)
-                                Image(systemName: "arrow.down").font(.system(size: 12, weight: .semibold))
+                                HandeLineIcon(.down, size: 16)
                             }
-                            .font(.system(size: 14))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(p.text)
                             .padding(.horizontal, 16)
-                            .frame(height: 36)
-                            .background(Capsule().fill(p.surface))
-                            .overlay(Capsule().stroke(p.lineStrong, lineWidth: p.lineWidth))
-                            .shadow(color: Color.black.opacity(0.35 * p.glow), radius: 7, y: 4)
+                            .frame(minHeight: 36)
+                            .background(Capsule().fill(p.surface2))
+                            .overlay(Capsule().strokeBorder(p.lineStrong, lineWidth: p.lineWidth))
+                            .padding(.vertical, 4)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(Strings.newMessagesBelow)
-                        .padding(.bottom, 10)
+                        .padding(.bottom, 6)
                         .transition(.opacity)
+                    }
+                }
+                .overlay {
+                    if messages.isEmpty, activityLines.isEmpty {
+                        EmptyTimeline(canWrite: haltedReason == nil).allowsHitTesting(false)
                     }
                 }
                 // 키보드가 올라오거나 작성창이 커져 칸이 줄면 최신 메시지를 키보드 바로 위로 다시 맞춘다.
@@ -364,6 +393,7 @@ struct RoomView: View {
                         verifyPositionSoon(proxy)
                     }
                 }
+                Rectangle().fill(p.line).frame(height: p.lineWidth).accessibilityHidden(true)
                 // 리디자인 4차 1b(#954 ④): 열린 「내 차례」 카드가 타임라인 보이는 칸 밖이면 입력창 바로 위 도크(웹 `turnDock`).
                 // 꺼진 자리에는 없다(`dockTurn`). 도크가 생기면 칸이 줄 뿐이라 카드가 보이게 되지 않는다(깜빡임 없음).
                 if !dockRows.isEmpty {
@@ -371,28 +401,35 @@ struct RoomView: View {
                         .transition(.opacity)
                 }
               }
-              // #405 P1 → 오너 2026-11-19: 「내 마지막 말」은 늘 붙어 있지 않고 우측 상단 버튼(`lastSentToolbarButton`)을 누를 때만
+              // #405 P1 → 오너 2026-11-19: 「내 마지막 말」은 늘 붙어 있지 않고 우측 상단 버튼(`RoomTools`)을 누를 때만
               // 위에서 내려온다. 타임라인 위에 겹쳐 그려(오버레이) 대화 칸 높이가 바뀌지 않는다 — 바닥 기준 스크롤 위치가 흔들리지 않는다.
               .overlay(alignment: .top) { lastSentPanel(proxy) }
               .clipped() // 내려오는 동안 제목 줄 위로 삐져나오지 않게.
-              // 디자인 2차 2f: 꺼진 자리의 지난 말풍선은 60% 흐림(목록 행 흐림과 같은 값).
-              .opacity(haltedReason == nil ? 1 : 0.6)
             }
             if let error = model.lastError {
-                // 긴 오류가 대화를 가리지 않게 두 줄까지만(연결 끊김은 여기 오지 않고 제목 아래 「연결 중입니다…」). 주의는 색 + 글자.
-                Text(error).font(.footnote).foregroundStyle(p.warnText).lineLimit(2).padding(.horizontal)
+                // 긴 오류가 대화를 가리지 않게 두 줄까지만(연결 끊김은 여기 오지 않고 방 머리 아래 띠가 알린다). 주의는 색만으로 말하지 않는다.
+                HStack(alignment: .top, spacing: 6) {
+                    HandeLineIcon(.alert, size: 16)
+                    Text(error).lineLimit(2)
+                }
+                .font(.footnote)
+                .foregroundStyle(p.warnText)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .accessibilityElement(children: .combine)
             }
             if attachBusy {
                 Text(photoBatchStep.map { Strings.attachPhotosProgress($0.current, $0.total) } ?? Strings.attachPreparing)
-                    .font(.footnote).foregroundStyle(p.text2).padding(.horizontal)
-            }
-            if let halted = haltedReason {
-                // 디자인 2차 2f: 입력창 자리를 안내 상자로 교체 — 장작 아이콘 + 한 문장 이유 + 운영자 안내 + 작은 주황 링크(보고·지우기·다시 참여 준비).
-                HaltedRoomCard(room: room, reason: halted, onForgotten: { dismiss() })
+                    .font(.footnote).foregroundStyle(p.text2)
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
-                    .padding(.bottom, 12)
+            }
+            if haltedReason == SyncHaltReason.roomClosed {
+                ClosedRoomNote(room: room, onForgotten: { dismiss() })
+                    .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("room-halted-notice")
+            } else if haltedReason != nil {
+                HaltedComposer()
             } else {
                 composer
             }
@@ -403,34 +440,12 @@ struct RoomView: View {
         .handeToast($toast)
         .navigationTitle(model.personNames.roomLabel(room))   // #1077 v1.1: 노드 개인방은 주인이 정한 봇 이름
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            // 오너 2026-11-19: 바 가운데에는 방 이름 한 줄만(자리 요약 줄 「●●● 가족 · ● 불지기」는 없앴다 — 대화 칸을 위까지).
-            // 제목 칸이 길면 UIKit 이 칸을 옆으로 밀어 방 이름이 화면 가운데에서 벗어난다. 꺼진 자리·연결 중은 작성창 자리 안내·경고 배너가 알린다.
-            // 입력 중(#562)은 리디자인 4차 1a(#954 ⑥)부터 머리글이 아니라 타임라인 맨 아래 활동 줄(「쩡이 입력 중」)에 있다.
-            ToolbarItem(placement: .principal) {
-                Text(model.personNames.roomLabel(room)).font(.headline).foregroundStyle(p.text).lineLimit(1)
-            }
-            // 오너 2026-11-19: 우측 아이콘(💬 · 🔔 · 초대)은 **한 항목 안의 좁은 HStack** — 따로 둔 ToolbarItem 셋은 시스템 간격이 넓어
-            // 오른쪽이 길어지고, 그만큼 제목(방 이름)이 가운데에서 밀렸다. 칸 규격은 `Hande.toolbarIconWidth`·`toolbarIconSpacing`.
-            ToolbarItem(placement: .primaryAction) {
-                HStack(spacing: Hande.toolbarIconSpacing) {
-                    // 「내 마지막 말」 여닫기 — 🔔 왼쪽. 이 방에 내가 한 말이 있을 때만.
-                    if lastSent != nil { lastSentToolbarButton }
-                    // 방별 알림(server/mute.go): 🔔 켜짐 / 🔕 꺼짐 — 같은 사람의 모든 기기에 적용. 값을 모르면(옛 릴레이) 버튼이 없다.
-                    if let muted = model.relayMuted[room] {
-                        Button {
-                            Task { if !(await model.setMuted(room: room, muted: !muted)) { muteFailed = true } }
-                        } label: { Image(systemName: muted ? "bell.slash" : "bell").handeToolbarIcon() }
-                            .accessibilityLabel(muted ? Strings.unmuteButton : Strings.muteButton)
-                            .accessibilityIdentifier("room-mute")
-                    }
-                    Button { showInvite = true } label: { Image(systemName: "person.badge.plus").handeToolbarIcon() }
-                        .accessibilityLabel(Strings.inviteTitle)
-                        .disabled(!model.canRequestJoin)
-                }
-                .imageScale(.large) // 막대 버튼 항목과 같은 아이콘 크기.
-            }
-        }
+        .toolbar { roomBar }
+        .toolbarBackground(p.headBg, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        // 명단은 누가 들어오거나 나가야 바뀐다 — 그때마다 epoch 가 오른다.
+        .task(id: model.rooms.first { $0.room == room }?.epoch) { loadRoster() }
+        .onChange(of: model.personNames) { _ in nameCallable() }
         .sheet(isPresented: $showInvite) { InviteView(room: room).environmentObject(model) }
         .alert(Strings.muteFailed, isPresented: $muteFailed) { Button(Strings.close, role: .cancel) {} }
         .sheet(item: $selecting) { SelectableTextSheet(text: $0.text, focusText: $0.fromKeyboard, onKeyNote: { model.noteKey($0) }) }
@@ -464,65 +479,91 @@ struct RoomView: View {
     /// 이 방에서 가장 최근 내 말(없으면 nil — 버튼·패널 모두 없음).
     private var lastSent: LastSent? { LastSent.find(messages.map(\.record), myDevice: model.deviceId) }
 
-    /// 우측 상단 「내 마지막 말」 버튼 — 누르면 패널이 위에서 내려오고, 다시 누르면 올라간다.
-    private var lastSentToolbarButton: some View {
-        Button {
-            withAnimation(.easeOut(duration: 0.2)) { showLastSent.toggle() }
-        } label: {
-            Image(systemName: showLastSent ? "text.bubble.fill" : "text.bubble").handeToolbarIcon()
+    /// 방 머리: 표지 · 이름 · 부제(누르면 멤버와 초대)와 단추 둘. 입력 중(#562)은 리디자인 4차 1a(#954 ⑥)부터 머리가 아니라 타임라인 맨 아래
+    /// 활동 줄(「쩡이 입력 중」)에 있다.
+    @ToolbarContentBuilder private var roomBar: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            RoomTitle(name: model.personNames.roomLabel(room), subtitle: subtitle, kind: kind, seats: seats, out: haltedReason != nil) {
+                showInvite = true
+            }
         }
-        .accessibilityLabel(showLastSent ? Strings.lastSentHide : Strings.lastSentShow)
-        .accessibilityIdentifier("room-last-sent")
+        .withoutGlass()
+        // 오너 2026-11-19: 단추들은 **한 항목 안의 HStack** — 따로 둔 ToolbarItem 은 시스템 간격이 넓어 오른쪽이 길어지고, 그만큼 이름이
+        // 가운데에서 밀린다.
+        ToolbarItem(placement: .primaryAction) {
+            RoomTools(lastSentShown: lastSent == nil ? nil : showLastSent, muted: model.relayMuted[room],
+                      toggleLastSent: { withAnimation(ease) { showLastSent.toggle() } },
+                      toggleMute: toggleMute,
+                      openMembers: { showInvite = true })
+        }
+        .withoutGlass()
     }
 
-    /// 버튼을 눌렀을 때만 내려오는 「내 마지막 말」 패널(바 + 펼치면 이전에 내가 한 말 — 오너 2026-11-01).
-    /// 말을 눌러 그 자리로 가면 패널은 올라간다(대화를 가리지 않게).
+    private var subtitle: String? { RoomTitle.subtitle(halted: haltedReason, kind: kind, members: roster?.participants.count) }
+    private var kind: RoomBoard.Kind { roster?.kind ?? RoomBoard.kind(glance, serviceActors: Set(Strings.serviceNames.keys)) }
+    private var seats: [RoomRing.Seat] { roster?.seats(myDevice: model.deviceId) ?? RoomRing.seats(glance, myDevice: model.deviceId) }
+    /// 명단을 읽기 전의 근사 — 목록과 같은 방법(이 방에서 말한 사람).
+    private var glance: RoomGlance { RoomGlance.make(messages.map(\.record), roster: model.agentRoster) }
+
+    /// 명단을 읽는다. 읽지 못하면 쓰던 값을 그대로 둔다.
+    private func loadRoster() {
+        guard let devices = model.roomRoster(room) else { return }
+        let found = RoomRoster(devices: devices, agents: model.agentRoster, serviceActors: Set(Strings.serviceNames.keys))
+        if found != roster { roster = found }
+        nameCallable()
+    }
+
+    private func nameCallable() {
+        let found = roster.map { CalledAgents(roster: $0, names: model.personNames) } ?? CalledAgents.none
+        if found != callable { callable = found }
+    }
+
+    /// 방별 알림(server/mute.go) 켜고 끄기.
+    private func toggleMute() {
+        guard let muted = model.relayMuted[room] else { return }
+        Task { if !(await model.setMuted(room: room, muted: !muted)) { muteFailed = true } }
+    }
+
+    /// 버튼을 눌렀을 때만 내려오는 「내 마지막 말」 패널. 말을 눌러 그 자리로 가면 패널은 올라간다(대화를 가리지 않게).
     @ViewBuilder private func lastSentPanel(_ proxy: ScrollViewProxy) -> some View {
         if showLastSent, let last = lastSent {
-            VStack(spacing: 0) {
-                // 오너 2026-11-19: 버튼으로 열면 처음부터 펼침(이전에 내가 한 말 목록까지).
-                LastSentBar(room: room, lastSent: last, startExpanded: true,
-                            earlier: LastSent.earlier(messages.map(\.record), myDevice: model.deviceId,
-                                                      since: Calendar.current.startOfDay(for: Date()))) { seq in
-                    scrollToMessage(seq, proxy)
-                    withAnimation(.easeOut(duration: 0.2)) { showLastSent = false }
-                }
-                .id(room) // 펼침 상태(@State)는 접힘에서 시작 — 방을 바꾸면 새로 만든다.
-                // 테마 리디자인 2단계: 방 머리 아래 평평한 한 줄 — 그림자 없이 아래 선만(테마 선 색 · 굵기).
-                Rectangle().fill(p.line).frame(height: p.lineWidth).accessibilityHidden(true)
+            LastSentPanel(room: room, latest: last,
+                          earlier: LastSent.earlier(messages.map(\.record), myDevice: model.deviceId,
+                                                    since: Calendar.current.startOfDay(for: Date()))) { seq in
+                scrollToMessage(seq, proxy)
+                withAnimation(ease) { showLastSent = false }
             }
+            .id(room) // 펼침 상태(@State)는 방을 바꾸면 새로 시작한다.
             .transition(.move(edge: .top).combined(with: .opacity))
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("last-sent-panel")
         }
     }
 
-    /// 작성창(첨부 메뉴 + 둥근 입력칸 + 보내기). 꺼진 자리에서는 자리를 안내 상자가 대신한다.
+    /// 작성창(첨부 메뉴 + 둥근 입력칸 + 보내기). 멈춘 방 · 닫힌 방에는 없다.
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let target = replying { replyBanner(target) }
             composerRow
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(composerBackground)
+        .padding(10)
     }
 
     /// 작성창 위 「OO에게 답장 · 원문 요약 ✕」 띠. ✕ 는 답장만 취소한다(쓰던 글은 그대로).
     private func replyBanner(_ target: ReplyTarget) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: "arrowshape.turn.up.left.fill").font(.footnote).foregroundStyle(p.text2)
-                .accessibilityHidden(true)
+            HandeLineIcon(.reply, size: 18).foregroundStyle(p.text2)
             VStack(alignment: .leading, spacing: 2) {
-                Text(Strings.replyingTo(target.name)).font(.caption.weight(.semibold)).foregroundStyle(p.text)
-                Text(target.snippet).font(.caption).foregroundStyle(p.text2).lineLimit(1)
+                Text(Strings.replyingTo(target.name)).fontWeight(.semibold).foregroundStyle(p.text)
+                Text(target.snippet).foregroundStyle(p.text2).lineLimit(1)
             }
+            .font(.footnote)
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
-            Button { replying = nil } label: {
-                Image(systemName: "xmark.circle.fill").foregroundStyle(p.text2).frame(width: 32, height: 32)
-            }
-            .accessibilityLabel(Strings.replyCancel)
-            .accessibilityIdentifier("reply-cancel")
+            Button { replying = nil } label: { HandeLineIcon(.close, size: 18) }
+                .buttonStyle(HandeToolStyle(color: p.text2))
+                .accessibilityLabel(Strings.replyCancel)
+                .accessibilityIdentifier("reply-cancel")
         }
         .padding(.leading, 14)
         .accessibilityIdentifier("reply-banner")
@@ -558,12 +599,12 @@ struct RoomView: View {
         followLatest = false
         tracking.lastDrag = Date()
         // 사진 묶음 안의 사진이면 묶음 말풍선(lead 행)으로 — 그 사진의 행은 그려지지 않는다.
-        withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(albums.rowID(seq), anchor: .center) }
+        withAnimation(ease) { proxy.scrollTo(albums.rowID(seq), anchor: .center) }
     }
 
-    /// 첨부 메뉴 + 둥근 입력칸 + 보내기 한 줄.
+    /// 첨부 메뉴 + 둥근 입력칸 + 보내기 한 줄. 글이 길어져 입력칸이 자라면 두 단추는 아래에 남는다.
     private var composerRow: some View {
-        HStack(spacing: 10) {
+        HStack(alignment: .bottom, spacing: 8) {
             // `PhotosPicker` 를 Menu 항목으로 두면 iOS 가 선택 창을 띄우지 않는다(build 13 실기기: 파일은 뜨고 사진은 안 뜸).
             // 메뉴는 플래그만 올리고, 선택 창은 뷰에 붙인 `.photosPicker(isPresented:)` 수정자가 띄운다.
             Menu {
@@ -574,12 +615,11 @@ struct RoomView: View {
                 Button { openPhotos() } label: { Label(Strings.attachPhoto, systemImage: "photo") }
                 Button { showFileImporter = true } label: { Label(Strings.attachFile, systemImage: "doc") }
             } label: {
-                Image(systemName: "plus").font(.title3.weight(.semibold)).foregroundStyle(p.text2)
-                    .frame(width: 44, height: 44)
+                HandeLineIcon(.attach, size: 22).modifier(HandeToolFace(color: p.text2, side: 46))
             }
                 .accessibilityLabel(Strings.attachMenu)
                 .disabled(!isReady || attachBusy)
-            // #405 P2 → 디자인 1차 1c: 둥근 입력칸(면 + 선, 반경 23) + 44pt 원형 전송 버튼(불색 — 낮불에서도 주황). 「메시지 입력」.
+            // #405 P2 → 디자인 1차 1c: 둥근 입력칸(면 + 선, 반경 23) + 원형 전송 버튼(불색 — 낮불에서도 주황). 「메시지 입력」. 세 칸 모두 높이 46.
             // 하드웨어 Return 을 입력칸이 스스로 처리하는 UITextView(Return = 보내기 · Shift+Return = 커서 자리 줄바꿈, 커서 유지).
             // SwiftUI TextField 는 하드웨어 Return 에 커서를 놓았다(오너 실기기 70·73·75) — ComposerTextView.swift 머리말.
             ComposerTextView(text: $draft, isFocused: $composerFocused, textColor: UIColor(p.text),
@@ -588,7 +628,7 @@ struct RoomView: View {
                              onKeyNote: { model.noteKey($0) })
                 .overlay(alignment: .topLeading) {
                     if draft.isEmpty {
-                        Text(Strings.composerPlaceholder).foregroundStyle(p.text2)
+                        Text(Strings.composerPlaceholder).font(.callout).foregroundStyle(p.text2)
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
                     }
@@ -610,36 +650,44 @@ struct RoomView: View {
                     previousDraft = new
                     // 하드웨어 Enter 전송·Shift+Enter 줄바꿈은 입력칸(ComposerTextView)이 키로 직접 처리한다 — 글 변화로 판정하지 않는다.
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 18)
                 .padding(.vertical, 11)
+                .frame(minHeight: 46)
                 .foregroundStyle(p.text)
                 .background(RoundedRectangle(cornerRadius: 23).fill(p.surface))
-                .overlay(RoundedRectangle(cornerRadius: 23).stroke(composerFocused ? p.focus : p.lineStrong, lineWidth: composerFocused ? 2 : p.lineWidth))
-            Button {
-                sendText(draft)
-            } label: {
-                let face = p.buttonFace(.send, pressed: false, enabled: canSend)
-                Image(systemName: "arrow.up").font(.body.weight(.bold)).foregroundStyle(face.text)
-                    .frame(width: 44, height: 44)
-                    .background(Circle().fill(face.fill))
-                    .overlay(Circle().stroke(face.stroke, style: face.strokeStyle))
-            }
-            .accessibilityLabel(Strings.sendButton)
-            .disabled(!canSend)
+                .overlay(RoundedRectangle(cornerRadius: 23)
+                    .strokeBorder(composerFocused ? p.focus : p.lineStrong, lineWidth: composerFocused ? 2 : p.lineWidth))
+            Button { sendText(draft) } label: { HandeLineIcon(.send, size: 22) }
+                .buttonStyle(SendButtonStyle())
+                .accessibilityLabel(Strings.sendButton)
+                .disabled(!canSend)
         }
     }
 
-    /// 타임라인 한 행(날짜 구분선 + 말풍선). lazy 본문과 꼬리가 같은 행을 쓴다.
+    /// 줄 사이.
+    private static let rowGap: CGFloat = 14
+    /// 이어 쓴 글이 앞 글에 붙는 사이.
+    private static let followGap: CGFloat = 5
+
+    /// 타임라인 한 행(날짜 구분선 + 말풍선)과 그 위의 여백. lazy 본문과 꼬리가 같은 행을 쓴다.
     @ViewBuilder private func row(_ item: AppModel.TimelineItem, _ proxy: ScrollViewProxy) -> some View {
-        if let day = stamps[item.id]?.dayStart {
-            DayDivider(text: Strings.dayLabel(day))
+        let follows = followUps.contains(item.id)
+        VStack(alignment: .leading, spacing: Self.rowGap) {
+            if let day = stamps[item.id]?.dayStart { DayDivider(text: Strings.dayLabel(day)) }
+            messageRow(item, follows: follows, proxy)
         }
+        .padding(.top, follows ? Self.followGap : Self.rowGap)
+        .id(item.id)
+    }
+
+    @ViewBuilder private func messageRow(_ item: AppModel.TimelineItem, follows: Bool, _ proxy: ScrollViewProxy) -> some View {
         // 사진 묶음이면 시각은 묶음의 마지막 사진 기준(같은 기기 · 같은 분 묶음의 마지막 행에만 — TimelineStamps).
         let album = albumItems[item.id] ?? []
         let timeItem = album.last ?? item
         MessageRow(item: item, mine: item.record.isMine(device: model.deviceId),   // 같은 사람의 다른 기기도 내 글(오른쪽)
-                   time: stamps[timeItem.id]?.showTime == true ? timeItem.record.receivedAt : nil,
-                   roster: model.agentRoster, names: model.personNames, approval: approvalStates[item.id], canAnswer: isReady,
+                   time: stamps[timeItem.id]?.showTime == true ? timeItem.record.receivedAt : nil, follows: follows,
+                   roster: model.agentRoster, names: model.personNames, callable: callable,
+                   approval: approvalStates[item.id], canAnswer: isReady,
                    decide: { number, allow in answerApproval(number, allow: allow) },
                    choiceCard: choiceCards[item.id], choiceSending: choiceSending.contains(item.id),
                    choiceSelected: choiceSelection(item.id),
@@ -671,7 +719,6 @@ struct RoomView: View {
                         .accessibilityHidden(true)
                 }
             }
-            .id(item.id)
     }
 
     /// 리디자인 4차 1a(#954 ⑥) 활동 줄: status 줄(오래된 것부터) 다음 입력 중(#562 — 내 기기 · 같은 사람의 둘째 기기는 뺀다).
@@ -679,11 +726,6 @@ struct RoomView: View {
     private var activityLines: [ActivityLine] {
         ActivityLine.rows(statuses: model.agentStatuses[room] ?? [], typing: model.typing[room] ?? [],
                           myDevice: model.deviceId, agentActors: model.agentRoster.actors)
-    }
-
-    /// 작성창 뒤: 대화와 같은 바탕. 낮불만 위에 선 하나.
-    private var composerBackground: some View {
-        p.bg.overlay(alignment: .top) { Rectangle().fill(p.paneEdge).frame(height: p.lineWidth) }
     }
 
     /// #1029: 지난 보고서 접힘 경계를 정한다(Core `ReportFold.foldBelow` — 불러온 보고서 중 뒤에서 3번째). 진입 때와, 경계가 없을 때의
@@ -734,6 +776,25 @@ struct RoomView: View {
             items = layout.albums.mapValues { album in album.seqs.compactMap { byID[$0] } }
         }
         if items != albumItems { albumItems = items }
+        let follow = findFollowUps()
+        if follow != followUps { followUps = follow }
+    }
+
+    /// 앞 글에 이어 쓴 글을 고른다. 카드로 그리는 글(보고서 · 질문 · 허락)과 보내지 못한 글에서는 끊긴다(웹 `timelineRows`).
+    private func findFollowUps() -> Set<Int64> {
+        let agents = model.agentRoster, names = model.personNames, me = model.deviceId
+        let records = messages.map(\.record)
+        var cards = Set(approvalStates.keys)
+        cards.formUnion(choiceCards.filter { $0.value.state != .closed }.keys)
+        cards.formUnion(dockTurns.map(\.turn.seq))
+        cards.formUnion(records.filter {
+            ReportFold.isReportCard($0, roster: agents, myDevice: me)
+                || (agents.isAgent($0) && $0.kind == .text && AgentApproval.resolution(in: $0.body) != nil)
+        }.map(\.seq))
+        let failed = messages.filter { if case .failed? = $0.outgoing { return true } else { return false } }.map(\.id)
+        return MessageRuns.followUps(records, cards: cards, failed: Set(failed), calendar: .current,
+                                     mine: { $0.isMine(device: me) },
+                                     sender: { MessageRow.speakerName($0, roster: agents, names: names) })
     }
 
     /// 그려지는 행의 id(묶음의 lead 가 아닌 사진은 빠진다) — 키 이동·바닥 추종 판정·접근성 창.
@@ -744,9 +805,6 @@ struct RoomView: View {
 
     /// 꺼진 자리에는 「내 차례」가 없다(목록 「답변 필요」와 같다) — 도크·직접 답변 카드가 쓴다.
     private var dockTurns: [AgentChoices.OpenTurn] { haltedReason == nil ? openTurns : [] }
-
-    /// 열린 차례 가운데 첫째(가장 오래된 것) — 보고서 접힘 기본값 등 하나만 보는 곳.
-    private var openTurn: AgentChoices.Turn? { openTurns.first?.turn }
 
     /// #1039(§10.6): 카드가 화면 밖인 열린 차례 → 도크 줄(오래된 것 먼저). §10 질문은 `Q<seq>`, 7일 넘으면 「오래됨」.
     private var dockRows: [TurnDockRow] {
@@ -801,7 +859,7 @@ struct RoomView: View {
     private func jumpToTurn(_ seq: Int64, _ proxy: ScrollViewProxy) {
         followLatest = false
         tracking.lastDrag = Date()
-        withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(seq, anchor: .bottom) }
+        withAnimation(ease) { proxy.scrollTo(seq, anchor: .bottom) }
     }
 
     /// 「답 쓰기」(4차 1b): 질문을 `> 질문` 한 줄로 작성창 맨 앞에 인용하고(이미 있으면 그대로) 커서를 넣는다.
@@ -962,7 +1020,7 @@ struct RoomView: View {
     /// #497: 같은 런루프의 요청(내용 증가·표지 실측·첨부 로딩·새 글)은 **하나**로 합친다 — 하나라도 즉시면 즉시. 애니메이션 스크롤 뒤에는
     /// 그동안 미룬 보정을 한 번 다시 잰다(애니메이션 중 즉시 보정이 끼어들어 위아래로 흔들렸다).
     private func scrollToLatest(_ proxy: ScrollViewProxy, animated: Bool) {
-        // 목표는 높이 1pt 의 최하단 표지— 높이 0 인 뷰는 scrollTo 가 끝까지 가지 않는다.
+        // 목표는 맨 아래 여백을 겸하는 최하단 표지 — 높이 0 인 뷰는 scrollTo 가 끝까지 가지 않는다.
         guard !messages.isEmpty, tracking.request(animated: animated) else { return }
         let last = Self.bottomSentinelID
         let animation: TimeInterval = 0.2
@@ -972,7 +1030,7 @@ struct RoomView: View {
             model.noteScroll("\(room) scrollTo animated=\(animated) sentinel=\(Self.pt(tracking.sentinelBottom)) content=\(Self.pt(contentHeight)) viewport=\(Self.pt(viewportHeight))")
             if animated {
                 tracking.animatingUntil = Date().addingTimeInterval(animation + 0.05)
-                withAnimation(.easeOut(duration: animation)) { proxy.scrollTo(last, anchor: .bottom) }
+                withAnimation(ease) { proxy.scrollTo(last, anchor: .bottom) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + animation + 0.1) {
                     if !Self.anchored, ScrollFollow.needsBottomCorrection(sentinelBottom: tracking.sentinelBottom, viewportHeight: viewportHeight,
                                                                           following: followLatest) {
@@ -1263,7 +1321,7 @@ struct RoomView: View {
         selectingByKey = true
         followLatest = false
         tracking.lastDrag = Date()
-        withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id, anchor: .center) }
+        withAnimation(ease) { proxy.scrollTo(id, anchor: .center) }
     }
 
     /// 대화 읽기 ↑/↓. ↑/↓ 는 설정 「↑/↓ 키 이동」에 따라 보이는 칸의 비율만큼(`scrollByPixels`) 또는 말풍선 하나씩
@@ -1277,7 +1335,7 @@ struct RoomView: View {
             followLatest = false
             // 손가락 끌기와 같게 취급한다: 바닥 근처에서 ↑ 해도 `refollowIfSettledAtBottom`(sinceDrag 기준)이 바로 따라가기를 되돌리지 않게.
             tracking.lastDrag = Date()
-            withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id, anchor: .center) }
+            withAnimation(ease) { proxy.scrollTo(id, anchor: .center) }
         case .latest?:
             keyCursor = nil
             followLatest = true
@@ -1404,384 +1462,19 @@ struct RoomView: View {
     }
 }
 
-struct MessageRow: View {
-    let item: AppModel.TimelineItem
-    let mine: Bool
-    /// #405 시간 표시: 묶음의 마지막 행만 시각을 받는다(nil = 숨김).
-    var time: Date? = nil
-    /// #405 P1: 에이전트 글이면 카드·승인 카드로 그린다.
-    var roster = AgentRoster(actors: [])
-    /// #1077: 이름줄·카드의 보낸이 이름 규칙(`AppModel.personNames` — 사람은 릴레이 닉네임 → 기본 표 → actor). 닉네임 표가 바뀌면 이 값이
-    /// 달라져 행이 다시 그려진다.
-    var names: PersonNames = .builtIn
-    var approval: AgentApproval.State? = nil
-    var canAnswer = true
-    var decide: (Int, Bool) -> Void = { _, _ in }
-    /// agent-choices-v1(#620 · 복수 #624): 이 에이전트 글의 선택지 카드(nil = 선택지 없음) · 보내는 중 · 「보내기」(고른 번호, 오름차순).
-    var choiceCard: AgentChoices.Card? = nil
-    var choiceSending = false
-    /// 카드의 체크(대화방이 글 seq 별로 들고 있다 — §3.1 단축키와 공유).
-    var choiceSelected: Binding<Set<Int>> = .constant([])
-    var choose: ([Int]) -> Void = { _ in }
-    /// #398: 첨부 본체를 읽어 행 높이가 바뀐 뒤 한 번.
-    var onAttachmentLoaded: () -> Void = {}
-    /// #690 계약 v2: 링크·카드 대상을 정하는 사이트 목록(`AppModel.previewSites` — 받기 전·실패면 내장 폴백). 바뀌면 이 행이 다시 그려진다.
-    var previewSites: PreviewSites = .fallback
-    /// #683 2단계: 링크 미리보기 카드를 받아 온다(방 화면이 `AppModel.linkPreviewCard` — 같은 릴레이 인증·앱 메모리 캐시). nil = 카드 없음.
-    var loadLinkPreview: (URL) async -> LinkPreviewStore.Card? = { _ in nil }
-    /// 보내는 글이 실패했을 때 「다시 보내기」.
-    var retry: () -> Void = {}
-    /// 아직 나가지 않은 글(연결되면 보냅니다·보내지 못함)의 「삭제」 — 다시 보내지 않고 버린다.
-    var discard: () -> Void = {}
-    /// 꾹 누르기 메뉴 「선택해서 복사」 — 방 화면이 창을 띄운다.
-    var selectText: (String) -> Void = { _ in }
-    /// 꾹 누르기 메뉴 「답장」 — nil 이면 항목 없음(보낼 수 없는 방).
-    var reply: (() -> Void)? = nil
-    /// 인용 상자를 누르면 그 seq 글로(방 화면이 스크롤).
-    var openReplyTarget: (Int64) -> Void = { _ in }
-    /// #954: 보고서 카드 접힘(방이 글 seq 별로 들고 있다) · 카드 「복사」 뒤 방의 「복사했습니다」.
-    var reportCollapsed: Binding<Bool> = .constant(false)
-    var copied: () -> Void = {}
-    /// 리디자인 4차 1b(#954 ④): answered·dismissed 카드의 답(또는 「답변 안 함」)을 이 기기가 아닌 곳(내 다른 기기)에서 보냈다 — 접힌 줄 「다른 기기에서 보냄」.
-    var choiceElsewhere = false
-    /// 이 글이 방의 열린 직접 답변 차례면 그 질문(한 줄) — 직접 답변 카드 + 본문의 「직접 답변」 줄 숨김. nil = 없음.
-    var askTurn: String? = nil
-    /// 「답 쓰기」: 방 화면이 질문을 작성창 맨 앞에 인용하고 커서를 넣는다.
-    var writeAnswer: (String) -> Void = { _ in }
-    /// #1009(규격 §9.2) [답변 안 함]: 방 화면이 `답변 안 함` 한 줄을 카드 「보내기」와 같은 전송 경로로 보낸다(선택 카드 · 직접 답변 카드 공용).
-    var dismissQuestion: () -> Void = {}
-    /// 꺼진 자리(정지된 방) — 「내 차례」 카드의 「보내기」·「답변 안 함」을 잠근다(§3.1 단축키의 활성 조건과 같다).
-    var turnHalted = false
-    /// 이 글이 방의 열린 「내 차례」면 그 카드의 세로 자리 보고(입력창 위 도크 보이기). nil = 보고 안 함.
-    var turnSpan: ((TurnCardSpan?) -> Void)? = nil
-    /// #1039(§10.6): 이 글이 §10 질문의 열린 차례면 그 관리번호(질문 글 seq) — 카드 머리 `Q<seq>`. nil = 표시 없음.
-    var questionNumber: Int64? = nil
-    /// 사진 묶음(오너 요청 2026-12-14, Core `PhotoAlbums`): 이 행이 묶음의 첫 사진이면 묶음 전체(2장 이상, 타임라인 순서) — 말풍선 하나에 미리보기.
-    var album: [AppModel.TimelineItem] = []
+/// 둥근 보내기 단추. 글이 비었거나 보낼 수 없으면 점선 테두리만 남는다.
+private struct SendButtonStyle: ButtonStyle {
     @Environment(\.hande) private var p
-    /// #647(오너 요청 2026-11-01): 사진 말풍선 옆 공유 아이콘의 공유 파일 — 말풍선(AttachmentBubble)이 준비되면 알려 준다.
-    @State private var photoShareURL: URL?
-    /// #683 2단계: 이 행에서 받아 온 미리보기 카드와 그 대상 링크(캐시에 이미 있으면 `shownPreview` 가 첫 프레임부터 그린다).
-    /// #690: 사이트 목록이 도착하면 대상이 바뀔 수 있어 링크와 함께 둔다(다른 링크의 카드를 그리지 않게).
-    @State private var linkPreview: LoadedLinkPreview?
-    private var message: MessageRecord { item.record }
-    /// 받은(저장된) 첨부 말풍선 — 보내는 중인 첨부는 한 줄 글이라 종전 여백.
-    private var isMedia: Bool { message.kind.isFile && item.outgoing == nil }
-    /// 사진 말풍선(내용 힌트가 image/*) — 「저장·공유」 줄 대신 말풍선 바깥 옆에 공유 아이콘. 자리는 첫 프레임부터 둔다.
-    /// 묶음은 옆 공유 아이콘을 두지 않는다(어느 사진인지 모호하다) — 전체 보기 창 · 전체 화면 보기에서 한 장씩 공유한다.
-    private var isPhotoRow: Bool { isMedia && !isAlbum && AttachmentBubble.sharesBeside(message) }
-    /// 이 행이 사진 묶음 말풍선을 그린다.
-    private var isAlbum: Bool { isMedia && album.count > 1 }
-    /// 사진 말풍선의 테두리 두께(pt).
-    static let mediaInset: CGFloat = 3
+    @Environment(\.isEnabled) private var enabled
 
-    var body: some View {
-        rowBody.modifier(SwipeToReply(reply: swipeReply))
-    }
-
-    @ViewBuilder private var rowBody: some View {
-        if isAgentRow {
-            agentRow
-        } else if isFleetReport {
-            // #998: 플릿 알림 보고서는 에이전트 보고서처럼 행 전체 폭 — 시각은 카드 머리로(옆 시각 · 반대쪽 여백 없음).
-            bubbleColumn(fleetReport: true)
-        } else {
-            bubbleRow
-        }
-    }
-
-    private var isAgentRow: Bool { !mine && message.kind == .text && roster.isAgent(message) }
-
-    /// 「내 차례」 카드(선택지 · 직접 답변)의 활성 — 방이 준비됐고, 보내는 중(「보내기」·「답변 안 함」)이 아니고, 꺼진 자리가 아니다.
-    /// 「보내기」와 「답변 안 함」은 이 값 하나로 같이 잠긴다(#1009, 규격 §9.2).
-    private var turnEnabled: Bool { canAnswer && !choiceSending && !turnHalted }
-
-    /// 플릿 알림 보고서(#998, ALERT-REFS-V1 §3 — 웹 `ui.js` `fleetReport`): 플릿 알림 봇 글 중 노드 알림(`[노드] #번호` 머리)은 길이와 상관없이,
-    /// 릴레이가 만든 글은 긴 것(다이제스트)만 보고서 카드. 회신 확인 · 재통지와 다른 서비스 봇(카드 · 번개장터 · 인스타)은 말풍선 그대로.
-    /// #1029: 이 판정과 `agentRow` 의 보고서 갈래를 바꾸면 Core `ReportFold.isReportCard`(지난 보고서 기본 접힘)도 같이 바꾼다.
-    private var isFleetReport: Bool {
-        message.kind == .text && message.senderActor == AlertRefs.fleetActor
-            && (AlertRefs.isNodeAlert(message.body) || AgentMarkdown.isReport(message.body))
-    }
-
-    /// 밀어서 답장(오너 2026-11-09): 꾹 누르기 「답장」이 있는 말풍선·에이전트 카드만. 승인 카드·처리 결과 한 줄은 메뉴가 없어 제외.
-    /// 옆으로 미는 블록(코드·표)이 든 카드도 붙인다 — 그 블록 위에서 시작한 끌기만 블록 스크롤 몫으로 둔다(#737, `SwipeToReply`).
-    private var swipeReply: (() -> Void)? {
-        guard let reply, MessageCopy.text(of: message) != nil else { return nil }
-        if isAgentRow {
-            guard AgentApproval.request(in: message.body) == nil, AgentApproval.resolution(in: message.body) == nil else { return nil }
-        }
-        return reply
-    }
-
-    @ViewBuilder private var agentRow: some View {
-        // #1077 v1.1: 주인이 정한 봇 이름(주인 표에 있는 봇만) → 노드 닉네임 — 말풍선 이름줄과 같은 `PersonNames`.
-        let name = names.participant(device: message.senderDevice)
-        if let request = AgentApproval.request(in: message.body) {
-            ApprovalCard(name: name, request: request, state: approval ?? .closed, enabled: canAnswer, time: time) { allow in
-                decide(request.number, allow)
-            }
-            // 열린 허락 요청도 「내 차례」다 — 카드가 화면 밖이면 도크가 부른다(차례가 아닌 카드의 보고는 `turnCardMoved` 가 버린다).
-            .reportTurnCardSpan(turnSpan)
-        } else if AgentApproval.resolution(in: message.body) != nil {
-            // 처리 결과(「승인 #1: 허용했습니다.」)는 카드 대신 한 줄 — 위 승인 카드가 이미 결과를 보여 준다.
-            HStack(spacing: 6) {
-                SeatDot(agent: true, size: 6)
-                Text(message.body).font(.caption).foregroundStyle(p.text2)
-                if let time { Text("· \(Strings.messageTime(time))").font(.caption2).foregroundStyle(p.text2) }
-            }
-            .frame(maxWidth: .infinity, alignment: .center)
-        } else {
-            // #834: 복사·답장 글에는 스킬 줄(칩)을 넣지 않는다.
-            let copyText = MessageCopy.text(of: message).map { AgentSkills.split($0).body }
-            let split = AgentSkills.split(message.body)
-            VStack(alignment: .leading, spacing: 6) {
-                if AgentMarkdown.isReport(split.body) {
-                    // #954: 긴 답(제목·표·코드 또는 12줄 초과) = 보고서 카드 — 시각은 머리로. 에이전트 글에만(사람·서비스 봇은 이 행에 오지 않는다).
-                    AgentReportCard(name: name, text: split.body, skills: split.skills, time: time,
-                                    collapsed: reportCollapsed, copyText: copyText, copied: copied, hideAsk: askTurn != nil)
-                        .messageCopyMenu(copyText, select: selectText, reply: reply)
-                } else {
-                    // #954 ④: 직접 답변 카드가 열려 있으면 본문의 「직접 답변」 줄은 카드로 옮긴다(복사 글은 그대로).
-                    AgentMessageCard(name: name, text: message.body, time: time, hideAsk: askTurn != nil)
-                        .messageCopyMenu(copyText, select: selectText, reply: reply)
-                }
-                // 선택지(open = 「내 차례」 카드, answered · dismissed = 한 줄). closed 는 말풍선만.
-                if let card = choiceCard, card.state != .closed {
-                    AgentChoicesCard(choices: card.choices, state: card.state, enabled: turnEnabled,
-                                     selected: choiceSelected, send: choose,
-                                     sending: choiceSending, asker: name, service: false, elsewhere: choiceElsewhere,
-                                     dismiss: dismissQuestion, number: questionNumber)
-                        .reportTurnCardSpan(card.state == .open ? turnSpan : nil)
-                } else if let question = askTurn {
-                    // 리디자인 4차 1b(#954 ④): 선택 카드가 없는 가장 최근 질문 글(에이전트)의 「직접 답변」 → 「내 차례」 카드(답 쓰기 · 답변 안 함).
-                    AgentAskCard(question: question, asker: name, enabled: turnEnabled, dismiss: dismissQuestion,
-                                 write: { writeAnswer(question) }, number: questionNumber)
-                        .reportTurnCardSpan(turnSpan)
-                }
-            }
-        }
-    }
-
-    /// 보내는 글의 상태(말풍선 아래): 보내는 중 · 연결되면 보냅니다 + 삭제 · 보내지 못함 + 다시 보내기 + 삭제.
-    @ViewBuilder private var outgoingStatus: some View {
-        switch item.outgoing {
-        case .sending?:
-            Text(Strings.outgoingSending).font(.caption2).foregroundStyle(p.text2)
-        case .queued?:
-            HStack(spacing: 4) {
-                Label(Strings.outgoingQueued, systemImage: "clock").foregroundStyle(p.text2)
-                Text("·").foregroundStyle(p.text2)
-                Button(Strings.outgoingDiscard, action: discard).buttonStyle(.borderless).font(.caption2.weight(.semibold)).foregroundStyle(p.text2)
-                    .accessibilityIdentifier("outgoing-discard")
-            }
-            .font(.caption2)
-        case .failed(let reason)?:
-            // 주의/실패 = 위험 글자색 + 글자(디자인 2차 2d: 「보내지 못함 · 다시 보내기」, 링크 600) — 색만이 아니라 글자로 남긴다.
-            HStack(spacing: 4) {
-                Text("\(Strings.outgoingFailed) ·").foregroundStyle(p.warnText)
-                Button(Strings.outgoingRetry, action: retry).buttonStyle(.borderless).font(.caption2.weight(.semibold)).foregroundStyle(p.warnText)
-                    .accessibilityIdentifier("outgoing-retry")
-                Text("·").foregroundStyle(p.warnText)
-                Button(Strings.outgoingDiscard, action: discard).buttonStyle(.borderless).font(.caption2.weight(.semibold)).foregroundStyle(p.warnText)
-                    .accessibilityIdentifier("outgoing-discard")
-            }
-            .font(.caption2.weight(.semibold))
-            .accessibilityHint(reason)
-        case nil:
-            EmptyView()
-        }
-    }
-
-    @ViewBuilder private var timeLabel: some View {
-        if let time {
-            Text(Strings.messageTime(time)).font(.caption2).foregroundStyle(p.text2).fixedSize()
-        }
-    }
-
-    private var failed: Bool {
-        if case .failed? = item.outgoing { return true }
-        return false
-    }
-    /// 아직 저장소에 없는 글(보내는 중 · 연결되면 보냅니다).
-    private var waiting: Bool { item.outgoing != nil && !failed }
-    /// 이 기기에서 열 수 없는 글.
-    private var unreadable: Bool { message.kind == .undecryptable }
-    /// 보내는 중인 첨부(저장소에 아직 없음) — 200×150 자리 그림 말풍선(여백 0).
-    private var isPendingAttachment: Bool { message.kind.isFile && item.outgoing != nil }
-
-    /// 말풍선 색 짝: 내 글 `me` · 남의 글 `you`. 아직 못 간 글과 못 여는 글은 면을 비우고 선으로 말한다(투명도로 흐리지 않는다):
-    /// 보내는 중 · 연결되면 보냅니다 = 실선, 보내지 못함 = 위험 점선, 이 기기에서 열 수 없는 글 = 점선 + 꺼진 글자.
-    private var bubbleFill: Color {
-        if isPendingAttachment || waiting || failed || unreadable { return .clear }
-        return mine ? p.me : p.you
-    }
-    private var bubbleText: Color {
-        if waiting || failed { return p.text }
-        if unreadable { return p.disabledFg }
-        return mine ? p.onMe : p.onYou
-    }
-    private var bubbleStroke: Color {
-        if failed { return p.warn }
-        if waiting || unreadable { return p.lineStrong }
-        return mine ? p.meLine : p.youLine
-    }
-    private var bubbleStrokeWidth: CGFloat { failed ? p.cardLineWidth : p.lineWidth }
-    private var bubbleDash: [CGFloat] { failed || unreadable ? [5, 4] : [] }
-    private var contentInset: CGFloat { isMedia ? Self.mediaInset : (isPendingAttachment ? 0 : 14) }
-    private var contentInsetV: CGFloat { isMedia ? Self.mediaInset : (isPendingAttachment ? 0 : 11) }
-
-    private var bubbleRow: some View {
-        HStack(alignment: .bottom, spacing: 6) {
-            // 사진 행은 공유 아이콘 자리(44pt)가 반대쪽 여백 몫을 한다 — 좁은 화면에서 사진이 종전보다 더 줄지 않게.
-            if mine { Spacer(minLength: isPhotoRow ? 0 : 40); timeLabel }
-            if isPhotoRow {
-                PhotoShareRow(mine: mine, shareURL: photoShareURL) { bubbleColumn() }
-            } else {
-                bubbleColumn()
-            }
-            if !mine { timeLabel; Spacer(minLength: isPhotoRow ? 0 : 40) }
-        }
-    }
-
-    /// 말풍선 한 칸(보낸이 · 말풍선 · 미리보기 카드 · 선택 카드 · 전송 상태). `fleetReport` = 말풍선 자리에 플릿 알림 보고서 카드(#998).
-    private func bubbleColumn(fleetReport: Bool = false) -> some View {
-        VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
-            if !mine {
-                // #405 P2: 기기 ID 대신 이름 · 기기 종류(오너 · PC). 앞에 사람 점 ●.
-                HStack(spacing: 5) {
-                    SeatDot(size: 7)
-                    Text(Strings.senderLabel(device: message.senderDevice, names: names)).font(.caption).foregroundStyle(p.text2)
-                }
-                .padding(.leading, 4)
-            }
-            if fleetReport {
-                fleetReportCard
-                    .task(id: previewTarget) { await loadPreview() }
-            } else {
-                content
-                    // 첨부(사진·파일)는 베젤을 최소화(오너 요청 2026-10-27) — 사진이 말풍선을 거의 채우고, 글 줄은 AttachmentBubble 이 자체 여백을 준다.
-                    .padding(.horizontal, contentInset)
-                    .padding(.vertical, contentInsetV)
-                    .background(bubbleFill)
-                    .foregroundStyle(bubbleText)
-                    .clipShape(BubbleShape(mine: mine))
-                    .overlay(BubbleShape(mine: mine).stroke(bubbleStroke, style: StrokeStyle(lineWidth: bubbleStrokeWidth, dash: bubbleDash)))
-                    .contentShape(.contextMenuPreview, BubbleShape(mine: mine))
-                    .messageCopyMenu(MessageCopy.text(of: message), select: selectText, reply: reply)
-                    // #683 2단계: 말풍선이 보일 때 미리보기를 묻는다(lazy). 대상이 없으면 바로 끝난다.
-                    .task(id: previewTarget) { await loadPreview() }
-            }
-            // 접힌 플릿 알림 보고서는 미리보기 카드도 숨긴다(웹 `.fleet-report.collapsed .link-preview`).
-            if let target = previewTarget, let card = shownPreview, !(fleetReport && reportCollapsed.wrappedValue) {
-                LinkPreviewCard(url: target, card: card)
-            }
-            // §6.1(#713): 서비스 봇 글(플릿 알림 ok/hold)의 명시 블록 카드. `choiceCard` 는 에이전트·서비스 봇 글에만 계산되고
-            // 에이전트 글은 `agentRow` 가 그리므로, 여기 오는 카드는 서비스 봇 몫이다(#713 은 계산만 넓히고 이 행에 그리지 않았다).
-            // 4차 1b(#954 ④): 서비스 봇 카드는 「알림 확인 · 」 머리 + 중립 선. 직접 답변 줄도 같은 「내 차례」 카드(본문 글은 평문 그대로).
-            if !mine, let card = choiceCard, card.state != .closed {
-                AgentChoicesCard(choices: card.choices, state: card.state, enabled: turnEnabled,
-                                 selected: choiceSelected, send: choose,
-                                 sending: choiceSending, asker: names.participant(device: message.senderDevice), service: true,
-                                 elsewhere: choiceElsewhere, dismiss: dismissQuestion, number: questionNumber)
-                    .reportTurnCardSpan(card.state == .open ? turnSpan : nil)
-            } else if !mine, let question = askTurn {
-                AgentAskCard(question: question, asker: names.participant(device: message.senderDevice), service: true,
-                             enabled: turnEnabled, dismiss: dismissQuestion, write: { writeAnswer(question) }, number: questionNumber)
-                    .reportTurnCardSpan(turnSpan)
-            }
-            outgoingStatus
-        }
-    }
-
-    /// 플릿 알림 보고서 카드(#998): 에이전트 보고서와 같은 머리(「보고서 · 시각」 + 접기 · 복사 · 공유). 본문은 서비스 봇 말풍선과 같은 평문
-    /// (허용 링크 · `#번호` 이동, `content` 의 서비스 봇 가지와 같은 글) — 마크다운으로 풀지 않는다.
-    /// 「복사」·「공유」(머리 버튼과 꾹 누르기 메뉴)는 끝의 ok/hold 선택지 블록을 뗀 글(`AlertRefs.shareText`) — 그 답은 플릿 알림 방에서만
-    /// 뜻이 있다. 선택 카드 자체는 지금처럼 카드 아래(`bubbleColumn`)에 그린다.
-    private var fleetReportCard: some View {
-        let shareText = AlertRefs.shareText(message.body)
-        return AgentReportCard(name: names.participant(device: message.senderDevice), text: shareText, time: time,
-                               collapsed: reportCollapsed, copyText: shareText, copied: copied,
-                               plain: ServiceLinks.attributed(message.body, hosts: ServiceLinks.serviceHosts(previewSites),
-                                                              open: previewSites.isOpen, alertRefs: true))
-            .messageCopyMenu(shareText, select: selectText, reply: reply)
-    }
-
-    /// 미리보기 대상(#690 계약 v2): 저장된 사람·서비스 봇 글 말풍선 링크 중 preview 사이트의 첫 링크(`ServiceLinks.previewTarget`,
-    /// 폴백 목록이면 v1 x status 규칙, #1162 open 모드면 평범한 호스트 이름의 첫 https 링크). 에이전트 글은 `agentRow`(링크 지움)로 가서
-    /// 여기 오지 않는다. 보내는 중·실패한 내 글은 저장된 뒤에.
-    private var previewTarget: URL? {
-        guard message.kind == .text, item.outgoing == nil else { return nil }
-        // 답장 글은 인용 머리(원문 요약)의 링크가 아니라 내 글의 링크로.
-        return ServiceLinks.previewTarget(in: ReplyQuote.visibleText(message.body), sites: previewSites)
-    }
-
-    /// 그릴 카드: 이 행이 지금 대상으로 받아 온 것, 없으면 캐시(행이 새로 만들어져도 첫 프레임부터 같은 높이 — 첨부 `AttachmentPreviewCache` 와 같은 이유).
-    private var shownPreview: LinkPreviewStore.Card? {
-        guard let target = previewTarget else { return nil }
-        if let loaded = linkPreview, loaded.url == target { return loaded.card }
-        return LinkPreviewStore.shared.cached(target)?.card
-    }
-
-    private func loadPreview() async {
-        guard let target = previewTarget, linkPreview?.url != target else { return }
-        if let hit = LinkPreviewStore.shared.cached(target) {
-            linkPreview = hit.card.map { LoadedLinkPreview(url: target, card: $0) }
-            return
-        }
-        let card = await loadLinkPreview(target)
-        guard !Task.isCancelled, let card else { return }
-        linkPreview = LoadedLinkPreview(url: target, card: card)
-        onAttachmentLoaded()   // 행 높이가 바뀌었다 — 맨 아래를 따라가는 중이면 다시 붙인다(첨부 로딩과 같은 경로)
-    }
-
-    @ViewBuilder private var content: some View {
-        switch message.kind {
-        case .attachment where item.outgoing != nil, .fileV2 where item.outgoing != nil:
-            // 아직 저장소에 없는 첨부(보내는 중): 디자인 2차 2d — 200×150 자리 그림 + 아래 「사진·파일 보내는 중」 + 진행선 3px(숫자·% 없음).
-            OutgoingAttachmentPlaceholder()
-        case .attachment, .fileV2:
-            // 분리 첨부(#499): attachment 칸은 설명자(키) — 말풍선이 blob 을 받아 열고, 설명자는 화면·공유에 쓰지 않는다.
-            if isAlbum {
-                PhotoAlbumBubble(items: album, onLoaded: onAttachmentLoaded)
-            } else {
-                AttachmentBubble(item: item, onLoaded: onAttachmentLoaded, onShareURL: { photoShareURL = $0 })
-            }
-        case .undecryptable:
-            Text(Strings.undecryptable)
-        default:
-            // 링크 색 = 말풍선 글자색(+ ServiceLinks 의 밑줄). 앱 tint(불색)를 그대로 쓰면 밤 테마 내 말풍선(밝은 면)에서 링크가 잘 안 보인다.
-            if Strings.serviceNames[message.senderActor] != nil {
-                // 서비스 봇(알림 전용): 허용 링크(인스타그램 + 사이트 목록 호스트, #1162 open 모드면 평범한 호스트 이름 아무거나)를 누를 수 있게.
-                Text(ServiceLinks.attributed(message.body, hosts: ServiceLinks.serviceHosts(previewSites), open: previewSites.isOpen,
-                                             alertRefs: message.senderActor == AlertRefs.fleetActor))
-                    .tint(bubbleText)
-            } else {
-                // 사람 말풍선: http·https 주소면 어떤 호스트든 링크(#1033). 에이전트 글은 agentRow 로 가서 여기 오지 않는다.
-                if let parsed = ReplyQuote.parse(message.body) {
-                    // 답장 글(2026-11-09): 인용 상자(원문 요약) + 내 글.
-                    VStack(alignment: .leading, spacing: 6) {
-                        ReplyQuoteBox(parsed: parsed, open: openReplyTarget)
-                        personText(parsed.text)
-                    }
-                } else {
-                    personText(message.body)
-                }
-            }
-        }
-    }
-
-    /// 사람 말풍선 글. 서식 글(에이전트 보고서를 전달·붙여넣은 글 등 — `AgentMarkdown.hasMarkdown`)은 에이전트 카드와 같은 블록 · 같은 링크
-    /// 규칙으로, 평범한 글은 한 덩어리 평문으로. 링크는 둘 다 http·https 주소면 어떤 호스트든(#1033 오너 2026-12-11 — #1162 open 모드의
-    /// 링크 규칙보다 넓어 open 이어도 그대로). 미리보기 카드는 `previewTarget`(사이트 목록 안, open 모드면 첫 링크) 그대로.
-    @ViewBuilder private func personText(_ text: String) -> some View {
-        if AgentMarkdown.hasMarkdown(text) {
-            MarkdownBlocksView(blocks: AgentMarkdown.parse(text))
-                .tint(bubbleText)
-        } else {
-            Text(ServiceLinks.anyAttributed(text))
-                .tint(bubbleText)
-        }
+    func makeBody(configuration: Configuration) -> some View {
+        let face = p.buttonFace(.send, pressed: configuration.isPressed, enabled: enabled)
+        configuration.label
+            .foregroundStyle(face.text)
+            .frame(width: 46, height: 46)
+            .background(Circle().fill(face.fill))
+            .overlay(Circle().strokeBorder(face.stroke, style: face.strokeStyle))
+            .contentShape(Circle())
     }
 }
 
@@ -1800,6 +1493,7 @@ struct MessageRow: View {
 struct SwipeToReply: ViewModifier {
     let reply: (() -> Void)?
     @Environment(\.hande) private var p
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private struct Live: Equatable {
         let start: CGPoint
@@ -1865,7 +1559,7 @@ struct SwipeToReply: ViewModifier {
 
     private func panEnded(_ t: CGSize, cancelled: Bool) {
         let fire = !cancelled && SwipeReply.shouldReply(dx: Double(t.width), dy: Double(t.height))
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { panTranslation = nil }
+        withAnimation(p.isDay || reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8)) { panTranslation = nil }
         if fire { reply?() }
     }
 
@@ -1892,8 +1586,7 @@ struct SwipeToReply: ViewModifier {
 
     private var icon: some View {
         let progress = min(1, Double(-offset) / SwipeReply.triggerDistance)
-        return Image(systemName: "arrowshape.turn.up.left.fill")
-            .font(.system(size: 14, weight: .semibold))
+        return HandeLineIcon(.reply, size: 18)
             .foregroundStyle(armed ? p.accentText : p.text2)
             .frame(width: 30, height: 30)
             .background(Circle().fill(p.surface2))
@@ -2042,26 +1735,42 @@ extension SwipeReplyTrace {
 }
 #endif
 
-/// 디자인 2차 2d: 보내는 중인 첨부의 자리 그림 — 200×150(말풍선 모양은 바깥 BubbleShape), 사진 자리와 같은 면,
-/// 아래에 「사진·파일 보내는 중」 13 + 진행선 3px. 진행률 값이 없으므로 선은 45% 토막이 오가는 부정형(reduce motion·낮불은 고정).
+/// 디자인 2차 2d: 아직 가지 못한 첨부의 자리 그림 — 200×150. 보내는 동안은 아래에 「사진·파일 보내는 중」과 진행선 3px(진행률 값이 없어 45% 토막이
+/// 오간다). 연결을 기다리거나 보내지 못했으면 그림만 남고 테두리가 말한다 — 무슨 일인지는 바로 아래 상태 줄에 있다.
 struct OutgoingAttachmentPlaceholder: View {
+    let state: AppModel.OutgoingState
+    /// 보내는 것이 사진인가(내용으로 정한 종류).
+    var photo = true
     @Environment(\.hande) private var p
     static let size = CGSize(width: 200, height: 150)
 
+    private var failed: Bool {
+        if case .failed = state { return true }
+        return false
+    }
+
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: AttachmentThumbnail.cornerRadius)
         ZStack(alignment: .bottom) {
-            p.surface2
-            VStack(alignment: .leading, spacing: 6) {
-                Text(Strings.outgoingAttachment).font(.system(size: 13)).foregroundStyle(p.text)
-                IndeterminateBar()
+            HandeLineIcon(photo ? .photo : .doc, size: 28)
+                .foregroundStyle(p.text2)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if state == .sending {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(Strings.outgoingAttachment).font(.footnote).foregroundStyle(p.text)
+                    IndeterminateBar()
+                }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(width: Self.size.width, height: Self.size.height)
+        .background(shape.fill(p.surface2))
+        .overlay(shape.strokeBorder(failed ? p.warn : p.lineStrong,
+                                    style: StrokeStyle(lineWidth: failed ? p.cardLineWidth : p.lineWidth, dash: failed ? [5, 4] : [])))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Strings.outgoingAttachment)
+        .accessibilityLabel(state == .sending ? Strings.outgoingAttachment : photo ? Strings.attachmentImage : Strings.attachmentName(nil, mime: ""))
     }
 }
 
@@ -2092,20 +1801,23 @@ struct IndeterminateBar: View {
     }
 }
 
-/// 첨부 말풍선: 본체는 보일 때 한 번 읽는다(#364 지연 로딩). 이미지는 미리보기(긴 변 ≤220pt), 그 밖은 종류·크기. 둘 다 저장·공유(ShareLink → 임시 파일).
+/// 첨부: 본체는 보일 때 한 번 읽는다(#364 지연 로딩). 사진은 상자 없이 사진 그대로, 그 밖은 말풍선 안의 파일 줄(PDF 는 첫 장 미리보기 카드).
 /// #497: 준비물(축소 비트맵 + 공유 파일)은 `AttachmentPreviewCache` 에 행마다 한 번 — 꼬리↔LazyVStack 경계를 넘어 뷰가 새로 만들어져도
 /// 첫 프레임부터 실제 높이다. body 는 디코드·파일 쓰기를 하지 않는다.
 /// #647 ①: 사진 자리는 **최종 크기**로 시작한다 — 설명자 w/h 힌트 또는 이 기기가 전에 잰 크기(`AttachmentSizeMemory`)를
-/// `AttachmentThumbnail.displaySize` 에 넣어 빈 자리와 썸네일이 같은 틀(`photoFrame`)을 쓴다. 사진 말풍선 안에는 「저장·공유」 줄이 없다(아래).
+/// `AttachmentThumbnail.displaySize` 에 넣어 빈 자리와 썸네일이 같은 틀(`photoFrame`)을 쓴다.
 /// 크기를 모르는 구 사진만 첫 디코드에서 한 번 바뀌고(4:3 → 실제), 그 크기를 기억해 다음 진입부터는 바뀌지 않는다.
-/// 사진의 저장·공유는 말풍선 안 줄이 아니라 바깥 옆 아이콘(`PhotoShareRow`, 오너 요청 2026-11-01) — 말풍선은 공유 파일을 `onShareURL` 로 알린다.
-/// 사진이 아닌 파일은 종전처럼 말풍선 안 「저장·공유」 줄.
+/// 사진의 저장·공유는 바깥 옆 아이콘(`PhotoShareRow`, 오너 요청 2026-11-01) — 공유 파일을 `onShareURL` 로 알린다.
+/// 사진이 아닌 파일은 파일 줄 오른쪽의 「저장·공유」(임시 파일을 `ShareLink` 로).
 struct AttachmentBubble: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.hande) private var p
     let item: AppModel.TimelineItem
+    /// 파일 줄과 PDF 카드가 놓일 말풍선의 면(사진은 쓰지 않는다).
+    let face: BubbleFace
     var onLoaded: () -> Void = {}
-    /// 사진 말풍선의 공유 파일(준비되면 URL, 아니면 nil) — 행이 말풍선 옆 공유 아이콘에 쓴다.
+    /// 사진의 공유 파일(준비되면 URL, 아니면 nil) — 행이 사진 옆 공유 아이콘에 쓴다.
     var onShareURL: (URL?) -> Void = { _ in }
     @State private var preview: AttachmentPreview?
     /// 사진 탭 → 전체 화면 보기(오너 요청 build 30). 확대용 원본은 누를 때 디코드한다. nil = 닫힘(닫으면 원본 비트맵도 놓는다).
@@ -2117,7 +1829,7 @@ struct AttachmentBubble: View {
     @State private var quickLookURL: URL?
     /// 본체를 끝내 읽지 못했다(재시도 소진) — 「불러오는 중」에 영원히 머물지 않게.
     @State private var unreadable = false
-    /// file-v2 「다시 시도」 — 바뀌면 `.task(id:)` 가 다시 돈다.
+    /// 「다시 불러오기」 — 바뀌면 `.task(id:)` 가 다시 돈다.
     @State private var reload = 0
     /// file-v2 설명자의 평문 크기(받기 전 「불러오는 중」 표시용).
     @State private var v2Size: Int?
@@ -2127,14 +1839,15 @@ struct AttachmentBubble: View {
     /// 저장소 읽기 재시도(앱·NSE 가 같은 DB 를 쓸 때 잠깐 잠길 수 있다).
     static let readAttempts = 3
 
-    init(item: AppModel.TimelineItem, onLoaded: @escaping () -> Void = {}, onShareURL: @escaping (URL?) -> Void = { _ in }) {
+    init(item: AppModel.TimelineItem, face: BubbleFace, onLoaded: @escaping () -> Void = {}, onShareURL: @escaping (URL?) -> Void = { _ in }) {
         self.item = item
+        self.face = face
         self.onLoaded = onLoaded
         self.onShareURL = onShareURL
         _preview = State(initialValue: AttachmentPreviewCache.shared.preview(room: item.record.room, seq: item.record.seq))
     }
 
-    /// 이 행의 공유를 말풍선 바깥 옆 아이콘으로 하는가 = 사진 힌트(image/*). `MessageRow` 가 첫 프레임부터 아이콘 자리를 두는 기준이라
+    /// 이 행의 공유를 바깥 옆 아이콘으로 하는가 = 사진 힌트(image/*). `MessageRow` 가 첫 프레임부터 아이콘 자리를 두는 기준이라
     /// 받은 내용과 무관하게 행마다 고정이다(디코드 실패한 사진도 옆 아이콘으로 공유한다).
     static func sharesBeside(_ record: MessageRecord) -> Bool { AttachmentFormat.isImage(mime: record.body) }
 
@@ -2157,7 +1870,7 @@ struct AttachmentBubble: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        Group {
             if let thumbnail = preview?.thumbnail {
                 // 썸네일은 고유 크기가 아니라 빈 자리와 같은 틀에 채운다(#647) — 비가 같아 잘리는 곳은 반올림 1px 뿐.
                 photoFrame {
@@ -2170,35 +1883,16 @@ struct AttachmentBubble: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Strings.attachmentImage)
                 .accessibilityAddTraits(.isButton)
-            } else if preview == nil && !unreadable && isImage {
+            } else if unreadable {
+                lost
+            } else if preview == nil, isImage {
                 photoFrame {
-                    Text(Strings.attachmentLoading(byteCount)).font(.footnote)
+                    Text(Strings.attachmentLoading(byteCount)).font(.footnote).foregroundStyle(p.text2)
                 }
-            } else if preview == nil && !unreadable && isPDFHint {
-                // PDF 카드 자리를 최종 크기로 먼저 잡는다(#647) — 받기·첫 장 그리기가 끝나도 행 높이가 그대로다.
-                PDFAttachmentCard(firstPage: nil, byteCount: byteCount, loading: true)
-            } else if preview == nil && !unreadable {
-                Text(Strings.attachmentLoading(byteCount)).font(.footnote).modifier(AttachmentTextInset())
-            } else if unreadable && isV2 {
-                // 받기·검증·복호화 실패(403·404·410·변조·네트워크) — 타임라인은 그대로, 눌러서 다시 받는다(FILE-V2.md §4-3).
-                Button { unreadable = false; reload += 1 } label: { Text(Strings.fileV2Failed(byteCount)).font(.footnote) }
-                    .buttonStyle(.plain)
-                    .modifier(AttachmentTextInset())
-            } else if let url = pdfURL {
-                // PDF(받은 바이트를 sniff 한 결과 — 보낸 쪽 힌트 아님): 첫 장 미리보기 카드, 누르면 QuickLook(#696). 저장·공유 줄은 아래 그대로.
-                Button { openPDF(url) } label: { PDFAttachmentCard(firstPage: preview?.pdfFirstPage, byteCount: byteCount, loading: false, name: preview?.name) }
-                    .buttonStyle(.plain)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Strings.attachmentPDFOpen)
-                    .accessibilityAddTraits(.isButton)
+            } else if preview == nil ? isPDFHint : pdfURL != nil {
+                pdfCard
             } else {
-                Text(Strings.attachmentFile(byteCount, preview?.mime ?? message.body, name: preview?.name)).font(.footnote)
-                    .lineLimit(3).truncationMode(.middle).modifier(AttachmentTextInset())
-            }
-            // 사진은 말풍선 바깥 옆 아이콘(`PhotoShareRow`)으로 공유한다 — 말풍선 안 줄이 없어 로딩 뒤 높이가 바뀔 일이 없다(#647).
-            if !Self.sharesBeside(message), let url = preview?.shareURL {
-                ShareLink(item: url) { Label(Strings.attachmentSave, systemImage: "square.and.arrow.up") }.font(.caption)
-                    .modifier(AttachmentTextInset(bottomOnly: true))
+                fileLine
             }
         }
         .onAppear { onShareURL(preview?.shareURL) }
@@ -2264,6 +1958,100 @@ struct AttachmentBubble: View {
         AttachmentPhotoFrame(size: photoSize, content: content())
     }
 
+    private var ink: BubbleInk { p.ink(face.tone) }
+
+    /// 이름과 그 아래 작은 줄. 받기 전에는 이름을 모른다(보낸 쪽 이름은 설명자에 있고 받은 뒤에만 쓴다).
+    private var name: String { Strings.attachmentName(preview?.name, mime: preview?.mime ?? message.body) }
+    private var detail: String {
+        guard let preview else { return Strings.attachmentLoading(byteCount) }
+        return Strings.attachmentDetail(byteCount, mime: preview.mime, name: preview.name)
+    }
+
+    private func texts(_ name: String, _ detail: String, lines: Int) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(name).font(.subheadline.weight(.semibold)).lineLimit(lines).truncationMode(.middle)
+            Text(detail).font(.footnote).foregroundStyle(ink.soft)
+        }
+        .lineSpacing(0)
+    }
+
+    private func iconBox(_ icon: HandeLine) -> some View {
+        HandeLineIcon(icon, size: 20)
+            .frame(width: 40, height: 40)
+            .background(RoundedRectangle(cornerRadius: Hande.radiusS).fill(ink.tile))
+    }
+
+    /// 「저장·공유」. 파일이 준비되기 전에는 같은 크기의 빈 자리 — 준비돼도 줄의 모양이 그대로다.
+    @ViewBuilder private var shareTool: some View {
+        if let url = preview?.shareURL {
+            ShareLink(item: url) { HandeLineIcon(.share) }
+                .buttonStyle(HandeToolStyle(color: ink.soft))
+                .accessibilityLabel(Strings.attachmentSave)
+        } else {
+            Color.clear.frame(width: 44, height: 44)
+        }
+    }
+
+    private var fileLine: some View {
+        HStack(spacing: 12) {
+            iconBox(.doc)
+            texts(name, detail, lines: 2).accessibilityElement(children: .combine)
+            // 사진으로 온 것(열 수 없는 사진)은 바깥 옆 아이콘으로 공유한다.
+            if !Self.sharesBeside(message) { shareTool.padding(.trailing, -10) }
+        }
+        .modifier(BubbleBox(face: face, insetY: 10))
+    }
+
+    /// 받기·검증·복호화 실패(403·404·410·변조·네트워크) — 타임라인은 그대로, 눌러서 다시 받는다(FILE-V2.md §4-3).
+    private var lost: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                iconBox(isImage ? .photo : .doc)
+                texts(isImage ? Strings.photoFailed : Strings.attachmentFailed, Strings.fileSize(byteCount), lines: 2)
+                    .accessibilityElement(children: .combine)
+            }
+            Button(Strings.attachmentReload) { unreadable = false; reload += 1 }.buttonStyle(RowButtonStyle())
+        }
+        .modifier(BubbleBox(face: face, insetY: 14))
+    }
+
+    /// PDF(받은 바이트를 sniff 한 결과 — 보낸 쪽 힌트 아님): 첫 장 미리보기(없으면 종이 그림)와 아래 줄. 누르면 QuickLook(#696).
+    /// 말풍선이 곧 카드다 — 미리보기 칸이 테두리까지 찬다. 고정 크기라 로딩 전후로 행 높이가 같고(#647), 이름은 한 줄 · 가운데 줄임이다.
+    private var pdfCard: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                ink.tile
+                if let page = preview?.pdfFirstPage {
+                    Image(uiImage: page)
+                        .resizable()
+                        .scaledToFit()
+                        .overlay(Rectangle().strokeBorder(p.line, lineWidth: p.lineWidth))
+                        .padding(10)
+                } else {
+                    HandeLineIcon(.doc, size: 44).foregroundStyle(ink.soft)
+                }
+            }
+            .frame(width: PDFFirstPage.cardWidth, height: PDFFirstPage.pageHeight)
+            .accessibilityHidden(true)
+            HStack(spacing: 4) {
+                // 오너 2026-12-20: 이름 자리를 넓게 — 「눌러서 보기」는 쓰지 않는다(접근성 이름이 「PDF 보기」를 말한다).
+                texts(name, detail, lines: 1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel([pdfURL == nil ? nil : Strings.attachmentPDFOpen, name, detail].compactMap { $0 }.joined(separator: ", "))
+                    .accessibilityAddTraits(pdfURL == nil ? [] : .isButton)
+                    .accessibilityAction { openPDF() }
+                shareTool
+            }
+            .padding(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 4))
+            .frame(width: PDFFirstPage.cardWidth)
+        }
+        .clipShape(BubbleShape(face.shape))
+        .contentShape(Rectangle())
+        .onTapGesture { openPDF() }
+        .modifier(BubbleBox(face: face, insetX: 0, insetY: 0))
+    }
+
     /// #647: 디코드해 잰 크기를 기억한다 — w/h 힌트 없는 구 사진이 다음 진입부터 처음부터 같은 크기로 잡히게.
     private func rememberSize() {
         guard let pixels = preview?.pixelSize else { return }
@@ -2279,9 +2067,9 @@ struct AttachmentBubble: View {
         return preview.shareURL
     }
 
-    /// PDF 를 QuickLook 으로 연다. 임시 파일이 지워졌으면(시스템 정리) 아무것도 하지 않는다 — 사진 보기(`openViewer`)와 같은 전제.
-    private func openPDF(_ url: URL) {
-        guard FileManager.default.fileExists(atPath: url.path) else { return }
+    /// PDF 를 QuickLook 으로 연다. 아직 받는 중이거나 임시 파일이 지워졌으면(시스템 정리) 아무것도 하지 않는다 — 사진 보기(`openViewer`)와 같은 전제.
+    private func openPDF() {
+        guard let url = pdfURL, FileManager.default.fileExists(atPath: url.path) else { return }
         PhotoViewerPresence.active = true
         quickLookURL = url
     }
@@ -2358,50 +2146,6 @@ struct PhotoPager {
     }
 }
 
-/// PDF 카드(오너 요청 2026-11-06): 고정 크기(`PDFFirstPage.cardWidth` × 미리보기 칸 + 아래 줄) — 첫 장 미리보기(없으면 문서 아이콘)와
-/// 「PDF · 크기 · 눌러서 보기」. 빈 자리·로딩·완료가 같은 틀이라 행 높이가 바뀌지 않는다(#647).
-struct PDFAttachmentCard: View {
-    let firstPage: UIImage?
-    let byteCount: Int
-    let loading: Bool
-    /// #1140: 보낸 쪽 파일 이름(file-v2 설명자 `name`, 받은 뒤에만). 한 줄 · 가운데 줄임이라 카드 높이는 그대로다(#647).
-    var name: String? = nil
-    @Environment(\.hande) private var p
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ZStack {
-                p.surface2
-                if let firstPage {
-                    Image(uiImage: firstPage)
-                        .resizable()
-                        .scaledToFit()
-                        .shadow(color: .black.opacity(0.15), radius: 1.5, y: 0.5)
-                        .padding(8)
-                } else {
-                    Image(systemName: "doc.richtext")
-                        .font(.system(size: 44, weight: .light))
-                        .foregroundStyle(p.text2)
-                }
-            }
-            .frame(width: PDFFirstPage.cardWidth, height: PDFFirstPage.pageHeight)
-            HStack(spacing: 6) {
-                Image(systemName: "doc.fill").foregroundStyle(.secondary)
-                Text(Strings.attachmentPDFSize(byteCount, name: name)).lineLimit(1).truncationMode(.middle)
-                Spacer(minLength: 4)
-                // 오너 2026-12-20: 「눌러서 보기」를 빼 파일 이름 자리를 넓힌다(카드 전체가 버튼 — 접근성 라벨이 「열기」를 말한다).
-                if loading { Text(Strings.attachmentPDFLoading).foregroundStyle(.secondary) }
-            }
-            .font(.subheadline)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .frame(width: PDFFirstPage.cardWidth)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: AttachmentThumbnail.cornerRadius))
-        .contentShape(RoundedRectangle(cornerRadius: AttachmentThumbnail.cornerRadius))
-    }
-}
-
 /// #647: 사진 틀 — 빈 자리·썸네일 공통. 비 = `size`, 최대 폭 = `size.width`(남은 폭이 더 좁으면 같은 비로 줄어든다 —
 /// 종전 4:3 자리와 같은 규칙). 내용(`content`)은 겹쳐 그릴 뿐 크기에 관여하지 않는다 — 그래서 로딩 전후 높이가 같다.
 struct AttachmentPhotoFrame<Content: View>: View {
@@ -2419,9 +2163,9 @@ struct AttachmentPhotoFrame<Content: View>: View {
     }
 }
 
-/// #647(오너 요청 2026-11-01): 사진 말풍선 + 바깥 옆 공유 아이콘. 받은 사진 = 말풍선 오른쪽 바깥, 내 사진 = 왼쪽 바깥, 아래 맞춤
-/// (텔레그램의 옆 공유 단추처럼). 아이콘 자리(44×44 누름 영역, 아이콘은 말풍선 쪽으로 붙여 간격 ≈ `spacing`)는 공유 파일이 준비되기 전에도
-/// 같은 크기로 둔다(꺼진 색의 비활성 단추) — 준비돼도 행 높이·말풍선 위치가 바뀌지 않는다. 사진 말풍선(최소 48 + 테두리)이 아이콘보다 높아 행 높이는 말풍선이 정한다.
+/// #647(오너 요청 2026-11-01): 사진 + 바깥 옆 공유 아이콘. 받은 사진 = 오른쪽 바깥, 내 사진 = 왼쪽 바깥, 아래 맞춤
+/// (텔레그램의 옆 공유 단추처럼). 아이콘 자리(44×44 누름 영역, 아이콘은 사진 쪽으로 붙여 간격 ≈ `spacing`)는 공유 파일이 준비되기 전에도
+/// 같은 크기로 둔다(꺼진 색의 비활성 단추) — 준비돼도 행 높이·사진 위치가 바뀌지 않는다. 사진(최소 48)이 아이콘보다 높아 행 높이는 사진이 정한다.
 struct PhotoShareRow<Bubble: View>: View {
     enum Part: Hashable { case bubble, share }
 
@@ -2457,8 +2201,7 @@ struct PhotoShareRow<Bubble: View>: View {
 
     /// 아이콘(작게) + 44×44 누름 영역 — 단추의 라벨 자체가 44pt 라야 누름 영역이 넓어진다. 아이콘은 말풍선 쪽 끝에 붙인다.
     private func shareIcon(_ color: Color) -> some View {
-        Image(systemName: "square.and.arrow.up")
-            .font(.system(size: Self.iconSize, weight: .regular))
+        HandeLineIcon(.share, size: Self.iconSize)
             .foregroundStyle(color)
             .frame(width: Self.slot, height: Self.slot, alignment: mine ? .trailing : .leading)
             .contentShape(Rectangle())
@@ -2476,18 +2219,6 @@ struct PhotoShareRow<Bubble: View>: View {
         .buttonStyle(.plain)
         .frame(width: Self.slot, height: Self.slot)
         .accessibilityLabel(Strings.attachmentSave)
-    }
-}
-
-/// 첨부 말풍선 안의 글 줄 여백 — 말풍선 테두리는 3pt 뿐이라(사진용) 글은 여기서 숨 쉴 자리를 준다.
-/// 「저장·공유」는 늘 앞 줄(사진·파일 줄) 뒤에 오고 위쪽 간격은 VStack 에 있으므로 좌우·아래만(`bottomOnly`).
-struct AttachmentTextInset: ViewModifier {
-    var bottomOnly = false
-    func body(content: Content) -> some View {
-        content
-            .padding(.horizontal, 10)
-            .padding(.top, bottomOnly ? 0 : 6)
-            .padding(.bottom, 6)
     }
 }
 
@@ -2622,43 +2353,6 @@ struct ImageViewer: View {
     }
 }
 
-/// #405 P2: 말풍선 — 말한 쪽 아래 모서리만 덜 둥글다(꼬리 자리).
-struct BubbleShape: Shape {
-    let mine: Bool
-    /// iOS 16 대상이라 `UnevenRoundedRectangle`(17+) 대신 직접 그린다.
-    func path(in rect: CGRect) -> Path {
-        let big = min(18, rect.height / 2, rect.width / 2), small = min(6, big)
-        let tl = big, tr = big, bl = mine ? big : small, br = mine ? small : big
-        var p = Path()
-        p.move(to: CGPoint(x: rect.minX + tl, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.maxX - tr, y: rect.minY))
-        p.addArc(center: CGPoint(x: rect.maxX - tr, y: rect.minY + tr), radius: tr, startAngle: .degrees(-90), endAngle: .degrees(0), clockwise: false)
-        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - br))
-        p.addArc(center: CGPoint(x: rect.maxX - br, y: rect.maxY - br), radius: br, startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
-        p.addLine(to: CGPoint(x: rect.minX + bl, y: rect.maxY))
-        p.addArc(center: CGPoint(x: rect.minX + bl, y: rect.maxY - bl), radius: bl, startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false)
-        p.addLine(to: CGPoint(x: rect.minX, y: rect.minY + tl))
-        p.addArc(center: CGPoint(x: rect.minX + tl, y: rect.minY + tl), radius: tl, startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
-        p.closeSubpath()
-        return p
-    }
-}
-
-/// #405 시간 표시: 날짜가 바뀌는 자리의 구분선(오늘 · 어제 · 10월 18일 토요일).
-struct DayDivider: View {
-    let text: String
-    @Environment(\.hande) private var p
-    var body: some View {
-        HStack(spacing: 10) {
-            Rectangle().fill(p.line).frame(height: p.lineWidth)
-            Text(text).font(.caption2.weight(.semibold)).foregroundStyle(p.text2).fixedSize()
-            Rectangle().fill(p.line).frame(height: p.lineWidth)
-        }
-        .padding(.vertical, 6)
-        .accessibilityAddTraits(.isHeader)
-    }
-}
-
 /// GeometryReader 가 잰 값을 바로 보고한다(처음 한 번 + 바뀔 때마다). PreferenceKey 축약(`value = nextValue()`)은 build 51 실기기에서
 /// 칸 높이를 한 번도 올리지 못했다(모든 scroll 줄 `viewport=0`) — 상태 보고를 축약 순서에 기대지 않는다.
 struct Measured: View {
@@ -2750,17 +2444,18 @@ struct SwipeReplyHarness: View {
     private static let roster = AgentRoster(actors: ["sogyo"])
 
     private static func agentBody(_ n: Int, links: Bool = false) -> String {
-        // 링크를 끄면 글이 종전과 바이트까지 같다(기존 SwipeReply 테스트의 재현 조건 유지).
+        // 링크를 끄면 글에 아무것도 더하지 않는다(기존 SwipeReply 테스트의 재현 조건 유지).
         let linkLine = links ? "\n\n참고 [문서 \(n)](https://example.com/doc/\(n)) · https://example.org/r/\(n) 를 보세요." : ""
+        // 표는 다섯 칸이다 — 네 칸까지는 카드 폭에 맞춰 접히므로(`TableColumns.fitLimit`) 옆으로 미는 표가 되지 않는다.
         return """
         ## 보고 \(n)
 
         첫 문단 \(n)입니다. 밀어서 답장 재현용 글.\(linkLine)
 
-        | 항목 | 값 | 비고 |
-        |---|---|---|
-        | 표칸 \(n) | 1 | 표가 가로로 넘치도록 아주 길게 쓴 설명 텍스트가 이 칸에 들어갑니다 |
-        | b | 2 | x |
+        | 항목 | 값 | 비고 | 담당 | 상태 |
+        |---|---|---|---|---|
+        | 표칸 \(n) | 1 | 표가 가로로 넘치도록 아주 길게 쓴 설명 텍스트가 이 칸에 들어갑니다 | 하람 | 끝 |
+        | b | 2 | x | y | z |
 
         - 목록 하나 \(n)
         - 목록 둘

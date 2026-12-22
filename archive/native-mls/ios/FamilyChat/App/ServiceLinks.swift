@@ -1,6 +1,6 @@
 // 말풍선의 링크(웹 web/hande/service-links.js · Android core/TextLinks.kt 와 같은 규칙).
 // - 에이전트 · 사람(내 글 포함) 말풍선: 호스트 제한 없는 `agentLinks` — http·https 주소면 링크(에이전트 오너 2026-11-16, 사람 #1033 오너
-//   2026-12-11 「가족끼리 쓰는 채팅」). 평문은 `anyAttributed`, 서식 글은 Views/AgentViews.swift InlineMarkdown.
+//   2026-12-11 「가족끼리 쓰는 채팅」). 평문은 `anyAttributed`, 서식 글은 Views/MarkdownViews.swift InlineMarkdown.
 // - 서비스 봇(알림 전용 — 카드 · 번개장터 알림은 문자 · 모르는 판매자 글을 옮긴다): 허용 호스트의 https 주소만(`links(in:hosts:)`).
 //   #690 계약 v2: 허용 호스트 = 인스타그램 + 릴레이 `GET /v2/preview/sites`(`PreviewSites`, AppModel 이 세션당 한 번 받아 메모리에 둔다)의
 //   **모든 사이트 hosts 합집합**(`serviceHosts`). 받기 전·실패·404 는 내장 폴백(`PreviewSites.fallback` = v1: x.com 계열만).

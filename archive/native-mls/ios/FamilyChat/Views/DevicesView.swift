@@ -358,7 +358,7 @@ struct CandidateApprovalView: View {
                 HStack(spacing: 8) {
                     SeatDot(size: 12)
                     SeatDot(size: 12)
-                    SeatDot(size: 12).shadow(color: p.person.opacity(0.7 * p.glow), radius: 6)
+                    SeatDot(size: 12)
                 }
                 Text(Strings.approvedTitle(candidate.deviceId))
                     .font(.system(size: 22, weight: .semibold))

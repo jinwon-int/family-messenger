@@ -297,7 +297,7 @@ final class LinkPreviewCardTests: XCTestCase {
         XCTAssertEqual(LinkPreviewCard.imageHeight(CGSize(width: 600, height: 1200)), 200)
         XCTAssertEqual(LinkPreviewCard.imageHeight(.zero), 200)
         XCTAssertEqual(LinkPreviewCard.maxImageHeight, 200)
-        XCTAssertEqual(LinkPreviewCard.titleLines, 1)
+        XCTAssertEqual(LinkPreviewCard.titleLines, 2)
         XCTAssertEqual(LinkPreviewCard.siteLines, 1)
         XCTAssertEqual(LinkPreviewCard.descriptionLines, 4)
     }

@@ -1,10 +1,12 @@
 // 선으로 그린 아이콘 한 벌(「A 둘레」, #1174): 24 격자, 굵기 `icon-w`, 둥근 끝. 색은 놓인 자리의 글자색이다.
 // 모양은 웹 `icons.js` LINE_ICONS 의 path 그대로다 — 웹 시험 web/hande/tests/app-tokens.test.mjs 가 이름과 path 를 하나씩 대조한다.
-// 화면을 옮기는 묶음마다 그 화면이 쓰는 것만 더한다. 옛 한 벌(`HandeIcon`, 굵기 1.6)은 아직 옮기지 않은 화면이 쓴다.
+// 웹에 없는 것은 둘이다: `lastSaid`(「내 마지막 말」을 단추로 여는 것은 iOS 뿐이다)와 `reply`(밀어서 답장은 앱에만 있다). 화면을 옮기는 묶음마다
+// 그 화면이 쓰는 것만 더한다.
+// 옛 한 벌(`HandeIcon`, 굵기 1.6)은 아직 옮기지 않은 화면이 쓴다.
 import SwiftUI
 
 enum HandeLine: CaseIterable {
-    case order, bell, bellOff, plus, menu, close, next, up, down
+    case order, bell, bellOff, plus, menu, close, next, up, down, alert, more, attach, send, photo, doc, book, copy, share, link, lastSaid, reply
 
     /// 24 격자의 path. 웹의 `circle(…)` 은 펼쳐 적는다.
     var paths: [String] {
@@ -18,13 +20,28 @@ enum HandeLine: CaseIterable {
         case .next: return ["M9 5l7 7-7 7"]
         case .up: return ["M6 15l6-6 6 6"]
         case .down: return ["M6 9l6 6 6-6"]
+        case .alert: return ["M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0 -17 0Z", "M12 7.5v5.5M12 16.2v.1"]
+        case .more: return ["M3.8 12a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0Z", "M10.8 12a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0Z",
+                            "M17.8 12a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0Z"]
+        case .attach: return ["M19 11.5l-7.2 7.2a4.5 4.5 0 0 1-6.4-6.4l7.7-7.7a3 3 0 0 1 4.3 4.3l-7.6 7.6a1.5 1.5 0 0 1-2.2-2.1l6.7-6.7"]
+        case .send: return ["M12 19V5M6 11l6-6 6 6"]
+        case .photo: return ["M6 5h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z", "M4.5 16.5l4.5-4.5 3.5 3.5 2.5-2.5 4.5 4",
+                             "M14.2 9.5a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0Z"]
+        case .doc: return ["M6 3.5h8l4 4V20.5H6z", "M9 11h6M9 14.5h6"]
+        case .book: return ["M5 5a2 2 0 0 1 2-2h12v15H7a2 2 0 0 0-2 2z", "M5 20a2 2 0 0 0 2 1.5h12V18"]
+        case .copy: return ["M10 8h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z",
+                            "M16 8V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h1"]
+        case .share: return ["M12 15V4M8 7.5L12 4l4 3.5M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"]
+        case .link: return ["M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"]
+        case .lastSaid: return ["M6 4.5h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-1v3.5l-4-3.5H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z", "M12 13.5V8M9.5 10.5L12 8l2.5 2.5"]
+        case .reply: return ["M9.5 6L4 11.5L9.5 17M4 11.5h9.5a6.5 6.5 0 0 1 6.5 6.5v.5"]
         }
     }
 
     /// 화살표처럼 작게 쓰는 것은 테마와 상관없이 굵기 2 다.
     var strong: Bool {
         switch self {
-        case .next, .up, .down: return true
+        case .next, .up, .down, .alert: return true
         default: return false
         }
     }
@@ -83,6 +100,7 @@ struct HandeToolFace: ViewModifier {
     var color: Color?
     var fades = true
     var pressed = false
+    var side: CGFloat = 44
     @Environment(\.hande) private var p
     @Environment(\.isEnabled) private var enabled
 
@@ -91,7 +109,7 @@ struct HandeToolFace: ViewModifier {
         let box = RoundedRectangle(cornerRadius: Hande.radiusS)
         return content
             .foregroundStyle(off ? p.disabledFg : color ?? p.onHead)
-            .frame(width: 44, height: 44)
+            .frame(width: side, height: side)
             .background(box.fill(pressed ? p.press : Color.clear))
             .overlay(box.strokeBorder(off ? p.lineStrong : Color.clear, style: StrokeStyle(lineWidth: p.lineWidth, dash: [5, 4])))
             .contentShape(Rectangle())

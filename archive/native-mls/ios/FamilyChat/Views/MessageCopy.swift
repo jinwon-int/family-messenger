@@ -78,6 +78,9 @@ struct MessageCopyMenu: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         if let text {
             content
+                // 메뉴가 붙은 것은 잰 높이보다 조금 모자란 높이를 받는다. 그러면 안의 글(링크 카드의 설명)이 줄을 접고 그 줄만큼 아래가 빈다 —
+                // 늘 제 높이로 그린다.
+                .fixedSize(horizontal: false, vertical: true)
                 .contextMenu {
                     if let reply {
                         Button(action: reply) { Label(Strings.messageReply, systemImage: "arrowshape.turn.up.left") }
@@ -98,22 +101,28 @@ extension View {
     }
 }
 
-/// 답장 글 말풍선 안의 인용 상자: 왼쪽 세로 선 + 이름(굵게) + 원문 요약(세 줄까지). 색은 말풍선 글자색을 한 단계 흐리게.
+/// 답장 글 말풍선 안의 인용 상자: 옅은 면 위에 이름(굵게) + 원문 요약(세 줄까지). 색은 놓인 말풍선을 따른다.
 /// `#번호`는 화면에 쓰지 않는다 — 번호가 있으면 상자를 눌러 그 글로 간다(`open`).
 struct ReplyQuoteBox: View {
     let parsed: ReplyQuote.Parsed
     var open: ((Int64) -> Void)? = nil
+    @Environment(\.hande) private var p
+    @Environment(\.bubbleTone) private var tone
 
     var body: some View {
-        let box = HStack(alignment: .top, spacing: 7) {
-            RoundedRectangle(cornerRadius: 1.5).fill(.secondary).frame(width: 3)
-            VStack(alignment: .leading, spacing: 1) {
-                if let name = parsed.name { Text(name).font(.footnote.weight(.semibold)) }
-                Text(parsed.snippet).font(.footnote).lineLimit(3).multilineTextAlignment(.leading)
-            }
-            .foregroundStyle(.secondary)
+        let ink = p.ink(tone)
+        let shape = RoundedRectangle(cornerRadius: Hande.radiusS)
+        let box = VStack(alignment: .leading, spacing: 1) {
+            if let name = parsed.name { Text(name).font(.footnote.weight(.semibold)) }
+            Text(parsed.snippet).font(.footnote).lineLimit(3).multilineTextAlignment(.leading)
         }
+        .lineSpacing(1)
+        .foregroundStyle(ink.soft)
         .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(shape.fill(ink.quote))
+        .overlay(shape.strokeBorder(ink.edge, lineWidth: p.lineWidth))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Strings.replyQuoteLabel([parsed.name, parsed.snippet].compactMap { $0 }.joined(separator: ": ")))
         if let seq = parsed.seq, let open {

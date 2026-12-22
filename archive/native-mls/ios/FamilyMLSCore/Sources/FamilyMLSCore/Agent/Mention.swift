@@ -1,4 +1,5 @@
-// 그룹방 호출어 지목 판정(#940 · #790) — 표시 전용. 화면 없이 테스트하는 순수 로직(Linux `swift test`).
+// 그룹방 호출어 지목 판정(#940 · #790) — 표시 전용(내 말풍선의 부른 이름과 「하람에게」, 앱 `CalledAgents`). 화면 없이 테스트하는 순수 로직
+// (Linux `swift test`).
 //
 // 그룹방에서는 오너가 이름을 부른 에이전트만 답한다(봇 `bot/src/mention.rs`). 화면이 "누가 불렸는가"를 말할 때 봇과 다른
 // 답을 내지 않도록 같은 규칙을 그대로 옮겼고, 같은 공용 벡터(`tests/fixtures/mention-vectors.json`)로 검증한다
@@ -60,16 +61,45 @@ public enum Mention {
         return false
     }
 
-    /// `text` 가 `wakeWords` 중 하나라도 지목하는가.
-    public static func isMentioned(_ text: String, wakeWords: [String]) -> Bool {
-        let hay = fold(text)
-        for word in wakeWords {
-            let needle = fold(word)
-            if needle.isEmpty || needle.count > hay.count { continue }
-            for i in 0...(hay.count - needle.count) {
-                if starts(hay, at: i, with: needle), i == 0 || !isAlnum(hay[i - 1]), boundaryAfter(hay, at: i + needle.count) { return true }
-            }
+    /// 이름이 불린 자리 하나.
+    public struct Match: Equatable {
+        /// 원문에서 부른 이름의 자리. 뒤에 붙은 조사는 들지 않는다.
+        public let range: Range<String.Index>
+        /// 넘겨받은 호출어 그대로(대소문자를 접지 않은 것).
+        public let word: String
+
+        public init(range: Range<String.Index>, word: String) {
+            self.range = range
+            self.word = word
         }
-        return false
     }
+
+    /// `text` 에서 호출어가 이름으로 쓰인 자리 — 앞에서부터, 겹치지 않게(같은 자리면 긴 호출어). 화면이 부른 이름에 표지를 붙일 때 쓴다
+    /// (웹 `mentionRanges`).
+    public static func matches(_ text: String, wakeWords: [String]) -> [Match] {
+        let hay = fold(text)
+        let words = wakeWords.map { (word: $0, needle: fold($0)) }
+            .filter { !$0.needle.isEmpty && $0.needle.count <= hay.count }
+            .sorted { $0.needle.count > $1.needle.count }
+        guard !words.isEmpty else { return [] }
+        // `fold` 는 스칼라 수를 바꾸지 않으므로 hay 의 번호가 곧 원문의 스칼라 번호다.
+        let positions = Array(text.unicodeScalars.indices) + [text.unicodeScalars.endIndex]
+        var out: [Match] = []
+        var i = 0
+        while i < hay.count {
+            let hit = words.first {
+                starts(hay, at: i, with: $0.needle) && (i == 0 || !isAlnum(hay[i - 1])) && boundaryAfter(hay, at: i + $0.needle.count)
+            }
+            guard let hit else {
+                i += 1
+                continue
+            }
+            out.append(Match(range: positions[i]..<positions[i + hit.needle.count], word: hit.word))
+            i += hit.needle.count
+        }
+        return out
+    }
+
+    /// `text` 가 `wakeWords` 중 하나라도 지목하는가.
+    public static func isMentioned(_ text: String, wakeWords: [String]) -> Bool { !matches(text, wakeWords: wakeWords).isEmpty }
 }

@@ -153,7 +153,8 @@ enum ShotTalks {
             2. 창고 선반에 한 개
             """),
             text(16, 35, ShotCast.mom, "그럼 새로 안 사도 되겠네 👍"),
-            text(16, 40, ShotCast.me, "하람은 작업 순서를 정리하고, 누리는 사다리 있는지 찾아 줘"),
+            // 지어낸 이름은 앱의 고정 이름표에 없어 「하람은」으로는 부른 것이 되지 않는다 — 노드 이름으로 부른다.
+            text(16, 40, ShotCast.me, "haram은 작업 순서를 정리하고, nuri는 사다리 있는지 찾아 줘"),
         ]).with {
             $0.statuses = [(ShotCast.haram, "⏳ Working — 8s | Read: 작업-순서.md"),
                            (ShotCast.nuri, "⏳ Waiting for results · 창고 재고 확인")]

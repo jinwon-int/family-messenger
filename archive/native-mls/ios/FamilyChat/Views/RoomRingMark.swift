@@ -77,11 +77,10 @@ struct RoomRingMark: View {
 struct EmptyRingArt: View {
     @Environment(\.hande) private var p
 
-    static let size: CGFloat = 132
-    private static let k = size / 200
+    var size: CGFloat = 132
 
     var body: some View {
-        let k = Self.k
+        let k = size / 200
         ZStack {
             Circle()
                 .stroke(p == .sun ? p.ringLine : p.lineStrong, style: StrokeStyle(lineWidth: 1.5 * k, dash: [4 * k, 6 * k]))
@@ -90,7 +89,7 @@ struct EmptyRingArt: View {
                 .frame(width: 22 * k, height: 22 * k)
                 .offset(y: 78 * k)
         }
-        .frame(width: Self.size, height: Self.size)
+        .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
 }

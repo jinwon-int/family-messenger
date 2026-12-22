@@ -119,8 +119,9 @@ struct RootView: View {
 
 extension RootView {
     /// 화면 맨 위의 전역 배너(없으면 자리도 없다). 오프닝 그림을 붙잡는 동안에는 띄우지 않는다.
+    /// 멈춘 방을 열어 두었으면 그 방의 띠(`HaltedStrip`)가 까닭과 할 일을 말한다 — 같은 말을 두 번 띄우지 않는다.
     @ViewBuilder private var banners: some View {
-        if !holdingOpening, case .halted(let reason) = model.phase { HaltedBanner(reason: reason) }
+        if !holdingOpening, !openRoomHalted, case .halted(let reason) = model.phase { HaltedBanner(reason: reason) }
         // #520: 미리보기 「항상」이면 잠금화면에 본문이 보인다 — 방 목록이 보이는 동안 경고(「나중에」는 이 실행에서만 닫힘).
         if canShowRooms, !holdingOpening, model.lockScreenPreview.needsWarning, !previewWarningDismissed {
             LockPreviewWarningBanner { previewWarningDismissed = true }
@@ -156,6 +157,10 @@ extension RootView {
 
     private var canShowRooms: Bool {
         switch model.phase { case .ready, .halted: return true; default: return false }
+    }
+
+    private var openRoomHalted: Bool {
+        model.rooms.contains { $0.room == navigator.path.last && $0.haltedReason != nil }
     }
 
     /// 4차 후속: 오프닝을 붙잡는 중 — 알림으로 연 실행·치명 오류는 붙잡지 않는다(`OpeningHold`).

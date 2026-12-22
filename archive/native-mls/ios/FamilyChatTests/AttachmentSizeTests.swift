@@ -60,10 +60,10 @@ final class AttachmentSizeTests: XCTestCase {
 
     private final class FrameBox { var frame: CGRect? }
 
-    /// 사진 말풍선(틀 + 3pt 테두리)을 `PhotoShareRow` 에 넣어 창에 띄우고, 행 크기와 행 안 말풍선 위치를 잰다.
+    /// 사진 말풍선(틀)을 `PhotoShareRow` 에 넣어 창에 띄우고, 행 크기와 행 안 말풍선 위치를 잰다.
     private func layout(mine: Bool, url: URL?, width: CGFloat = 400) throws -> (row: CGSize, bubble: CGRect, alone: CGSize) {
         let size = AttachmentThumbnail.displaySize(pixelWidth: 3024, pixelHeight: 4032)
-        let bubble = AttachmentPhotoFrame(size: size, content: Text("사진 불러오는 중").font(.footnote)).padding(MessageRow.mediaInset)
+        let bubble = AttachmentPhotoFrame(size: size, content: Text("사진 불러오는 중").font(.footnote))
         let box = FrameBox()
         let row = PhotoShareRow(mine: mine, shareURL: url) {
             bubble.background(GeometryReader { g in Color.clear.onAppear { box.frame = g.frame(in: .named("row")) } })

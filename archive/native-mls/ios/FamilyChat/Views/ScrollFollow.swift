@@ -82,8 +82,8 @@ enum ScrollFollow {
 
     /// 손을 뗀 뒤 이만큼 지나야 "멈춘 자리"로 본다(끄는 중에 따라가기를 다시 켜면 손가락과 싸운다).
     static let settleDelay: TimeInterval = 0.25
-    /// 바닥 표지가 화면 아래 끝에서 이 안이면 "맨 아래에 있다".
-    static let nearBottom: Double = 24
+    /// 바닥 표지가 화면 아래 끝에서 이 안이면 "맨 아래에 있다"(마지막 글에서 24 + 표지인 아래 여백).
+    static let nearBottom: Double = 24 + bottomInset
 
     /// 작성창에 포커스가 들어왔을 때 따라가기를 켜고 최신 글로 내려갈지(#908). 작성창을 직접 눌렀거나 하드웨어 키보드로 들어왔으면
     /// 최신 대화에 답하는 중이라 내려간다. 말풍선에서 「답장」(밀어서 · 꾹 누르기)으로 들어왔으면 답할 글이 화면에 남아야 하므로
@@ -107,7 +107,7 @@ enum ScrollFollow {
 
     // MARK: - 내용 끝을 지나 빈 화면(오너 보고 build 41: 사진 한 장에 채팅 없이 배경만)
 
-    /// 목록 아래 여백(`.padding()` 기본값) — 맨 아래에 멈춰 있으면 바닥 표지 아래 끝 = 화면 높이 − 이 값.
+    /// 목록 아래 여백 = 바닥 표지의 높이 — 맨 아래에 멈춰 있으면 바닥 표지 아래 끝이 곧 화면 높이다.
     static let bottomInset: Double = 16
     /// 바닥 표지가 "맨 아래 자리"보다 이만큼 넘게 위에서 끝나면 빈 화면이다(끝에서 튕기는 정도는 넘지 않는다).
     static let blankGap: Double = 80
@@ -120,7 +120,7 @@ enum ScrollFollow {
     /// #498 이 중복을 없애자 빈 화면이 남았다. 따라가기 여부와 상관없이 맞춘다(빈 화면은 머물 자리가 아니다).
     static func isPastContentEnd(sentinelBottom: Double, viewportHeight: Double, contentHeight: Double, sinceDrag: TimeInterval) -> Bool {
         viewportHeight > 0 && contentHeight > viewportHeight && sinceDrag >= bounceGrace
-            && sentinelBottom < viewportHeight - bottomInset - blankGap
+            && sentinelBottom < viewportHeight - blankGap
     }
 
     /// 다시 읽은 뒤 늦게 오는 높이 변화(사진 준비는 백그라운드)를 놓치지 않게 다시 재는 시점(초).

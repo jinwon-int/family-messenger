@@ -20,7 +20,7 @@ public enum ReportFold {
     /// 펼친 채로 두는 마지막 보고서 수(오너 선택 2026-12-11).
     public static let keepLatest = 3
 
-    /// 화면이 보고서 카드로 그리는 글인가 — `MessageRow` 의 `agentRow`(에이전트의 긴 답) · `isFleetReport`(플릿 알림 보고서)와 같은 판정.
+    /// 화면이 보고서 카드로 그리는 글인가 — `MessageRow` 의 `isAgentReport`(에이전트의 긴 답) · `isFleetReport`(플릿 알림 보고서)와 같은 판정.
     /// 에이전트 글: 내 글이 아니고 · 글(.text)이고 · 에이전트 actor 이고 · 승인 요청/처리 결과가 아니고 · 스킬 줄을 뗀 본문이 보고서.
     /// 플릿 알림: 글(.text)이고 · 플릿 actor 이고 · 노드 알림 머리이거나 보고서 모양.
     public static func isReportCard(_ record: MessageRecord, roster: AgentRoster, myDevice: DeviceID) -> Bool {
