@@ -428,8 +428,8 @@ function roomListItem(room, onSelect, active, order = null) {
   const answer = slot.kind === 'answer';
   const working = slot.kind === 'working' || slot.kind === 'waiting';
   const status = roomStatusKind({ ...room, unread }, slot);
-  const signature = JSON.stringify([room.roomId, room.name, kind, slot.kind, slot.text, status, room.answer?.total ?? null, room.time, unread, muted, room.state, Boolean(room.hasAgent), room.members ?? 0, active, order ? [order.index, order.count] : null]);
-  const classes = ['room-item', `state-${room.state}`, unread ? 'unread' : '', room.hasAgent && !out ? 'bright' : '', working ? 'working' : '', answer ? 'answer-needed' : ''].filter(Boolean).join(' ');
+  const signature = JSON.stringify([room.roomId, room.name, kind, slot.kind, slot.text, status, room.answer?.total ?? null, room.time, unread, muted, room.state, room.members ?? 0, active, order ? [order.index, order.count] : null]);
+  const classes = ['room-item', `state-${room.state}`, unread ? 'unread' : '', working ? 'working' : '', answer ? 'answer-needed' : ''].filter(Boolean).join(' ');
   const name = room.name || room.roomId;
   const content = [
     // 4차 1a(#954 ⑤): 왼쪽은 누구 방인지만(오늘의 불 세기는 상태 열로 — 1e). 종류는 보조기기용 글로.

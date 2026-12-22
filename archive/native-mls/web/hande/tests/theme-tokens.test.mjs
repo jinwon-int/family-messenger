@@ -100,3 +100,29 @@ for (const theme of THEMES) {
     for (const [fg, bg] of [...UI_PAIRS, ...ACCENT_EDGE[theme]]) assert.ok(contrast(v(fg), v(bg)) >= 3, `${theme} ${fg} on ${bg}: ${contrast(v(fg), v(bg)).toFixed(2)}`);
   });
 }
+
+// 2층 짝이 모두 맞아도, 별칭 둘이 같은 색을 가리키면 겹친 자리에서 안 보인다(2026-12-22: 낮불 진행 막대 · office 워드마크 · office 알림 점이 1.00:1).
+// 그래서 styles.css 의 별칭을 끝까지 풀어, 실제로 겹치거나 나란히 놓이는 색끼리 잰다.
+const resolved = (theme, name) => {
+  const value = declsOf(theme).get(`--${name}`) ?? declsOf('night').get(`--${name}`);
+  const ref = value?.match(/^var\(--([a-z0-9-]+)\)$/);
+  return ref ? resolved(theme, ref[1]) : value;
+};
+const ALIAS_PAIRS = [
+  ['wordmark-color', 'bg', 4.5, '시작 화면의 워드마크'],
+  ['bell-dot', 'head-bg', 3, '목록 머리의 알림 점'],
+  ['ls-accent', 'ls-bg', 4.5, '「내 마지막 말」 머리 글자'],
+  ['ls-accent-text', 'ls-toggle-bg', 4.5, '「내 마지막 말」 여닫기'],
+  ['step-off', 'accent', 3, '진행 막대의 남은 칸과 지난 칸'],
+];
+// 볕의 진행 막대는 불색과 베이지라 색으로 갈리지만 밝기 대비는 1.57:1 이다 — 지금보다 나빠지지만 않게 본다.
+const ALIAS_FLOOR = { sun: { 'step-off': 1.5 } };
+
+for (const theme of THEMES) {
+  test(`${theme}: 3층 별칭을 풀어도 겹치는 색끼리 구분된다`, () => {
+    for (const [fg, bg, min, where] of ALIAS_PAIRS) {
+      const ratio = contrast(resolved(theme, fg), resolved(theme, bg));
+      assert.ok(ratio >= (ALIAS_FLOOR[theme]?.[fg] ?? min), `${theme} ${where} — ${fg} / ${bg}: ${ratio.toFixed(2)}`);
+    }
+  });
+}

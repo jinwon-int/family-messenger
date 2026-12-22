@@ -513,8 +513,6 @@
       "dot-glow": "0 0 8px var(--accent)",
       "fingerprint-color": "var(--person)",
       "button-line": "var(--primary-line)",
-      "room-bright-bg": "linear-gradient(135deg, var(--accent-soft), var(--surface))",
-      "room-bright-line": "var(--accent-line)",
       "room-current-line": "var(--focus)",
       "room-bg": "transparent",
       "room-line": "transparent",
@@ -623,7 +621,7 @@
     },
     "except": {
       "day": {
-        "why": "낮불(e-ink): 빛남·그라데이션·반투명·흐림 0, 목록은 흰 카드, 점 대신 알약, 비활성·꺼짐은 점선 + 회색 글자, 경고 표지 ■, 보고서는 파랑 실선(HANDE-DESIGN-SYSTEM B1 · 5차).",
+        "why": "낮불(e-ink): 빛남·그라데이션·반투명·흐림 0, 목록은 흰 카드, 점 대신 알약, 비활성·꺼짐은 점선 + 회색 글자, 경고 표지 ■, 보고서는 파랑 실선, 진행 막대의 남은 칸은 꺼짐색 — 선과 강조가 같은 먹이다(HANDE-DESIGN-SYSTEM B1 · 5차).",
         "values": {
           "wordmark-glow": "none",
           "ember-shadow": "none",
@@ -664,6 +662,7 @@
           "warn-dot-size": "9px",
           "warn-dot-radius": "0",
           "banner-w": "2px",
+          "step-off": "var(--off)",
           "bubble-queued-fg": "var(--text)",
           "bubble-queued-line": "var(--text)",
           "edge-image": "none",
@@ -674,7 +673,7 @@
         }
       },
       "sun": {
-        "why": "볕: 밝은 바탕이라 밤의 빛남·흐림을 끄고(가장자리 불빛만), 크림 버튼은 흰 면 + 1px 선, 불 표지에 진한 선(--primary-line).",
+        "why": "볕: 밝은 바탕이라 밤의 빛남·흐림을 끄고(가장자리 불빛만), 크림 버튼은 흰 면 + 1px 선, 불 표지에 진한 선(--primary-line), 「내 마지막 말」 글자는 강조 글자색(--accent-text).",
         "values": {
           "wordmark-glow": "none",
           "ember-shadow": "none",
@@ -686,13 +685,16 @@
           "cream-line-w": "1px",
           "btn-danger-press-fg": "var(--warn-text)",
           "turn-line": "var(--primary-line)",
-          "ls-bg": "var(--surface-2)"
+          "ls-bg": "var(--surface-2)",
+          "ls-accent": "var(--accent-text)"
         }
       },
       "office": {
-        "why": "office: 빛남·그라데이션 0, 사무용 버튼(흰 면 + 선), 새 글은 알약, 차례 표지는 남색(--primary), 보고서는 회색 문서 상자, 에이전트 표지 ◆ 좌석 아이콘.",
+        "why": "office: 빛남·그라데이션 0, 사무용 버튼(흰 면 + 선), 새 글은 알약, 차례 표지는 남색(--primary), 보고서는 회색 문서 상자, 에이전트 표지 ◆ 좌석 아이콘, 흰 바탕의 워드마크는 본문색, 파란 머리줄의 알림 점은 머리 글자색, 「내 마지막 말」 글자는 강조 글자색(--accent-text).",
         "values": {
           "wordmark-glow": "none",
+          "wordmark-color": "var(--text)",
+          "bell-dot": "var(--on-head)",
           "ember-shadow": "none",
           "dot-glow": "none",
           "backdrop-blur": "none",
@@ -733,7 +735,8 @@
           "turn-fg": "var(--on-primary)",
           "turn-box-line": "var(--accent)",
           "report-line": "var(--pane-line)",
-          "ls-bg": "var(--surface-2)"
+          "ls-bg": "var(--surface-2)",
+          "ls-accent": "var(--accent-text)"
         }
       }
     }

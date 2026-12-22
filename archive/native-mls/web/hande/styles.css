@@ -108,8 +108,6 @@
   --dot-glow: 0 0 8px var(--accent);
   --fingerprint-color: var(--person);
   --button-line: var(--primary-line);
-  --room-bright-bg: linear-gradient(135deg, var(--accent-soft), var(--surface));
-  --room-bright-line: var(--accent-line);
   --room-current-line: var(--focus);
   --room-bg: transparent;
   --room-line: transparent;
@@ -412,7 +410,7 @@ html[data-theme="sun"] {
   --motion: 1;
 }
 
-/* 3층 예외 — 낮불(e-ink): 빛남·그라데이션·반투명·흐림 0, 목록은 흰 카드, 점 대신 알약, 비활성·꺼짐은 점선 + 회색 글자, 경고 표지 ■, 보고서는 파랑 실선(HANDE-DESIGN-SYSTEM B1 · 5차). */
+/* 3층 예외 — 낮불(e-ink): 빛남·그라데이션·반투명·흐림 0, 목록은 흰 카드, 점 대신 알약, 비활성·꺼짐은 점선 + 회색 글자, 경고 표지 ■, 보고서는 파랑 실선, 진행 막대의 남은 칸은 꺼짐색 — 선과 강조가 같은 먹이다(HANDE-DESIGN-SYSTEM B1 · 5차). */
 html[data-theme="day"] {
   --edge-image: none;
   --backdrop-blur: none;
@@ -455,6 +453,7 @@ html[data-theme="day"] {
   --danger-zone-bg: var(--surface);
   --toast-line: transparent;
   --banner-w: 2px;
+  --step-off: var(--off);
   --bubble-queued-bg: var(--surface);
   --bubble-queued-fg: var(--text);
   --bubble-queued-line: var(--text);
@@ -462,14 +461,17 @@ html[data-theme="day"] {
   --bubble-failed-bg: var(--surface);
 }
 
-/* 3층 예외 — office: 빛남·그라데이션 0, 사무용 버튼(흰 면 + 선), 새 글은 알약, 차례 표지는 남색(--primary), 보고서는 회색 문서 상자, 에이전트 표지 ◆ 좌석 아이콘. */
+/* 3층 예외 — office: 빛남·그라데이션 0, 사무용 버튼(흰 면 + 선), 새 글은 알약, 차례 표지는 남색(--primary), 보고서는 회색 문서 상자, 에이전트 표지 ◆ 좌석 아이콘, 흰 바탕의 워드마크는 본문색, 파란 머리줄의 알림 점은 머리 글자색, 「내 마지막 말」 글자는 강조 글자색(--accent-text). */
 html[data-theme="office"] {
   --edge-image: none;
   --backdrop-blur: none;
   --wordmark-glow: none;
+  --wordmark-color: var(--text);
+  --bell-dot: var(--on-head);
   --ember-shadow: none;
   --dot-glow: none;
   --ls-bg: var(--surface-2);
+  --ls-accent: var(--accent-text);
   --cream-face: var(--surface);
   --on-cream: var(--text);
   --cream-press: var(--press);
@@ -508,13 +510,14 @@ html[data-theme="office"] {
   --bubble-failed-bg: var(--surface);
 }
 
-/* 3층 예외 — 볕: 밝은 바탕이라 밤의 빛남·흐림을 끄고(가장자리 불빛만), 크림 버튼은 흰 면 + 1px 선, 불 표지에 진한 선(--primary-line). */
+/* 3층 예외 — 볕: 밝은 바탕이라 밤의 빛남·흐림을 끄고(가장자리 불빛만), 크림 버튼은 흰 면 + 1px 선, 불 표지에 진한 선(--primary-line), 「내 마지막 말」 글자는 강조 글자색(--accent-text). */
 html[data-theme="sun"] {
   --backdrop-blur: none;
   --wordmark-glow: none;
   --ember-shadow: none;
   --dot-glow: none;
   --ls-bg: var(--surface-2);
+  --ls-accent: var(--accent-text);
   --cream-face: var(--surface);
   --on-cream: var(--text);
   --cream-press: var(--press);
@@ -884,7 +887,6 @@ ul.rooms { list-style: none; margin: 0; padding: 0; display: flex; flex-directio
   font-weight: 400;
 }
 .room-item:hover { background: var(--surface-2); }
-.room-item.bright { background: var(--room-bright-bg); border-color: var(--room-bright-line); box-shadow: var(--ember-shadow); }
 .room-item[aria-current="true"] { border-color: var(--room-current-line); background: var(--room-current-bg); box-shadow: inset 0 0 0 1px var(--room-current-line); }
 /* 낮불 목록 위치 표시(#640): 낮불은 모든 행 테두리가 이미 1.5 먹이라 같은 먹 선의 열린 방·키 포커스가 묻힌다(e-ink 에서는 면 #EFE8DB 차이도 거의 안 읽힘).
    열린 방·PageUp/Down 키 위치 = 안쪽 링 1px 로 테두리만 2.5px(다른 행 1.5). 오너 2026-11-01 "더 얇게, 테두리만 구분이 가면 돼" → 막대·바깥 이중선 없음.
@@ -1067,7 +1069,12 @@ main.shell[data-view="room"] .pane-list { display: none; }
 .bubble:has(.body.md) { max-width: min(88%, 760px); }
 .bubble .body.md { white-space: normal; display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-3); padding-bottom: var(--space-3); }
 .body.md > * { margin: 0; min-width: 0; }
-.body.md .md-p, .body.md .md-item, .body.md .md-quote, .body.md td, .body.md th { white-space: pre-wrap; overflow-wrap: anywhere; }
+.body.md .md-p, .body.md .md-item, .body.md .md-quote { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 표 칸은 낱말을 지킨다 — anywhere 면 칸의 최소 폭이 한 글자가 되어 「결과」 같은 짧은 말도 글자 단위로 쪼개진다. 넘치면 아래 .md-table 이 옆으로 민다.
+   긴 SHA · 경로(code)와 주소(.service-link)만 칸 안에서 끊는다 — 하나가 표 전체를 밀지 않게. 그 칸은 8자 SHA 가 들어갈 폭(7em)을 지킨다. */
+.body.md td, .body.md th { white-space: pre-wrap; word-break: keep-all; overflow-wrap: break-word; }
+.body.md td code { overflow-wrap: anywhere; }
+.body.md td:has(code, a) { min-width: 7em; }
 .body.md .md-h { font-weight: 700; line-height: 1.35; color: var(--text); }
 .body.md .md-h1 { font-size: var(--text-l); }
 .body.md .md-h2 { font-size: 1.05rem; }
@@ -1151,17 +1158,18 @@ main.shell[data-view="room"] .pane-list { display: none; }
 .bubble.kind-undecryptable .body { color: var(--text-2); font-style: italic; border-style: dashed; background: transparent; }
 /* status-v1(#560): 에이전트 작업 상태 임시 말풍선 — 흐린 톤·한 줄 크기, 답이 오면 사라진다. */
 .bubble.kind-status .body { color: var(--text); font-size: 0.9em; border-style: dashed; border-color: var(--agent-line); background: var(--agent-soft); }
-/* 활동 줄(리디자인 4차 1a · #954 ⑥): 타임라인 맨 아래, 보낸이마다 한 줄 — 점선 위 선 · 점 · 이름 · 상태 · 내용(말줄임). 말풍선 상자 없음. */
-.bubble.activity-line { align-self: stretch; max-width: 100%; display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: 6px var(--space-1);
+/* 활동 줄(리디자인 4차 1a · #954 ⑥): 타임라인 맨 아래, 보낸이마다 한 줄 — 점선 위 선 · 점 · 이름 · 상태 · 내용(말줄임). 말풍선 상자 없음.
+   .bubble 의 세로 쌓기(column)와 .bubble.agent:not(.report) 의 폭 78% 를 되돌려야 해서 선택자에 .kind-status 를 함께 쓴다. */
+.bubble.kind-status.activity-line { align-self: stretch; max-width: 100%; display: flex; flex-direction: row; align-items: center; gap: var(--space-2); min-width: 0; padding: 6px var(--space-1);
   border-top: 1px dashed var(--agent-line); font-size: var(--text-s); color: var(--text-2); background: none; }
 .bubble.activity-line + .bubble.activity-line { border-top: none; padding-top: 2px; }
 .activity-line .activity-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--person); }
 .activity-line.agent .activity-dot { background: var(--agent); }
 .activity-line[data-activity="waiting"] .activity-dot { background: transparent; border: 1.5px solid var(--agent); width: 7px; height: 7px; }
-.activity-line .activity-name { flex: none; font-weight: 600; color: var(--text); }
+.activity-line .activity-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text); }
 .activity-line .activity-state { flex: none; color: var(--agent-text); font-weight: 600; }
 .activity-line:not(.agent) .activity-state { color: var(--text-2); }
-.activity-line .activity-detail { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, "SF Mono", Menlo, Consolas, "D2Coding", monospace; font-size: var(--text-xs); color: var(--text-2); }
+.activity-line .activity-detail { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, "SF Mono", Menlo, Consolas, "D2Coding", monospace; font-size: var(--text-xs); color: var(--text-2); }
 /* 에이전트 선택지 카드(#620, AGENT-CHOICES-V1.md §3): 말풍선 아래 · 행 = 체크 상자(둥근 사각, 복수 선택 #624) + 번호 + 라벨(최대 3줄) + 「권장」 알약.
    선택 행 = 파랑 선 + 파랑 14% 면(낮불의 agent-soft 는 흰색이라 color-mix 로 둘 다 구분되게). 답한 뒤에는 한 줄 「✓ N번 선택 — 라벨」(여럿이면 「✓ 1, 3번 선택 — 라벨1 · 라벨3」). */
 .bubble .choices { margin-top: var(--space-1); display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); border-radius: var(--radius); border: var(--line-w) var(--agent-border-style) var(--agent-line); background: var(--surface); }
@@ -1241,12 +1249,14 @@ main.shell[data-view="room"] .pane-list { display: none; }
 .room-screen[data-closed="true"] .turn-dock { display: none; }
 .bubble .body.media, .bubble .body.file { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
 /* 사진 말풍선: 베젤 최소화(3px)·사진 확대 — 오너 요청 2026-10-27, iOS #533 과 같은 모양(사진이 말풍선을 거의 채운다).
-   모서리 15px = 말풍선 곡률 18px − 3px. 사진에는 「내려받기」 버튼이 없다(크게 보기에서 저장). */
+   모서리 15px = 말풍선 곡률 18px − 3px. 사진에는 「내려받기」 버튼이 없다(크게 보기에서 저장).
+   폭 400px 상한은 감싼 버튼(.media-open)에, 사진에는 100% — 좁은 칸에서도 말풍선 밖으로 나가지 않는다.
+   사진에 min(400px, 100%) 로 함께 적으면 크기 힌트가 없는 사진의 말풍선이 원본 폭으로 벌어져 오른쪽이 빈다. */
 .bubble .body.media { --media-inset: 3px; padding: var(--media-inset); }
-.bubble .body.media img { display: block; max-width: min(400px, 72vw); max-height: 440px; border-radius: calc(var(--bubble-radius) - var(--media-inset)); object-fit: contain; }
+.bubble .body.media img { display: block; max-width: 100%; max-height: 440px; border-radius: calc(var(--bubble-radius) - var(--media-inset)); object-fit: contain; }
 /* #647: 크기를 아는 사진의 불러오는 중 자리 — 크기는 인라인 style(attachment-view.js mediaBoxStyle, 위 img 와 같은 값). */
-.bubble .body.media .media-placeholder { display: block; max-width: min(400px, 72vw); max-height: 440px; border-radius: calc(var(--bubble-radius) - var(--media-inset)); background: color-mix(in srgb, currentColor 8%, transparent); }
-.bubble .body.media .media-open { display: block; padding: 0; margin: 0; border: 0; background: none; cursor: zoom-in; border-radius: calc(var(--bubble-radius) - var(--media-inset)); }
+.bubble .body.media .media-placeholder { display: block; max-width: min(400px, 100%); max-height: 440px; border-radius: calc(var(--bubble-radius) - var(--media-inset)); background: color-mix(in srgb, currentColor 8%, transparent); }
+.bubble .body.media .media-open { display: block; max-width: 400px; padding: 0; margin: 0; border: 0; background: none; cursor: zoom-in; border-radius: calc(var(--bubble-radius) - var(--media-inset)); }
 .bubble .body.media .media-open:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 /* 사진 크게 보기 — 화면 가득, 아무 곳이나 누르면 닫힘. 사진 뒤는 테마와 무관하게 검정(사진이 주인공). */

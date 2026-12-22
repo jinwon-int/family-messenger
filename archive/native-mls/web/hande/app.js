@@ -192,7 +192,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
       preview: last ? previewLine(isOneToOne(S.roster) ? '' : last.senderName, body) : (S.joined ? strings.rooms.noMessages : strings.room.notJoined),
       time: last?.ts ? relativeTime(last.ts, Date.now()) : '', unread: isUnread(R.entries, R.readSeq) && !(app.roomOpen && app.current === roomId),
       muted: S.muted === true,
-      state: halted ? 'halted' : S.joined ? 'joined' : 'pending', hasAgent: S.roster.some(isAgentDevice), members: participantCount(S.roster), order: R.order,
+      state: halted ? 'halted' : S.joined ? 'joined' : 'pending', members: participantCount(S.roster), order: R.order,
       // 4차 1a(#954 ⑤) 행 왼쪽 표지: 서비스 봇이 있는 방 = 네모, 에이전트와 둘이 쓰는 방 = 파랑, 그 밖(가족 · 사람끼리) = 크림.
       kind: S.roster.some(isServiceDevice) ? 'service' : S.roster.some(isAgentDevice) && isOneToOne(S.roster) ? 'agent' : 'person'};
   }

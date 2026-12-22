@@ -4,7 +4,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {imageType, shouldPreview, downloadSpec, IMAGE_PREVIEW_MAX, INERT_TYPE,
-  mediaDims, mediaBoxStyle, pendingMedia, dimsAgree, MEDIA_MAX_WIDTH_PX, MEDIA_MAX_WIDTH_VW, MEDIA_MAX_HEIGHT_PX} from '../attachment-view.js';
+  mediaDims, mediaBoxStyle, pendingMedia, dimsAgree, MEDIA_MAX_WIDTH_PX, MEDIA_MAX_HEIGHT_PX} from '../attachment-view.js';
 import {readFileSync} from 'node:fs';
 import {MAX_ATTACHMENT} from '../relay-attachments.js';
 
@@ -73,7 +73,7 @@ test('mediaDims: 둘 다 1~20000 정수일 때만 힌트', () => {
   }
 });
 
-test('mediaBoxStyle: CSS 사진 상자(min(400px, 72vw) × 440px)와 같은 맞춤 — 가로·세로·정사각·극단 비·작은 사진', () => {
+test('mediaBoxStyle: CSS 사진 상자(400 × 440px)와 같은 맞춤 — 가로·세로·정사각·극단 비·작은 사진', () => {
   assert.equal(mediaBoxStyle({w: 4032, h: 3024}), 'width: min(4032px, 400px, 72vw, 586.667px); aspect-ratio: 4032 / 3024; height: auto;', 'landscape: width-bound');
   assert.equal(mediaBoxStyle({w: 3024, h: 4032}), 'width: min(3024px, 400px, 72vw, 330px); aspect-ratio: 3024 / 4032; height: auto;', 'portrait: height-bound → 330 × 440');
   assert.equal(mediaBoxStyle({w: 1000, h: 1000}), 'width: min(1000px, 400px, 72vw, 440px); aspect-ratio: 1000 / 1000; height: auto;');
@@ -83,12 +83,12 @@ test('mediaBoxStyle: CSS 사진 상자(min(400px, 72vw) × 440px)와 같은 맞�
   assert.equal(mediaBoxStyle({w: 0, h: 1}), null);
 });
 
-test('mediaBoxStyle 상수가 styles.css 의 사진 상자와 같다', () => {
+test('mediaBoxStyle 상수가 styles.css 의 사진 상자와 같다 — 폭 상한은 감싼 버튼에, 사진은 100%(좁은 칸에서도 말풍선 안)', () => {
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
-  const rule = css.match(/\.bubble \.body\.media img \{([^}]*)\}/)?.[1] ?? '';
-  assert.match(rule, new RegExp(`max-width: min\\(${MEDIA_MAX_WIDTH_PX}px, ${MEDIA_MAX_WIDTH_VW}vw\\)`));
-  assert.match(rule, new RegExp(`max-height: ${MEDIA_MAX_HEIGHT_PX}px`));
-  assert.match(css, /\.media-placeholder \{[^}]*max-width: min\(400px, 72vw\); max-height: 440px/);
+  const rule = (selector) => css.match(new RegExp(`^\\.bubble \\.body\\.media ${selector} \\{([^}]*)\\}`, 'm'))?.[1] ?? '';
+  assert.match(rule('\\.media-open'), new RegExp(`max-width: ${MEDIA_MAX_WIDTH_PX}px;`));
+  assert.match(rule('img'), new RegExp(`max-width: 100%; max-height: ${MEDIA_MAX_HEIGHT_PX}px;`), 'vw 로 적으면 파일 칸이 열린 좁은 대화에서 말풍선 밖으로 나간다');
+  assert.match(rule('\\.media-placeholder'), new RegExp(`max-width: min\\(${MEDIA_MAX_WIDTH_PX}px, 100%\\); max-height: ${MEDIA_MAX_HEIGHT_PX}px;`));
 });
 
 test('pendingMedia: 크기를 아는 사진을 불러오는 동안만 사진 자리', () => {
