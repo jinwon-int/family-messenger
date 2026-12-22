@@ -1955,10 +1955,11 @@ struct SwipeReplyPan: UIGestureRecognizerRepresentable {
     }
 
     func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
-        let t = recognizer.translation(in: recognizer.view)
-        let size = CGSize(width: t.x, height: t.y)
+        let size = context.coordinator.dragged(recognizer)
         if recognizer.state != .changed {
-            SwipeReplyTrace.note("pan state=\(recognizer.state.rawValue) t=(\(Int(t.x)),\(Int(t.y)))")
+            let t = recognizer.translation(in: nil)
+            SwipeReplyTrace.note("pan state=\(recognizer.state.rawValue) t=(\(Int(size.width)),\(Int(size.height))) "
+                                 + "uikit=(\(Int(t.x)),\(Int(t.y)))")
         }
         switch recognizer.state {
         case .began, .changed: changed(size)
@@ -1971,6 +1972,8 @@ struct SwipeReplyPan: UIGestureRecognizerRepresentable {
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var enabled = true
         var zones: [SwipeReply.Zone] = []
+        /// 이번 끌기가 출발한 자리(창 좌표) — 시작 판정 때 정한다.
+        private var origin = CGPoint.zero
         /// 인식기 위치 → 제스처가 붙은 SwiftUI 뷰의 `.local`(= 행 좌표, 시작 순간 offset 0).
         let converter: UIGestureRecognizerRepresentableCoordinateSpaceConverter
 
@@ -1978,8 +1981,18 @@ struct SwipeReplyPan: UIGestureRecognizerRepresentable {
             self.converter = converter
         }
 
+        /// 출발한 자리부터 지금까지 민 거리(#810). 팬의 `translation` 을 그대로 쓰지 않는다 — 시작 판정이 「시작」이라고 답해도 iOS 가 다른
+        /// 인식기(시스템 제스처 관문)를 기다리면 팬은 늦게 시작하고, 그때 `translation` 이 0 으로 돌아간다. 그사이 민 거리가 빠져 넉넉히 밀어도
+        /// 답장이 열리지 않을 수 있었다. 늦게 시작하지 않은 끌기에서는 두 값이 같다(실측 249번 모두).
+        func dragged(_ pan: UIPanGestureRecognizer) -> CGSize {
+            let now = pan.location(in: nil)
+            return CGSize(width: now.x - origin.x, height: now.y - origin.y)
+        }
+
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard enabled, let pan = recognizer as? UIPanGestureRecognizer else { return false }
+            let at = pan.location(in: nil), gone = pan.translation(in: nil)
+            origin = CGPoint(x: at.x - gone.x, y: at.y - gone.y)
             let v = pan.velocity(in: pan.view)
             let local = converter.location(in: .local)
             SwipeReplyTrace.note("begin? v=(\(Int(v.x)),\(Int(v.y))) local=(\(Int(local.x)),\(Int(local.y))) "
@@ -2714,6 +2727,7 @@ struct SwipeReplyHarness: View {
     let rows: Int
     @State private var replied = "none"
     /// 판정 기록은 참조 상자에 모은다 — 끌기 도중 상태를 바꿔 화면을 다시 그리면 재현 조건이 달라진다. 「dump」를 눌러야 보인다.
+    /// 첫 줄 `input:` 은 앱에 실제로 도착한 손가락(`HarnessTouchRecorder`, #810).
     @State private var box = TraceBox()
     @State private var shown = ""
     @State private var followLatest = true
@@ -2792,9 +2806,11 @@ struct SwipeReplyHarness: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("harness-trace")
             HStack {
-                Button("clear") { replied = "none"; box.lines = []; shown = "" }
+                Button("clear") { replied = "none"; box.lines = []; shown = ""; HarnessTouchRecorder.shared.clear() }
                     .accessibilityIdentifier("harness-clear")
-                Button("dump") { shown = box.lines.suffix(12).joined(separator: "\n") }
+                Button("dump") {
+                    shown = (["input:\(HarnessTouchRecorder.shared.summary)"] + box.lines.suffix(12)).joined(separator: "\n")
+                }
                     .accessibilityIdentifier("harness-dump")
             }
             ScrollViewReader { proxy in
@@ -2833,7 +2849,17 @@ struct SwipeReplyHarness: View {
                 .onAppear { proxy.scrollTo(Int64(-2), anchor: .bottom) }
             }
         }
-        .onAppear { SwipeReplyTrace.sink = { [box] line in box.lines.append(line) } }
+        .onAppear {
+            SwipeReplyTrace.sink = { [box] line in box.lines.append(line) }
+            // 창은 첫 화면이 붙은 다음 차례에 있다.
+            DispatchQueue.main.async {
+                HarnessTouchRecorder.shared.attach()
+                // `-swipeReplyLateStart`: 팬이 늦게 시작하는 상황을 만든다(#810).
+                if ProcessInfo.processInfo.arguments.contains("-swipeReplyLateStart") {
+                    HarnessTouchRecorder.shared.view?.addGestureRecognizer(HarnessLateStart.shared)
+                }
+            }
+        }
     }
 }
 final class TraceBox {
