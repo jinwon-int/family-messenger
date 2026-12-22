@@ -574,9 +574,18 @@ const trimSpaces = (s) => s.replace(/^[ \t]+|[ \t]+$/g, '');
 // 머리는 한 줄이어야 해서, 이 가운데 하나라도 머리에 남으면 받는 쪽이 답장으로 읽지 못한다. 머리 양끝과 빈 본문의 공백은 탭 + 유니코드 Zs.
 const LINE_BREAKS = '\\n\\r\\v\\f\\u0085\\u2028\\u2029';
 const LINE_BREAK = new RegExp(`[${LINE_BREAKS}]`);
-const HEAD_EDGES = /^[\t\p{Zs}]+|[\t\p{Zs}]+$/gu;
 const BLANK_REPLY = new RegExp(`^[\\t\\p{Zs}${LINE_BREAKS}]*$`, 'u');
 const ASK_GAPS = new RegExp(`[ \\t${LINE_BREAKS}]+`, 'g');
+const HEAD_SPACE = /[\t\p{Zs}]/u;
+
+/** 머리 양끝의 공백을 뗀다. `공백+$` 정규식은 공백이 길게 이어진 글에서 길이의 제곱으로 느려져 양끝만 훑는다(Zs 글자는 모두 UTF-16 한 단위). */
+function trimHead(s) {
+  let from = 0;
+  let to = s.length;
+  while (from < to && HEAD_SPACE.test(s[from])) from++;
+  while (to > from && HEAD_SPACE.test(s[to - 1])) to--;
+  return s.slice(from, to);
+}
 
 /**
  * 답이 가리키는 질문(§10.3, 공유 벡터 `quoteRef` · `reply-quote-vectors.json`): 답장 인용 v2(#728 — iOS·Android `ReplyQuote.parse`, 봇 `reply_quote::parse` 와 같은 판정)
@@ -591,7 +600,7 @@ export function quoteRef(text) {
     const gap = rest.indexOf('\n\n');
     if (gap >= 0) {
       const head = rest.slice(0, gap);
-      const quote = head.replace(HEAD_EDGES, '');
+      const quote = trimHead(head);
       if (!LINE_BREAK.test(head) && quote !== '' && !BLANK_REPLY.test(rest.slice(gap + 2))) {
         const colon = quote.indexOf(': ');
         const label = colon >= 0 ? quote.slice(0, colon) : '';
