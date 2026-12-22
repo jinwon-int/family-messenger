@@ -99,6 +99,15 @@ final class HandeThemeTests: XCTestCase {
                 }
             }
         }
-        XCTAssertNotNil(SVGPathData.parse(EmptyCampfireArt.logs))
+    }
+
+    /// 선 아이콘과 둘레 표지의 불도 끝까지 읽히고 24 격자를 벗어나지 않는다. 모양이 웹과 같은지는 웹 시험 app-tokens.test.mjs 가 본다.
+    func testLineIconPathsParse() throws {
+        for d in HandeLine.allCases.flatMap(\.paths) + [RoomRingMark.fire] {
+            XCTAssertFalse(try XCTUnwrap(SVGPathData.parse(d), d).isEmpty, d)
+            let box = OpeningArt.path(d).boundingRect
+            XCTAssertTrue(CGRect(x: 0, y: 0, width: 24, height: 24).contains(box), "\(d) → \(box)")
+        }
+        for line in HandeLine.allCases { XCTAssertFalse(line.path.isEmpty, "\(line)") }
     }
 }

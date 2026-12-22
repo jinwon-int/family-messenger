@@ -319,7 +319,7 @@ extension AgentChoices {
     }
 
     /// 방의 열린 차례 목록 — 오래된 것 먼저. 방 목록 「답변 필요 N」·미리보기(가장 오래된 것)·도크·직접 답변 카드가 함께 쓴다.
-    /// §10 질문은 여럿일 수 있고, 시작 시점 전의 질문(§9)이 열려 있으면 그것 하나뿐이다(그 뒤에 질문이 없으므로).
+    /// §10 질문은 여럿일 수 있고, 시작 시점 전의 질문(§9)이 열려 있으면 그것 하나뿐이다(그 뒤에 질문이 없으므로). 열린 허락 요청(§7.2)도 든다.
     public static func openTurns(_ records: [MessageRecord], roster: AgentRoster, myDevice: DeviceID,
                                  serviceActors: Set<String> = [], now: Date = Date()) -> [OpenTurn] {
         let askers = Askers(roster: roster, myDevice: myDevice, serviceActors: serviceActors)
@@ -347,7 +347,15 @@ extension AgentChoices {
                 turns.append((at, OpenTurn(turn: .ask(seq: legacy.seq, question: question), multi: false, stale: stale(record))))
             }
         }
-        return turns.sorted { $0.index < $1.index }.map(\.turn)
+        // 허락 요청은 질문이 아니다(§7.2) — 질문 규칙과 따로 열린 것만 더한다. 번호로 답을 묶지 않으므로 `multi` 는 늘 false.
+        for (index, request) in AgentApproval.openRequests(records, roster: roster) {
+            let turn = Turn.approval(seq: records[index].seq, number: request.number, label: request.label)
+            turns.append((index, OpenTurn(turn: turn, multi: false, stale: stale(records[index]))))
+        }
+        // 한 글이 질문이면서 허락 요청이면 질문이 먼저다(더한 순서 그대로).
+        return turns.enumerated()
+            .sorted { ($0.element.index, $0.offset) < ($1.element.index, $1.offset) }
+            .map { $0.element.turn }
     }
 
     /// §7 요약: 대표 항목 = 첫 권장 번호, 없으면 1번.

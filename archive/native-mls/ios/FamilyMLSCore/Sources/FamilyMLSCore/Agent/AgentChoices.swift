@@ -129,35 +129,45 @@ public struct AgentChoices: Equatable {
         return false
     }
 
+    /// 명시 블록 하나: 항목 · 모드 · 머리줄의 자리(`lines` 색인 — 질문 글을 찾을 때 쓴다, §7.3).
+    struct ExplicitBlock {
+        let items: [Item]
+        let mode: Mode
+        let header: Int
+    }
+
     /// 명시 블록: 머리줄 = 펜스 밖, `1` 항목 줄 바로 위의 비어 있지 않은 줄. 마지막 유효 명시 블록(항목 1~9)이 결과.
     /// 닫힌 블록은 뒤의 번호 줄로 무효가 되지 않는다(무효는 열린 블록만). 위치·뒤 줄 수·단서어는 보지 않는다.
-    static func parseExplicit(_ lines: [[Unicode.Scalar]]) -> AgentChoices? {
-        var found: (items: [Item], mode: Mode)?
+    static func explicitBlock(_ lines: [[Unicode.Scalar]]) -> ExplicitBlock? {
+        var found: ExplicitBlock?
         var blockItems: [Item] = []
         var blockMode: Mode?
+        var blockHeader = 0
         var blockOpen = false
         var blockInvalid = false
-        var prev: (text: [Unicode.Scalar], fenced: Bool)?   // 바로 앞의 비어 있지 않은 줄
+        var prev: (text: [Unicode.Scalar], fenced: Bool, at: Int)?   // 바로 앞의 비어 있지 않은 줄
         var fenced = false
 
         func finish() {
-            if blockOpen, !blockInvalid, let mode = blockMode, blockItems.count <= 9 { found = (blockItems, mode) }
+            if blockOpen, !blockInvalid, let mode = blockMode, blockItems.count <= 9 {
+                found = ExplicitBlock(items: blockItems, mode: mode, header: blockHeader)
+            }
             blockOpen = false
             blockItems = []
             blockMode = nil
             blockInvalid = false
         }
 
-        for line in lines {
+        for (at, line) in lines.enumerated() {
             if isFenceLine(line) {
                 fenced.toggle()
                 finish()
-                prev = (line, true)
+                prev = (line, true, at)
                 continue
             }
             if fenced {
                 finish()
-                if !isBlank(line) { prev = (line, true) }
+                if !isBlank(line) { prev = (line, true, at) }
                 continue
             }
             if let item = itemLine(line) {
@@ -167,22 +177,27 @@ public struct AgentChoices: Equatable {
                     blockOpen = true
                     blockItems = [Item(number: 1, label: label)]
                     if let prev, !prev.fenced { blockMode = headerMode(prev.text) } else { blockMode = nil }
+                    blockHeader = prev?.at ?? 0
                 } else if blockOpen, let last = blockItems.last, item.number == last.number + 1 {
                     blockItems.append(Item(number: item.number, label: label))
                 } else if blockOpen {
                     blockInvalid = true
                     finish()
                 }
-                prev = (line, false)
+                prev = (line, false, at)
                 continue
             }
             if isBlank(line) { continue }
             if blockOpen, isIndented(line) { continue }   // 이어지는 줄(라벨엔 넣지 않는다)
             finish()
-            prev = (line, false)
+            prev = (line, false, at)
         }
         finish()
-        guard let found else { return nil }
+        return found
+    }
+
+    static func parseExplicit(_ lines: [[Unicode.Scalar]]) -> AgentChoices? {
+        guard let found = explicitBlock(lines) else { return nil }
         return AgentChoices(items: found.items, recommended: recommendedNumber(items: found.items),
                             recommendedNumbers: recommendedNumberList(items: found.items),
                             mode: found.mode, explicit: true)
@@ -562,7 +577,7 @@ public struct AgentChoices: Equatable {
                                serviceActors: Set<String> = []) -> String? {
         guard let first = openTurns(records, roster: roster, myDevice: myDevice, serviceActors: serviceActors).first else { return nil }
         if case .ask(_, let question) = first.turn { return question }
-        guard !first.multi else { return nil }
+        guard case .choice = first.turn, !first.multi else { return nil }
         return latestOpen(records, askers: Askers(roster: roster, myDevice: myDevice, serviceActors: serviceActors))?.ask
     }
 
@@ -572,19 +587,20 @@ public struct AgentChoices: Equatable {
         case choice(seq: Int64, answer: RoomAnswer)
         /// 직접 답변 줄(§7.1 `roomAsk` — 첫 질문 한 줄).
         case ask(seq: Int64, question: String)
+        /// 열린 허락 요청(§7.2 — `⚠️ 승인 필요 #n`). `label` = 요청의 `내용:` 줄, 없으면 머리줄 요약(빈 글일 수 있다).
+        case approval(seq: Int64, number: Int, label: String)
 
         /// 그 차례를 낸 **질문 글**의 seq — 방의 마지막 글이 아닐 수 있다(§9.4, 도크의 「질문으로 가기」가 그 말풍선으로 간다).
         public var seq: Int64 {
             switch self {
             case .choice(let seq, _): return seq
             case .ask(let seq, _): return seq
+            case .approval(let seq, _, _): return seq
             }
         }
     }
 
-    /// 새 판정은 없다: 열린 카드(§7 `roomAnswer`)가 먼저, 없으면 직접 답변(§7.1 `roomAsk`). 둘 다 방의 가장 최근 질문 글에만
-    /// 생기므로 방당 많아야 하나다(§9.1). 없으면 nil.
-    /// §10(#1039): 열린 차례가 여럿이면 가장 오래된 것. 목록 전체는 `openTurns`.
+    /// 방의 「내 차례」 하나 — 열린 차례가 여럿이면 가장 오래된 것(§10.6), 없으면 nil. 목록 전체는 `openTurns`.
     public static func openTurn(_ records: [MessageRecord], roster: AgentRoster, myDevice: DeviceID,
                                 serviceActors: Set<String> = []) -> Turn? {
         openTurns(records, roster: roster, myDevice: myDevice, serviceActors: serviceActors).first?.turn

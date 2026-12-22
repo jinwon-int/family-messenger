@@ -23,7 +23,11 @@ enum ShotScenes {
 
     private static let lists: [Shot] = [
         root("list", large: true) { ShotStage(rooms: ShotTalks.list()) },
-        root("listalerts") { ShotStage(rooms: ShotTalks.list(), invites: [ShotCast.Room.reading], candidate: true) },
+        // 새 기기를 승인한 뒤의 안내 띠 · 받은 초대(🔔 의 점) · 허락 요청을 기다리는 방.
+        root("listalerts", { ShotStage(rooms: ShotTalks.list(asking: true), invites: [ShotCast.Room.reading], candidate: true) }, before: { model, _ in
+            _ = try await model.approveCandidate(ShotCast.newPhone)
+        }),
+        sheet("listorder", large: true, { ShotStage(rooms: ShotTalks.list()) }) { _ in AnyView(NavigationStack { RoomListView(ordering: true) }) },
         root("listempty") { ShotStage(invites: [ShotCast.Room.reading]) },
         root("listhalted") { ShotStage(rooms: ShotTalks.list() + [ShotTalks.haltedRoom()]) },
         root("listoffline", { ShotStage(rooms: ShotTalks.list()) }, before: { model, relay in

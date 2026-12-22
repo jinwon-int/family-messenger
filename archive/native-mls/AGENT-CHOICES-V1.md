@@ -215,13 +215,13 @@ v2 는 에이전트가 머리줄로 표시한 블록을 그대로 카드로 만�
   (「(권장)」 접두 포함). 대상은 §6.1 과 같다(에이전트 글 + 알림 전용 서비스 봇 글 — 플릿 알림 ok/hold 도 해당).
 - **표시**: 방 행 이름 옆 「답변 필요」 알약(안 읽음 표시와 별개) + 미리보기 자리에 `하나만 선택 · 3개 · 1. (권장) A안`
   (`many` 는 「여러 개 선택」). 한 줄 말줄임이라 모드·개수를 앞에 둔다.
-  → 2026-12-22 결정(#1174): 미리보기 자리에는 이 설명이 아니라 질문 글이 온다(§7.3). 알약은 그대로다. 웹이 먼저 바꿨고, 두 앱은 앱 차례까지 이 글을 쓴다.
+  → 2026-12-22 결정(#1174): 미리보기 자리에는 이 설명이 아니라 질문 글이 온다(§7.3). 알약은 그대로다. 웹과 iOS가 바꿨고, Android는 앱 차례까지 이 글을 쓴다.
 - **우선순위**(미리보기 자리): 답변 필요 > status-v1 Working/대기 중 줄(STATUS-V1 §3) > 원래 미리보기. 꺼진 자리(정지·닫힘)는 원래 미리보기.
 - **사라짐**: 내 글(카드 [보내기]·손으로 친 번호·다른 글)이든 남의 글이든 다음 저장 메시지가 오면 `open` 이 아니므로 사라진다.
   에이전트가 질문 뒤에 일반 글을 하나 더 보내도 §2 에 따라 `closed` 가 되어 사라진다(알려진 한계 — 넓히려면 별도 결정).
   → 2026-12-10 결정(#1009): §9 에서는 사라지지 않는다. 방 목록은 「마지막 글」이 아니라 방의 열린 질문을 본다(§9.4).
 - **바꾸지 않는 것**: 정렬·안 읽음·푸시·와이어·봇·브리지. 상태는 타임라인에서 계산하고 저장하지 않는다.
-- **플랫폼**: 웹 `roomAnswerNeeded`·`roomPreviewSlot`(#871) · iOS Core `AgentChoices.roomAnswer` + `CampfireCard`(#870 PR 2) · Android `AgentChoices.roomAnswer` + `RoomListSlot` + `RoomRow`(#870 PR 3) — 같은 벡터 `roomList`(Android 타임라인에는 시스템 줄이 없어 그 entry 는 건너뛴다).
+- **플랫폼**: 웹 `roomAnswerNeeded`·`roomPreviewSlot`(#871) · iOS Core `AgentChoices.roomAnswer` + `RoomRow`(#870 PR 2) · Android `AgentChoices.roomAnswer` + `RoomListSlot` + `RoomRow`(#870 PR 3) — 같은 벡터 `roomList`(Android 타임라인에는 시스템 줄이 없어 그 entry 는 건너뛴다).
 
 ### 7.1 직접 답변도 「답변 필요」 (리디자인 4차-3 결정 4 · #954)
 
@@ -233,7 +233,7 @@ v2 는 에이전트가 머리줄로 표시한 블록을 그대로 카드로 만�
   연속 공백 한 칸으로 줄인 한 줄. 아니면 `null`.
 - **순서**: 열린 카드(§7 `roomAnswerNeeded`)가 먼저다. 카드가 없을 때만 직접 답변을 본다. 표시 우선순위(답변 필요 > Working/대기 줄 >
   원래 미리보기)와 꺼진 자리 규칙은 §7 그대로.
-- **표시**: §7 과 같은 「답변 필요」 알약 + 미리보기 자리 `직접 답변 · <질문>`(한 줄 말줄임). → 2026-12-22(#1174): 웹 목록은 질문만 보인다(§7.3).
+- **표시**: §7 과 같은 「답변 필요」 알약 + 미리보기 자리 `직접 답변 · <질문>`(한 줄 말줄임). → 2026-12-22(#1174): 웹과 iOS 목록은 질문만 보인다(§7.3).
 - **사라짐**: §7 과 같다 — 다음 저장 메시지(내 답이든 남의 글이든)가 오면 사라진다.
 - **플랫폼**: 웹 먼저(`roomAskNeeded` · `roomPreviewSlot` · `strings.rooms.askPreview`). iOS Core · Android 는 같은 벡터 `roomListAsk` 로 뒤따른다
   — 그 전까지 두 앱 목록에서는 직접 답변 방에 알약이 없다. §7 벡터 `roomList` 는 바꾸지 않았다(그 묶음은 §9.6 에 따라 뒤에 지웠다).
@@ -251,7 +251,8 @@ v2 는 에이전트가 머리줄로 표시한 블록을 그대로 카드로 만�
   → 2026-12-22(#1174): 웹 목록은 `<label>` 만 보인다(§7.3). `label` 이 비면 `허락 요청 #<n>`. 도크는 그대로다.
 - **사라짐**: 요청이 `open` 이 아니게 되면(답장을 보냄 · 처리 글 · 에이전트의 다른 글) 사라진다.
 - **플랫폼**: 웹 `openTurns` · `roomPreviewSlot` · `turnDock` · `strings.rooms.approvalPreview`, Android `AgentChoicesMulti.openTurns` · `RoomListSlot` ·
-  `Strings.approvalNeededPreview`(공유 벡터 `turns`). iOS 는 같은 벡터로 뒤따른다 — 그 전까지 iOS 목록에서는 허락 요청 방에 알약이 없다.
+  `Strings.approvalNeededPreview`(공유 벡터 `turns`). iOS `AgentChoices.openTurns`(같은 벡터) · `Strings.turnPreview`(목록은 웹처럼 `<label>` 만) ·
+  `Strings.approvalPreview`(도크는 `허락 요청 #<n> · <label>`).
 
 ### 7.3 미리보기는 질문 글 (「A 둘레」 · #1174)
 
@@ -269,6 +270,8 @@ v2 는 에이전트가 머리줄로 표시한 블록을 그대로 카드로 만�
 - **왜 질문을 못 찾으면 선택지인가**: 보고 글의 아무 문장이나 질문처럼 보이면 틀린 말을 하는 셈이다. 대표 선택지는 언제나 그 질문에 든 글이다.
 - **여럿이면** §10.6 그대로 가장 오래된 질문의 글이다.
 - **플랫폼**: 웹 목록(`agent-choices.js` `turnQuestion` · `ui.js` `roomPreviewSlot`). 도크 한 줄과 카드 머리는 #1174 의 질문 묶음에서, iOS · Android 는 앱 차례에 같은 벡터로 옮긴다. 그 전까지는 §7 · §7.1 · §7.2 의 글이다.
+
+iOS 목록은 #1174 의 iOS 목록 묶음에서 옮겼다(Core `AgentChoices.turnQuestion`, 같은 벡터 · 화면 `Strings.turnPreview`). iOS 도크는 질문 묶음까지 §7 · §7.1 · §7.2 의 글이다.
 
 ## 8. 「직접 답변」 줄 — 선택지 없는 필수 질문 강조 (#913)
 

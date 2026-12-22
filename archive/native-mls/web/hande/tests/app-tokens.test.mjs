@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { LINE_ICON_IDS, lineIconSpec } from '../icons.js';
 
 // 앱의 색과 모양 = 정본(「A 둘레」 #1174 2단계). 웹은 토큰 구간을 정본에서 만들어 내지만 앱은 값을 손으로 옮겨 적는다.
 // 앱 CI 는 필수 검사가 아니므로, 늘 도는 이 웹 시험이 앱 소스를 글로 읽어 하나씩 대조한다 — 정본만 고쳐도, 앱만 고쳐도 여기서 걸린다.
@@ -71,14 +72,15 @@ test('iOS: 선 굵기, 위험 선, 묶음 테두리, 주 단추 눌림이 정본
     assert.equal(Number(drawn('lineWidth')), shape(theme, 'line-w'), `${theme} line-w`);
     assert.equal(Number(drawn('cardLineWidth')), shape(theme, 'card-line-w'), `${theme} card-line-w`);
     assert.equal(Number(drawn('warnLineWidth')), width(theme, 'warn-w'), `${theme} warn-w`);
+    assert.equal(Number(drawn('iconWidth')), Number(spec.role.shape['icon-w'][theme]), `${theme} icon-w`);
     assert.equal(drawn('paneEdge'), width(theme, 'pane-edge-w') > 0 ? 'line' : '.clear', `${theme} pane-edge-w`);
     assert.equal(drawn('accentPress'), camel(target(alias(theme, 'accent-press'))), `${theme} accent-press`);
   }
 });
 
 const RADII = { radiusS: 'radius-s', radiusM: 'radius-m', radius: 'radius', radiusL: 'radius-l' };
-/** 아직 앱에 값으로 없는 모양: 말풍선 둘은 방 묶음, 아이콘 굵기는 목록 묶음에서 옮기며 뺀다. 알약은 Capsule 이라 옮길 값이 없다. */
-const NOT_YET = ['bubble-radius', 'bubble-tail', 'icon-w', 'pill-radius'];
+/** 아직 앱에 값으로 없는 모양: 말풍선 둘은 방 묶음에서 옮기며 뺀다. 알약은 Capsule 이라 옮길 값이 없다. */
+const NOT_YET = ['bubble-radius', 'bubble-tail', 'pill-radius'];
 
 test('iOS: 반지름이 정본과 같고, 대조하지 않는 모양은 까닭을 적어 둔 것뿐이다', () => {
   const sizes = inside(/enum Hande \{/);
@@ -86,7 +88,27 @@ test('iOS: 반지름이 정본과 같고, 대조하지 않는 모양은 까닭�
     const value = sizes.match(new RegExp(`static let ${name}: CGFloat = ([\\d.]+)\\s`))?.[1];
     for (const theme of THEMES) assert.equal(`${value}px`, spec.role.shape[role][theme], `${theme} ${name}`);
   }
-  assert.deepEqual([...Object.values(RADII), 'line-w', 'card-line-w', 'agent-mark', 'motion', ...NOT_YET].sort(), Object.keys(spec.role.shape).sort());
+  assert.deepEqual([...Object.values(RADII), 'line-w', 'card-line-w', 'icon-w', 'agent-mark', 'motion', ...NOT_YET].sort(), Object.keys(spec.role.shape).sort());
+});
+
+/** 웹에 아직 없는 선 아이콘(웹은 시트 묶음의 메뉴에서 쓴다). 웹에 생기면 웹 것과 대조하고, 이 줄은 지운다. */
+const AHEAD = { plus: { paths: ['M12 5v14M5 12h14'], strong: false } };
+
+test('iOS: 선 아이콘과 둘레 표지의 불은 웹과 같은 그림이다', () => {
+  const source = readFileSync(new URL('Views/HandeLineIcon.swift', APP), 'utf8');
+  const names = [...source.match(/enum HandeLine: CaseIterable \{\s*case ([^\n]+)/)[1].matchAll(/\w+/g)].map(([name]) => name);
+  const drawn = Object.fromEntries([...source.matchAll(/case \.(\w+): return \[("[^\]]+")\]/g)].map(([, name, list]) => [name, [...list.matchAll(/"([^"]+)"/g)].map(([, d]) => d)]));
+  const strong = [...source.match(/var strong: Bool \{[\s\S]*?case ([^:]+): return true/)[1].matchAll(/\w+/g)].map(([name]) => name);
+  assert.deepEqual(Object.keys(drawn).sort(), [...names].sort(), '이름마다 그림이 하나씩 있다');
+  for (const name of names) {
+    const id = name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+    const web = LINE_ICON_IDS.includes(id) ? lineIconSpec(id) : AHEAD[id] ?? assert.fail(`웹에 없는 아이콘: ${id}`);
+    assert.deepEqual(drawn[name], web.paths, id);
+    assert.equal(strong.includes(name), web.strong, `${id} 굵기`);
+  }
+  // 불은 웹에서도 내보내지 않으므로 두 소스를 글로 읽는다.
+  const fire = readFileSync(new URL('../icons.js', import.meta.url), 'utf8').match(/const RING_FIRE = '([^']+)'/)[1];
+  assert.equal(readFileSync(new URL('Views/RoomRingMark.swift', APP), 'utf8').match(/static let fire = "([^"]+)"/)[1], fire);
 });
 
 test('iOS: 화면 코드는 색 값을 직접 적지 않고 Theme.swift 의 역할 이름만 쓴다', () => {

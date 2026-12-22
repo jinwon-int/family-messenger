@@ -77,16 +77,18 @@ extension Strings {
     static func questionNumber(_ seq: Int64) -> String { "Q\(seq)" }
     /// #1039(§10.6): 7일 넘게 열린 질문 — 도크에 표시만 한다(자동으로 닫지 않는다).
     static let turnStale = "오래됨"
-    /// 한 줄 말줄임이라 짧은 머리(모드·개수)를 앞에 둔다: 「하나만 선택 · 3개 · 1. (권장) A안」.
-    static func answerNeededPreview(_ a: AgentChoices.RoomAnswer) -> String {
-        "\(a.mode == .many ? "여러 개 선택" : "하나만 선택") · \(a.count)개 · \(a.number). \(a.label)"
+    /// 방 목록의 미리보기(§7.3): 무엇을 묻는지 질문 문장으로 — 「하나만 선택 · 3개」 같은 설명은 쓰지 않는다. 내용 없는 허락 요청은 번호로 부른다.
+    static func turnPreview(_ turn: AgentChoices.Turn, in records: [MessageRecord]) -> String {
+        let question = AgentChoices.turnQuestion(turn, in: records)
+        if question.isEmpty, case .approval(_, let number, let label) = turn { return approvalPreview(number: number, label: label) }
+        return question
     }
-    /// 화면 낭독기: 「답변 필요, 하나만 선택 · 3개 · 1. …」.
-    static func answerNeededListAccessibility(_ a: AgentChoices.RoomAnswer) -> String { "답변 필요, \(answerNeededPreview(a))" }
-    /// §7.1(#954): 카드 없이 「직접 답변」으로 물은 방 — 웹 strings.rooms.askPreview 와 같은 문구: 「직접 답변 · 서버 주소는?」.
+    /// 허락 요청을 한 줄로 부르는 글: 「허락 요청 #3 · 기기를 방에 초대」(웹 strings.rooms.approvalPreview).
+    static func approvalPreview(number: Int, label: String) -> String {
+        label.isEmpty ? "허락 요청 #\(number)" : "허락 요청 #\(number) · \(label)"
+    }
+    /// 도크의 직접 답변 줄: 「직접 답변 · 서버 주소는?」.
     static func askNeededPreview(_ question: String) -> String { "\(directAnswerLabel) · \(question)" }
-    /// 화면 낭독기: 「답변 필요, 직접 답변 · …」.
-    static func askNeededListAccessibility(_ question: String) -> String { "\(answerNeededPill), \(askNeededPreview(question))" }
     static func choiceNumberList(_ numbers: [Int]) -> String {
         Array(Set(numbers)).sorted().map { String($0) }.joined(separator: ", ")
     }
@@ -133,15 +135,18 @@ extension Strings {
         switch turn {
         case .choice(_, let answer): return turnDockChoice(answer)
         case .ask(_, let question): return askNeededPreview(question)
+        case .approval(_, let number, let label): return approvalPreview(number: number, label: label)
         }
     }
 
-    // 목록 관제판(리디자인 4차 1a · #954 ⑤): 상태 열 · 「내 차례」 모음 · 왼쪽 표지 종류(보조기기용) — 웹 strings.rooms.working · waiting ·
-    // turnTitle · turnHint · kindLabel · halted · closed 와 같은 말.
+    // 방 줄의 상태 칸 · 맨 위 「내 차례」 줄 · 방 종류(보조기기용) — 웹 strings.rooms 의 working · waiting · unreadBadge · turnTitle · turnWait ·
+    // kindLabel · halted · closed 와 같은 말.
     static let roomWorking = "작업 중"
     static let roomWaiting = "대기 중"
+    static let roomUnread = "새 글"
     static let roomTurnTitle = "내 차례, 답을 기다리는 방"
-    static let roomTurnHint = "답을 기다리는 방"
+    /// 방 이름에 붙는 말: 「하람✴️」 + 「이 답을 기다립니다」.
+    static func roomTurnWait(_ name: String) -> String { "\(typingParticle(name)) 답을 기다립니다" }
     static let roomStateHalted = "정지"
     static let roomStateClosed = "닫힘"
     static func roomKindLabel(_ kind: RoomBoard.Kind) -> String {
@@ -173,11 +178,13 @@ extension Strings {
     /// 영문 이름(뒤로 가기·내비게이션 제목). 오프닝·목록 머리 워드마크는 같은 글자를 윤곽으로 그린다(HandeWordmarkArt).
     static let wordmark = "hande"
     static let campfireEmpty = "아직 피운 모닥불이 없습니다"
+    /// 빈 목록의 단추(웹 strings.rooms.create). 메뉴와 시트에서는 「새 대화방」이라고 한다.
+    static let kindleRoom = "불 피우기"
     /// 이 기기에서 멈춘 방(운영자가 닫은 방이 아닌 정지) — 방 행 보조 글자.
     static let roomClosedPreview = "멈춘 방"
     /// 운영자가 닫은 방(`SyncHaltReason.roomClosed`) — 방 행 보조 글자.
     static let roomClosedByOperator = "닫힌 방 · 운영자가 닫음"
-    /// 정지된 방의 보조 글자 — 목록 줄과 순서 바꾸기 줄이 같이 쓴다.
+    /// 정지된 방의 보조 글자(방 줄의 미리보기 자리).
     static func roomOutNote(_ reason: String?) -> String { reason == SyncHaltReason.roomClosed ? roomClosedByOperator : roomClosedPreview }
     static let roomNoMessages = "아직 아무도 말하지 않았어요"
     /// 오늘의 불 세기(방 행 아이콘 불꽃 1~3단, 숫자 없음) — VoiceOver 만 말로.
@@ -313,9 +320,6 @@ extension Strings {
     static let emptyRoomsHint = "운영자가 초대하면 여기에 자리가 생겨요."
     /// 초대가 있을 때 빈 상태 아래 안내 카드 — 건수 숫자 대신 「있어요」.
     static let invitesInBellPlain = "받은 초대가 있어요. 오른쪽 위 알림에서 수락하세요."
-    static let orderModeTitle = "순서 바꾸기"
-    /// 순서 모드 첫 행의 보조 글자(고정 핀이 켜진 방).
-    static let orderPinnedNote = "맨 위 고정"
 
     // 2d 대화방 상태
     static let relayUnreachableBanner = "연결이 끊겼습니다. 연결되면 이어서 보냅니다."
