@@ -130,5 +130,5 @@ test('#1039 관리번호: 카드 머리·도크의 Q<seq>, 목록 「답변 필�
   assert.match(ui, /'data-testid': 'turn-q'/);
   assert.match(ui, /r\.answerBadgeCount\(room\.answer\?\.total \?\? 1\)/);
   assert.match(ui, /room\.answer\?\.total \?\? null, room\.time/, '개수가 바뀌면 행을 다시 그린다');
-  assert.match(app, /const answer = turns\.length > 0 \? \{\.\.\.turns\[0\], total: turns\.length\} : null;/, '미리보기는 가장 오래된 열린 질문');
+  assert.match(app, /const answer = turns\.length > 0 \? \{\.\.\.turns\[0\], total: turns\.length, question: turnQuestion\(turns\[0\], R\.entries\)\} : null;/, '미리보기는 가장 오래된 열린 질문의 글(§7.3)');
 });

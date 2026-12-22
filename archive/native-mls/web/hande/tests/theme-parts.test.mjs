@@ -10,7 +10,8 @@ const strings = readFileSync(new URL('../strings.js', import.meta.url), 'utf8');
 const rules = css.slice(css.indexOf('/* ===== 토큰 끝 ===== */')).replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('잉걸불은 밤의 목록 칸 아래 가장자리에만 — 파일 칸 · 바탕 · 다른 테마에는 없다', () => {
-  assert.match(rules, /\n\.pane-list \{ background-image: var\(--edge-image\);[^}]*background-position: left bottom; background-size: 100% 56px; \}/);
+  assert.match(rules, /\n\.pane-list \{[^}]*background-image: var\(--edge-image\);[^}]*background-position: left bottom; background-size: 100% 64px; \}/, '폰');
+  assert.match(rules, /@media \(min-width: 900px\) \{\s*\.pane-list \{[^}]*background-size: 100% 56px; \}/, 'PC');
   assert.equal(rules.match(/var\(--edge-image\)/g).length, 1, '쓰는 곳은 목록 칸 하나');
   const spec = JSON.parse(readFileSync(new URL('../../../../../docs/design/hande-tokens.json', import.meta.url), 'utf8'));
   for (const theme of ['day', 'sun', 'office']) assert.equal(spec.alias.except[theme].values['edge-image'], 'none', theme);
@@ -18,8 +19,8 @@ test('잉걸불은 밤의 목록 칸 아래 가장자리에만 — 파일 칸 ·
 
 test('그림자 · 빛남 · 흐림이 없고, 꺼진 것을 투명도로 흐리지 않는다', () => {
   assert.doesNotMatch(rules, /backdrop-filter|text-shadow|filter: blur/);
-  // box-shadow 는 안쪽 선(inset)과, 번짐 없는 테두리 선(포커스 · 오류)으로만 쓴다.
-  for (const [, value] of rules.matchAll(/box-shadow: ([^;]+);/g)) assert.match(value, /^(none|inset 0 0 0 \d+px [^,]+|inset 3px 0 0 0 [^,]+|0 0 0 (calc\(2px - var\(--line-w\)\)|4px) [^,]+)$/, value);
+  // box-shadow 는 사방이 같은 안쪽 선(inset)과, 번짐 없는 테두리 선(포커스 · 오류)으로만 쓴다. 한쪽 막대(inset 3px 0 0)는 쓰지 않는다.
+  for (const [, value] of rules.matchAll(/box-shadow: ([^;]+);/g)) assert.match(value, /^(none|inset 0 0 0 (\d+(\.\d+)?px|var\(--pane-edge-w\)) [^,]+|0 0 0 (calc\(2px - var\(--line-w\)\)|4px) [^,]+)$/, value);
   assert.match(rules, /button:disabled[^{]*\{ background: transparent; color: var\(--disabled-fg\); border: var\(--line-w\) dashed var\(--line-strong\);/);
   assert.match(rules, /input:disabled, textarea:disabled \{ background: transparent; border-style: dashed; color: var\(--disabled-fg\); opacity: 1; \}/);
 });
@@ -55,20 +56,29 @@ test('차례 표지(「내 차례」 · 「답변 필요」)는 --accent — 밤
   for (const name of ['answer-pill', 'turn-pill']) {
     assert.match(css, new RegExp(`\\.${name} \\{[^}]*background: var\\(--accent\\); color: var\\(--on-accent\\);`), name);
   }
-  assert.match(css, /\.unread-pill \{[^}]*background: transparent; color: var\(--accent-text\); border: var\(--line-w\) solid var\(--accent-text\);/, '새 글 = 선 알약');
+  assert.match(css, /\.room-item \.unread-label \{ font-weight: 700; color: var\(--accent-text\); \}/, '새 글 = 굵은 글자와 시각 — 알약은 답변 필요 하나뿐이다');
+  assert.doesNotMatch(css, /\.unread-pill/);
 });
 
-test('목록 행: 밤 · 볕 평평한 줄(--room-bg · --room-line), 열린 방은 --room-current-*, 정지 알약은 점선', () => {
-  assert.match(css, /\.room-item \{[^}]*background: var\(--room-bg\);\s*border: var\(--line-w\) solid var\(--room-line\);/);
+test('목록 행: 테두리 · 그림자 · 구분선이 없는 줄, 열린 방만 면(--sel)과 안쪽 선(--sel-line), 정지 알약은 점선', () => {
+  assert.match(css, /\n\.room-item \{[^}]*border: 0; border-radius: 0; background: transparent;/);
+  assert.match(css, /\n\.room-item\[aria-current="true"\] \{ background: var\(--sel\); \}/);
+  assert.match(css, /\n\.room-item\[aria-current="true"\], \.turn-room \{ box-shadow: inset 0 0 0 1px var\(--sel-line\); \}/);
+  assert.doesNotMatch(css, /--room-(bg|line|current-bg|current-line)\b/, '목록만의 색 별칭은 없다 — 역할 토큰을 바로 쓴다');
+  // 폰은 줄이 화면 양 끝까지 닿고(68), PC 는 375 칸에서 양옆 8 을 띄운다(62).
+  assert.match(css, /\n\.room-item \{[^}]*min-height: 68px; padding: 0 16px;/);
+  assert.match(css, /\n  ul\.rooms \{ padding: 0 8px 72px; \}\n  \.room-item \{ min-height: 62px; padding: 0 12px; border-radius: var\(--radius-m\); \}/);
   assert.match(css, /\.pill\.state-halted, \.pill\.state-closed \{[^}]*border-style: dashed;/);
-  assert.match(css, /\.room-item \.room-status \.activity-dot \{[^}]*border-radius: var\(--agent-dot-radius\); transform: rotate\(var\(--agent-dot-rotate\)\);/, '작업 중 점 = 에이전트 표지 모양(● / ◆)');
+  assert.match(css, /\.room-item \.activity-dot \{[^}]*border-radius: var\(--agent-dot-radius\); transform: rotate\(var\(--agent-dot-rotate\)\); background: var\(--agent\); \}/, '작업 중 점 = 에이전트 표지 모양(● / ◆)');
+  assert.match(css, /\.room-item \.status-waiting \.activity-dot \{[^}]*border: 2px solid var\(--agent\); background: transparent; \}/, '대기 중 = 속이 빈 점');
   // 1차 디자인의 「에이전트가 있는 방 = 카드 + 불빛」은 없다 — 거의 모든 방이 카드가 되어 내 차례인 방이 묻혔다. 구분은 표지와 상태 열이 한다.
   assert.doesNotMatch(css, /\.room-item\.bright|--room-bright/);
   assert.doesNotMatch(ui, /'bright'/);
 });
 
-test('「내 차례」 상자 · 질문 카드의 테두리는 --accent, 말풍선은 주인의 색, 「내 마지막 말」은 평평한 한 줄', () => {
-  assert.match(css, /\.turn-rooms \{[^}]*border: var\(--card-line-w\) solid var\(--accent\);\s*background: var\(--surface\);/);
+test('내 차례 줄은 상자 없이 방마다 한 줄, 질문 카드의 테두리는 --accent, 말풍선은 주인의 색, 「내 마지막 말」은 평평한 한 줄', () => {
+  assert.match(css, /\n\.turn-rooms \{ display: flex; flex-direction: column; gap: 8px; padding: 8px 16px 10px; \}/, '묶음에는 테두리도 바탕도 없다(상자는 한 겹)');
+  assert.match(css, /\n\.turn-room \{[^}]*min-height: 48px;[^}]*border: 0; background: var\(--surface\);/);
   assert.match(css, /\.bubble \.turn-card \{[^}]*border: var\(--card-line-w\) solid var\(--accent\); background: var\(--agent-soft\); \}/);
   assert.match(css, /\.turn-card \.choice-row\[aria-checked="true"\] \{ border-color: var\(--agent-inner\); background: var\(--chip-bg\); \}/);
   assert.match(css, /\.bubble\.agent \.body \{ background: var\(--agent-soft\); color: var\(--text\); border-color: var\(--agent-line\); \}/);
@@ -82,16 +92,18 @@ test('반경은 토큰으로 — 숫자로 적은 큰 반경(10px 이상 · 999p
 });
 
 test('office 목록 머리 A안 「업무 연락」 — 다른 테마에서는 숨김 · 「대화 | 상태」 머리줄은 뺐다(오너 2026-12-21)', () => {
-  assert.match(ui, /el\('span', \{ class: 'office-title' \}, strings\.rooms\.officeTitle\)/);
+  assert.match(ui, /el\('span', \{ class: 'office-title' \}, r\.officeTitle\)/);
   assert.doesNotMatch(ui, /rooms-columns/);
   assert.doesNotMatch(strings, /columnRoom|columnStatus/);
   assert.doesNotMatch(css, /rooms-columns/);
   assert.match(strings, /officeTitle: '업무 연락'/);
-  assert.match(css, /\.office-title \{ display: none; \}/);
-  assert.match(css, /html\[data-theme="office"\] \.pane-list \.appbar \.brand \{ display: none; \}/);
-  assert.match(css, /html\[data-theme="office"\] \.pane-list \.appbar \.office-title \{ display: block;/);
-  // 도구 아이콘은 오른쪽 끝(오너 2026-12-17) — 숨긴 워드마크(.brand { flex: 1 }) 대신 제목이 남는 폭을 차지한다.
-  assert.match(css, /html\[data-theme="office"\] \.pane-list \.appbar \.office-title \{ display: block; flex: 1; min-width: 0;/);
+  // 파란 머리에는 「업무 연락」만 둔다. 동기화 줄은 같은 글을 목록 맨 아래(.sync-foot)에 하나 더 그려 두고, 테마마다 하나만 보인다.
+  assert.match(css, /\n\.office-title, \.sync-foot \{ display: none; \}/);
+  assert.match(css, /html\[data-theme="office"\] \.list-title \.brand, html\[data-theme="office"\] \.list-title \.sync-line \{ display: none; \}/);
+  assert.match(css, /html\[data-theme="office"\] \.office-title \{ display: block;[^}]*font-size: var\(--text-l\); font-weight: 700;/);
+  assert.match(css, /html\[data-theme="office"\] \.sync-foot \{ display: block; position: sticky; bottom: 0; margin-top: auto;/, '방이 적어도 칸 맨 아래에 붙는다');
+  // 도구 아이콘은 오른쪽 끝(오너 2026-12-17) — 이름과 동기화 줄을 담은 묶음이 남는 폭을 차지한다.
+  assert.match(css, /\n\.list-title \{ flex: 1; min-width: 0;/);
 });
 
 test('테마 고르기 카드(3단계): 축소판 · 라디오 · 「사용 중」 · 한 줄 설명, 「시스템」은 밤 | 볕 반반, 고른 카드는 굵은 테두리', () => {

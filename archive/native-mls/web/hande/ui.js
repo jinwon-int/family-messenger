@@ -4,7 +4,7 @@
 
 import {
   strings, ACTOR, ROOM, DEVICE, formatTime, dayLabel, dayKey, groupFingerprint, fingerprintRows, displayName, isServiceDevice, humanSize, relativeTime,
-  participantCount, participantOf, groupParticipants, deviceKind, deviceKinds, ownedDeviceLabel,
+  participantCount, participantOf, groupParticipants, deviceKind, deviceKinds, ownedDeviceLabel, subjectParticle,
 } from './strings.js';
 import {contentType, downloadSpec, mediaBoxStyle, pendingMedia, dimsAgree, PDF_TYPE} from './attachment-view.js';
 import { pickTransferFile, transferHasFiles } from './composer-files.js';
@@ -18,8 +18,8 @@ import {previewTarget, createLinkPreviews} from './link-preview.js';
 import {FALLBACK_LINKS} from './preview-sites.js';
 import {isCaretMode} from './timeline-caret.js';
 import {outgoingText} from './keyboard.js';
-import {icon} from './icons.js';
-import {choiceToggle} from './agent-choices.js';
+import {icon, lineIcon, ringMark, bigRing} from './icons.js';
+import {choiceToggle, turnQuestion} from './agent-choices.js';
 import {activityOf, activityLineOf} from './status-v1.js';
 
 // ---- DOM 도우미 ----
@@ -341,17 +341,16 @@ function fireMark(level, size = 26) {
 /**
  * 방 행 미리보기 자리(#870, AGENT-CHOICES §7): 답변 필요 > status-v1 Working/Waiting 줄(#560) > 원래 미리보기.
  * 멈춘 방 · 닫힌 방은 늘 원래 미리보기다. 순수 함수 — DOM 없는 CI 테스트용.
- * 답변 필요는 열린 카드(`{mode, count, number, label}`)·직접 답변(`{ask}`, §7.1 · #954)·허락 요청(`{kind: 'approval', number, label}`, #954 4번 · #1058) 세 모양이다.
- * 허락 요청도 `label` 을 가지므로 카드보다 먼저 본다.
- * @param {{state?: string, preview?: string, working?: string|null, answer?: {mode: string, count: number, number: number, label: string}|{ask: string}|{kind: 'approval', number: number, label: string}|null}} room
+ * 답변 필요인 방에는 질문 글이 온다(§7.3, 2026-12-22): 「하나만 선택 · 3개」 같은 설명은 쓰지 않는다. app.js 가 `answer.question` 으로 넘긴다.
+ * @param {{state?: string, preview?: string, working?: string|null, answer?: {question?: string, kind?: string, number?: number, label?: string, ask?: string}|null}} room
  * @returns {{kind: 'answer'|'working'|'preview', text: string}}
  */
 export function roomPreviewSlot(room) {
   const out = room.state === 'halted' || room.state === 'closed';
   const fallback = room.preview || (out ? strings.rooms.closedPreview : strings.rooms.noMessages);
-  if (!out && room.answer?.kind === 'approval') return { kind: 'answer', text: strings.rooms.approvalPreview(room.answer) };
-  if (!out && room.answer && typeof room.answer.label === 'string') return { kind: 'answer', text: strings.rooms.answerPreview(room.answer) };
-  if (!out && room.answer && typeof room.answer.ask === 'string' && room.answer.ask) return { kind: 'answer', text: strings.rooms.askPreview(room.answer.ask) };
+  const question = out || !room.answer ? '' : room.answer.question || turnQuestion(room.answer);
+  if (question) return { kind: 'answer', text: question };
+  if (!out && room.answer?.kind === 'approval') return { kind: 'answer', text: strings.rooms.approvalPreview(room.answer) };   // 내용 없는 요청은 번호로 부른다
   // 4차 1a(#954 ⑤): status 줄은 상태 열(「작업 중」·「대기 중」)과 미리보기 내용(`Bash: ls` · `PR #963 CI`)으로 나눈다. 내용이 없으면 원래 미리보기.
   const activity = out ? null : activityOf(room.working);
   if (activity) return { kind: activity.kind, text: activity.detail || fallback };
@@ -359,8 +358,8 @@ export function roomPreviewSlot(room) {
 }
 
 /**
- * 방 행 오른쪽 상태 열(리디자인 4차 1a · #954 ⑤): 하나만 — 답변 필요(불 채움 알약) > 작업 중(파랑 ●) > 새 글(불 점 + 시각) >
- * 대기 중(파랑 ○) > 시각. 작업 중에는 중간 말풍선이 계속 새 글로 들어와 「작업 중」을 가리므로 작업 중이 새 글보다 앞선다. 꺼진 자리(정지·닫힘)·참여 대기는 상태 알약. 순수 함수 — DOM 없는 CI 테스트용.
+ * 방 행 첫 줄 끝의 상태(리디자인 4차 1a · #954 ⑤): 하나만 — 답변 필요(불 채움 알약) > 작업 중(파랑 ●) > 새 글(「새 글」과 시각) >
+ * 대기 중(파랑 ○) > 시각. 작업 중에는 중간 말풍선이 계속 새 글로 들어와 「작업 중」을 가리므로 작업 중이 새 글보다 앞선다. 정지 · 닫힘 · 초대 대기는 그 말. 순수 함수 — DOM 없는 CI 테스트용.
  * @param {{state?: string, unread?: boolean, time?: string}} room
  * @param {{kind: string}} slot roomPreviewSlot 결과
  * @returns {'answer'|'unread'|'working'|'waiting'|'state'|'time'}
@@ -374,41 +373,28 @@ export function roomStatusKind(room, slot) {
   return 'time';
 }
 
-/**
- * 방 행 왼쪽 표지 글자(4차 1a — 「누구 방인지만」): 이름의 첫 글자. 앞의 공백·이모지·계정 마커(✳️·🍎 등)는 건너뛴다. 없으면 「?」.
- * @param {string} name
- */
-export function roomInitial(name) {
-  for (const ch of String(name ?? '')) if (/[\p{L}\p{N}]/u.test(ch)) return ch.toUpperCase();
-  return '?';
-}
-
-/**
- * 행 오른쪽 상태 열 한 칸(4차 1a): 답변 필요 = 불 채움 알약(목록 · 도크 · 카드의 차례 표지와 같은 모양) · 새 글 = 불 점 + 시각
- * (낮불은 먹 선 알약 「새 글」 — 토큰이 테마별로 하나만 보인다) · 작업 중 = 파랑 ● + 글자 · 대기 중 = 파랑 ○ + 글자 · 그 밖 = 시각.
- */
+/** 첫 줄 끝의 상태 한 칸: 답변 필요 = 불 채움 알약 · 새 글 = 「새 글」과 시각 · 작업 중 = 파랑 ● 과 글자 · 대기 중 = 파랑 ○ 과 글자 · 그 밖 = 시각. */
 function roomStatusCell(status, room) {
   const r = strings.rooms;
   const cell = (child, extra = {}) => el('span', { class: `room-status status-${status}`, 'data-testid': 'room-status', 'data-status': status, ...extra }, child);
   switch (status) {
-    case 'state': return cell(el('span', { class: `pill state-${room.state}` }, STATE_LABEL[room.state]));
+    case 'state': return cell(el('span', { class: 'state-label' }, STATE_LABEL[room.state]));
     case 'answer': return cell([el('span', { class: 'answer-pill', 'data-testid': 'room-answer', 'aria-hidden': 'true' }, r.answerBadgeCount(room.answer?.total ?? 1)),
       el('span', { class: 'visually-hidden' }, r.answerLabel)], { title: r.answerLabel });
-    case 'unread': return cell([
-      el('span', { class: 'unread-badge' },
-        el('span', { class: 'unread-dot', 'aria-hidden': 'true' }),
-        el('span', { class: 'unread-pill', 'aria-hidden': 'true' }, r.unreadBadge),
-        el('span', { class: 'visually-hidden' }, r.unreadLabel)),
-      room.time ? el('span', { class: 'when' }, room.time) : null], { title: r.unreadLabel });
+    case 'unread': return cell([el('span', { class: 'unread-label' }, r.unreadBadge), room.time ? el('span', { class: 'when' }, room.time) : null]);
     case 'working':
     case 'waiting': return cell([el('span', { class: 'activity-dot', 'aria-hidden': 'true' }), el('span', { class: 'activity-label' }, r[status])]);
     default: return room.time ? cell(el('span', { class: 'when' }, room.time)) : null;
   }
 }
 
-/** 행 왼쪽 표지: 에이전트 방 파랑 ● · 사람 방 크림 ● · 서비스 봇 방 네모(styles.css [data-kind]). 글자는 장식, 종류는 보조기기만 말로. */
-function roomMark(kind, name, out) {
-  return el('span', { class: `room-mark${out ? ' out' : ''}`, 'data-kind': kind, 'aria-hidden': 'true' }, roomInitial(name));
+/**
+ * 방 앞의 둘레 표지(icons.js ringMark): 누가 있는 방인가. 볼 것이 있으면(답변 필요 · 새 글) 가운데 불이 켜진다.
+ * 불만으로 알리지 않는다 — 켜질 때는 오른쪽에 「답변 필요」나 「새 글」 글자가 늘 같이 있다. 그래서 「작업 중」이 보이는 방의 새 글에는 켜지 않는다.
+ */
+function roomRing(room, { kind, status, size }) {
+  const state = room.state === 'pending' ? 'pending' : room.state === 'halted' || room.state === 'closed' ? 'out' : 'joined';
+  return ringMark({ kind, state, size, lit: status === 'answer' || status === 'unread', seats: room.seats ?? (kind === 'agent' ? ['p', 'a'] : ['p']) });
 }
 
 /**
@@ -416,11 +402,10 @@ function roomMark(kind, name, out) {
  * @param {Function} onSelect
  * @param {boolean} active
  * @param {{index: number, count: number, onMove: (roomId: string, toIndex: number, focus?: 'up'|'down') => void}|null} order
- *   순서 편집 중일 때만 — 행에 ▲▼가 붙고, PC 에서는 행을 끌어 옮길 수 있다(패밀리챗 roomListItem, #480 A).
+ *   순서 바꾸기 중일 때만 — 미리보기와 상태를 숨기고 위아래 단추를 둔다. PC 에서는 줄을 끌어 옮길 수도 있다(패밀리챗 roomListItem, #480 A).
  */
 function roomListItem(room, onSelect, active, order = null) {
   const out = room.state === 'halted' || room.state === 'closed';
-  // 오늘의 불 세기(디자인 2차-B §B2): 불꽃 1~3갈래(app.js 가 24시간 글 수로 계산), 멈춘 방 · 닫힌 방은 장작(embers-out). 숫자는 화면에 없다.
   const kind = room.kind === 'agent' || room.kind === 'service' ? room.kind : 'person';
   const unread = Boolean(room.unread) && !out;
   const muted = Boolean(room.muted) && !out;
@@ -429,27 +414,29 @@ function roomListItem(room, onSelect, active, order = null) {
   const answer = slot.kind === 'answer';
   const working = slot.kind === 'working' || slot.kind === 'waiting';
   const status = roomStatusKind({ ...room, unread }, slot);
-  const signature = JSON.stringify([room.roomId, room.name, kind, slot.kind, slot.text, status, room.answer?.total ?? null, room.time, unread, muted, room.state, room.members ?? 0, active, order ? [order.index, order.count] : null]);
+  const signature = JSON.stringify([room.roomId, room.name, kind, room.seats ?? null, slot.kind, slot.text, status, room.answer?.total ?? null, room.time, unread, muted, room.state, room.members ?? 0, active, order ? [order.index, order.count] : null]);
   const classes = ['room-item', `state-${room.state}`, unread ? 'unread' : '', working ? 'working' : '', answer ? 'answer-needed' : ''].filter(Boolean).join(' ');
   const name = room.name || room.roomId;
-  const content = [
-    // 4차 1a(#954 ⑤): 왼쪽은 누구 방인지만(오늘의 불 세기는 상태 열로 — 1e). 종류는 보조기기용 글로.
-    roomMark(kind, name, out),
-    el('span', { class: 'visually-hidden' }, strings.rooms.kindLabel[kind]),
+  // 순서를 바꾸는 동안에는 상태 글자가 없으므로 불도 켜지 않는다(불만으로 알리지 않는다).
+  const mark = roomRing(room, { kind, status: order ? null : status, size: order ? 36 : 42 });
+  const kindLabel = el('span', { class: 'visually-hidden' }, strings.rooms.kindLabel[kind]);   // 표지는 장식이다 — 종류는 글로
+  const content = order ? [lineIcon('grip', { size: 18 }), mark, kindLabel, el('span', { class: 'room-name' }, name)] : [
+    mark,
+    kindLabel,
     el('span', { class: 'texts' },
       el('span', { class: 'room-head' },
-        // 이름과 N 배지를 한 묶음으로 둔다 — 긴 이름은 말줄임되고 배지는 이름 바로 옆에 항상 보인다.
+        // 이름과 알림 끔 표시를 한 묶음으로 둔다 — 긴 이름은 말줄임되고 표시는 이름 바로 옆에 늘 보인다.
         el('span', { class: 'room-title' },
           el('span', { class: 'room-name' }, name),
           muted ? el('span', { class: 'muted-mark', 'data-testid': 'room-muted', title: strings.rooms.mutedLabel },
-            el('span', { 'aria-hidden': 'true' }, '🔕'),
+            lineIcon('bell-off', { size: 15 }),
             el('span', { class: 'visually-hidden' }, strings.rooms.mutedLabel)) : null,
-          // 안 읽음이 상태 열에 안 보일 때(답변 필요·작업 중이 앞섬)도 보조기기에는 알린다.
-          unread && status !== 'unread' ? el('span', { class: 'visually-hidden' }, strings.rooms.unreadLabel) : null)),
+          // 새 글이 상태 칸에 안 보일 때(답변 필요 · 작업 중이 앞섬)도 보조기기에는 알린다.
+          unread && status !== 'unread' ? el('span', { class: 'visually-hidden' }, strings.rooms.unreadLabel) : null),
+        roomStatusCell(status, room)),
       answer ? el('span', { class: 'preview answer', 'data-testid': 'room-answer-preview' }, slot.text)
         : working ? el('span', { class: 'preview working', 'data-testid': 'room-working' }, slot.text)
         : el('span', { class: 'preview' }, slot.text)),
-    roomStatusCell(status, room),
   ];
   const rowAttrs = { class: classes, 'data-room-id': room.roomId, 'data-testid': 'room-item', 'data-state': room.state, 'data-members': String(room.members ?? 0), 'aria-current': active ? 'true' : null };
   const dragAttrs = order ? {
@@ -474,8 +461,8 @@ function roomListItem(room, onSelect, active, order = null) {
       ? el('div', rowAttrs, ...content)
       : el('button', { type: 'button', ...rowAttrs, onclick: () => onSelect(room.roomId) }, ...content),
     order ? el('span', { class: 'order-tools' },
-      el('button', { type: 'button', class: 'order-btn order-up', 'aria-label': strings.rooms.moveUp(name), disabled: order.index === 0 ? true : null, onclick: () => order.onMove(room.roomId, order.index - 1, 'up') }, '▲'),
-      el('button', { type: 'button', class: 'order-btn order-down', 'aria-label': strings.rooms.moveDown(name), disabled: order.index === order.count - 1 ? true : null, onclick: () => order.onMove(room.roomId, order.index + 1, 'down') }, '▼')) : null), signature);
+      el('button', { type: 'button', class: 'order-btn order-up', 'aria-label': strings.rooms.moveUp(name), disabled: order.index === 0 ? true : null, onclick: () => order.onMove(room.roomId, order.index - 1, 'up') }, lineIcon('up')),
+      el('button', { type: 'button', class: 'order-btn order-down', 'aria-label': strings.rooms.moveDown(name), disabled: order.index === order.count - 1 ? true : null, onclick: () => order.onMove(room.roomId, order.index + 1, 'down') }, lineIcon('down'))) : null), signature);
 }
 
 /**
@@ -502,69 +489,70 @@ function syncText(sync) {
   return strings.sync.never;
 }
 
-/** 초대 벨 버튼(#521 → 디자인 2차-B B2 invite-bell): 받은 알림이 있으면 점 하나(숫자 없음 — 수는 접근성 이름 「알림 N건」으로만). */
+/**
+ * 동기화 줄(머리의 이름 아래). office 는 파란 머리에 「업무 연락」만 두므로 같은 글을 목록 맨 아래(`.sync-foot`)에 하나 더 두고,
+ * styles.css 가 테마마다 하나만 보인다(display: none 이라 화면 읽기에도 하나만 있다).
+ */
+function syncLine(sync, className) {
+  const tone = sync?.reconnecting ? 'warn' : sync?.offlineSince ? 'danger' : 'ok';
+  return el('p', { class: `${className} ${tone}`, role: 'status' }, syncText(sync));
+}
+
+/** 알림함 단추(#521): 받은 알림이 있으면 점 하나(숫자 없음 — 수는 접근성 이름 「알림함, N건」으로만). */
 function bellButton(count, onOpen) {
   const label = strings.notify.button(count);
   return el('button', { type: 'button', class: 'icon ghost tool bell', 'aria-label': label, title: label, 'data-testid': 'open-notify', 'data-count': String(count), onclick: () => onOpen?.() },
-    icon('invite-bell', { size: 22 }), count > 0 ? el('span', { class: 'bell-badge', 'aria-hidden': 'true' }) : null);
+    lineIcon('bell'), count > 0 ? el('span', { class: 'bell-badge', 'aria-hidden': 'true' }) : null);
 }
 /** 「…하는 중」 줄(§A5): 정지된 크림 점 3 + 글자 — 버튼 자리를 대체한다. */
 const thinkingLine = (text) => el('p', { class: 'thinking-line', role: 'status' }, seatDots(['p', 'p', 'p'], 'thinking'), el('span', {}, text));
 
 /**
- * 로비 초대 카드(#431 4단계 → 디자인 2차-A 2e): 운영자/봇이 로비 키로 보낸 새 대화방 Welcome.
- * 상태 3 — 기본(수락 주 44 / 무시 보조) · 수락하는 중(크림 점 3 + 글자, 버튼 자리 대체) · 실패(선 warn + 사람 말 한 줄 + 다시 시도/무시).
+ * 알림 카드의 틀(2026-12-22): 제목 한 줄, 설명 한 줄, 단추 두 개. 새 기기 · 초대 · 짧은 알림이 같은 모양이고, 목록 위와 알림함 시트가 같이 쓴다.
+ * 실패한 카드는 테두리와 느낌표를 같이 둔다(색만으로 알리지 않는다).
+ */
+const noticeCard = (attrs, { title, failed = false, body = null, feedback = null, busy = null }, ...actions) => el('li', attrs,
+  el('div', { class: 'notice-text' },
+    el('p', { class: 'body-line' }, failed ? lineIcon('alert', { size: 19 }) : null, title),
+    body,
+    feedback ? el('p', { class: 'feedback', role: 'alert' }, feedback) : null),
+  busy ? thinkingLine(busy) : actions.length > 0 ? el('div', { class: 'actions' }, actions) : null);
+
+/**
+ * 로비 초대 카드(#431 4단계): 운영자/봇이 로비 키로 보낸 새 대화방 Welcome.
+ * 상태 3 — 기본(수락 · 무시) · 수락하는 중(점 3 + 글자, 단추 자리 대체) · 실패(위험 테두리 + 사람 말 한 줄 + 다시 시도 · 무시).
  * 실패 횟수 숫자·기술 사유는 진단 기록(「기록 복사」)으로 — message 가 오면 아래 한 줄로.
  */
 function inviteCard(invite) {
   const n = strings.notify2;
   const name = invite.name || invite.room;
   const failed = Boolean(invite.failed);
-  return el('li', { class: `invite-item notice-card${failed ? ' failed' : ''}${invite.busy ? ' busy' : ''}`, 'data-testid': 'lobby-invite', 'data-room-id': invite.room, 'data-state': invite.busy ? 'busy' : failed ? 'failed' : 'new' },
-    el('p', { class: 'kicker' }, n.inviteKickerLine(invite.when ?? null)),
-    el('p', { class: 'body-line' }, failed ? n.inviteFailedTitle(name) : n.inviteTitle(name)),
-    failed ? el('p', { class: 'plain-fail', role: 'status' }, n.inviteAutoFailed(invite.failed.tries)) : el('p', { class: 'hint' }, n.inviteBody),
-    invite.message && !failed ? el('p', { class: 'feedback', role: 'alert' }, invite.message) : null,
-    invite.busy
-      ? thinkingLine(n.accepting)
-      : el('div', { class: 'actions' },
-        el('button', { type: 'button', class: failed ? 'secondary' : 'primary', 'data-testid': 'invite-accept', onclick: () => invite.onAccept?.() }, failed ? strings.notify.retry : strings.lobby.accept),
-        el('button', { type: 'button', class: 'secondary dim', 'data-testid': 'invite-ignore', onclick: () => invite.onIgnore?.() }, strings.lobby.ignore)));
+  return noticeCard({ class: `invite-item notice-card${failed ? ' failed' : ''}${invite.busy ? ' busy' : ''}`, 'data-testid': 'lobby-invite', 'data-room-id': invite.room, 'data-state': invite.busy ? 'busy' : failed ? 'failed' : 'new' },
+    { title: failed ? n.inviteFailedTitle(name) : n.inviteTitle(name), failed, busy: invite.busy ? n.accepting : null, feedback: failed ? null : invite.message,
+      body: failed ? el('p', { class: 'plain-fail', role: 'status' }, n.inviteAutoFailed(invite.failed.tries)) : el('p', { class: 'hint' }, n.inviteBody) },
+    el('button', { type: 'button', class: failed ? 'secondary' : 'primary', 'data-testid': 'invite-accept', onclick: () => invite.onAccept?.() }, failed ? strings.notify.retry : strings.lobby.accept),
+    el('button', { type: 'button', class: 'secondary', 'data-testid': 'invite-ignore', onclick: () => invite.onIgnore?.() }, strings.lobby.ignore));
 }
 
 /**
- * 새 기기 승인 카드(#574 → 디자인 2차-A 2a 기기 카드): 같은 사람의 새 기기가 릴레이 우편함에 올린 등록 요청.
- * 기기 이름 모노 18 · 「누구의 무엇. 몇 시까지 승인할 수 있습니다.」(카운트다운 없음) · 「지문 맞춰 보기」 → 비교 시트(openApproveSheet relay) / 무시.
+ * 새 기기 승인 카드(#574): 같은 사람의 새 기기가 릴레이 우편함에 올린 등록 요청.
+ * 「누구의 무엇. 몇 시까지 승인할 수 있습니다.」(카운트다운 없음) · 「지문 맞춰 보기」 → 비교 시트(openApproveSheet relay — 기기 ID 도 거기서 본다) · 무시.
  * candidate = {deviceId, actor, fingerprint, createdAt(ms), expiresAt(ms), busy, message, onApprove, onIgnore}
  */
 function candidateCard(candidate) {
-  return el('li', { class: `invite-item notice-card candidate-item${candidate.busy ? ' busy' : ''}`, 'data-testid': 'device-candidate', 'data-device': candidate.deviceId },
-    el('p', { class: 'kicker' }, strings.notify2.candidateKicker),
-    el('p', { class: 'device-card-id' }, el('span', { class: 'hint' }, strings.approve2.incoming), el('code', { class: 'mono big-id' }, candidate.deviceId)),
-    el('p', { class: 'hint' }, strings.candidates.cardBody(ownedDeviceLabel(candidate.deviceId), candidate.expiresAt ? formatTime(candidate.expiresAt) : null)),
-    candidate.message ? el('p', { class: 'feedback', role: 'alert' }, candidate.message) : null,
-    candidate.busy
-      ? thinkingLine(strings.candidates.busy)
-      : el('div', { class: 'actions' },
-        el('button', { type: 'button', class: 'primary', 'data-testid': 'candidate-approve', onclick: () => candidate.onApprove?.() }, strings.candidates.approve),
-        el('button', { type: 'button', class: 'secondary dim', 'data-testid': 'candidate-ignore', onclick: () => candidate.onIgnore?.() }, strings.candidates.ignore)));
+  return noticeCard({ class: `invite-item notice-card candidate-item${candidate.busy ? ' busy' : ''}`, 'data-testid': 'device-candidate', 'data-device': candidate.deviceId },
+    { title: strings.approve2.incoming, busy: candidate.busy ? strings.candidates.busy : null, feedback: candidate.message,
+      body: el('p', { class: 'hint' }, strings.candidates.cardBody(ownedDeviceLabel(candidate.deviceId), candidate.expiresAt ? formatTime(candidate.expiresAt) : null)) },
+    el('button', { type: 'button', class: 'primary', 'data-testid': 'candidate-approve', onclick: () => candidate.onApprove?.() }, strings.candidates.approve),
+    el('button', { type: 'button', class: 'secondary', 'data-testid': 'candidate-ignore', onclick: () => candidate.onIgnore?.() }, strings.candidates.ignore));
 }
-/** 🔔 의 짧은 알림 행(형제 기기 초대 결과 등): 글 + 「확인」. note = {key, text, tone, onDismiss} */
+/** 알림함의 짧은 알림 줄(형제 기기 초대 결과 등): 글 + 「확인」. note = {key, text, tone, onDismiss} */
 function noteRow(note) {
   return el('li', { class: `invite-item notice-card note-item tone-${note.tone || 'info'}`, 'data-testid': 'notify-note', 'data-key': note.key },
     el('p', { class: 'body-line' }, note.text),
     note.onDismiss ? el('div', { class: 'actions' }, el('button', { type: 'button', class: 'secondary', onclick: () => note.onDismiss() }, strings.candidates.noteDismiss)) : null);
 }
 
-/** 목록 빈 상태의 꺼진 장작 그림(§A3 — 불 그림은 여기만): 장작 2 + 불씨 1점 + 둘러앉을 자리 점 2(흐림). */
-function emptyLogsIcon() {
-  return svgEl('svg', { width: '96', height: '64', viewBox: '0 0 96 64', fill: 'none', 'aria-hidden': 'true', class: 'empty-logs' },
-    svgEl('path', { d: 'M18 50h60M22 58h52', class: 'log', 'stroke-width': '3', 'stroke-linecap': 'round' }),
-    svgEl('path', { d: 'M30 46l14-12M66 46L52 34', class: 'log', 'stroke-width': '3', 'stroke-linecap': 'round' }),
-    svgEl('circle', { cx: '48', cy: '30', r: '3', class: 'ember-spark' }),
-    svgEl('circle', { cx: '20', cy: '40', r: '4', class: 'seat person' }),
-    svgEl('circle', { cx: '76', cy: '40', r: '4', class: 'seat agent' }));
-}
 /** 닫힌 방 안내 상자의 장작 아이콘(§A6). */
 function closedLogIcon() {
   return svgEl('svg', { width: '28', height: '28', viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': 'true', class: 'closed-log' },
@@ -572,56 +560,59 @@ function closedLogIcon() {
 }
 const candidateFrame = (candidates) => candidates.map((c) => [c.deviceId, c.fingerprint, c.createdAt ?? null, c.expiresAt ?? null, Boolean(c.busy), c.message ?? null]);
 
-function buildRoomList({ rooms = [], currentRoomId = null, onSelect, onOpenMenu, onOpenBox = null, sync = null, notice = null, deviceLabel = '', invites = [], candidates = [], notes = [], orderEditing = false, orderSynced = false, onToggleOrderEdit = null, onMoveRoom = null, onOpenNotify = null }) {
-  const syncLabel = syncText(sync);
-  const syncTone = sync?.reconnecting ? 'warn' : sync?.offlineSince ? 'danger' : 'ok';
+function buildRoomList({ rooms = [], currentRoomId = null, onSelect, onOpenMenu, onOpenBox = null, onOpenCreate = null, sync = null, notice = null, deviceLabel = '', invites = [], candidates = [], notes = [], orderEditing = false, orderSynced = false, onToggleOrderEdit = null, onMoveRoom = null, onOpenNotify = null }) {
+  const r = strings.rooms;
   // 순서 편집은 방이 2개 이상이고 핸들러가 있을 때만(패밀리챗과 같음).
   const canReorder = rooms.length > 1 && typeof onMoveRoom === 'function' && typeof onToggleOrderEdit === 'function';
   const editing = canReorder && orderEditing;
-  // 서명에서 동기화 줄(syncLabel·syncTone)은 뺀다 — 마지막 동기화 시각은 몇 초마다 바뀌어, 넣으면 pane 전체가
+  // 서명에서 동기화 줄은 뺀다 — 마지막 동기화 시각은 몇 초마다 바뀌어, 넣으면 pane 전체가
   // 동기화마다 교체돼 포커스·순서 편집이 끊긴다. 그 줄은 updateListPane 이 따로 갈아 끼운다.
-  const frame = JSON.stringify([notice ? [notice.text, notice.tone] : null, rooms.length > 0, deviceLabel, Boolean(onOpenBox), canReorder, editing, editing && Boolean(orderSynced), invites.map((i) => [i.room, i.name ?? null, i.message ?? null, Boolean(i.busy), i.failed ? [i.failed.tries, i.failed.reason ?? null] : null]), Boolean(onOpenNotify),
+  const frame = JSON.stringify([notice ? [notice.text, notice.tone] : null, rooms.length > 0, deviceLabel, Boolean(onOpenBox), Boolean(onOpenCreate), canReorder, editing, editing && Boolean(orderSynced), invites.map((i) => [i.room, i.name ?? null, i.message ?? null, Boolean(i.busy), i.failed ? [i.failed.tries, i.failed.reason ?? null] : null]), Boolean(onOpenNotify),
     candidateFrame(candidates), notes.map((n) => [n.key, n.text, n.tone ?? null])]);
   const bellCount = invites.length + candidates.length + notes.length;
-  // 빈 상태(§A3): 꺼진 장작 그림 + 「아직 피운 모닥불이 없습니다 / 운영자가 초대하면 여기에 자리가 생겨요.」 받은 초대가 있으면 바로 위의 초대 카드를 가리킨다.
+  // 빈 목록: 점선 고리에 내 자리 하나 + 「아직 피운 모닥불이 없습니다」 + 「불 피우기」. 받은 초대가 있으면 바로 위의 초대 카드를 가리킨다.
   const body = rooms.length === 0
-    ? el('div', { class: 'empty campfire-empty' }, emptyLogsIcon(), el('p', { class: 'empty-title' }, strings.rooms.empty), el('p', { class: 'hint' }, invites.length > 0 ? strings.empty.invitesAbove : strings.empty.roomsHint))
-    : el('ul', { class: 'rooms', 'aria-label': strings.rooms.listLabel }, rooms.map((room, index) => roomListItem(room, onSelect, room.roomId === currentRoomId,
+    ? el('div', { class: 'empty campfire-empty' }, bigRing({ seats: ['p'], lit: false, dashed: true, size: 132 }), el('p', { class: 'empty-title' }, r.empty), el('p', { class: 'hint' }, invites.length > 0 ? strings.empty.invitesAbove : strings.empty.roomsHint),
+      onOpenCreate ? el('button', { type: 'button', class: 'secondary', 'data-testid': 'empty-create', onclick: () => onOpenCreate() }, r.create) : null)
+    : el('ul', { class: 'rooms', 'aria-label': r.listLabel }, rooms.map((room, index) => roomListItem(room, onSelect, room.roomId === currentRoomId,
       editing ? { index, count: rooms.length, onMove: onMoveRoom } : null)));
-  // 4차 1a(#954 ⑤): 맨 위 「내 차례」 모음 — 답을 기다리는 방 이름만(개수 없음), 목록 순서 그대로. 방 순서는 건드리지 않는다.
+  // 4차 1a(#954 ⑤): 맨 위 「내 차례」 — 답을 기다리는 방마다 바로 가는 한 줄. 목록 순서 그대로이고, 방 순서는 건드리지 않는다.
   const turnRooms = editing ? [] : rooms.filter((room) => roomPreviewSlot(room).kind === 'answer');
-  return signed(el('aside', { class: 'pane pane-list', 'aria-label': strings.rooms.title, 'data-testid': 'room-list' },
+  return signed(el('aside', { class: `pane pane-list${editing ? ' ordering' : ''}`, 'aria-label': r.title, 'data-testid': 'room-list' },
     el('header', { class: 'appbar' },
-      brand('s'),
-      // office 목록 머리 A안(테마 리디자인 5차): 워드마크 대신 일반 제목. 다른 테마에서는 CSS 가 숨긴다.
-      el('span', { class: 'office-title' }, strings.rooms.officeTitle),
-      el('div', { class: 'tools', role: 'group', 'aria-label': strings.rooms.actions },
-        // 순서 편집(디자인 2차-B B2 reorder): 둥근 아이콘 버튼(낮불 흰 면 + 1.5 먹 선), 편집 중에는 글자 「완료」 주 버튼.
-        canReorder ? el('button', { type: 'button', class: editing ? 'primary small order-toggle' : 'icon ghost tool order-toggle', 'aria-pressed': editing ? 'true' : 'false', 'aria-label': editing ? strings.rooms.orderDoneLabel : strings.rooms.orderEditLabel, title: editing ? strings.rooms.orderDoneLabel : strings.rooms.orderEditLabel, 'data-testid': 'order-toggle', onclick: () => onToggleOrderEdit() },
-          editing ? strings.rooms.orderDone : [icon('reorder', { size: 22 }), el('span', { class: 'order-label visually-hidden' }, strings.rooms.orderEdit)]) : null,
+      el('div', { class: 'list-title' },
+        brand('s'),
+        // office 목록 머리 A안(테마 리디자인 5차): 워드마크 대신 일반 제목. 다른 테마에서는 CSS 가 숨긴다.
+        el('span', { class: 'office-title' }, r.officeTitle),
+        syncLine(sync, 'sync-line')),
+      el('div', { class: 'tools', role: 'group', 'aria-label': r.actions },
+        // 순서 바꾸기: 편집 중에는 그 자리에 글자 「완료」 주 단추가 온다.
+        canReorder ? el('button', { type: 'button', class: editing ? 'primary order-toggle' : 'icon ghost tool order-toggle', 'aria-pressed': editing ? 'true' : 'false', 'aria-label': editing ? r.orderDoneLabel : r.orderEditLabel, title: editing ? r.orderDoneLabel : r.orderEditLabel, 'data-testid': 'order-toggle', onclick: () => onToggleOrderEdit() },
+          editing ? r.orderDone : lineIcon('order')) : null,
         onOpenNotify ? bellButton(bellCount, onOpenNotify) : null,
-        // 참여 요청·방 만들기는 ⚙ 설정 메뉴로(오너 2026-10-27): 헤더는 🔔·🗂·⚙ 만.
-        onOpenBox ? toolButton('🗂', strings.box.toggle, 'open-box', onOpenBox) : null,
-        toolButton('⚙', strings.rooms.settings, 'open-menu', onOpenMenu))),
-    el('p', { class: `sync-line ${syncTone}`, role: 'status' }, el('span', { class: 'dot', 'aria-hidden': 'true' }), syncLabel),
-    editing ? el('p', { class: 'order-hint', role: 'status' }, strings.rooms.orderHint(Boolean(orderSynced))) : null,
-    notice ? el('div', { class: `status ${notice.tone || 'info'} notice`, role: notice.tone === 'danger' ? 'alert' : 'status' },
+        // 참여 요청·방 만들기는 메뉴로(오너 2026-10-27): 머리에는 순서 · 알림함 · 파일 · 메뉴만.
+        onOpenBox ? toolButton(lineIcon('files'), strings.box.toggle, 'open-box', onOpenBox) : null,
+        toolButton(lineIcon('menu'), r.menu, 'open-menu', onOpenMenu))),
+    editing ? el('p', { class: 'order-hint', role: 'status' }, r.orderHint(Boolean(orderSynced))) : null,
+    notice ? el('div', { class: `list-notice tone-${notice.tone || 'info'}`, role: notice.tone === 'danger' ? 'alert' : 'status' },
       el('span', {}, notice.text),
-      notice.onClose ? el('button', { type: 'button', class: 'ghost small', 'aria-label': strings.close, onclick: notice.onClose }, '✕') : null) : null,
+      notice.onClose ? el('button', { type: 'button', class: 'icon ghost tool', 'aria-label': strings.close, onclick: notice.onClose }, lineIcon('close', { size: 18 })) : null) : null,
     // 새 기기 승인 카드(#574)가 초대 카드보다 위 — 같은 사람이 지금 기다리고 있는 일이다.
-    candidates.length > 0 ? el('section', { class: 'card invites candidates', 'aria-label': strings.candidates.sectionTitle, 'data-testid': 'candidate-section' },
-      el('h2', { class: 'section-title' }, strings.candidates.sectionTitle),
+    candidates.length > 0 ? el('section', { class: 'invites candidates', 'aria-label': strings.candidates.sectionTitle, 'data-testid': 'candidate-section' },
       el('ul', { class: 'invite-list' }, candidates.map(candidateCard))) : null,
-    invites.length > 0 ? el('section', { class: 'card invites', 'aria-label': strings.lobby.inviteSectionTitle },
-      el('h2', { class: 'section-title' }, strings.lobby.inviteSectionTitle),
+    invites.length > 0 ? el('section', { class: 'invites', 'aria-label': strings.lobby.inviteSectionTitle },
       el('ul', { class: 'invite-list' }, invites.map(inviteCard))) : null,
-    turnRooms.length > 0 ? signed(el('nav', { class: 'turn-rooms', 'aria-label': strings.rooms.turnTitle, 'data-testid': 'turn-rooms' },
-      el('div', { class: 'turn-rooms-head' }, el('span', { class: 'turn-pill' }, strings.choices.turn), el('span', { class: 'turn-rooms-hint' }, strings.rooms.turnHint)),
-      el('div', { class: 'turn-rooms-list' }, turnRooms.map((room) => el('button', { type: 'button', class: 'turn-room', 'data-room-id': room.roomId,
-        'aria-current': room.roomId === currentRoomId ? 'true' : null, onclick: () => onSelect(room.roomId) }, room.name || room.roomId)))),
+    turnRooms.length > 0 ? signed(el('nav', { class: 'turn-rooms', 'aria-label': r.turnTitle, 'data-testid': 'turn-rooms' },
+      turnRooms.map((room) => { const name = room.name || room.roomId; return el('button', { type: 'button', class: 'turn-room', 'data-room-id': room.roomId,
+        'aria-current': room.roomId === currentRoomId ? 'true' : null, onclick: () => onSelect(room.roomId) },
+      el('span', { class: 'turn-pill' }, strings.choices.turn),
+      el('span', { class: 'turn-text' }, name, el('span', { class: 'turn-wait' }, r.turnWait(subjectParticle(name)))),
+      lineIcon('next', { size: 18 })); })),
     JSON.stringify(['turn-rooms', currentRoomId, turnRooms.map((room) => [room.roomId, room.name ?? null])])) : null,
     body,
-    el('p', { class: 'device-line meta' }, el('span', { class: 'label' }, strings.rooms.deviceLabel, ' '), el('span', { class: 'mono', 'data-testid': 'device-label' }, deviceLabel))), frame);
+    syncLine(sync, 'sync-foot'),
+    // 이 기기의 ID — 시안의 목록에는 없다. 화면에는 설정 시트가 보여 주고, 여기 것은 화면 읽기와 시험만 읽는다.
+    el('p', { class: 'visually-hidden' }, r.deviceLabel, ' ', el('span', { 'data-testid': 'device-label' }, deviceLabel))), frame);
 }
 
 /**
@@ -697,10 +688,13 @@ function updateListPane(shell, fresh) {
   // Same frame: the sync line (last sync time — changes every few seconds) is left out of the
   // signature, so swap just that <p>. A fresh node, not an in-place text edit, keeps the
   // role="status" region from being re-announced on every sync, as the whole-pane swap did.
-  const oldLine = old.querySelector(':scope > .sync-line');
-  const freshLine = fresh.querySelector(':scope > .sync-line');
-  if (oldLine && freshLine && (oldLine.className !== freshLine.className || oldLine.textContent !== freshLine.textContent)) {
-    oldLine.replaceWith(freshLine);
+  // It sits in two places (header, and the list foot for the office theme); only one is displayed.
+  for (const place of ['.sync-line', '.sync-foot']) {
+    const oldLine = old.querySelector(place);
+    const freshLine = fresh.querySelector(place);
+    if (oldLine && freshLine && (oldLine.className !== freshLine.className || oldLine.textContent !== freshLine.textContent)) {
+      oldLine.replaceWith(freshLine);
+    }
   }
   // rooms.length > 0 is in the frame, so both panes have the list or both show the empty card.
   const oldRooms = old.querySelector('ul.rooms');
@@ -1797,12 +1791,16 @@ function patchRoomScreen(screen, built, room) {
   syncTurnDock(screen);   // 도크가 새로 그려졌거나 타임라인 행이 바뀌었을 수 있다
 }
 
+/** 방을 고르지 않은 PC 의 오른쪽 칸: 큰 둘레 그림과 한 줄 안내. 방이 하나도 없으면 왼쪽의 빈 목록이 말하므로 비워 둔다. */
+const emptyPane = (hasRooms) => el('div', { class: 'pane-empty', 'data-rooms': hasRooms ? 'true' : 'false' }, hasRooms ? [bigRing(), el('p', { class: 'empty' }, strings.rooms.selectHint)] : null);
+
 /** 목록 pane + 방 pane. 휴대폰은 data-view 로 하나씩, 900px 부터 나란히. room 이 null 이면 안내 자리. */
 export function renderShell(root, { list, room, box = null }) {
   shellRoot = root;
   const snap = snapshotRoomPane(root);
   const view = room ? 'room' : 'list';
   const listPane = buildRoomList({ ...list, currentRoomId: room?.roomId ?? list.currentRoomId ?? null });
+  const hasRooms = (list.rooms ?? []).length > 0;
   const existingShell = root.querySelector('main.shell');
   const existingScreen = existingShell?.querySelector('.room-screen') ?? null;
   const sameRoom = Boolean(room && existingScreen && existingScreen.dataset.roomId === room.roomId);
@@ -1821,6 +1819,8 @@ export function renderShell(root, { list, room, box = null }) {
   }
   if (existingShell && !room && !existingScreen) {
     updateListPane(existingShell, listPane);
+    const oldEmpty = existingShell.querySelector('.pane-empty');   // 첫 방이 생기거나 마지막 방이 사라지면 안내 자리도 바뀐다
+    if (oldEmpty && oldEmpty.dataset.rooms !== String(hasRooms)) oldEmpty.replaceWith(emptyPane(hasRooms));
     existingShell.dataset.view = view;
     updateBoxPane(existingShell, box);
     return;
@@ -1832,7 +1832,7 @@ export function renderShell(root, { list, room, box = null }) {
     roomPane = el('section', { class: 'pane pane-room' }, built.screen);
     mount = () => built.mount({ focus: snap.hadFocus || isWide() });
   } else {
-    roomPane = el('section', { class: 'pane pane-room' }, el('div', { class: 'pane-empty' }, el('span', { class: 'big-fire', 'aria-hidden': 'true' }, icon('flame', { level: 3, size: 48 })), el('p', { class: 'empty' }, strings.rooms.selectHint)));
+    roomPane = el('section', { class: 'pane pane-room' }, emptyPane(hasRooms));
   }
   if (existingShell) {
     updateListPane(existingShell, listPane);

@@ -147,6 +147,25 @@ export function isOneToOne(roster) {
   return n > 0 && n <= 2;
 }
 
+/**
+ * 둘레 표지에 찍을 자리(2026-12-22 「A 둘레」, icons.js ringMark): 기기가 아니라 사람 · 에이전트 단위로, 사람 'p' · 에이전트 'a'.
+ * 나는 늘 맨 앞(표지의 맨 아래)이고 나머지는 명단 순서다. 많아도 다섯 — 정확한 수는 방 머리의 「멤버 N」이 말한다.
+ * 다섯에서 잘릴 때 사람이나 에이전트가 통째로 빠지면 마지막 자리를 그쪽에 준다(에이전트가 있는 방이 사람만 있는 방으로 보이지 않게).
+ * 말하지 않는 기록 봇은 세지 않는다(isOneToOne 과 같다). 명단을 아직 모르는 방은 나만 찍는다.
+ * @param {string[]} roster 기기 명단
+ * @param {{device?: string|null, actor?: string|null}} me
+ * @returns {('p'|'a')[]}
+ */
+export function ringSeats(roster, { device = null, actor = null } = {}, max = 5) {
+  const seats = groupParticipants(roster).filter((group) => !isArchiveDevice(group.devices[0]));
+  const others = seats.filter((group) => !group.devices.some((d) => isMine(d, { device, actor })))
+    .map((group) => (isAgentDevice(group.devices[0]) ? 'a' : 'p'));
+  const shown = others.slice(0, max - 1);
+  const missing = others.find((kind) => !shown.includes(kind));
+  if (missing && shown.length > 0) shown[shown.length - 1] = missing;
+  return ['p', ...shown];
+}
+
 /** 내 글인가 — 같은 사람(actor)이면 다른 기기에서 보낸 글도 내 글(iOS MessageRecord.isMine). actor 를 아직 모르면 기기 일치로. */
 export function isMine(sender, {device, actor}) {
   if (!sender) return false;
@@ -488,29 +507,27 @@ export const strings = {
     closedPreview: '닫힌 방 · 운영자가 닫음',
     noMessages: '아직 아무도 말하지 않았어요',
     selectHint: '왼쪽 목록에서 모닥불을 고르세요.',
-    // 안 읽은 방 이름 옆 표시: 밤 = 주황 점(글자 없음), 낮불 = 먹 알약 「새 글」(디자인 2차-B B1). 보조기기는 unreadLabel 을 읽는다.
+    // 새 글이 온 방: 첫 줄 끝에 「새 글」과 시각(네 테마 모두 글자로 — 2026-12-22). 답변 필요 · 작업 중에 가려질 때는 보조기기만 unreadLabel 을 읽는다.
     unreadBadge: '새 글',
     unreadLabel: '새 메시지',
     // 오늘의 불 세기(방 행 불꽃 1~3단, 숫자 없음) — 보조기기만 말로(iOS Strings.fireLevelLabel 과 같은 문구).
     fireLevel: (level) => (level >= 3 ? '오늘의 불 세기 활발' : level === 2 ? '오늘의 불 세기 보통' : '오늘의 불 세기 조용함'),
-    // 알림을 끈 방(mute.go): 이름 옆 🔕. 보조기기에는 mutedLabel 을 읽는다.
+    // 알림을 끈 방(mute.go): 이름 옆 종 아이콘. 보조기기에는 mutedLabel 을 읽는다.
     mutedLabel: '알림 꺼짐',
-    // #870(AGENT-CHOICES §7): 마지막 글의 [답변 필요] 카드가 열린 방 — 이름 옆 알약 + 미리보기 자리에 질문 요약.
+    // #870(AGENT-CHOICES §7): 답할 질문이 열린 방 — 첫 줄 끝의 알약 + 미리보기 자리에 질문 글(§7.3, agent-choices.js turnQuestion).
     answerBadge: '답변 필요',
     // #1039(§10.6): 열린 질문이 여럿이면 「답변 필요 N」.
     answerBadgeCount: (n) => (n >= 2 ? `답변 필요 ${n}` : '답변 필요'),
     answerLabel: '답변이 필요한 질문이 있음',
-    // 한 줄 말줄임이라 짧은 머리(모드·개수)를 앞에 둔다: 「하나만 선택 · 3개 · 1. (권장) A안」.
-    answerPreview: ({mode, count, number, label}) => `${mode === 'many' ? '여러 개 선택' : '하나만 선택'} · ${count}개 · ${number}. ${label}`,
-    // §7.1(#954): 직접 답변 — 방향안 1a 「직접 답변 · 정부24 신청내역의 처리 상태를 알려 주세요.」
+    // §7.1(#954): 도크 한 줄의 직접 답변 — 「직접 답변 · 정부24 신청내역의 처리 상태를 알려 주세요.」
     askPreview: (question) => `직접 답변 · ${question}`,
-    // #954 4번 · #1058: 열린 허락 요청 — 「허락 요청 #3 · 기기를 방에 초대」(3줄 요청이면 `내용:` 줄, 아니면 머리줄 요약). 도크 한 줄도 같은 글.
+    // #954 4번 · #1058: 도크 한 줄의 허락 요청 — 「허락 요청 #3 · 기기를 방에 초대」(3줄 요청이면 `내용:` 줄, 아니면 머리줄 요약). 목록은 내용이 없는 요청만 이 글(번호)로 부른다.
     approvalPreview: ({number, label}) => (label ? `허락 요청 #${number} · ${label}` : `허락 요청 #${number}`),
-    // 4차 1a(#954 ⑤) 목록 관제판: 상태 열 · 「내 차례」 모음 · 왼쪽 표지 종류(보조기기용).
+    // 4차 1a(#954 ⑤): 첫 줄 끝의 상태 · 맨 위 「내 차례」 줄 · 방 종류(보조기기용).
     working: '작업 중',
     waiting: '대기 중',
     turnTitle: '내 차례, 답을 기다리는 방',
-    turnHint: '답을 기다리는 방',
+    turnWait: (particle) => `${particle} 답을 기다립니다`,   // 방 이름에 붙는다: 「하람✴️」 + 「이 답을 기다립니다」
     kindLabel: { agent: '에이전트 방', person: '대화방', service: '알림만 오는 방' },
     justNow: '방금',
     minutesAgo: (n) => `${n}분 전`,
@@ -528,12 +545,13 @@ export const strings = {
     moveUp: (name) => `${name} 위로`,
     moveDown: (name) => `${name} 아래로`,
     pending: '초대 대기',
+    pendingPreview: '아직 들어가지 않은 대화방',
     halted: '정지',
     closed: '닫힘',
     actions: '대화방',
     join: '참여 요청',
     create: '불 피우기',
-    settings: '설정',
+    menu: '메뉴',
     listLabel: '대화방 목록',
     deviceLabel: '이 기기',
   },
@@ -908,7 +926,7 @@ export const strings = {
   // 🔔 알림(#521): 받은 초대와 그 처리 상태 — 오너 기기의 자동 참여가 실패해도 로그가 아니라 여기 남는다.
   notify: {
     title: '알림',
-    button: (count) => (count > 0 ? `알림 ${count}건` : '알림'),
+    button: (count) => (count > 0 ? `알림함, ${count}건` : '알림함'),
     empty: '새 알림이 없습니다. 받은 초대와 수락 상태, 새 기기 승인 요청이 여기 모입니다.',
     inviteNew: '새 대화방 초대',
     candidateNew: '새 기기 승인 요청',
@@ -1052,21 +1070,18 @@ export const strings = {
     botSaved: (name) => `에이전트 이름을 바꿨습니다: ${name}`,
     notOwner: '이 에이전트의 주인만 이름을 바꿀 수 있습니다.',
   },
-  // 알림함(2e): 카드 3상태 — 기본 / 수락하는 중(크림 점 3) / 실패(선 warn + 사람 말 1줄). 오른쪽 위 「기록 복사」.
+  // 알림함(2e)과 목록 위의 카드: 기본 / 수락하는 중(점 3) / 실패(위험 테두리 + 사람 말 1줄). 오른쪽 위 「기록 복사」. 카드의 머리말 줄은 없앴다(2026-12-22).
   notify2: {
     copyLogsShort: '기록 복사',
     copied: '복사했습니다',
     empty: '새 알림이 없어요',
     emptyBody: '받은 초대와 새 기기 승인이 여기 모입니다.',
     hint: '수락이 안 되면 「기록 복사」로 운영자에게 보내 주세요. 비밀값은 들어가지 않습니다.',
-    inviteKicker: '새 대화방 초대',
-    inviteKickerLine: (when) => (when ? `새 대화방 초대 · ${when}` : '새 대화방 초대'),
     inviteTitle: (room) => `「${room}」에 초대받았습니다`,
     inviteBody: '운영자가 이 기기를 초대했습니다.',
     inviteFailedTitle: (room) => `「${room}」에 들어가지 못했습니다`,
     inviteAutoFailed: (tries) => `자동 수락이 ${countWord(tries)} 안 됐습니다. 다시 해도 괜찮습니다.`,
     accepting: '수락하는 중…',
-    candidateKicker: '새 기기 승인',
   },
   // 닫힌 방(2f, §A6): 입력창 자리를 안내 상자로 교체. 대화방 상태(2d, §A4) 배너.
   closed: {
@@ -1075,7 +1090,7 @@ export const strings = {
     subtitle: '닫힌 방',
     relayUnreachable: '연결이 끊겼습니다. 연결되면 이어서 보냅니다.',
   },
-  // 대화 목록 빈 상태(2c, §A3): 꺼진 장작 그림은 여기만. 받은 초대가 있으면 목록 위의 초대 카드를 가리킨다.
+  // 대화 목록 빈 상태(2c, §A3): 점선 고리에 내 자리 하나. 받은 초대가 있으면 목록 위의 초대 카드를 가리킨다.
   empty: {
     roomsHint: '운영자가 초대하면 여기에 자리가 생겨요.',
     invitesAbove: '위의 초대를 수락하면 여기에 자리가 생겨요.',

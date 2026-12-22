@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseChoices, choiceReply, composeChoice, composeDismiss, choiceState, choiceKeyAction, choiceKeyInput, choiceToggle, choiceAnswer, roomAnswerNeeded, roomAskNeeded, openTurn, openTurns, choiceStatesOf, isDismissReply, DISMISS_TEXT, STICKY_SINCE_MS } from '../agent-choices.js';
+import { parseChoices, choiceReply, composeChoice, composeDismiss, choiceState, choiceKeyAction, choiceKeyInput, choiceToggle, choiceAnswer, roomAnswerNeeded, roomAskNeeded, openTurn, openTurns, turnQuestion, choiceStatesOf, isDismissReply, DISMISS_TEXT, STICKY_SINCE_MS } from '../agent-choices.js';
 import { installShortcuts } from '../shortcuts.js';
 
 const vectors = JSON.parse(readFileSync(new URL('../../../tests/fixtures/agent-choices-vectors.json', import.meta.url), 'utf8'));
@@ -617,3 +617,31 @@ for (const v of vectors.supersede) {
     assert.deepEqual(supersedeOf(v.text), v.expected);
   });
 }
+
+// §7.3(#1174): 「내 차례」 하나를 화면에서 부르는 한 줄 — 고르는 방식과 개수가 아니라 질문 글. 목록 미리보기가 쓴다.
+test('공유 벡터 turnQuestion 이 실렸다', () => {
+  assert.ok(vectors.turnQuestion.length >= 17);
+  for (const start of ['direct answer', 'approval', 'choice:']) assert.ok(vectors.turnQuestion.some((v) => v.name.startsWith(start)), start);
+  for (const v of vectors.turnQuestion) assert.doesNotMatch(v.expected, /답변 필요|하나만|여러 개|\(권장\)/, v.name);
+});
+
+for (const v of vectors.turnQuestion) {
+  test(`turnQuestion: ${v.name}`, () => {
+    const [turn] = openTurns(v.entries);
+    assert.ok(turn, '열린 차례가 있는 벡터');
+    assert.equal(turnQuestion(turn, v.entries), v.expected);
+    assert.equal(turnQuestion(turn, v.entries), v.expected, '두 번째는 기억해 둔 값 — 같은 답');
+  });
+}
+
+test('turnQuestion: 글이 고쳐지면(같은 entry, 다른 body) 다시 읽는다 · 차례가 없거나 글을 모르면 던지지 않는다', () => {
+  const v = vectors.turnQuestion.find((x) => x.name.startsWith('choice: request in the paragraph above'));
+  const entries = structuredClone(v.entries);
+  const [turn] = openTurns(entries);
+  assert.equal(turnQuestion(turn, entries), v.expected);
+  entries[turn.index].body = entries[turn.index].body.replace(v.expected, '아이콘을 골라 주세요.');
+  assert.equal(turnQuestion(turn, entries), '아이콘을 골라 주세요.');
+  assert.equal(turnQuestion(null, entries), '');
+  assert.equal(turnQuestion({ kind: 'approval' }), '');
+  assert.equal(turnQuestion(turn), turn.label.replace('(권장) ', ''), '글 목록을 못 받으면 대표 선택지');
+});

@@ -46,16 +46,17 @@ test('approvalLabel: 3줄이면 내용, 아니면 머리줄 요약', () => {
   assert.equal(approvalLabel(null), '');
 });
 
-test('방 목록 미리보기 자리: 허락 요청은 「답변 필요」 자리에 「허락 요청 #n · 내용」(꺼진 자리는 원래 미리보기)', () => {
+test('방 목록 미리보기 자리: 허락 요청은 「답변 필요」 자리에 요청 글(내용이 없으면 번호, 꺼진 자리는 원래 미리보기)', () => {
   const answer = { kind: 'approval', number: 3, label: '기기를 방에 초대', total: 1 };
   assert.deepEqual(roomPreviewSlot({ state: 'joined', preview: 'x', working: '⏳ Working — 10s', answer }),
-    { kind: 'answer', text: '허락 요청 #3 · 기기를 방에 초대' });
+    { kind: 'answer', text: '기기를 방에 초대' });
+  assert.deepEqual(roomPreviewSlot({ state: 'joined', preview: 'x', working: null, answer: { ...answer, label: '' } }), { kind: 'answer', text: '허락 요청 #3' });
   assert.equal(roomPreviewSlot({ state: 'closed', preview: 'x', working: null, answer }).kind, 'preview');
   assert.equal(roomPreviewSlot({ state: 'halted', preview: 'x', working: null, answer }).kind, 'preview');
   assert.equal(strings.rooms.approvalPreview({ number: 12, label: '' }), '허락 요청 #12');
 });
 
-test('도크 한 줄: 허락 요청은 목록 미리보기와 같은 글(소스 규칙)', () => {
+test('도크 한 줄: 허락 요청은 「허락 요청 #n · 내용」(소스 규칙)', () => {
   const ui = readFileSync(new URL('../ui.js', import.meta.url), 'utf8');
   assert.match(ui, /turn\.kind === 'approval' \? strings\.rooms\.approvalPreview\(turn\)/);
 });

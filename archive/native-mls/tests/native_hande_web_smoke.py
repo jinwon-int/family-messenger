@@ -498,14 +498,14 @@ def run_flow(Dev, receipt, screenshot=None, relay_base=None):
     # pane's signature, so each sync swapped the whole pane — the list's scroll container: a
     # scrolled-down list jumped back to the top (#502 carries the offset over) and focus inside the
     # pane was dropped (#507 swaps only the sync line). A short window makes the owner's three rooms
-    # overflow in the 1280px two-pane layout, where the list header is not sticky.
+    # overflow in the 1280px two-pane layout.
     owner.page.set_viewport_size({'width': 1280, 'height': 260})
     owner.page.wait_for_function(
         "() => { const p = document.querySelector('.pane-list'); return !!p && p.scrollHeight - p.clientHeight >= 60; }",
         timeout=10000)
     start = owner.page.evaluate("""() => {
         const pane = document.querySelector('.pane-list');
-        // Focus first: focusing a header button scrolls the pane back up to it.
+        // Focus first, then scroll: focusing must not be what moves the pane.
         pane.querySelector('[data-testid="open-menu"]').focus();
         pane.scrollTop = pane.scrollHeight;
         window.__handeListPane = pane;

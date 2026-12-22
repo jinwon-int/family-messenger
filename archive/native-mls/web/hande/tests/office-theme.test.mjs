@@ -10,10 +10,12 @@ const css = readFileSync(join(here, '..', 'styles.css'), 'utf8');
 const ui = readFileSync(join(here, '..', 'ui.js'), 'utf8');
 const strings = readFileSync(join(here, '..', 'strings.js'), 'utf8');
 
-test('office 전용 규칙: 평평한 목록 줄 · 선택된 방 왼쪽 선 · 목록 머리 상자는 토큰(--head-bg · --on-head)으로', () => {
-  assert.match(css, /html\[data-theme="office"\] \.room-item \{ background: transparent; border-width: 0 0 1px;[^}]*border-color: var\(--line\);/, '목록은 평평한 줄');
-  assert.match(css, /html\[data-theme="office"\] \.room-item\[aria-current="true"\] \{ background: var\(--accent-soft\); border-color: var\(--line\); box-shadow: inset 3px 0 0 0 var\(--room-current-line\); \}/);
-  assert.match(css, /html\[data-theme="office"\] \.pane-list \.appbar \{ background: var\(--head-bg\); color: var\(--on-head\); \}/);
+test('office 목록: 줄은 네 테마가 같은 모양(「A 둘레」), 머리 색은 토큰(--head-bg · --on-head) — 파란 머리 위의 단추만 따로 맞춘다', () => {
+  assert.doesNotMatch(css, /html\[data-theme="office"\] \.room-item/, '구분선 · 왼쪽 막대로 따로 그리지 않는다 — 열린 방은 --sel · --sel-line 이 가른다');
+  assert.match(css, /\n\.pane-list \.appbar \{[^}]*background: var\(--head-bg\); color: var\(--on-head\); \}/);
+  // 밝은 면(--press)과 파란 주 단추는 파란 머리에 묻힌다: 가리킨 단추는 짙은 파랑, 「완료」는 흰 바탕.
+  assert.match(css, /html\[data-theme="office"\] \.pane-list \.appbar \.tool:hover \{ background: var\(--accent\); \}/);
+  assert.match(css, /html\[data-theme="office"\] \.pane-list \.order-toggle\.primary \{ background: var\(--on-head\); color: var\(--accent\); \}/);
   const officeRules = css.split('\n').filter((line) => line.startsWith('html[data-theme="office"] .') || line.startsWith('html[data-theme="office"] ul') || line.startsWith('html[data-theme="office"] button'));
   assert.ok(officeRules.length >= 8);
   for (const line of officeRules) assert.ok(!/#[0-9A-Fa-f]{3,8}\b|rgba?\(/.test(line), `office 규칙에 직접 적은 색이 없다: ${line.slice(0, 80)}`);
