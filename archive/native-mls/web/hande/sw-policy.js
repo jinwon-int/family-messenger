@@ -14,7 +14,7 @@ export const SHELL_ASSETS = [
   './', './index.html', './styles.css', './manifest.webmanifest', './icons/icon.svg', './icons/favicon-32.png', './icons/favicon-16.png', './icons/icon-192.png', './fonts/HandeSans-KS.woff2',
   './main.js', './theme.js', './app.js', './ui.js', './strings.js', './icons.js', './room.js', './device.js', './relay.js', './identity.js',
   './worker-bridge.js', './attachment-view.js', './agent-markdown.js', './agent-choices.js', './agent-approval.js', './filebox.js', './keyboard.js', './timeline-caret.js',
-  './shortcuts.js', './room-order.js', './drafts.js', './read-seq.js', './composer-files.js', './last-sent.js', './sync-recovery.js', './room-open-pool.js', './startup-timing.js', './watch-loop.js', './preview-loader.js', './attachments.js', './agent-consent.js', './local-room.js', './nicknames.js', './service-links.js', './link-preview.js', './preview-sites.js', './self-service.js', './status-v1.js', './skip-log.js',
+  './shortcuts.js', './room-order.js', './drafts.js', './read-seq.js', './composer-files.js', './last-sent.js', './sync-recovery.js', './room-open-pool.js', './startup-timing.js', './watch-loop.js', './preview-loader.js', './attachments.js', './agent-consent.js', './local-room.js', './nicknames.js', './service-links.js', './link-preview.js', './mention.js', './preview-sites.js', './self-service.js', './status-v1.js', './skip-log.js',
   './durable-worker.js', './session-store.js', './history-store.js', './commit-policy.js', './relay-attachments.js', './file-v2.js', './file-v2-outbox.js', './alert-refs.js',
   './pkg/family_mls_browser_experiment.js', './pkg/family_mls_browser_experiment_bg.wasm', './pkg/custody.js',
   // #1060 제안 3: 워커와 저장소 모듈은 판을 붙인 주소로 불리므로 그 주소도 미리 받아 둔다(오프라인에서 그 판이 뜨게).

@@ -6,11 +6,10 @@
 // (owner actors join automatically, family devices accept with one tap — iOS
 // AppModel.discoverLobbyWelcomes / acceptInvite).
 import * as screens from './ui.js';
-import {strings, actorOf, displayName, isAgentDevice, isServiceDevice, isMine, isOneToOne, participantCount, ringSeats, roomLabel, previewLine, relativeTime, typingPeople, peopleNames, personName, setNicknames, setNicknameOwners, currentNicknameOwners, botName, botDefaultName, currentNicknames} from './strings.js';
+import {strings, actorOf, callableAgents, displayName, isAgentDevice, isServiceDevice, isMine, isOneToOne, participantCount, ringSeats, roomLabel, previewLine, relativeTime, typingPeople, peopleNames, personName, setNicknames, setNicknameOwners, currentNicknameOwners, botName, botDefaultName, currentNicknames} from './strings.js';
 import {createNicknameSync, readNicknames, writeNicknames, readNicknameOwners, writeNicknameOwners, ownedBots, nicknameProblem, nameTakenBy} from './nicknames.js';
 import {splitSkills} from './agent-markdown.js';
 import {orderRooms, moveRoom, readRoomOrder, writeRoomOrder, createRoomOrderSync} from './room-order.js';
-import {fireLevel, recentMessageCount} from './icons.js';
 import {readDraft, writeDraft} from './drafts.js';
 import {readReadSeq, writeReadSeq, latestSeq, isUnread} from './read-seq.js';
 import {readConsent, writeConsent, agentsIn, needsConsent} from './agent-consent.js';
@@ -132,7 +131,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
 
   // ---- rendering (coalesced); the phase is re-derived right before each paint ----
   let scheduled = false;
-  /** 오른쪽 파일 칸 열고 닫기(좁은 화면에선 목록/대화 대신 보임, 넓은 화면에선 세 번째 열). */
+  /** 파일 칸 열고 닫기. 처음에는 닫혀 있다 — 폰은 화면 전체, PC 는 대화 위 오른쪽, 1280 부터는 세 번째 열(styles.css). */
   function toggleBox() { app.boxOpen = !app.boxOpen; render(); }
   /** 파일 칸 「첨부」 행 → 그 방을 열고 그 말풍선으로 스크롤(#544 D). 이동은 paint 뒤에 한다(pendingJump). */
   function openAttachmentFromBox(file) {
@@ -192,8 +191,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     // §7.3(2026-12-22): 미리보기 자리에는 「하나만 선택 · 3개」 같은 설명이 아니라 질문 글이 온다.
     const turns = halted ? [] : openTurns(R.entries);
     const answer = turns.length > 0 ? {...turns[0], total: turns.length, question: turnQuestion(turns[0], R.entries)} : null;
-    // 오늘의 불 세기(디자인 2차-B): 최근 24시간 글 수 → 불꽃 1~3갈래(iOS RoomGlance.fireLevel 과 같은 문턱). 멈춘 방 · 닫힌 방은 장작.
-    return {roomId, name: roomLabel(roomId), fire: halted ? 0 : fireLevel(recentMessageCount(R.entries, Date.now())), working, answer,
+    return {roomId, name: roomLabel(roomId), working, answer,
       // 1:1 방은 상대가 한 명뿐이라 「이름: 」 접두를 빼고 내용만(2026-10-26 오너).
       preview: last ? previewLine(isOneToOne(S.roster) ? '' : last.senderName, body) : (S.joined ? strings.rooms.noMessages : strings.rooms.pendingPreview),
       time: last?.ts ? relativeTime(last.ts, Date.now()) : '', unread: isUnread(R.entries, R.readSeq) && !(app.roomOpen && app.current === roomId),
@@ -266,8 +264,8 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     const R = app.roomOpen && app.current ? app.rooms.get(app.current) : null;
     const room = R ? (() => {
       const S = R.session.state, roomId = app.current;
-      return {roomId: app.current, name: roomLabel(app.current), kind: roomKind(S.roster), members: S.roster.slice(), joined: S.joined, halted: S.halted ? {...S.halted} : null,
-        timeline: R.entries, draft: app.draft.get(app.current) ?? '', fire: S.halted ? 0 : fireLevel(recentMessageCount(R.entries, Date.now())),
+      return {roomId: app.current, name: roomLabel(app.current), kind: roomKind(S.roster), seats: ringSeats(S.roster, {device: app.device, actor: app.actor}), members: S.roster.slice(), agents: callableAgents(S.roster), joined: S.joined, halted: S.halted ? {...S.halted} : null,
+        timeline: R.entries, draft: app.draft.get(app.current) ?? '', boxOpen: app.boxOpen,
         // status-v1(#560): 에이전트 「⏳ Working …」 임시 말풍선 — 타임라인 맨 아래, entries 밖(안 읽음·미리보기 제외).
         statuses: visibleStatuses(R.statuses).map(st => ({sender: st.sender, senderName: displayName(st.sender), text: st.text})), onSend: sendText, onAttach: sendAttachment, onOpenAttachment: e => e.load(), onRetryPreview: loadPreview,
         onBack: () => { app.roomOpen = false; render(); }, onOpenInvite: openInvite, onOpenMembers: openInvite, onOpenBox: toggleBox,
@@ -276,7 +274,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
         onDraft: text => { app.draft.set(app.current, text); writeDraft(storage, app.device, app.current, text); R.session.typing(text.trim().length === 0); },
         // 입력 중(#562) → 4차 1a(#954 ⑥) 활동 줄: 타임라인 맨 아래 「쩡이 입력 중」(에이전트는 「생각하는 중」). 머리글에는 없다.
         typingPeople: typingPeople(S.typing, {device: app.device, actor: app.actor}).map(p => ({...p, isAgent: isAgentDevice(p.sender)})),
-        // 방별 알림(mute.go): 같은 사람의 모든 기기에 한 값. null(옛 릴레이·아직 모름)이면 머리글에 버튼이 없다.
+        // 방별 알림(mute.go): 같은 사람의 모든 기기에 한 값. null(옛 릴레이·아직 모름)이면 방 머리에 단추가 없다.
         muted: S.joined && !S.halted ? S.muted : null, onToggleMute: () => toggleMute(app.current),
         // #837: 글 보내기는 작성창을 잠그지 않는다(말풍선이 「보내는 중」을 보인다) — 잠그는 것은 첨부 전송뿐.
         // #813: 릴레이와 어긋난 방(room.js S.diverged)은 머리 아래 안내를 둔다 — 알리기만 한다.
@@ -304,7 +302,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
         onDismiss: (question) => sendText(composeQuoted({name: question?.name, seq: question?.multi ? question.seq : null, question, body: DISMISS_TEXT})),
         // 허락 카드(#1058): 「허락」·「거절」은 손으로 치는 것과 같은 `승인 n`/`거절 n` 을 작성창과 같은 sendText 로 보낸다(봇 무변경).
         onApprove: (number, allow) => sendText(composeApprovalReply(number, allow)),
-        // 연결 배너(디자인 2차-A §A4): 릴레이에 닿지 않는 동안 머리 아래 「연결이 끊겼습니다. 연결되면 이어서 보냅니다.」.
+        // 연결 끊김 띠: 릴레이에 닿지 않는 동안 방 머리 아래에. 목록 머리에는 글자 한 줄만 있다(syncLine).
         offline: Boolean(relay.offline || app.offlineAt),
         attachmentPending: R.session.attachmentPending ? {size: 0, onRetry: () => sendAttachment(null)} : null};
     })() : null;
@@ -455,7 +453,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     return R;
   }
   function openRoomScreen(roomId) {
-    app.boxOpen = false;   // 좁은 화면: 파일 칸 대신 대화를 보인다
+    if (!window.matchMedia?.('(min-width: 1280px)').matches) app.boxOpen = false;   // 파일 칸이 대화를 덮는 폭에서는 닫고 대화를 보인다. 세 열이면 그대로 둔다
     if (!app.rooms.has(roomId)) return;
     app.current = roomId; app.roomOpen = true; markRoomRead(roomId); render();
     promptConsentOnce(roomId);

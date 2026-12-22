@@ -25,7 +25,7 @@ export function keyedStorage(init = {}) {
 // 트리 조작(append·prepend·insertBefore·replaceChildren·replaceWith·remove), textContent, addEventListener + click(),
 // 시트용 dialog(open · showModal · close).
 // 선택자는 태그 · `.클래스` · `[속성]` · `[속성=값]` 과 자손(공백)·자식(`>`) 결합, `:scope` 만 — 모르는 선택자는 던진다(조용히 틀리지 않게).
-// 배치·스크롤·포커스·스타일 계산은 없다. 이벤트는 대상 노드의 리스너만 부른다(버블링 없음).
+// 배치·스크롤·스타일 계산은 없다. focus() 는 activeElement 만 바꾼다(이벤트 없음). 이벤트는 대상 노드의 리스너만 부른다(버블링 없음).
 
 const kebab = (name) => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
@@ -152,6 +152,8 @@ class FakeElement {
 
   get children() { return this.childNodes.filter((child) => child.nodeType === 1); }
   get firstChild() { return this.childNodes[0] ?? null; }
+  get lastElementChild() { return this.children.at(-1) ?? null; }
+  get previousElementSibling() { const row = this.parentNode?.children ?? []; return row[row.indexOf(this) - 1] ?? null; }
   get nextSibling() { return this.parentNode ? this.parentNode.childNodes[this.parentNode.childNodes.indexOf(this) + 1] ?? null : null; }
   get parentElement() { return this.parentNode; }
   /** document.body 아래에 붙어 있을 때만 true(브라우저와 같은 뜻). */
@@ -187,6 +189,9 @@ class FakeElement {
     for (const fn of this.listeners.get('click') ?? []) fn(event);
     return event;
   }
+
+  /** 문서에 붙어 있고 꺼지지 않은 노드만 포커스를 받는다. */
+  focus() { if (this.isConnected && !this.disabled) this.ownerDocument.activeElement = this; }
 
   matches(selector) { const steps = parseSelector(selector); return matchSteps(this, steps, steps.length - 1, this); }
   closest(selector) {

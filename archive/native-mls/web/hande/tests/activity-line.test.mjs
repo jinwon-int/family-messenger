@@ -43,13 +43,11 @@ test('활동 줄은 transient — 캐럿 · 새 메시지 배지 · 안 읽음�
   assert.match(body, /'aria-live': 'off'/);
 });
 
-test('활동 줄은 가로 한 줄 — .bubble 의 세로 쌓기와 에이전트 말풍선의 폭 78% 를 되돌리고, 긴 내용은 말줄임', () => {
+test('활동 줄은 가로 한 줄 — .bubble 의 세로 쌓기를 되돌려 열 폭을 다 쓰고, 긴 내용은 말줄임', () => {
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
   const rule = (selector) => css.match(new RegExp(`^${selector.replaceAll('.', '\\.')} \\{([^}]*)\\}`, 'm'))?.[1] ?? '';
   assert.match(rule('.bubble'), /flex-direction: column;/, '말풍선은 이름 → 본문을 세로로 쌓는다');
-  assert.match(rule('.bubble.kind-status.activity-line'), /max-width: 100%; display: flex; flex-direction: row;/);
-  // 클래스 셋이라 .bubble.agent:not(.report)(셋)와 같은 무게 — 뒤에 있어야 이긴다.
-  assert.ok(css.indexOf('.bubble.kind-status.activity-line {') > css.indexOf('.bubble.agent:not(.report) {'));
+  assert.match(rule('.bubble.kind-status.activity-line'), /align-self: stretch; max-width: 100%; display: flex; flex-direction: row;/);
   for (const part of ['name', 'detail']) assert.match(rule(`.activity-line .activity-${part}`), /min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;/, part);
 });
 

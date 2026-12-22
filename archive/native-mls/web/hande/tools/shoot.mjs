@@ -302,6 +302,14 @@ function auditPage() {
     if ((r.right > innerWidth + 1 || r.left < -1) && !scrolls(el)) add('화면 밖', el, innerWidth - r.right, `${Math.round(Math.max(r.right - innerWidth, -r.left))}px`);
     if (box && el !== box && el.matches('img, table, pre')) { const by = r.right - box.getBoundingClientRect().right; if (by > 1 && getComputedStyle(el.parentElement).overflowX === 'visible') add('말풍선 밖', el, -by, `${Math.round(by)}px`); }
   }
+  // 대화는 위아래로만 움직여야 한다. 옆으로도 밀리면 가장 멀리 나간 것을 짚는다(표와 코드는 자기 칸 안에서 밀리므로 뺀다).
+  for (const list of top.querySelectorAll('.timeline')) {
+    const by = list.scrollWidth - list.clientWidth;
+    if (by <= 1) continue;
+    const scroller = (el) => { let e = el.parentElement; while (e && e !== list && getComputedStyle(e).overflowX === 'visible') e = e.parentElement; return e; };
+    const far = [...list.querySelectorAll('*')].filter((el) => scroller(el) === list).map((el) => [el, el.getBoundingClientRect().right]).sort((a, b) => b[1] - a[1])[0];
+    add('대화 넘침', far?.[0] ?? list, -by, `${by}px`);
+  }
   // 5. 말줄임으로 이름이나 미리보기가 많이 잘림, 6. 표 칸이 좁아 낱말이 글자로 쪼개짐.
   for (const el of top.querySelectorAll('h1, h2, .room-name, .name, .preview, .inline-preview')) {
     const enough = el.matches('.preview, .inline-preview') ? 0.5 : 0.8;   // 이름은 대부분 보여야 한다

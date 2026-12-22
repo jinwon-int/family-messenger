@@ -30,6 +30,20 @@ test('recentSentSummaries: 빈 미리보기(공백만)는 건너뛰고 경계도
   assert.deepEqual(out.map((i) => [i.key, i.replies]), [['a', 2]]);
 });
 
+test('미리보기: 답장 인용 줄은 떼고 내가 한 말만 — 질문의 답에만 그 번호를 앞에 붙인다', () => {
+  const question = (seq) => `Q${seq}`;
+  const said = (body, more = labels) => recentSentSummaries([me('a', body, 1)], { labels: more })[0]?.text;
+  const withQ = { ...labels, question };
+  assert.equal(said('> 하람 #302: [답변 필요] 하나만 선택 · 3개\n\n답변 안 함', withQ), 'Q302 답변 안 함');
+  assert.equal(said('> 하람 #305: [답변 필요] 하나만 선택 · 3개\n\n1. 새 문구로 바꾸고 오늘 배포', withQ), 'Q305 1. 새 문구로 바꾸고 오늘 배포');
+  assert.equal(said('> 하람 #7: [직접 답변] 처리 상태를 알려 주세요\n\n접수됐어요', withQ), 'Q7 접수됐어요');
+  assert.equal(said('> 엄마 #88: 저녁에 뭐 먹을까\n\n김치찌개\n어때요', withQ), '김치찌개 어때요', '다른 글에 단 답장의 번호는 질문이 아니다');
+  assert.equal(said('> [답변 필요] 하나만 선택 · 3개\n답변 안 함', withQ), '답변 안 함', '번호가 없던 옛 인용');
+  assert.equal(said('> 하람 #302: [답변 필요] 하나만 선택 · 3개\n\n답변 안 함'), '답변 안 함', '번호 표기를 주지 않으면 말만');
+  assert.equal(said('> 인용뿐인 글', withQ), '> 인용뿐인 글', '남는 말이 없으면 쓴 그대로');
+  assert.equal(said('첫 줄\n  둘째 줄', withQ), '첫 줄 둘째 줄');
+});
+
 test('lastSentView minimum 0(예전 규칙): 첫 항목은 날짜와 무관, 나머지는 오늘 것만', () => {
   const now = new Date(2026, 9, 21, 15, 0).getTime();
   const yesterday = new Date(2026, 9, 20, 15, 0).getTime();

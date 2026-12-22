@@ -166,6 +166,23 @@ export function ringSeats(roster, { device = null, actor = null } = {}, max = 5)
   return ['p', ...shown];
 }
 
+/** 봇이 알아듣는 이름: 고정 이름표에서 앞뒤 이모지 · 계정 마커를 뗀 것(`하람✳️` → `하람`)과 노드 이름. */
+const callWords = (node) => [...new Set([
+  Object.hasOwn(agentNames, node) ? agentNames[node].replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '') : '', node])].filter(Boolean);
+
+/**
+ * 이 방에서 이름을 불러 말을 걸 수 있는 에이전트 — `[{name: 보여 줄 이름, words: 호출어}]`, 명단 순서.
+ * 개인방(1:1)은 부르지 않아도 답하므로 빈 목록이다. 앱에서 바꾼 닉네임은 호출어에 넣지 않는다: 봇은 노드에 적힌 이름만 듣고
+ * (bot/STEWARD.md 「그룹방」의 wake 파일) 닉네임은 모르니, 답하지 않을 이름에 표지를 붙이지 않는다.
+ * @param {string[]} roster 기기 명단
+ */
+export function callableAgents(roster) {
+  if (isOneToOne(roster)) return [];
+  return groupParticipants(roster).filter((group) => isAgentDevice(group.devices[0]))
+    .map((group) => ({ name: group.name, words: callWords(agentNode(group.devices[0])) }))
+    .filter((agent) => agent.words.length > 0);
+}
+
 /** 내 글인가 — 같은 사람(actor)이면 다른 기기에서 보낸 글도 내 글(iOS MessageRecord.isMine). actor 를 아직 모르면 기기 일치로. */
 export function isMine(sender, {device, actor}) {
   if (!sender) return false;
@@ -331,11 +348,11 @@ export function formatClock(ms) {
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
-/** 날짜 구분선: "2026년 10월 19일 (월)". */
+/** 날짜 구분선: "2026년 10월 19일 월요일". */
 export function dayLabel(ms) {
   if (!Number.isFinite(ms) || ms <= 0) return '';
   const d = new Date(ms);
-  return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEKDAYS[d.getDay()]})`;
+  return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 ${WEEKDAYS[d.getDay()]}요일`;
 }
 
 /** 같은 현지 날짜인가 — 구분선을 넣을지 판단. */
@@ -486,13 +503,15 @@ export const strings = {
   box: {
     title: '파일',
     toggle: '파일',
-    close: '닫기',
+    close: '파일 닫기',
+    back: '뒤로',
     tabAttachments: '첨부',
     tabFilebox: '파일보관함',
     empty: '아직 화면에 올라온 첨부가 없습니다. 대화에서 주고받은 사진·파일이 여기 모입니다.',
     scopeHint: '이 기기에 남아 있는 최근 대화의 첨부만 보입니다.',
-    photo: '[사진]',
-    file: '[파일]',
+    // 이름 없이 온 첨부의 이름.
+    photo: '사진',
+    file: '파일',
     open: '이 대화로 이동',
     refresh: '새로고침',
     newWindow: '새 창에서 열기',
@@ -510,8 +529,6 @@ export const strings = {
     // 새 글이 온 방: 첫 줄 끝에 「새 글」과 시각(네 테마 모두 글자로 — 2026-12-22). 답변 필요 · 작업 중에 가려질 때는 보조기기만 unreadLabel 을 읽는다.
     unreadBadge: '새 글',
     unreadLabel: '새 메시지',
-    // 오늘의 불 세기(방 행 불꽃 1~3단, 숫자 없음) — 보조기기만 말로(iOS Strings.fireLevelLabel 과 같은 문구).
-    fireLevel: (level) => (level >= 3 ? '오늘의 불 세기 활발' : level === 2 ? '오늘의 불 세기 보통' : '오늘의 불 세기 조용함'),
     // 알림을 끈 방(mute.go): 이름 옆 종 아이콘. 보조기기에는 mutedLabel 을 읽는다.
     mutedLabel: '알림 꺼짐',
     // #870(AGENT-CHOICES §7): 답할 질문이 열린 방 — 첫 줄 끝의 알약 + 미리보기 자리에 질문 글(§7.3, agent-choices.js turnQuestion).
@@ -575,15 +592,13 @@ export const strings = {
     // #913: 에이전트 「직접 답변」 줄(선택지 없는 필수 질문) 앞 라벨 — iOS Strings.directAnswerLabel · Android Strings.directAnswerLabel 과 같은 말.
     directAnswerLabel: '직접 답변',
     back: '대화 목록으로',
-    attach: '첨부',
+    attach: '파일 붙이기',
     lastSent: {
       label: '내 마지막 말',
-      region: '내 마지막 말, 누르면 그 글로 이동',
-      jump: '이 메시지로 이동',
+      guide: '눌러서 그 자리로',
+      listLabel: '최근에 내가 한 말, 누르면 그 글로 이동',
+      jump: '이 글로 이동',
       replies: (n) => (n > 0 ? `답장 ${n}` : '아직 답 없음'),
-      collapse: '내 마지막 말 접기',
-      expand: '내 마지막 말 펼치기',
-      earlierRegion: '이전에 내가 한 말, 누르면 그 글로 이동',
       yesterday: '어제',
       notLoaded: '화면에 불러온 대화 밖입니다',
       photo: '[사진]',
@@ -591,14 +606,17 @@ export const strings = {
     },
     // file-v2(#499): 50 MiB 까지, 파일 이름과 종류도 함께 간다.
     attachHint: '사진과 파일을 보냅니다. 50 MiB까지 됩니다.',
-    empty: '아직 아무도 말하지 않았어요. 첫 인사를 보내 보세요.',
+    empty: '아직 아무도 말하지 않았어요.',
+    emptyHint: '첫 인사를 보내 보세요.',
     newMessages: '새 메시지 ↓',
     timelineLabel: '대화 내용',
     undecryptable: '이 글은 이 기기에서 읽을 수 없습니다',
     notJoined: '아직 이 대화방에 참여하지 않았습니다. 초대를 기다려 주세요.',
     members: (n) => `멤버 ${n}`,
-    membersButton: '멤버',
-    // 방별 알림 설정(mute.go): 머리글 🔔/🔕 버튼. 같은 사람의 PC·폰에 함께 적용된다(릴레이가 그 사람 기기 알림을 건너뛴다).
+    // 방 머리: 이름을 누르거나(폰 · PC) 이 단추를 누르면(PC) 멤버와 초대 시트가 열린다. 폰은 알림과 함께 ⋯ 안에 있다.
+    membersInvite: '멤버와 초대',
+    more: '알림, 멤버, 초대',
+    // 방별 알림 설정(mute.go): 방 머리의 종 단추. 같은 사람의 PC·폰에 함께 적용된다(릴레이가 그 사람 기기 알림을 건너뛴다).
     muteButton: '이 방 알림 끄기',
     unmuteButton: '이 방 알림 켜기',
     mutedDone: '이 방 알림을 껐습니다 (내 모든 기기)',
@@ -614,7 +632,9 @@ export const strings = {
     kindService: '알림만 오는 방',
     // 말풍선 이름 옆의 점(모양 · 색)을 못 보는 화면 낭독기에만 들리는 말.
     agentSpoken: '에이전트',
-    skillsLabel: '사용한 스킬',   // #834 답 아래 스킬 칩 줄
+    skillsLabel: '사용한 스킬',   // #834 답 끝의 스킬 칩 줄
+    // 여럿이 쓰는 방에서 내 글이 부른 에이전트(2026-12-22 「A 둘레」): 말풍선 아래 「하람✳️에게」. 여럿이면 쉼표로 이은 이름이 온다.
+    calledTo: (names) => `${names}에게`,
     // 4차-3 결정 1(#954, 방향안 1c): 에이전트의 긴 답 = 보고서 카드.
     reportLabel: '보고서',
     reportCollapse: '접기',
@@ -628,21 +648,24 @@ export const strings = {
     reportShareFailed: '보내지 못했습니다',
     reportSharedTo: (room) => `「${room}」에 보고서를 보냈습니다`,
     reportCode: (lines) => `코드 ${lines}줄`,
-    invite: '초대',
+    // 알림 봇 카드: 제목 줄에는 공유와 ⋯ 만 두고 접기 · 복사는 ⋯ 안에 둔다.
+    alertMore: '접기, 복사',
     image: '사진',
     viewImage: '크게 보기',
     closeImage: '저장: 사진을 길게 누르거나 우클릭 · 닫기: 아무 곳이나 누르세요',
-    // 파일 행(#544 C): 이름이 오면 「📎 이름 · 크기」, 없으면(file-v1 — 와이어에 이름이 없다) 「📎 파일 · 크기」.
-    file: (size, name = null) => `📎 ${name || '파일'} · ${size}`,
-    // PDF 줄(#697, iOS attachmentPDFSize·attachmentPDFTap 와 같은 말): 「📄 이름 · PDF · 크기 · 눌러서 보기」, 이름이 없으면 이름 칸을 뺀다.
-    pdf: (size, name = null) => `📄 ${name ? `${name} · ` : ''}PDF · ${size} · 눌러서 보기`,
+    // 파일 줄(#544 C · #697): 종이 그림 · 이름 · 크기. file-v1 은 와이어에 이름이 없어 종류만 적는다.
+    fileUnnamed: '파일',
+    pdfUnnamed: 'PDF 파일',
+    fileOpen: '열기',
+    fileOpenLabel: (name) => `${name} 열기`,
     pdfOpen: 'PDF 보기(새 탭)',
     // alert-refs-v1(ALERT-REFS-V1.md): 플릿 알림의 `#번호` 링크.
     alertRefJump: '원래 알림으로 이동',
     alertRefMissing: '원래 알림이 이 화면에 없습니다',
-    // 미리보기 실패(#544 B): 사진일 수 있는 첨부를 불러오지 못했을 때 파일 행 옆에 — 누르면 같은 load() 를 다시 부른다.
-    previewFailed: '미리보기를 불러오지 못했습니다',
-    previewRetry: '미리보기 다시 시도',
+    // 불러오기 실패(#544 B): 누르면 같은 load() 를 다시 부른다. 사진인 줄 아는 첨부만 사진이라고 적는다(내용을 받아 봐야 종류를 안다).
+    photoFailed: '사진을 불러오지 못했습니다',
+    previewFailed: '첨부를 불러오지 못했습니다',
+    previewRetry: '다시 불러오기',
     previewRetrying: '불러오는 중…',
     download: '내려받기',
     downloadLabel: (name) => `${name} 내려받기`,
@@ -661,8 +684,11 @@ export const strings = {
     // 방 머리의 부제: 「멈춘 방」(운영자가 닫은 방은 closed.subtitle).
     subtitle: '멈춘 방',
     bannerBody: (reason, opts) => `${haltGuidance(reason, opts).what} 지난 글은 읽을 수 있습니다.`,
-    reasonLabel: '사유 코드',
-    detail: (seq, committer, at) => [seq != null ? `seq ${seq}` : null, committer || null, at || null].filter(Boolean).join(' · '),
+    // 「자세히」 안의 줄: 까닭 코드와 seq / 그 변경을 올린 기기와 시각 / 릴레이나 워커가 남긴 말. 운영자에게 그대로 보낼 값이라 번역하지 않는다.
+    more: '자세히',
+    codeLines: ({ reason, removed = false, seq = null, committer = '', at = '', detail = '' }) => [
+      [removed ? 'removed_from_room' : reason || '—', seq != null ? `seq ${seq}` : null], [committer, at], [detail],
+    ].map((line) => line.filter(Boolean).join(', ')).filter(Boolean),
   },
 
   join: {
@@ -866,7 +892,8 @@ export const strings = {
     required: '위 안내에 체크해야 동의할 수 있습니다.',
     confirm: '동의하고 대화하기',
     later: '나중에',
-    gateBody: '이 방에는 AI 에이전트가 있습니다. 안내를 읽고 동의하면 글을 쓸 수 있습니다. 읽기는 그대로 됩니다.',
+    // 입력줄 자리의 안내: 제목은 title 과 같고, 이것은 그 아래 줄이다.
+    gateBody: '안내를 읽고 동의하면 글을 쓸 수 있습니다. 읽기는 그대로 됩니다.',
     gateButton: '안내 보기',
     blocked: '안내를 읽고 먼저 동의해 주세요.',
     done: '동의를 이 기기에 기록했습니다. 「이 기기 지우기」로 함께 지워집니다.',
@@ -1088,7 +1115,9 @@ export const strings = {
     title: '운영자가 이 대화방을 닫았습니다',
     body: '지난 글은 읽을 수 있습니다. 다시 열려면 운영자에게 말해 주세요.',
     subtitle: '닫힌 방',
-    relayUnreachable: '연결이 끊겼습니다. 연결되면 이어서 보냅니다.',
+    // 웹에는 보내기 대기열이 없다(끊긴 동안 보낸 글은 바로 「보내지 못함」이 된다) — 앱처럼 「이어서 보냅니다」라고 쓰지 않는다.
+    offlineTitle: '연결이 끊겼습니다.',
+    offlineBody: '연결되면 새 글을 이어서 받습니다.',
   },
   // 대화 목록 빈 상태(2c, §A3): 점선 고리에 내 자리 하나. 받은 초대가 있으면 목록 위의 초대 카드를 가리킨다.
   empty: {

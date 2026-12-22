@@ -78,7 +78,8 @@ test('큰 둘레 그림: 220 은 여섯 자리와 불, 작게 그릴 때(빈 목
 });
 
 test('선 아이콘 한 벌: 24 격자 · 장식 · 색 없음(currentColor 는 CSS), 모르는 이름은 던진다', () => {
-  assert.deepEqual([...LINE_ICON_IDS], ['order', 'bell', 'bell-off', 'files', 'menu', 'close', 'alert', 'next', 'up', 'down', 'grip']);
+  assert.deepEqual([...LINE_ICON_IDS], ['order', 'bell', 'bell-off', 'files', 'menu', 'close', 'alert', 'next', 'up', 'down', 'grip',
+    'back', 'more', 'members', 'attach', 'send', 'photo', 'doc', 'download', 'book', 'copy', 'share', 'link']);
   for (const id of LINE_ICON_IDS) {
     const svg = lineIcon(id, { size: 18 });
     assert.ok(svg.classList.contains('ln') && svg.classList.contains(`ln-${id}`), id);

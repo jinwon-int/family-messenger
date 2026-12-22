@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { ICON_IDS, STROKE_WIDTH, VIEW_BOX, iconSpec, iconMarkup, icon, resolveIconId, fireLevel, recentMessageCount, FIRE_WINDOW_MS } from '../icons.js';
+import { ICON_IDS, STROKE_WIDTH, VIEW_BOX, iconSpec, iconMarkup, icon, resolveIconId } from '../icons.js';
 import { SHELL_ASSETS } from '../sw-policy.js';
 
 const EXPECTED_IDS = ['flame-1', 'flame-2', 'flame-3', 'embers-out', 'keeper', 'fingerprint-rows', 'device-iphone', 'device-android', 'device-pc', 'device-web', 'seat', 'invite-bell', 'reorder', 'cover'];
@@ -89,25 +89,6 @@ test('icon(): DOM 요소를 createElementNS 로만 만든다(innerHTML 없음) �
   assert.equal(svg.children[2].attrs['stroke-opacity'], '.35');
   assert.equal(svg.children[1].attrs.fill, 'currentColor');
   assert.ok(made.every((n) => n.ns === 'http://www.w3.org/2000/svg'));
-});
-
-test('오늘의 불 세기: 24시간 글 수 0~2 → 1 · 3~11 → 2 · 12+ → 3(iOS RoomGlance.fireLevel 과 같다), 하루 지난 글·ts 없는 글은 세지 않는다', () => {
-  assert.equal(fireLevel(0), 1);
-  assert.equal(fireLevel(2), 1);
-  assert.equal(fireLevel(3), 2);
-  assert.equal(fireLevel(11), 2);
-  assert.equal(fireLevel(12), 3);
-  assert.equal(fireLevel(undefined), 1);
-  const now = 200_000_000;
-  const at = (secondsAgo, kind = 'text') => ({ kind, ts: now - secondsAgo * 1000 });
-  assert.equal(recentMessageCount([at(90_000), at(90_001), at(90_002)], now), 0, '모두 하루 넘음');
-  assert.equal(recentMessageCount([at(90_000), at(10), at(20), at(30, 'attachment')], now), 3);
-  assert.equal(recentMessageCount([at(10, 'system'), at(10, 'undecryptable'), { kind: 'text', ts: null }, { kind: 'text' }], now), 0);
-  assert.equal(recentMessageCount([at(-5)], now), 0, '미래 ts 는 세지 않는다');
-  assert.equal(recentMessageCount([], now), 0);
-  assert.equal(recentMessageCount(null, now), 0);
-  assert.equal(FIRE_WINDOW_MS, 86_400_000);
-  assert.equal(fireLevel(recentMessageCount(Array.from({ length: 12 }, (_, i) => at(i + 1)), now)), 3);
 });
 
 test('icons.js 는 셸 프리캐시(SHELL_ASSETS)에 들어 있다 — build.sh 복사 목록과 함께', () => {

@@ -170,6 +170,19 @@ const LINE_ICONS = {
   up: { d: ['M6 15l6-6 6 6'], strong: true },
   down: { d: ['M6 9l6 6 6-6'], strong: true },
   grip: { d: ['M5 9h14M5 15h14'], strong: true },
+  // 방 화면(1ㄹ): 머리와 입력줄, 파일 칸, 말풍선 속 단추.
+  back: { d: ['M15 5l-7 7 7 7'] },
+  more: { d: [circle(5, 12, 1.2), circle(12, 12, 1.2), circle(19, 12, 1.2)] },
+  members: { d: [circle(9, 8.5, 3.2), 'M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5M16 5.6a3 3 0 0 1 0 5.8M18 14.4c1.7.8 2.7 2.4 3 4.6'] },
+  attach: { d: ['M19 11.5l-7.2 7.2a4.5 4.5 0 0 1-6.4-6.4l7.7-7.7a3 3 0 0 1 4.3 4.3l-7.6 7.6a1.5 1.5 0 0 1-2.2-2.1l6.7-6.7'] },
+  send: { d: ['M12 19V5M6 11l6-6 6 6'] },
+  photo: { d: ['M6 5h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z', 'M4.5 16.5l4.5-4.5 3.5 3.5 2.5-2.5 4.5 4', circle(15.5, 9.5, 1.3)] },
+  doc: { d: ['M6 3.5h8l4 4V20.5H6z', 'M9 11h6M9 14.5h6'] },
+  download: { d: ['M12 4v11M7.5 11l4.5 4.5L16.5 11M5 19.5h14'] },
+  book: { d: ['M5 5a2 2 0 0 1 2-2h12v15H7a2 2 0 0 0-2 2z', 'M5 20a2 2 0 0 0 2 1.5h12V18'] },
+  copy: { d: ['M10 8h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z', 'M16 8V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h1'] },
+  share: { d: ['M12 15V4M8 7.5L12 4l4 3.5M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5'] },
+  link: { d: ['M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'] },
 };
 
 export const LINE_ICON_IDS = Object.freeze(Object.keys(LINE_ICONS));
@@ -261,30 +274,4 @@ export function bigRing({ seats = ['p', 'a', 'p', 'a', 'p', 'p'], lit = true, da
     shape(doc, 'circle', { class: 'ring-line', cx: 110, cy: 110, r: 78 }),
     lit ? ringFire(doc, 'translate(74 70) scale(3)') : null,
     seats.map((seat, i) => ringSeat(doc, seat, points[i], { r: 11, side: 18 })));
-}
-
-// ---- 오늘의 불 세기(iOS RoomGlance.fireLevel 과 같은 문턱) ----
-
-export const FIRE_WINDOW_MS = 24 * 60 * 60 * 1000;
-
-/** 최근 24시간 글 수 → 1~3: 0~2 조용함 · 3~11 보통 · 12 이상 활발. 숫자는 화면에 내지 않는다. */
-export function fireLevel(recentCount) {
-  const n = Number(recentCount) || 0;
-  return n >= 12 ? 3 : n >= 3 ? 2 : 1;
-}
-
-/**
- * 타임라인에서 최근 24시간의 글(text·attachment) 수. ts(ms) 가 없는 항목은 세지 않는다(iOS: 하루 지난 글은 세지 않는다).
- * @param {Array<{kind?: string, ts?: number|null}>} entries
- * @param {number} now ms
- */
-export function recentMessageCount(entries, now = Date.now(), windowMs = FIRE_WINDOW_MS) {
-  if (!Array.isArray(entries)) return 0;
-  let count = 0;
-  for (const e of entries) {
-    if (!e || (e.kind !== 'text' && e.kind !== 'attachment')) continue;
-    if (!Number.isFinite(e.ts) || e.ts > now || now - e.ts >= windowMs) continue;
-    count += 1;
-  }
-  return count;
 }
