@@ -1740,10 +1740,10 @@ pub fn tool_command(name: &str, arguments: Option<&serde_json::Value>) -> Option
     };
     let arg = match op {
         "invite" | "remove" => args.get("device").copied()?,
-        "mode" => args.get("mode").copied().filter(|m| matches!(*m, "agent" | "silent" | "alert"))?,
+        "mode" => args.get("mode").copied().filter(|m| matches!(*m, "agent" | "silent" | "alert" | "feed"))?,
         "create" => match args.get("mode").copied() {
             None => "silent",
-            Some(mode @ ("agent" | "silent" | "alert")) => mode,
+            Some(mode @ ("agent" | "silent" | "alert" | "feed")) => mode,
             Some(_) => return None,
         },
         _ => "",
@@ -3509,6 +3509,9 @@ for line in f:
         let args = serde_json::json!({"room": "fleet", "mode": "alert"});
         assert_eq!(tool_command("room_mode", Some(&args)), Some(("mode".into(), "fleet".into(), "alert".into())));
         assert_eq!(tool_command("room_create", Some(&args)), Some(("create".into(), "fleet".into(), "alert".into())));
+        let args = serde_json::json!({"room": "news", "mode": "feed"});
+        assert_eq!(tool_command("room_mode", Some(&args)), Some(("mode".into(), "news".into(), "feed".into())));
+        assert_eq!(tool_command("room_create", Some(&args)), Some(("create".into(), "news".into(), "feed".into())));
         let bad = serde_json::json!({"room": "fleet", "mode": "loud"});
         assert_eq!(tool_command("room_mode", Some(&bad)), None);
     }
