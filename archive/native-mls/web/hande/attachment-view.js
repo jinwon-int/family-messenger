@@ -60,7 +60,8 @@ export function downloadSpec(seq, type, fileName = null) {
 // ---- 사진 자리 크기(#647 ①) ----
 // file-v2 설명자 w/h 힌트(보낸 쪽이 잰 표시 방향 픽셀)가 있으면, 사진을 받기·디코드하기 **전에** 말풍선 자리를 최종 크기로 잡는다 —
 // 방에 들어온 뒤 사진 행 높이가 바뀌어 타임라인 위치가 어긋나지 않게(#497·#647). 상자는 styles.css 의
-// `.bubble .body.media img { max-width: min(400px, 72vw); max-height: 440px }` 와 같다(값을 바꾸면 둘 다).
+// `.bubble .body.media` 의 .media-open(max-width: 400px) · img(max-width: 100%; max-height: 440px) 와 짝이다(400 · 440 을 바꾸면 둘 다).
+// 72vw 는 그리기 전에 잡는 어림값이고, 말풍선보다 넓으면 CSS 의 100% 가 줄인다 — 빈 자리와 사진이 같이 줄어 행 높이는 그대로다.
 
 export const MEDIA_MAX_WIDTH_PX = 400;
 export const MEDIA_MAX_WIDTH_VW = 72;

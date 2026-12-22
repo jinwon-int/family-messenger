@@ -314,6 +314,18 @@ test('CSS: 보고서는 전체 폭 · 글줄 680 · 짧은 에이전트 답 520 
   assert.match(css, /\.bubble\.report\.collapsed \.body, \.bubble\.report\.collapsed \.skill-chips \{ display: none; \}/);
 });
 
+test('CSS: 표 칸은 글자 단위로 쪼개지지 않는다 — 긴 코드 · 주소만 칸 안에서 끊고, 그래도 넘치면 표가 옆으로 밀린다', () => {
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  assert.match(css, /^\.body\.md td, \.body\.md th \{[^}]*word-break: keep-all; overflow-wrap: break-word;/m);
+  assert.match(css, /^\.body\.md td code \{ overflow-wrap: anywhere; \}/m, '64자 SHA 하나가 표 전체를 밀지 않는다');
+  assert.match(css, /^\.body\.md td:has\(code, a\) \{ min-width: 7em; \}/m, '짧은 SHA · 번호 링크는 쪼개지지 않는다');
+  assert.match(css, /^\.body\.md \.md-table \{ overflow-x: auto; max-width: 100%; \}/m);
+  // anywhere 를 칸 자체에 걸면 칸의 최소 폭이 한 글자가 된다 — 「결과」가 두 줄이 되고 여섯 칸 표는 한 글자씩 세로로 섰다.
+  const cellRules = [...css.matchAll(/^([^{}\n]+)\{([^}]*)\}/gm)].filter(([, selector]) => selector.split(',').some((part) => /\bt[dh]$/.test(part.trim())));
+  assert.ok(cellRules.length >= 2);
+  for (const [, selector, body] of cellRules) assert.doesNotMatch(body, /anywhere|break-all/, selector.trim());
+});
+
 test('bubble: 내가 공유·붙여넣은 긴 보고서(isReport)는 me-report — 에이전트 보고서와 겹치지 않는다(오너 2026-12-07)', () => {
   const shared = '## #947 카메라 촬영 — 리뷰 결과\n- 확정 사실\n- 남은 일';
   const at = renderBubbles([

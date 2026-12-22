@@ -23,6 +23,9 @@ test('목록 행: 밤 · 볕 평평한 줄(--room-bg · --room-line), 열린 방
   assert.match(css, /\.room-item \{[^}]*background: var\(--room-bg\);\s*border: var\(--line-w\) solid var\(--room-line\);/);
   assert.match(css, /\.pill\.state-halted, \.pill\.state-closed \{[^}]*border-style: dashed;/);
   assert.match(css, /\.room-item \.room-status \.activity-dot \{[^}]*border-radius: var\(--agent-dot-radius\); transform: rotate\(var\(--agent-dot-rotate\)\);/, '작업 중 점 = 에이전트 표지 모양(● / ◆)');
+  // 1차 디자인의 「에이전트가 있는 방 = 카드 + 불빛」은 없다 — 거의 모든 방이 카드가 되어 내 차례인 방이 묻혔다. 구분은 표지와 상태 열이 한다.
+  assert.doesNotMatch(css, /\.room-item\.bright|--room-bright/);
+  assert.doesNotMatch(ui, /'bright'/);
 });
 
 test('「내 차례」 상자 · 카드와 보고서는 토큰 선 · 면, 「내 마지막 말」은 평평한 한 줄', () => {
