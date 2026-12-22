@@ -13,7 +13,7 @@ enum DeviceName {
     }
 }
 
-/// 초대 창 「이 자리에 있는 사람」 한 줄(오너 2026-11-19): 사람은 기기 ID 앞부분(actor)으로 묶고, 불지기(에이전트)는 기기마다
+/// 초대 창 「이 대화방에 있는 사람」 한 줄(오너 2026-11-19): 사람은 기기 ID 앞부분(actor)으로 묶고, 에이전트는 기기마다
 /// 따로 — 에이전트 기기는 모두 `bot-<노드>` 라 actor 로 묶으면 공명·서서가 한 줄로 합쳐진다.
 struct RoomPerson: Equatable, Identifiable {
     let id: String
@@ -24,7 +24,7 @@ struct RoomPerson: Equatable, Identifiable {
 }
 
 enum RoomMemberList {
-    /// 명단(기기 ID) → 사람 줄. 순서: 나 → 가족(이름순) → 불지기(이름순). 같은 사람의 기기는 명단 순서 그대로.
+    /// 명단(기기 ID) → 사람 줄. 순서: 나 → 가족(이름순) → 에이전트(이름순). 같은 사람의 기기는 명단 순서 그대로.
     static func people(roster: [DeviceID], myDevice: DeviceID, agentActors: Set<String>,
                        name: (DeviceID) -> String) -> [RoomPerson] {
         let myActor = MessageRecord.actor(of: myDevice)
@@ -101,7 +101,7 @@ struct InviteView: View {
                                        name: { names.participant(device: $0) })
     }
 
-    /// 이름 + (나 / 불지기) + 기기 종류(아이폰 · 아이패드 …, 모르면 「기기 N대」).
+    /// 이름 + (나 / 에이전트) + 기기 종류(아이폰 · 아이패드 …, 모르면 「기기 N대」).
     private func memberRow(_ person: RoomPerson) -> some View {
         let kinds = person.devices.compactMap(DeviceKindName.of)
         let detail = person.isAgent ? nil

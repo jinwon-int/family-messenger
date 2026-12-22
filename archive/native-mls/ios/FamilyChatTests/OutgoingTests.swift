@@ -178,7 +178,7 @@ final class OutgoingTests: XCTestCase {
         XCTAssertEqual(model.messages(room: "family").map(\.record.body), ["hi", "later"])
     }
 
-    /// 다시 보낸 것도 거절되면 「전송 안 됨」으로 끝난다(되풀이 없음).
+    /// 다시 보낸 것도 거절되면 「보내지 못함」으로 끝난다(되풀이 없음).
     func testReconciledResendThatIsRefusedAgainEndsAsFailed() async {
         let (model, relay) = await readyModel()
         await sendFirstSoTheRoomIsListed(model)
@@ -758,7 +758,7 @@ extension OutgoingTests {
         XCTAssertEqual(relay.applicationEvents(room: "family"), 0)
     }
 
-    /// 「전송 안 됨」 글도 지울 수 있다. 다른 글은 그대로 남는다.
+    /// 「보내지 못함」 글도 지울 수 있다. 다른 글은 그대로 남는다.
     func testDiscardingAFailedMessageRemovesOnlyThatBubble() async throws {
         let (model, _) = await readyModel(joined: false)
         _ = await model.send(room: "family", text: "one")

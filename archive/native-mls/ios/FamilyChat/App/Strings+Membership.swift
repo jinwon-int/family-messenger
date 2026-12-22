@@ -8,7 +8,7 @@ extension Strings {
     static func membershipFailure(_ error: Error) -> String {
         switch error {
         case MembershipError.noKeyPackage(let device):
-            return "\(device) 기기의 키가 없습니다 — 이 대화방에 '참여 요청'을 하지 않았고 로비 키도 없습니다(또는 모두 쓰였습니다). 그 기기에서 앱을 한 번 열거나(로비 키 보충) + → 참여 요청 후 다시 초대하세요."
+            return "\(device) 기기를 아직 초대할 수 없습니다. 그 기기에서 한데를 한 번 열거나 「참여 요청」을 한 뒤 다시 초대하세요."
         case MembershipError.alreadyInGroup:
             return "이 기기에 이미 있는 대화방입니다."
         case MembershipError.notInGroup:
@@ -22,9 +22,9 @@ extension Strings {
         case RelayError.unauthorized:
             return sessionExpired
         case RelayError.refused(let code, _):
-            return "릴레이가 거부했습니다(\(code))."
+            return "서버가 거절했습니다(\(code))."
         case RelayError.network:
-            return "릴레이에 닿지 않습니다. 연결을 확인하고 다시 시도하세요."
+            return "서버에 닿지 않습니다. 연결을 확인하고 다시 시도하세요."
         default:
             return "\(error)"
         }

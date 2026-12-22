@@ -545,7 +545,7 @@ struct HandeBanner: View {
     }
 }
 
-/// 토스트 한 줄(「복사했어요」): 아래 입력창 자리, 14pt, 2초 뒤 사라진다(`handeToast`).
+/// 토스트 한 줄(「복사했습니다」): 아래 입력창 자리, 14pt, 2초 뒤 사라진다(`handeToast`).
 /// 밤 = 면 #1C2136 + 선 #FFBF78 30% / 낮불 = 먹 면 + 종이 글자, 선 없음(2차-B B3).
 struct HandeToast: View {
     let text: String

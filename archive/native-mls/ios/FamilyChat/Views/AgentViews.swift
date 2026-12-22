@@ -14,7 +14,7 @@ enum AgentPalette {
     static let ember = Hande.ember
 }
 
-/// 에이전트 이름 머리줄: ● 공명 · 불지기
+/// 에이전트 이름 머리줄: ● 이름 — 화면에는 이름만, 「에이전트」는 화면 낭독기에만 읽힌다(점 모양 · 색을 못 보는 자리).
 struct AgentHeader: View {
     let name: String
     @Environment(\.hande) private var p
@@ -22,9 +22,9 @@ struct AgentHeader: View {
         HStack(spacing: 6) {
             SeatDot(agent: true, size: 8)
             Text(name).font(.caption.weight(.semibold)).foregroundStyle(p.agentText)
-            Text("· \(Strings.agentBadge)").font(.caption).foregroundStyle(p.agentText.opacity(0.8))
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name), \(Strings.agentBadge)")
     }
 }
 
@@ -81,7 +81,7 @@ struct AgentReportCard: View {
     @Binding var collapsed: Bool
     /// 「복사」·「공유」가 담을 글(꾹 누르기 메뉴의 「복사」·「공유」와 같은 글). nil 이면 두 버튼 모두 없음.
     var copyText: String? = nil
-    /// 복사한 뒤 방 화면의 「복사했어요」 알림.
+    /// 복사한 뒤 방 화면의 「복사했습니다」 알림.
     var copied: () -> Void = {}
     /// #954 ④: 직접 답변 카드가 열려 있으면 본문의 「직접 답변」 줄은 카드로 옮긴다(`AgentMessageCard.hideAsk` 와 같다).
     var hideAsk = false

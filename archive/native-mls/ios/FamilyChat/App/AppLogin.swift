@@ -96,9 +96,9 @@ extension Strings {
         switch error {
         case AppLogin.Failure.badRelayURL: return relayNotConfigured
         case AppLogin.Failure.cannotStart: return loginFailed("로그인 창을 열 수 없습니다. 앱을 다시 열어 시도해 주세요.")
-        case AppLogin.Failure.notCallback: return loginFailed("릴레이의 응답 주소가 예상과 다릅니다.")
+        case AppLogin.Failure.notCallback: return loginFailed("서버의 응답 주소가 예상과 다릅니다.")
         case AppLogin.Failure.stateMismatch: return loginFailed("이 요청의 응답이 아닙니다(state 불일치). 다시 시도해 주세요.")
-        case AppLogin.Failure.missingToken: return loginFailed("릴레이가 세션을 돌려주지 않았습니다(릴레이가 아직 앱 로그인을 지원하지 않을 수 있습니다).")
+        case AppLogin.Failure.missingToken: return loginFailed("서버가 세션을 돌려주지 않았습니다(서버가 아직 앱 로그인을 지원하지 않을 수 있습니다).")
         case AppLogin.Failure.malformedToken: return loginFailed("세션 형식이 올바르지 않습니다.")
         default: return loginFailed("\(error.localizedDescription)")
         }

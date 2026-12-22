@@ -11,7 +11,7 @@ struct HaltedRoomsView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.hande) private var p
-    /// 「진단 기록 복사」 뒤 토스트 「복사했어요」.
+    /// 「진단 기록 복사」 뒤 토스트 「복사했습니다」.
     @State private var toast: String?
 
     private var first: RoomRecord? { model.haltedRooms.first }
@@ -73,7 +73,7 @@ struct HaltedRoomsView: View {
 }
 
 /// 한 방의 정지 안내 상자(디자인 2차 2f): 반경 16 면 5% + 선, 장작 아이콘 28 + 제목 16/600 + 본문 14 보조색 + 작은 주황 링크.
-/// 방 화면(입력창 자리)과 정지 목록이 같이 쓴다. 운영자가 닫은 방은 「운영자가 이 자리를 닫았어요」, 그 밖은 사유별 `haltGuidance`.
+/// 방 화면(입력창 자리)과 정지 목록이 같이 쓴다. 운영자가 닫은 방은 「운영자가 이 대화방을 닫았습니다」, 그 밖은 사유별 `haltGuidance`.
 struct HaltedRoomCard: View {
     @EnvironmentObject private var model: AppModel
     let room: RoomID

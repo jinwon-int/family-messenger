@@ -348,9 +348,9 @@ final class AppModel: ObservableObject {
     /// 내 PUT 응답으로 바뀐다. 화면은 `personNames` 로 쓴다(사람에게만 — 에이전트·알림 봇은 고정 이름).
     @Published private(set) var nicknames: [String: String] = [:]
     /// #1077 v1.1: 봇 주인 표(봇 actor → 주인 actor, 릴레이 GET 의 `owners`) — 이 표에 있는 봇만 주인이 정한 닉네임을 쓴다(`personNames.bot`).
-    /// 시작할 때 App Group 캐시에서 읽고 GET 마다 통째로 바꾼다(`owners` 없는 v1 릴레이 → 빈 표 = 봇은 모두 고정 이름). 설정 「내 봇」도 이 표.
+    /// 시작할 때 App Group 캐시에서 읽고 GET 마다 통째로 바꾼다(`owners` 없는 v1 릴레이 → 빈 표 = 봇은 모두 고정 이름). 설정 「내 에이전트」도 이 표.
     @Published private(set) var nicknameOwners: [String: String] = [:]
-    /// #1077: 이 릴레이는 닉네임을 모른다(404) — 설정 「내 이름」이 「바꾸기」 대신 안내를 보인다. 로그인·서버 전환마다 다시 묻는다.
+    /// #1077: 이 릴레이는 닉네임을 모른다(404) — 설정 「이름」이 「바꾸기」 대신 안내를 보인다. 로그인·서버 전환마다 다시 묻는다.
     @Published private(set) var nicknamesUnsupported = false
     /// #1077: 이 세션(로그인 한 번)의 닉네임 동기화 판정(Core `NicknameSync` — 404·60초 간격).
     private(set) var nicknameSync = NicknameSync()
@@ -864,7 +864,7 @@ final class AppModel: ObservableObject {
     /// 대화 목록에 보일 방. 가족 기기(D1 B)가 아직 수락하지 않은 로비 초대 방은 🔔 알림 시트의 「새 대화방 초대」 칸에만 둔다 —
     /// 봇의 commit 이 이 기기를 로스터에 넣는 순간 `GET /v2/rooms` 가 그 방을 돌려주므로(#388 리스크) 기록은 이미 있다.
     /// 닫힌 방(`roomClosed`)도 빼낸다(2026-12-07 오너: 「닫힘」으로 남지 말고 목록에서 안 보이게). 목록에서만 뺀다 — 열려 있는 방 화면
-    /// (경로 기반이라 닫히지 않는다)·설정의 「불이 꺼진 자리」(`haltedRooms` = 전체 `rooms`)·「목록에서 지우기」는 그대로이고, 저장된 순서는
+    /// (경로 기반이라 닫히지 않는다)·설정의 「멈춘 방」(`haltedRooms` = 전체 `rooms`)·「목록에서 지우기」는 그대로이고, 저장된 순서는
     /// `RoomOrderSync.localOrder` 가 목록에 없는 ID 를 뒤에 붙여 보존한다. 웹 `listedRoomIds`·Android `RoomListSlot.listed` 와 같은 규칙.
     var listedRooms: [RoomRecord] {
         let invited = Set(pendingInvites.map(\.room))
@@ -1876,7 +1876,7 @@ final class AppModel: ObservableObject {
         candidates.removeAll { $0.deviceId == candidateId }
     }
 
-    /// 「내 기기」의 등록 기기 지정/해제(E5): `sign_roles` → `POST /v2/devices/roles`. roles 는 완전한 정렬 목록. 409 stale_revision 이면
+    /// 「내 기기」의 승인 담당 지정/해제(E5): `sign_roles` → `POST /v2/devices/roles`. roles 는 완전한 정렬 목록. 409 stale_revision 이면
     /// /v2/me 를 다시 읽고(대상의 역할도 움직였을 수 있다) 한 번 다시 서명한다.
     @discardableResult
     func setRegistrar(_ targetId: DeviceID, grant: Bool) async throws -> DevicePolicyCommit {
@@ -1914,7 +1914,7 @@ final class AppModel: ObservableObject {
         siblingNotes.append(SiblingNote(id: id, text: text))
     }
 
-    /// 이 방 그룹의 현재 명단(기기 ID) — 초대 창 「이 자리에 있는 사람」(오너 2026-11-19). 읽기만 한다(`RoomMembership.status`).
+    /// 이 방 그룹의 현재 명단(기기 ID) — 초대 창 「이 대화방에 있는 사람」(오너 2026-11-19). 읽기만 한다(`RoomMembership.status`).
     /// 방 상태가 없거나 읽지 못하면 nil.
     func roomRoster(_ room: RoomID) -> [DeviceID]? {
         (try? membership(room).status())?.roster
@@ -2400,7 +2400,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// 「삭제」(오너 요청 2026-12-07): 아직 나가지 않은 내 글(「연결되면 보냅니다」·「전송 안 됨」)을 버린다 — 다시 보내지 않는다.
+    /// 「삭제」(오너 요청 2026-12-07): 아직 나가지 않은 내 글(「연결되면 보냅니다」·「보내지 못함」)을 버린다 — 다시 보내지 않는다.
     /// 화면에서만 지우면 연결이 돌아왔을 때 `flushOutbox`(같은 바이트)·`resendUnsent`(평문)가 그대로 보내고, 재시작하면
     /// `restoreOwnPending` 이 되살린다. 그래서 `serial` 안에서(동기화 바퀴의 재전송과 겹치지 않게) 세 곳을 모두 치운다:
     /// outbox 항목은 닫고(reconciled — 재전송 대상인 pending 에서 빠진다), 기록 재료(own_pending)와 평문(`unconfirmed`)을 지운 뒤 말풍선을 뺀다.
@@ -2468,7 +2468,7 @@ final class AppModel: ObservableObject {
     private final class DescriptorBox { var value: Data? }
 
     /// 보내기 결과를 보내는 글(`outgoing`)에 반영한다: 받아 주면 빠지고 실제 기록이 잇는다 · 보관되면 「연결되면 보냅니다」 ·
-    /// 실패하면 「전송 안 됨」(사유) + 다시 보내기. 실패 사유는 말풍선에 있으므로 화면 위 `lastError` 로 겹쳐 보이지 않는다.
+    /// 실패하면 「보내지 못함」(사유) + 다시 보내기. 실패 사유는 말풍선에 있으므로 화면 위 `lastError` 로 겹쳐 보이지 않는다.
     private func sendOwn(room: RoomID, pending: PendingOwn, outgoing id: Int64, stored: () -> Data? = { nil },
                          _ operation: @escaping (RoomSyncEngine) async throws -> SendOutcome) async -> SendOutcome? {
         guard case .ready = phase else {
@@ -2544,7 +2544,7 @@ final class AppModel: ObservableObject {
 
     /// #497 B: outbox 에 보관됐던 내 글이 닫혔다(reconciled — 방이 움직여 409, 또는 영구 거절). 종전에는 `.sent` 만 처리해
     /// 말풍선이 「연결되면 보냅니다」에 영원히 남았다. 평문을 쥐고 있으면(`unconfirmed`) clientId 를 떼어 「연결되면 보냅니다」(outbox 밖)로
-    /// 되돌린다 — 이 바퀴 뒤 `resendUnsent` 가 새로 암호화해 한 번 보낸다. 그 송신이 다시 거절되면 `sendOwn` 이 「전송 안 됨」으로
+    /// 되돌린다 — 이 바퀴 뒤 `resendUnsent` 가 새로 암호화해 한 번 보낸다. 그 송신이 다시 거절되면 `sendOwn` 이 「보내지 못함」으로
     /// 바꾸므로 되풀이되지 않는다. 평문이 없으면(재시작 뒤) 보일 말풍선도 없다.
     private func reopenReconciled(room: RoomID, clientId: String) throws {
         if let pending = unconfirmed.removeValue(forKey: clientId) {
@@ -2821,7 +2821,7 @@ final class AppModel: ObservableObject {
 
     // MARK: - 사람 닉네임 (#1077 nickname v1 — 판정은 Core `NicknameSync`, 이름 규칙은 Strings+Names `PersonNames`)
 
-    /// 「닉네임 바꾸기」 결과 — 설정 화면이 문구로 바꾼다(`Strings.nicknameOutcome`, 웹 `strings.nickname` 과 같은 문장).
+    /// 「이름 바꾸기」 결과 — 설정 화면이 문구로 바꾼다(`Strings.nicknameOutcome`, 웹 `strings.nickname` 과 같은 문장).
     enum NicknameSaveResult: Equatable, Sendable {
         /// 저장했다(그 닉네임).
         case saved(String)
@@ -2841,13 +2841,13 @@ final class AppModel: ObservableObject {
         PersonNames(nicknames: nicknames, owners: nicknameOwners, agentActors: deps.agentRoster.actors)
     }
 
-    /// 설정 「내 이름」: 이 기기 사용자(actor). nil = 아직 이름을 고르지 않았다.
+    /// 설정 「이름」: 이 기기 사용자(actor). nil = 아직 이름을 고르지 않았다.
     var nicknameActor: String? { myActor }
 
-    /// 설정 「내 이름」: 지금 보이는 내 이름(닉네임 → 기본 표 → actor).
+    /// 설정 「이름」: 지금 보이는 내 이름(닉네임 → 기본 표 → actor).
     var myName: String? { myActor.map { personNames.person($0) } }
 
-    /// 내 이름이 릴레이 닉네임이다 — 바꾸기 시트가 지금 값을 채우고 「기본 이름으로 되돌리기」를 보인다.
+    /// 내 이름이 릴레이 닉네임이다 — 바꾸기 시트가 지금 값을 채우고 「기본 이름으로」를 보인다.
     var hasCustomNickname: Bool { myActor.map { nicknames[$0] != nil } ?? false }
 
     /// 「저장」: 앞뒤 공백을 걷고 이름 규칙(`Nickname.problem`)·겹침(`PersonNames.takenBy`)을 본 뒤 `PUT /v2/me/nickname`(GET 과 한 줄).
@@ -2860,7 +2860,7 @@ final class AppModel: ObservableObject {
         return await putNickname(value)
     }
 
-    /// 「기본 이름으로 되돌리기」: `nickname: ""` — 릴레이가 내 칸을 지우고, 이름은 기본 표 → actor 로 돌아간다.
+    /// 「기본 이름으로」: `nickname: ""` — 릴레이가 내 칸을 지우고, 이름은 기본 표 → actor 로 돌아간다.
     func resetNickname() async -> NicknameSaveResult {
         await putNickname("")
     }
@@ -2895,15 +2895,15 @@ final class AppModel: ObservableObject {
         }.value
     }
 
-    // MARK: 내 봇 (#1077 v1.1 봇 닉네임은 봇 주인이 — 웹 app.js `openBotNickname`·nicknames.js `saveOwned`)
+    // MARK: 내 에이전트 (#1077 v1.1 봇 닉네임은 봇 주인이 — 웹 app.js `openBotNickname`·nicknames.js `saveOwned`)
 
-    /// 설정 「내 봇」: 내가 주인인 봇 actor(봇 주인 표, actor 순). 릴레이가 닉네임을 모르면(404) 없다 — 웹처럼 칸 자체가 안 보인다.
+    /// 설정 「내 에이전트」: 내가 주인인 봇 actor(봇 주인 표, actor 순). 릴레이가 닉네임을 모르면(404) 없다 — 웹처럼 칸 자체가 안 보인다.
     var myBots: [String] { nicknamesUnsupported ? [] : personNames.ownedBots(of: myActor) }
 
-    /// 「내 봇」 행·시트: 지금 보이는 봇 이름(주인이 정한 이름 → 고정 이름).
+    /// 「내 에이전트」 행·시트: 지금 보이는 봇 이름(주인이 정한 이름 → 고정 이름).
     func botName(_ actor: String) -> String { personNames.bot(actor) }
 
-    /// 그 봇 이름이 릴레이 닉네임이다 — 시트가 지금 값을 채우고 「기본 이름으로 되돌리기」를 보인다(웹 `custom`).
+    /// 그 봇 이름이 릴레이 닉네임이다 — 시트가 지금 값을 채우고 「기본 이름으로」를 보인다(웹 `custom`).
     func hasCustomBotNickname(_ actor: String) -> Bool { nicknames[actor] != nil }
 
     /// 「저장」(봇): 사람 닉네임과 같은 규칙·겹침 검사 — 겹침의 「자기」는 그 봇이라 그 봇의 고정 이름은 겹침이 아니다 — 뒤
@@ -2915,7 +2915,7 @@ final class AppModel: ObservableObject {
         return await putBotNickname(actor, value)
     }
 
-    /// 「기본 이름으로 되돌리기」(봇): `nickname: ""` — 이름은 그 봇의 고정 이름으로 돌아간다.
+    /// 「기본 이름으로」(봇): `nickname: ""` — 이름은 그 봇의 고정 이름으로 돌아간다.
     func resetBotNickname(_ actor: String) async -> NicknameSaveResult {
         await putBotNickname(actor, "")
     }

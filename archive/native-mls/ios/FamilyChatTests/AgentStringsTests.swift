@@ -169,34 +169,45 @@ final class AgentStringsTests: XCTestCase {
         XCTAssertTrue(rel(400 * 86_400).contains("년"))
     }
 
-    func testListHeaderWordmarkAndTagline() {
+    /// 목록 머리는 워드마크만이다 — 「오늘 밤, 모닥불에 한데 모여」는 뺐고, 모닥불 인사말은 오프닝에만 둔다(오너 2026-12-22).
+    func testListHeaderIsTheWordmarkAndTheTaglineStaysInTheOpening() {
         XCTAssertEqual(Strings.wordmark, "hande")
-        XCTAssertEqual(Strings.campfireSubtitle, "오늘 밤, 모닥불에 한데 모여")
+        XCTAssertEqual(Strings.openingTagline, "모닥불가에 한데 모여 이야기를 나눠요")
     }
 
-    /// 디자인 1차 용어 적용표(오너 「전부 적용」): 자리 · 불지기 · 불 피우기 · 타닥타닥 · 불씨가 튀었어요 · 불이 꺼진 자리. 동작어(보내기)는 그대로.
-    func testCampfireTerminology() {
-        XCTAssertEqual(Strings.roomsTitle, "자리")
-        XCTAssertEqual(Strings.agentBadge, "불지기")
-        XCTAssertEqual(Strings.createTitle, "불 피우기")
-        XCTAssertEqual(Strings.createSheetTitle, "새 자리 — 불 피우기")
-        XCTAssertEqual(Strings.pushHiddenPreviewPlaceholder, "불씨가 튀었어요")
-        XCTAssertEqual(Strings.roomClosedByOperator, "불이 꺼진 자리 · 운영자가 닫음")
-        XCTAssertEqual(Strings.haltedRoomsTitle, "불이 꺼진 자리")
+    /// 쉬운 말(새 디자인 「A 둘레」, 오너 2026-12-22): 대화방 · 에이전트 · 새 대화방 · 입력 중 · 새 메시지 · 닫힌 방 · 멈춘 방 — 웹 tests/wording.test.mjs 와 같은 말.
+    /// 모닥불 말은 오프닝 · 빈 목록 · 온보딩에만 남는다.
+    func testPlainTerminology() {
+        XCTAssertEqual(Strings.roomsTitle, "대화방")
+        XCTAssertEqual(Strings.agentBadge, "에이전트")
+        XCTAssertEqual(Strings.createTitle, "새 대화방")
+        XCTAssertEqual(Strings.createSheetTitle, "새 대화방")
+        XCTAssertEqual(Strings.pushHiddenPreviewPlaceholder, "새 메시지")
+        XCTAssertEqual(Strings.roomClosedByOperator, "닫힌 방 · 운영자가 닫음")
+        XCTAssertEqual(Strings.haltedRoomsTitle, "멈춘 방")
         XCTAssertEqual(Strings.sendButton, "보내기")
-        XCTAssertTrue(Strings.noRooms.contains("자리(대화방)"), "첫 노출 보조 설명 1회")
+        XCTAssertTrue(Strings.noRooms.contains("대화방"))
+        XCTAssertEqual(Strings.campfireEmpty, "아직 피운 모닥불이 없습니다", "빈 목록에는 모닥불 말을 남긴다")
+        XCTAssertEqual(Strings.kindlingTitle, "불을 피우는 중…", "온보딩에는 모닥불 말을 남긴다")
     }
 
-    /// 「정인이 타닥타닥…」: 웹 한데 strings.js `subjectParticle` 과 같은 벡터 — 꼬리 이모지를 건너뛰고 받침 판정, 영문은 「이」. 1:1 방은 이름 없이.
-    func testTypingLabelIsCrackling() {
-        XCTAssertEqual(Strings.typing, "타닥타닥…")
-        XCTAssertEqual(Strings.typingLabel([]), "타닥타닥…")
-        XCTAssertEqual(Strings.typingLabel(["정인"]), "정인이 타닥타닥…")
-        XCTAssertEqual(Strings.typingLabel(["루나"]), "루나가 타닥타닥…")
-        XCTAssertEqual(Strings.typingLabel(["쩡이🍎"]), "쩡이🍎가 타닥타닥…")
-        XCTAssertEqual(Strings.typingLabel(["공명✴️"]), "공명✴️이 타닥타닥…")
-        XCTAssertEqual(Strings.typingLabel(["쩡이🍎", "진원"]), "쩡이🍎, 진원이 타닥타닥…")
-        XCTAssertEqual(Strings.typingLabel(["jinon86"]), "jinon86이 타닥타닥…")
+    /// 정지된 방의 보조 글자: 운영자가 닫은 방과 이 기기에서 멈춘 방을 다른 말로 쓴다(목록 줄 · 순서 바꾸기 줄 공용).
+    func testRoomOutNoteTellsClosedFromHalted() {
+        XCTAssertEqual(Strings.roomOutNote(SyncHaltReason.roomClosed), "닫힌 방 · 운영자가 닫음")
+        XCTAssertEqual(Strings.roomOutNote(SyncHaltReason.removedFromRoom), "멈춘 방")
+        XCTAssertEqual(Strings.roomOutNote(nil), "멈춘 방")
+    }
+
+    /// 「정인 입력 중」: 활동 줄과 같은 꼴 — 이름 뒤에 조사를 붙이지 않는다(웹 strings.chat.typing 과 같은 벡터). 1:1 방은 이름 없이.
+    func testTypingLabelIsNameAndState() {
+        XCTAssertEqual(Strings.typing, "입력 중")
+        XCTAssertEqual(Strings.typingLabel([]), "입력 중")
+        XCTAssertEqual(Strings.typingLabel(["정인"]), "정인 입력 중")
+        XCTAssertEqual(Strings.typingLabel(["루나"]), "루나 입력 중")
+        XCTAssertEqual(Strings.typingLabel(["쩡이🍎"]), "쩡이🍎 입력 중")
+        XCTAssertEqual(Strings.typingLabel(["공명✴️"]), "공명✴️ 입력 중")
+        XCTAssertEqual(Strings.typingLabel(["쩡이🍎", "진원"]), "쩡이🍎, 진원 입력 중")
+        XCTAssertEqual(Strings.typingLabel(["jinon86"]), "jinon86 입력 중")
     }
 
     /// 리디자인 4차 1a(#954 ⑤⑥): 목록 관제판 · 활동 줄 문구 — 웹 strings.rooms.working · waiting · turnTitle · turnHint · kindLabel,
@@ -204,10 +215,10 @@ final class AgentStringsTests: XCTestCase {
     func testBoardAndActivityStrings() {
         XCTAssertEqual(Strings.roomWorking, "작업 중")
         XCTAssertEqual(Strings.roomWaiting, "대기 중")
-        XCTAssertEqual(Strings.roomTurnTitle, "내 차례 — 답을 기다리는 방")
+        XCTAssertEqual(Strings.roomTurnTitle, "내 차례, 답을 기다리는 방")
         XCTAssertEqual(Strings.roomTurnHint, "답을 기다리는 방")
         XCTAssertEqual(Strings.turnPill, "내 차례")
-        XCTAssertEqual(RoomBoard.Kind.allCases.map { Strings.roomKindLabel($0) }, ["에이전트 방", "대화방", "알림 봇 방"])
+        XCTAssertEqual(RoomBoard.Kind.allCases.map { Strings.roomKindLabel($0) }, ["에이전트 방", "대화방", "알림만 오는 방"])
         XCTAssertEqual(StatusActivity.Kind.allCases.map { Strings.activityLabel($0) }, ["입력 중", "생각하는 중", "작업 중", "대기 중"])
         XCTAssertEqual(Strings.activityAccessibility(name: "mom", label: Strings.activityLabel(.typing), detail: ""), "mom 입력 중")
         XCTAssertEqual(Strings.activityAccessibility(name: "서서", label: "작업 중", detail: "Bash: xcodebuild test"), "서서 작업 중 Bash: xcodebuild test")
@@ -219,7 +230,7 @@ final class AgentStringsTests: XCTestCase {
         XCTAssertEqual(Strings.fireLevelLabel(1), "오늘의 불 세기 조용함")
         XCTAssertEqual(Strings.fireLevelLabel(2), "오늘의 불 세기 보통")
         XCTAssertEqual(Strings.fireLevelLabel(3), "오늘의 불 세기 활발")
-        XCTAssertEqual(Strings.seatAgents(["공명✴️"]), "불지기 공명✴️")
+        XCTAssertEqual(Strings.seatAgents(["공명✴️"]), "에이전트 공명✴️")
         XCTAssertEqual(Strings.seatPeople(3), "가족 3")
     }
 

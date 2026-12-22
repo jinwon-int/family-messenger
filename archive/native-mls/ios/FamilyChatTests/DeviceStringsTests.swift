@@ -15,7 +15,7 @@ final class DeviceStringsTests: XCTestCase {
         XCTAssertEqual(Strings.candidateLimit("device_records", max: 96),
                        "기기 기록 수가 한도(최대 96건)에 닿아 승인하지 못했습니다. 운영자에게 알려 주세요.")
         XCTAssertEqual(Strings.candidateLimit("policy_bytes", max: 65536),
-                       "릴레이의 기기 한도(policy_bytes, 최대 65536)에 닿아 승인하지 못했습니다. 운영자에게 알려 주세요.")
+                       "서버의 기기 한도(policy_bytes, 최대 65536)에 닿아 승인하지 못했습니다. 운영자에게 알려 주세요.")
     }
 
     /// 한도가 실린 거부는 한도 문구, 한도 없는 거부는 종전 문구 그대로.
@@ -24,7 +24,7 @@ final class DeviceStringsTests: XCTestCase {
                                           limit: "active_devices", current: 49, max: 48)
         XCTAssertEqual(Strings.selfServiceFailure(limited), Strings.candidateLimit("active_devices", max: 48))
         let rejected = DevicePolicyRefusal(code: "approval_rejected", status: 403, detail: "approver is not a registrar")
-        XCTAssertEqual(Strings.selfServiceFailure(rejected), "릴레이가 거부했습니다: approver is not a registrar")
-        XCTAssertEqual(Strings.selfServiceFailure(RelayError.refused(code: "bad_candidate", status: 400)), "릴레이가 거부했습니다(bad_candidate).")
+        XCTAssertEqual(Strings.selfServiceFailure(rejected), "서버가 거절했습니다: approver is not a registrar")
+        XCTAssertEqual(Strings.selfServiceFailure(RelayError.refused(code: "bad_candidate", status: 400)), "서버가 거절했습니다(bad_candidate).")
     }
 }

@@ -10,7 +10,7 @@ import FamilyMLSCore
 struct DictateIntoComposerIntent: AppIntent {
     static var title: LocalizedStringResource = "말로 입력"
     static var description = IntentDescription(
-        "말한 내용을 한데에서 지금 열린 대화방(없으면 마지막으로 연 방)의 입력칸에 넣습니다. 보내지는 않습니다 — 확인한 뒤 직접 보내 주세요.")
+        "말한 내용을 한데에서 지금 열린 대화방(없으면 마지막으로 연 방)의 입력칸에 넣습니다. 보내지는 않습니다. 확인한 뒤 직접 보내 주세요.")
     static var openAppWhenRun: Bool = true
 
     @Parameter(title: "내용", inputOptions: String.IntentInputOptions(multiline: true), requestValueDialog: "무엇을 입력할까요?")
