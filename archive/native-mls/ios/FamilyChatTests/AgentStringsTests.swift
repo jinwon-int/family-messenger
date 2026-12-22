@@ -128,7 +128,7 @@ final class AgentStringsTests: XCTestCase {
         XCTAssertEqual(Strings.senderLabel(device: "dad"), "dad")
         XCTAssertEqual(Strings.senderLabel(device: "bot-gongmyoung"), "공명✴️")
         XCTAssertEqual(Strings.senderLabel(device: "dungae-bot"), "등애🎭")
-        XCTAssertEqual(Strings.senderLabel(device: "sogyo-bot"), "소교🎭")
+        XCTAssertEqual(Strings.senderLabel(device: "sogyo-bot"), "소교✴️")
     }
 
     func testPreviewLineDropsMarkdownNoise() {
@@ -250,7 +250,7 @@ final class AgentStringsTests: XCTestCase {
         XCTAssertEqual(Strings.roomLabel("family"), "🏠 가족")
         XCTAssertEqual(Strings.roomLabel("family-acc"), "공명✴️")
         XCTAssertEqual(Strings.roomLabel("dungae"), "등애🎭")
-        XCTAssertEqual(Strings.roomLabel("sogyo"), "소교🎭")
+        XCTAssertEqual(Strings.roomLabel("sogyo"), "소교✴️")
         XCTAssertEqual(Strings.roomLabel("test-rs2"), "test-rs2")
     }
 
