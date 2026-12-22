@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { render, START, END } from '../tools/tokens.mjs';
 
-// 토큰 세 층(테마 리디자인 2026-12-16): styles.css 가 정본 docs/design/hande-tokens.json v2 와 같은지,
-// 네 테마가 같은 2층 60개를 빠짐없이 선언하는지(빠지면 night 값이 새어 나온다 — #1099), 대비가 기준을 넘는지.
+// 토큰 세 층(「A 둘레」 2026-12-22, #1174): styles.css 의 토큰 구간이 정본 docs/design/hande-tokens.json v3 에서 만든 것과 같은지,
+// 네 테마가 같은 2층 역할을 빠짐없이 선언하는지(빠지면 night 값이 새어 나온다 — #1099), 대비가 기준을 넘는지.
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 const spec = JSON.parse(readFileSync(new URL('../../../../../docs/design/hande-tokens.json', import.meta.url), 'utf8'));
 const THEMES = ['night', 'day', 'sun', 'office'];
@@ -36,14 +37,20 @@ const roles = [...Object.entries(spec.role.color), ...Object.entries(spec.role.s
 const common = Object.keys(spec.common).map((k) => `--${k}`);
 const aliasDefault = Object.entries(spec.alias.default).map(([k, v]) => [`--${k}`, v]);
 
-test('정본 v2: 2층 역할 60개(색 46 + 모양 14), 네 테마 값이 모두 있다', () => {
-  assert.equal(Object.keys(spec.role.color).length, 46);
-  assert.equal(Object.keys(spec.role.shape).length, 14);
+test('정본 v3: 2층 역할 67개(색 55 + 모양 12), 네 테마 값이 모두 있다', () => {
+  assert.equal(Object.keys(spec.role.color).length, 55);
+  assert.equal(Object.keys(spec.role.shape).length, 12);
   for (const [name, row] of roles) for (const t of THEMES) assert.ok(row[t] !== undefined && row[t] !== '', `${name} ${t}`);
 });
 
+test('styles.css 의 토큰 구간 = 정본에서 만든 것 — 손으로 고치면 여기서 걸린다(tools/tokens.mjs 를 다시 돌린다)', () => {
+  assert.equal(css.split(START).length, 2, '시작 표시는 하나');
+  assert.equal(css.split(END).length, 2, '끝 표시는 하나');
+  assert.equal(css.slice(css.indexOf(START), css.indexOf(END) + END.length), render(spec));
+});
+
 for (const theme of THEMES) {
-  test(`${theme}: 2층 60개를 빠짐없이 정본과 같은 값으로 선언하고, 1층 공통은 쓰지 않는다`, () => {
+  test(`${theme}: 2층 역할을 빠짐없이 정본과 같은 값으로 선언하고, 1층 공통은 쓰지 않는다`, () => {
     const decls = declsOf(theme);
     const missing = roles.filter(([name]) => !decls.has(name)).map(([name]) => name);
     assert.deepEqual(missing, [], `${theme} 블록에 빠진 역할 토큰(빠지면 night 값이 새어 나온다)`);
@@ -84,20 +91,35 @@ function luminance(hex) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
-const TEXT_PAIRS = [['text', 'bg'], ['text', 'surface'], ['text', 'surface-2'], ['text', 'bg-pane'], ['text', 'accent-soft'], ['text', 'agent-pick'], ['text', 'press'],
-  ['text-2', 'surface'], ['text-2', 'bg-pane'], ['text-3', 'surface'], ['text-3', 'surface-2'], ['text-3', 'bg-pane'],
-  ['on-accent', 'accent'], ['on-primary', 'primary'], ['on-primary', 'primary-press'], ['on-me', 'me'], ['on-head', 'head-bg'],
-  ['agent-text', 'agent-soft'], ['agent-text', 'bg-pane'], ['agent-text', 'surface'], ['warn-text', 'surface'], ['warn-text', 'warn-soft'],
-  ['accent-text', 'surface'], ['accent-text', 'surface-2'], ['accent-text', 'accent-soft'], ['toast-fg', 'toast-bg']];
-const UI_PAIRS = [['line-strong', 'surface'], ['agent', 'bg'], ['agent', 'bg-pane'], ['person', 'bg'], ['focus', 'bg'], ['off', 'bg'], ['agent-line', 'bg'], ['unread', 'bg-pane'], ['warn', 'surface']];
-// 볕은 불 색(#F59E42)이 밝은 바탕에서 2:1 — 버튼 · 표지 · 내 말풍선에 진한 선(--primary-line · --me-line)을 두른다(디자인 메모).
-const ACCENT_EDGE = { night: [['accent', 'bg-pane']], day: [['accent', 'bg-pane']], office: [['accent', 'bg-pane']], sun: [['primary-line', 'bg'], ['me-line', 'bg']] };
+const pairs = (table) => Object.entries(table).flatMap(([fg, backs]) => backs.split(' ').map((bg) => [fg, bg]));
+/** 글자(4.5:1)와, 그 글자가 실제로 놓이는 바탕. */
+const TEXT_PAIRS = pairs({
+  text: 'bg bg-pane surface surface-2 surface-raised group field-bg code-bg link-bg agent-soft accent-soft press sel chip-bg warn-soft',
+  'text-2': 'bg bg-pane surface surface-2 surface-raised group field-bg link-bg agent-soft press sel you warn-soft',
+  'disabled-fg': 'bg bg-pane surface surface-raised group agent-soft field-bg',
+  'on-accent': 'accent', 'on-primary': 'primary primary-press', 'on-me': 'me', 'on-you': 'you', 'mention-text': 'me', 'on-head': 'head-bg', 'rec-text': 'accent-soft', 'toast-fg': 'toast-bg',
+  'agent-text': 'bg bg-pane surface surface-raised group chip-bg link-bg agent-soft sel you press',
+  'accent-text': 'bg bg-pane surface surface-raised group sel agent-soft',
+  'warn-text': 'bg bg-pane surface surface-raised group warn-soft agent-soft press',
+});
+/** 표지 · 고르는 칸 · 포커스 · 누를 것의 테두리(3:1). 칸 사이 선(line) · 묶음 속 줄 · 둘레 고리는 장식이라 넣지 않는다. */
+const UI_PAIRS = pairs({
+  'line-strong': 'bg bg-pane surface surface-raised group agent-soft field-bg you',
+  agent: 'bg bg-pane ring-bg agent-soft surface-raised group sel', person: 'bg bg-pane ring-bg surface-raised group sel', flame: 'ring-bg bg-pane', 'mention-mark': 'me',
+  focus: 'bg bg-pane surface surface-raised group agent-soft sel you', accent: 'bg bg-pane surface surface-raised group agent-soft', primary: 'bg surface agent-soft', warn: 'bg surface surface-raised warn-soft',
+});
+/** 바탕 없는(transparent) 역할은 그 뒤에 깔리는 면으로 잰다 — 낮불의 묶음 · 알약, 테두리 없는 선. */
+const UNDER = { 'accent-soft': 'surface-raised', 'chip-bg': 'agent-soft', 'link-bg': 'agent-soft', group: 'surface-raised' };
 
 for (const theme of THEMES) {
   test(`${theme}: 글자 대비 4.5:1 · 표지 · 경계 · 포커스 3:1 이상`, () => {
-    const v = (name) => spec.role.color[name][theme];
-    for (const [fg, bg] of TEXT_PAIRS) assert.ok(contrast(v(fg), v(bg)) >= 4.5, `${theme} ${fg} on ${bg}: ${contrast(v(fg), v(bg)).toFixed(2)}`);
-    for (const [fg, bg] of [...UI_PAIRS, ...ACCENT_EDGE[theme]]) assert.ok(contrast(v(fg), v(bg)) >= 3, `${theme} ${fg} on ${bg}: ${contrast(v(fg), v(bg)).toFixed(2)}`);
+    const v = (name) => { const value = spec.role.color[name][theme]; return value === 'transparent' && UNDER[name] ? v(UNDER[name]) : value; };
+    for (const [list, min] of [[TEXT_PAIRS, 4.5], [UI_PAIRS, 3]]) {
+      for (const [fg, bg] of list) {
+        assert.match(v(fg) + v(bg), /^#[0-9A-F]{6}#[0-9A-F]{6}$/, `${theme} ${fg} on ${bg}: 재려면 색이어야 한다`);
+        assert.ok(contrast(v(fg), v(bg)) >= min, `${theme} ${fg} on ${bg}: ${contrast(v(fg), v(bg)).toFixed(2)}`);
+      }
+    }
   });
 }
 
@@ -109,20 +131,15 @@ const resolved = (theme, name) => {
   return ref ? resolved(theme, ref[1]) : value;
 };
 const ALIAS_PAIRS = [
-  ['wordmark-color', 'bg', 4.5, '시작 화면의 워드마크'],
   ['bell-dot', 'head-bg', 3, '목록 머리의 알림 점'],
-  ['ls-accent', 'ls-bg', 4.5, '「내 마지막 말」 머리 글자'],
-  ['ls-accent-text', 'ls-toggle-bg', 4.5, '「내 마지막 말」 여닫기'],
-  ['step-off', 'accent', 3, '진행 막대의 남은 칸과 지난 칸'],
+  ['on-accent', 'accent-press', 4.5, '누르고 있는 주 단추의 글자'],
 ];
-// 볕의 진행 막대는 불색과 베이지라 색으로 갈리지만 밝기 대비는 1.57:1 이다 — 지금보다 나빠지지만 않게 본다.
-const ALIAS_FLOOR = { sun: { 'step-off': 1.5 } };
 
 for (const theme of THEMES) {
   test(`${theme}: 3층 별칭을 풀어도 겹치는 색끼리 구분된다`, () => {
     for (const [fg, bg, min, where] of ALIAS_PAIRS) {
       const ratio = contrast(resolved(theme, fg), resolved(theme, bg));
-      assert.ok(ratio >= (ALIAS_FLOOR[theme]?.[fg] ?? min), `${theme} ${where} — ${fg} / ${bg}: ${ratio.toFixed(2)}`);
+      assert.ok(ratio >= min, `${theme} ${where} — ${fg} / ${bg}: ${ratio.toFixed(2)}`);
     }
   });
 }

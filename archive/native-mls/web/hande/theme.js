@@ -1,4 +1,4 @@
-// 화면 테마(테마 리디자인 2026-12-16, docs/design/HANDE-DESIGN-SYSTEM.md 5차): 밤(기본·고정) · 낮불(e-ink) · 볕(밝은 곳 일반) ·
+// 화면 테마(「A 둘레」 2026-12-22, docs/design/HANDE-DESIGN-SYSTEM.md): 밤(기본·고정) · 낮불(e-ink) · 볕(밝은 곳 일반) ·
 // office(사무용 업무 화면, 웹 전용) · 시스템 따라가기. 밤이 기본이고 시스템 라이트 모드를 따라가지 않는다 — 「시스템 따라가기」를 골랐을 때만
 // prefers-color-scheme 을 본다(라이트 → 볕, 그 밖 → 밤. 낮불은 e-ink 전용이라 고를 때만 켜진다).
 // 순수 모듈(DOM 은 applyTheme 에서만, 인자로 받는다): localStorage `hande:theme` = night | day | sun | office | auto, 없으면 night.
@@ -8,8 +8,8 @@
 export const THEME_KEY = 'hande:theme';
 export const THEMES = ['night', 'day', 'sun', 'office', 'auto'];
 export const DEFAULT_THEME = 'night';
-/** <meta name="theme-color"> — 각 테마의 --bg(hande-tokens.json v2). */
-export const THEME_COLORS = { night: '#0F1324', day: '#F7F3EA', sun: '#FBF7EF', office: '#FFFFFF' };
+/** <meta name="theme-color"> — 각 테마 맨 위의 면 색(hande-tokens.json v3 themes.*.meta). */
+export const THEME_COLORS = { night: '#161B28', day: '#FFFFFF', sun: '#F6F9FC', office: '#FFFFFF' };
 
 /** 저장된 선택을 읽는다. 모르는 값·막힌 저장소는 기본(밤). */
 export function readTheme(storage) {

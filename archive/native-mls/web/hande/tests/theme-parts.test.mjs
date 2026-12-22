@@ -2,21 +2,60 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-// 테마 리디자인 2단계(부품 모양, HANDE-DESIGN-SYSTEM 5차-3)의 회귀 검사 — 색은 토큰(theme-tokens.test.mjs), 여기는 부품이 그 토큰을 쓰는지.
+// 부품 모양(「A 둘레」, HANDE-DESIGN-SYSTEM)의 회귀 검사 — 색은 토큰(theme-tokens.test.mjs), 여기는 부품이 그 토큰을 쓰는지.
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 const ui = readFileSync(new URL('../ui.js', import.meta.url), 'utf8');
 const strings = readFileSync(new URL('../strings.js', import.meta.url), 'utf8');
+/** 토큰 구간과 @font-face 를 뺀 규칙(주석 없음). */
+const rules = css.slice(css.indexOf('/* ===== 토큰 끝 ===== */')).replace(/\/\*[\s\S]*?\*\//g, '');
 
-test('잉걸불(밤) · 볕 불빛은 목록 칸과 파일 칸의 아래 가장자리에만 — 바탕 전체에는 없다', () => {
-  assert.match(css, /\.pane-list, \.pane-box \{ background-image: var\(--edge-image\);[^}]*background-position: left bottom;/);
-  assert.ok(!/background: var\(--bg\) var\(--/.test(css), '바탕(body)에 그라데이션을 얹지 않는다');
+test('잉걸불은 밤의 목록 칸 아래 가장자리에만 — 파일 칸 · 바탕 · 다른 테마에는 없다', () => {
+  assert.match(rules, /\n\.pane-list \{ background-image: var\(--edge-image\);[^}]*background-position: left bottom; background-size: 100% 56px; \}/);
+  assert.equal(rules.match(/var\(--edge-image\)/g).length, 1, '쓰는 곳은 목록 칸 하나');
+  const spec = JSON.parse(readFileSync(new URL('../../../../../docs/design/hande-tokens.json', import.meta.url), 'utf8'));
+  for (const theme of ['day', 'sun', 'office']) assert.equal(spec.alias.except[theme].values['edge-image'], 'none', theme);
 });
 
-test('차례 표지(「내 차례」 · 「답변 필요」)는 --turn-* — 밤 · 볕 불, 낮불 먹, office 남색', () => {
+test('그림자 · 빛남 · 흐림이 없고, 꺼진 것을 투명도로 흐리지 않는다', () => {
+  assert.doesNotMatch(rules, /backdrop-filter|text-shadow|filter: blur/);
+  // box-shadow 는 안쪽 선(inset)과, 번짐 없는 테두리 선(포커스 · 오류)으로만 쓴다.
+  for (const [, value] of rules.matchAll(/box-shadow: ([^;]+);/g)) assert.match(value, /^(none|inset 0 0 0 \d+px [^,]+|inset 3px 0 0 0 [^,]+|0 0 0 (calc\(2px - var\(--line-w\)\)|4px) [^,]+)$/, value);
+  assert.match(rules, /button:disabled[^{]*\{ background: transparent; color: var\(--disabled-fg\); border: var\(--line-w\) dashed var\(--line-strong\);/);
+  assert.match(rules, /input:disabled, textarea:disabled \{ background: transparent; border-style: dashed; color: var\(--disabled-fg\); opacity: 1; \}/);
+});
+
+test('글자 크기는 여섯 단계(토큰)뿐 — 토큰이 아닌 것은 글 속 코드(.9em) · 숨긴 글자(0) · 둘레를 따르는 글자 단추(inherit)만, 굵기는 400 · 600 · 700', () => {
+  assert.deepEqual([...new Set([...rules.matchAll(/font-size: ([^;]+);/g)].map((m) => m[1]).filter((v) => !/^var\(--text-(xs|s|ms|m|l|xl|print)\)$/.test(v)))].sort(), ['0', '0.9em', 'inherit']);
+  assert.deepEqual([...new Set([...rules.matchAll(/font-weight: ([^;]+);/g)].map((m) => m[1]))].sort(), ['400', '600', '700']);
+});
+
+test('글꼴: Hande Sans 를 저장소 안에서만 부르고, 낱말 단위로 줄을 바꾼다', () => {
+  assert.match(css, /@font-face \{\s*font-family: 'Hande Sans';\s*src: url\('\.\/fonts\/HandeSans-KS\.woff2'\) format\('woff2'\);\s*font-weight: 45 930;\s*font-style: normal;\s*font-display: swap;\s*\}/);
+  assert.match(rules, /body \{[^}]*font-family: var\(--font-sans\);[^}]*word-break: keep-all;\s*overflow-wrap: break-word;/);
+  // 글꼴의 문맥 바꿈(calt)은 「k3m9x2」를 「k3m9×2」로, 「->」를 화살표로 그린다. 알림에 답할 번호와 명령이 다른 글자로 보이므로 끈다.
+  assert.match(rules, /body \{[^}]*font-variant-ligatures: no-contextual;/);
+  assert.doesNotMatch(rules, /font-variant-ligatures: (?!no-contextual;)|font-feature-settings/, '다시 켜는 곳이 없다');
+  assert.doesNotMatch(css, /url\(['"]?(https?:)?\/\//, '바깥 자원을 부르지 않는다');
+});
+
+test('불 색(--primary)은 보내기와 답 쓰기에만 — 다른 주 단추는 --accent(낮불에서 먹)', () => {
+  const users = [...rules.matchAll(/([^{}]+)\{([^{}]*var\(--primary(?:-press|-line)?\)[^{}]*)\}/g)].map((m) => m[1].trim());
+  assert.ok(users.length >= 4);
+  for (const selector of users) assert.match(selector, /^(\.composer button\.primary|\.turn-card \.turn-action)/, selector);
+  assert.match(rules, /button\.primary \{ background: var\(--accent\); color: var\(--on-accent\); font-weight: 700; \}/);
+  assert.match(rules, /\.turn-card\.approval-card \.turn-action \{ background: var\(--accent\); color: var\(--on-accent\); border-color: transparent; \}/, '허락은 답 쓰기가 아니다');
+});
+
+test('진행 막대: 지난 칸 4px, 남은 칸은 가늘다 — 색이 비슷해도 굵기로 갈린다', () => {
+  assert.match(rules, /\.step-bar span \{ flex: 1; height: calc\(2 \* var\(--line-w\)\); background: var\(--line-strong\); \}/);
+  assert.match(rules, /\.step-bar span\.on \{ height: 4px; background: var\(--accent\); \}/);
+});
+
+test('차례 표지(「내 차례」 · 「답변 필요」)는 --accent — 밤 · 볕 불, 낮불 먹, office 남색', () => {
   for (const name of ['answer-pill', 'turn-pill']) {
-    assert.match(css, new RegExp(`\\.${name} \\{[^}]*background: var\\(--turn-bg\\); color: var\\(--turn-fg\\); border: 1px solid var\\(--turn-line\\);`), name);
+    assert.match(css, new RegExp(`\\.${name} \\{[^}]*background: var\\(--accent\\); color: var\\(--on-accent\\);`), name);
   }
-  assert.match(css, /\.unread-pill \{[^}]*background: transparent; color: var\(--unread\); border: var\(--line-w\) solid var\(--unread\);/, '새 글 = 선 알약');
+  assert.match(css, /\.unread-pill \{[^}]*background: transparent; color: var\(--accent-text\); border: var\(--line-w\) solid var\(--accent-text\);/, '새 글 = 선 알약');
 });
 
 test('목록 행: 밤 · 볕 평평한 줄(--room-bg · --room-line), 열린 방은 --room-current-*, 정지 알약은 점선', () => {
@@ -28,12 +67,13 @@ test('목록 행: 밤 · 볕 평평한 줄(--room-bg · --room-line), 열린 방
   assert.doesNotMatch(ui, /'bright'/);
 });
 
-test('「내 차례」 상자 · 카드와 보고서는 토큰 선 · 면, 「내 마지막 말」은 평평한 한 줄', () => {
-  assert.match(css, /\.turn-rooms \{[^}]*border: var\(--card-line-w\) solid var\(--turn-box-line\);\s*background: var\(--turn-box-bg\);/);
-  assert.match(css, /\.bubble \.turn-card \{[^}]*border: var\(--card-line-w\) solid var\(--agent-line\); background: var\(--agent-soft\); \}/);
-  assert.match(css, /\.turn-card \.choice-row\[aria-checked="true"\] \{ border-color: var\(--line\); background: var\(--agent-pick\); \}/);
-  assert.match(css, /\.bubble\.report\.agent \.body \{ border-style: solid; border-color: var\(--report-line\); background: var\(--report-bg\); \}/);
-  assert.match(css, /\.last-sent \{[^}]*margin: 0;\s*border: 0; border-bottom: var\(--line-w\) solid var\(--ls-line\); border-radius: 0;/);
+test('「내 차례」 상자 · 질문 카드의 테두리는 --accent, 말풍선은 주인의 색, 「내 마지막 말」은 평평한 한 줄', () => {
+  assert.match(css, /\.turn-rooms \{[^}]*border: var\(--card-line-w\) solid var\(--accent\);\s*background: var\(--surface\);/);
+  assert.match(css, /\.bubble \.turn-card \{[^}]*border: var\(--card-line-w\) solid var\(--accent\); background: var\(--agent-soft\); \}/);
+  assert.match(css, /\.turn-card \.choice-row\[aria-checked="true"\] \{ border-color: var\(--agent-inner\); background: var\(--chip-bg\); \}/);
+  assert.match(css, /\.bubble\.agent \.body \{ background: var\(--agent-soft\); color: var\(--text\); border-color: var\(--agent-line\); \}/);
+  assert.match(css, /\.bubble \.body \{[^}]*background: var\(--you\);\s*color: var\(--on-you\);\s*border: var\(--line-w\) solid var\(--you-line\);/);
+  assert.match(css, /\.last-sent \{[^}]*margin: 0;\s*border: 0; border-bottom: var\(--line-w\) solid var\(--line\); border-radius: 0;/);
   assert.match(css, /\.bubble\[data-me="true"\] \.body \{[^}]*border-color: var\(--me-line\);/);
 });
 
@@ -64,9 +104,9 @@ test('테마 고르기 카드(3단계): 축소판 · 라디오 · 「사용 중�
   assert.match(css, /\.theme-card:has\(input:checked\) \.theme-card-current \{ display: inline; \}/);
 });
 
-test('축소판 색 = 각 테마의 2층 값(정본 hande-tokens.json v2) — 손으로 다시 적지 않는다', () => {
+test('축소판 색 = 각 테마의 2층 값(정본 hande-tokens.json v3) — 손으로 다시 적지 않는다', () => {
   const spec = JSON.parse(readFileSync(new URL('../../../../../docs/design/hande-tokens.json', import.meta.url), 'utf8'));
-  const map = { bg: 'bg', pane: 'bg-pane', line: 'line', 'line-strong': 'line-strong', surface: 'surface', 'text-2': 'text-2', me: 'me', agent: 'agent', 'agent-soft': 'agent-soft', 'agent-line': 'agent-line' };
+  const map = { bg: 'bg', pane: 'bg-pane', line: 'line', 'line-strong': 'line-strong', you: 'you', 'text-2': 'text-2', me: 'me', agent: 'agent', 'agent-soft': 'agent-soft', 'agent-line': 'agent-line', headbar: 'head-bg' };
   for (const theme of ['night', 'day', 'sun', 'office']) {
     const start = css.indexOf(`.theme-thumb[data-thumb="${theme}"] {`);
     assert.ok(start >= 0, theme);
@@ -74,7 +114,6 @@ test('축소판 색 = 각 테마의 2층 값(정본 hande-tokens.json v2) — �
     for (const [thumb, role] of Object.entries(map)) {
       assert.ok(body.includes(`--thumb-${thumb}: ${spec.role.color[role][theme]};`), `${theme} ${thumb}`);
     }
-    assert.ok(body.includes(`--thumb-agent-style: ${spec.role.shape['agent-border-style'][theme]};`), `${theme} agent style`);
     assert.ok(body.includes(`--thumb-mark-rotate: ${spec.role.shape['agent-mark'][theme] === '1' ? '45deg' : '0deg'};`), `${theme} mark`);
   }
 });

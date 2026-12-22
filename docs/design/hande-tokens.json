@@ -1,748 +1,160 @@
 {
   "$schema": "https://design-tokens.github.io/community-group/format/",
-  "$description": "한데(Hande) 디자인 토큰 — v2 (2026-12-16, Claude Design 「한데 테마 리디자인」 2차 「토큰 전체 표」 + 오너 결정: office 목록 머리 A안 · 볕(sun) 채택 · 「시스템」 라이트 = 볕 · 토큰 세 층). 세 층: common(공통 — 테마와 무관) / role(테마 역할 60 = 색 46 + 모양 14, 모든 테마가 같은 이름을 빠짐없이) / alias(부품 별칭 — role 을 가리킨다, 테마 예외는 alias.except). 한데 웹 styles.css 가 이 파일과 같은 값을 가져야 한다(tests/theme-tokens.test.mjs). iOS(Theme.swift HandePalette) · Android(HandeTheme.kt HandeColors)는 role 값을 쓴다(night · day · sun — office 는 웹 전용).",
+  "$description": "한데(Hande) 디자인 토큰 — v3 「A 둘레」(2026-12-22, #1174). 세 층: common(공통 — 테마와 무관) / role(테마 역할 67 = 색 55 + 모양 12, 네 테마가 같은 이름을 빠짐없이) / alias(부품 별칭 — role 을 가리킨다. 테마마다 다른 것만 except 에 이유와 함께). 웹 styles.css 의 토큰 구간은 archive/native-mls/web/hande/tools/tokens.mjs 가 이 파일에서 만든다 — CSS 를 손으로 고치지 않는다. iOS(Theme.swift) · Android(HandeTheme.kt)는 night · day · sun 을 쓴다(office 는 웹 전용). 두 앱은 #1174 의 2 · 3단계에서 v3 로 옮기며, 그 전까지 앱 코드의 값은 v2 이다.",
   "themes": {
-    "night": {
-      "label": "밤",
-      "colorScheme": "dark",
-      "meta": "#0F1324",
-      "$description": "기본 · 고정. 오래 읽어도 편한 어두운 화면. 읽는 면 단색, 카드 불투명, 잉걸불은 목록 · 파일 칸 아래 가장자리만"
-    },
-    "day": {
-      "label": "낮불",
-      "colorScheme": "light",
-      "meta": "#F7F3EA",
-      "$description": "e-ink · 강한 햇빛. 고대비, 그라데이션 · 반투명 · 그림자 · 움직임 0, 모양으로 구별(HANDE-DESIGN-SYSTEM B1)"
-    },
-    "sun": {
-      "label": "볕",
-      "colorScheme": "light",
-      "meta": "#FBF7EF",
-      "$description": "밝은 곳의 일반 화면. 부드러운 종이 색, 불 색 · 내 말풍선은 밤과 같음, 작은 그림자 1단. 「시스템」의 라이트 쪽"
-    },
-    "office": {
-      "label": "office",
-      "colorScheme": "light",
-      "meta": "#FFFFFF",
-      "$description": "사무실 PC의 평평한 업무 화면(웹 전용). 흰 바탕 · 파란 목록 머리 · 회색 목록 · 각진 칸. 목록 머리는 「업무 연락」(A안)"
-    }
+    "night": { "label": "밤", "colorScheme": "dark", "meta": "#161B28", "$description": "기본. 파란 기가 도는 짙은 면에 사람 말은 크림, 에이전트 말은 파랑. 잉걸불은 목록 칸 아래에만" },
+    "day": { "label": "낮불", "colorScheme": "light", "meta": "#FFFFFF", "$description": "e-ink · 강한 햇빛. 흰 바탕에 먹, 선 1.5px 이상, 그라데이션 · 반투명 · 그림자 · 움직임 없음. 주황은 보내기와 답 쓰기에만" },
+    "sun": { "label": "볕", "colorScheme": "light", "meta": "#F6F9FC", "$description": "밝은 곳의 일반 화면. 옅은 하늘색 바탕에 흰 면. 「시스템」의 밝은 쪽" },
+    "office": { "label": "office", "colorScheme": "light", "meta": "#FFFFFF", "$description": "사무실 PC의 평평한 업무 화면(웹 전용). 파란 목록 머리에 「업무 연락」만, 반지름 3~4" }
   },
   "common": {
-    "space-1": {
-      "$value": "4px"
-    },
-    "space-2": {
-      "$value": "8px"
-    },
-    "space-3": {
-      "$value": "12px"
-    },
-    "space-4": {
-      "$value": "16px"
-    },
-    "space-5": {
-      "$value": "20px"
-    },
-    "space-6": {
-      "$value": "24px"
-    },
-    "space-8": {
-      "$value": "32px"
-    },
-    "text-xs": {
-      "$value": "0.78rem"
-    },
-    "text-s": {
-      "$value": "0.875rem"
-    },
-    "text-m": {
-      "$value": "1rem"
-    },
-    "text-l": {
-      "$value": "1.125rem"
-    },
-    "text-xl": {
-      "$value": "1.5rem"
-    },
-    "touch": {
-      "$value": "44px"
-    },
-    "column": {
-      "$value": "600px"
-    },
-    "list-width": {
-      "$value": "375px",
-      "$description": "4차-3 결정 3(300) → 오너 2026-12-07 375(방 이름 · 미리보기 잘림). 3열(1280px 이상) 파일 칸 320"
-    }
+    "font-sans": { "$value": "'Hande Sans', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif", "$description": "글꼴. 웹은 fonts/HandeSans-KS.woff2(Pretendard 를 줄이고 이름을 바꾼 것, OFL)를 싣고, 앱은 시스템 글꼴을 쓴다" },
+    "font-mono": { "$value": "ui-monospace, 'SF Mono', Menlo, Consolas, 'D2Coding', monospace", "$description": "코드, 지문, 기기 이름" },
+    "text-xs": { "$value": "0.8125rem", "$description": "13 · 시각, 상태, 말풍선 위 이름. 이보다 작은 글자는 없다" },
+    "text-s": { "$value": "0.875rem", "$description": "14 · 활동 줄, 작은 단추, 시트의 묶음 제목" },
+    "text-ms": { "$value": "0.9375rem", "$description": "15 · 미리보기, 표, 설명, 카드 단추" },
+    "text-m": { "$value": "1rem", "$description": "16 · 본문, 방 이름, 주 단추" },
+    "text-l": { "$value": "1.25rem", "$description": "20 · 보고서와 시트 제목" },
+    "text-xl": { "$value": "1.5rem", "$description": "24 · hande, 시작 화면 제목" },
+    "text-print": { "$value": "1.0625rem", "$description": "17 · 지문만(고정폭)" },
+    "lh-body": { "$value": "1.6", "$description": "줄 높이 · 본문" },
+    "lh-list": { "$value": "1.4", "$description": "줄 높이 · 목록, 짧은 글" },
+    "lh-title": { "$value": "1.35", "$description": "줄 높이 · 제목" },
+    "space-1": { "$value": "4px" },
+    "space-2": { "$value": "8px" },
+    "space-3": { "$value": "12px" },
+    "space-4": { "$value": "16px" },
+    "space-5": { "$value": "20px" },
+    "space-6": { "$value": "24px" },
+    "space-8": { "$value": "32px" },
+    "touch": { "$value": "44px", "$description": "폰에서 누르는 것의 최소 크기" },
+    "column": { "$value": "600px", "$description": "한 열 화면의 최대 폭" },
+    "list-width": { "$value": "375px", "$description": "목록 칸(오너 2026-12-07 — 300 에서는 방 이름과 미리보기가 잘렸다)" },
+    "box-width": { "$value": "320px", "$description": "파일 칸" },
+    "chat-width": { "$value": "760px", "$description": "대화와 입력줄이 함께 쓰는 가운데 한 열" }
   },
   "role": {
     "color": {
-      "bg": {
-        "$description": "바탕",
-        "night": "#0F1324",
-        "day": "#F7F3EA",
-        "sun": "#FBF7EF",
-        "office": "#FFFFFF"
-      },
-      "bg-pane": {
-        "$description": "목록 칸 바탕",
-        "night": "#0B0E1B",
-        "day": "#F7F3EA",
-        "sun": "#F4EEE2",
-        "office": "#E4E6E9"
-      },
-      "pane-line": {
-        "$description": "목록 칸 줄 선",
-        "night": "#352F31",
-        "day": "#1A1510",
-        "sun": "#E6DCCB",
-        "office": "#C5C9CF"
-      },
-      "head-bg": {
-        "$description": "목록 머리 바탕",
-        "night": "#0B0E1B",
-        "day": "#F7F3EA",
-        "sun": "#F4EEE2",
-        "office": "#1C75BC"
-      },
-      "on-head": {
-        "$description": "목록 머리 글자·워드마크",
-        "night": "#FFD79A",
-        "day": "#1A1510",
-        "sun": "#2A2119",
-        "office": "#FFFFFF"
-      },
-      "surface": {
-        "$description": "면 · 카드·말풍선",
-        "night": "#1C2030",
-        "day": "#FFFFFF",
-        "sun": "#FFFFFF",
-        "office": "#FFFFFF"
-      },
-      "surface-2": {
-        "$description": "면 2 · 머리줄·고른 줄",
-        "night": "#272B3A",
-        "day": "#EFE8DB",
-        "sun": "#F4EEE2",
-        "office": "#F1F3F5"
-      },
-      "surface-raised": {
-        "$description": "떠 있는 면 · 시트",
-        "night": "#2E3240",
-        "day": "#FFFFFF",
-        "sun": "#FFFFFF",
-        "office": "#FFFFFF"
-      },
-      "text": {
-        "$description": "글자",
-        "night": "#F3E6D3",
-        "day": "#1A1510",
-        "sun": "#2A2119",
-        "office": "#333333"
-      },
-      "text-2": {
-        "$description": "보조 글자",
-        "night": "#C9B89C",
-        "day": "#3A322B",
-        "sun": "#5A4E42",
-        "office": "#5B5A5A"
-      },
-      "text-3": {
-        "$description": "흐린 글자",
-        "night": "#A39480",
-        "day": "#3A322B",
-        "sun": "#756858",
-        "office": "#636363"
-      },
-      "line": {
-        "$description": "선 · 구분",
-        "night": "#352F31",
-        "day": "#1A1510",
-        "sun": "#E6DCCB",
-        "office": "#DCDCDC"
-      },
-      "line-strong": {
-        "$description": "진한 선 · 조작 경계",
-        "night": "#957353",
-        "day": "#1A1510",
-        "sun": "#9A8A70",
-        "office": "#8C8C8C"
-      },
-      "accent": {
-        "$description": "강조 · 차례 표지",
-        "night": "#F59E42",
-        "day": "#1A1510",
-        "sun": "#F59E42",
-        "office": "#1C75BC"
-      },
-      "on-accent": {
-        "$description": "표지 글자",
-        "night": "#1B0F06",
-        "day": "#F7F3EA",
-        "sun": "#1B0F06",
-        "office": "#FFFFFF"
-      },
-      "accent-text": {
-        "$description": "강조 글자",
-        "night": "#F7AE5E",
-        "day": "#1A1510",
-        "sun": "#9A4A06",
-        "office": "#005DAB"
-      },
-      "accent-soft": {
-        "$description": "강조 옅은 면",
-        "night": "#342929",
-        "day": "#EFE8DB",
-        "sun": "#FCEBD3",
-        "office": "#F1F8FF"
-      },
-      "accent-line": {
-        "$description": "강조 선",
-        "night": "#8E5F34",
-        "day": "#1A1510",
-        "sun": "#B5762E",
-        "office": "#CFE3F7"
-      },
-      "unread": {
-        "$description": "새 글 점·알약",
-        "night": "#F59E42",
-        "day": "#1A1510",
-        "sun": "#C2620A",
-        "office": "#1C75BC"
-      },
-      "primary": {
-        "$description": "주 버튼",
-        "night": "#F59E42",
-        "day": "#D97A1E",
-        "sun": "#F59E42",
-        "office": "#004B8F"
-      },
-      "primary-press": {
-        "$description": "주 버튼 눌림",
-        "night": "#E8833A",
-        "day": "#C46E16",
-        "sun": "#E8833A",
-        "office": "#003A70"
-      },
-      "on-primary": {
-        "$description": "주 버튼 글자",
-        "night": "#1B0F06",
-        "day": "#1A1510",
-        "sun": "#1B0F06",
-        "office": "#FFFFFF"
-      },
-      "primary-line": {
-        "$description": "주 버튼 테두리",
-        "night": "transparent",
-        "day": "#1A1510",
-        "sun": "#C26A12",
-        "office": "#004B8F"
-      },
-      "me": {
-        "$description": "내 말풍선",
-        "night": "#F59E42",
-        "day": "#1A1510",
-        "sun": "#F59E42",
-        "office": "#E6F1FC"
-      },
-      "on-me": {
-        "$description": "내 말풍선 글자",
-        "night": "#1B0F06",
-        "day": "#F7F3EA",
-        "sun": "#1B0F06",
-        "office": "#333333"
-      },
-      "me-line": {
-        "$description": "내 말풍선 테두리",
-        "night": "transparent",
-        "day": "#1A1510",
-        "sun": "#C26A12",
-        "office": "#A9CBEE"
-      },
-      "person": {
-        "$description": "사람 표지",
-        "night": "#FFD79A",
-        "day": "#1A1510",
-        "sun": "#4A3828",
-        "office": "#333333"
-      },
-      "agent": {
-        "$description": "에이전트 표지",
-        "night": "#61A6FA",
-        "day": "#2F6FC4",
-        "sun": "#2F6FC4",
-        "office": "#005DAB"
-      },
-      "agent-text": {
-        "$description": "에이전트 글자",
-        "night": "#9CC8FF",
-        "day": "#255FAD",
-        "sun": "#255FAD",
-        "office": "#005DAB"
-      },
-      "agent-soft": {
-        "$description": "에이전트 면",
-        "night": "#19253E",
-        "day": "#FFFFFF",
-        "sun": "#EEF4FC",
-        "office": "#FFFFFF"
-      },
-      "agent-line": {
-        "$description": "에이전트 선",
-        "night": "#3F68A0",
-        "day": "#2F6FC4",
-        "sun": "#5C8FD3",
-        "office": "#3C87CC"
-      },
-      "agent-pick": {
-        "$description": "고른 선택지 면",
-        "night": "#233657",
-        "day": "#EFE8DB",
-        "sun": "#D9E7F8",
-        "office": "#F1F8FF"
-      },
-      "warn": {
-        "$description": "주의·위험 선·표지",
-        "night": "#D9583B",
-        "day": "#A8321C",
-        "sun": "#B3401F",
-        "office": "#D40000"
-      },
-      "warn-text": {
-        "$description": "주의·실패 글자",
-        "night": "#F08A70",
-        "day": "#A8321C",
-        "sun": "#A8321C",
-        "office": "#C40000"
-      },
-      "warn-soft": {
-        "$description": "주의 옅은 면",
-        "night": "#2B1D27",
-        "day": "#FFFFFF",
-        "sun": "#FBEDE8",
-        "office": "#FFFFFF"
-      },
-      "off": {
-        "$description": "정지·꺼짐",
-        "night": "#8E7B66",
-        "day": "#6E665E",
-        "sun": "#756858",
-        "office": "#636363"
-      },
-      "focus": {
-        "$description": "포커스",
-        "night": "#FFD79A",
-        "day": "#1A1510",
-        "sun": "#2A2119",
-        "office": "#1C75BC"
-      },
-      "press": {
-        "$description": "보조 버튼 눌림 면",
-        "night": "#353947",
-        "day": "#E9E4DA",
-        "sun": "#EDE5D6",
-        "office": "#E8EEF5"
-      },
-      "disabled-bg": {
-        "$description": "비활성 면",
-        "night": "#382C29",
-        "day": "#F7F3EA",
-        "sun": "#F4EEE2",
-        "office": "#F1F3F5"
-      },
-      "disabled-fg": {
-        "$description": "비활성 글자",
-        "night": "#767273",
-        "day": "#6E665E",
-        "sun": "#9A8A70",
-        "office": "#8C8C8C"
-      },
-      "disabled-line": {
-        "$description": "비활성 선",
-        "night": "#352F31",
-        "day": "#6E665E",
-        "sun": "#E6DCCB",
-        "office": "#C7C7C7"
-      },
-      "toast-bg": {
-        "$description": "토스트 면",
-        "night": "#2E3240",
-        "day": "#1A1510",
-        "sun": "#2A2119",
-        "office": "#333333"
-      },
-      "toast-fg": {
-        "$description": "토스트 글자",
-        "night": "#F3E6D3",
-        "day": "#F7F3EA",
-        "sun": "#FBF7EF",
-        "office": "#FFFFFF"
-      },
-      "code-bg": {
-        "$description": "코드 면",
-        "night": "#0A0C17",
-        "day": "#F7F3EA",
-        "sun": "#F4EEE2",
-        "office": "#F1F3F5"
-      },
-      "backdrop": {
-        "$description": "시트 뒤 가림막",
-        "night": "rgba(5, 7, 16, 0.65)",
-        "day": "rgba(26, 21, 16, 0.45)",
-        "sun": "rgba(42, 33, 25, 0.35)",
-        "office": "rgba(0, 0, 0, 0.35)"
-      },
-      "edge-glow": {
-        "$description": "가장자리 불빛",
-        "night": "#5A2C12",
-        "day": "none",
-        "sun": "#F3D9B4",
-        "office": "none"
-      }
+      "bg": { "$description": "바탕 · 대화 칸", "night": "#161B28", "day": "#FFFFFF", "sun": "#F6F9FC", "office": "#FFFFFF" },
+      "bg-pane": { "$description": "목록 칸과 파일 칸의 바탕", "night": "#10141F", "day": "#FFFFFF", "sun": "#E7EEF5", "office": "#EDF0F3" },
+      "head-bg": { "$description": "목록 머리 바탕", "night": "#10141F", "day": "#FFFFFF", "sun": "#E7EEF5", "office": "#1460AD" },
+      "on-head": { "$description": "목록 머리 글자", "night": "#F1EEE7", "day": "#111111", "sun": "#1A212A", "office": "#FFFFFF" },
+      "surface": { "$description": "면 · 입력칸, 띠, 목록 속 알림", "night": "#212839", "day": "#FFFFFF", "sun": "#FFFFFF", "office": "#FFFFFF" },
+      "surface-2": { "$description": "짙은 면 · 파일 그림 자리, 켜진 단추", "night": "#2B3348", "day": "#ECECE8", "sun": "#DAE4EE", "office": "#E3E8ED" },
+      "surface-raised": { "$description": "시트와 메뉴 바탕", "night": "#1D2434", "day": "#FFFFFF", "sun": "#FFFFFF", "office": "#FFFFFF" },
+      "group": { "$description": "시트 속 묶음 — 낮불은 바탕 없이 선으로 묶는다", "night": "#283045", "day": "#FFFFFF", "sun": "#EEF3F8", "office": "#F1F4F7" },
+      "field-bg": { "$description": "시트 안 입력칸", "night": "#161B28", "day": "#FFFFFF", "sun": "#FFFFFF", "office": "#FFFFFF" },
+      "code-bg": { "$description": "코드 바탕", "night": "#121724", "day": "#ECECE8", "sun": "#EDF2F7", "office": "#F1F4F7" },
+      "link-bg": { "$description": "말풍선 안 링크 카드", "night": "#1D2333", "day": "transparent", "sun": "#EEF3F8", "office": "#EEF3F8" },
+      "chip-bg": { "$description": "스킬 이름 알약", "night": "#2A3E64", "day": "transparent", "sun": "#C9DDF7", "office": "#E8F0F8" },
+      "press": { "$description": "누르거나 가리킨 줄 · 둘째 단추", "night": "#2B3348", "day": "#ECECE8", "sun": "#DAE4EE", "office": "#E3E8ED" },
+      "backdrop": { "$description": "시트 뒤 가림막 — 낮불은 가리지 않고 시트에 먹 테두리를 두른다", "night": "rgba(6, 8, 13, .62)", "day": "transparent", "sun": "rgba(20, 28, 38, .42)", "office": "rgba(20, 28, 38, .4)" },
+      "edge-glow": { "$description": "잉걸불 — 밤의 목록 칸 아래에만", "night": "#4A2A14", "day": "none", "sun": "none", "office": "none" },
+      "text": { "$description": "글자", "night": "#F1EEE7", "day": "#111111", "sun": "#1A212A", "office": "#1D242B" },
+      "text-2": { "$description": "보조 글자 · 시각, 설명", "night": "#B0B5C3", "day": "#3A3A38", "sun": "#4B5866", "office": "#4E5964" },
+      "disabled-fg": { "$description": "꺼진 단추와 멈춘 것의 글자 — 투명도로 흐리지 않는다", "night": "#A5ABBC", "day": "#5C5C58", "sun": "#55616F", "office": "#5A6570" },
+      "line": { "$description": "칸 사이 선", "night": "#2E364A", "day": "#111111", "sun": "#D0DBE6", "office": "#CCD4DC" },
+      "line-strong": { "$description": "입력칸 · 둘째 단추 테두리, 꺼진 단추 점선", "night": "#7682A0", "day": "#111111", "sun": "#718093", "office": "#75808C" },
+      "sheet-line": { "$description": "시트 묶음 안의 줄", "night": "#3A4560", "day": "#111111", "sun": "#D0DBE6", "office": "#CCD4DC" },
+      "agent-inner": { "$description": "에이전트 말풍선 안의 줄 · 표, 선택지", "night": "#3A4C6E", "day": "#111111", "sun": "#B4C9E6", "office": "#CCD4DC" },
+      "person": { "$description": "사람 표지 ●", "night": "#F1DFBD", "day": "#111111", "sun": "#1A212A", "office": "#2B333B" },
+      "agent": { "$description": "에이전트 표지 — 밤 · 볕 ●, 낮불 · office ◆", "night": "#7FB0FF", "day": "#1B4C9B", "sun": "#1F62C4", "office": "#1460AD" },
+      "agent-text": { "$description": "에이전트 이름, 작업 중, 글자 단추", "night": "#A9C9FF", "day": "#1B4C9B", "sun": "#1A55AD", "office": "#0F5296" },
+      "agent-soft": { "$description": "에이전트 말풍선, 보고서, 질문 카드", "night": "#1E2D4C", "day": "#FFFFFF", "sun": "#DFEBFB", "office": "#FFFFFF" },
+      "agent-line": { "$description": "에이전트 말풍선 테두리", "night": "transparent", "day": "#1B4C9B", "sun": "transparent", "office": "#8DB2D8" },
+      "me": { "$description": "내 말풍선", "night": "#EBD9B4", "day": "#111111", "sun": "#2A3441", "office": "#DDEAF7" },
+      "on-me": { "$description": "내 말풍선 글자", "night": "#231D11", "day": "#FFFFFF", "sun": "#FFFFFF", "office": "#1D242B" },
+      "me-line": { "$description": "내 말풍선 테두리", "night": "transparent", "day": "#111111", "sun": "transparent", "office": "#B4CFE9" },
+      "you": { "$description": "남의 말풍선, 알림 카드", "night": "#282F40", "day": "#FFFFFF", "sun": "#FFFFFF", "office": "#FFFFFF" },
+      "on-you": { "$description": "남의 말풍선 글자", "night": "#F1EEE7", "day": "#111111", "sun": "#1A212A", "office": "#1D242B" },
+      "you-line": { "$description": "남의 말풍선 테두리", "night": "transparent", "day": "#111111", "sun": "#D0DBE6", "office": "#CCD4DC" },
+      "mention-text": { "$description": "내 말풍선 속 부른 이름", "night": "#1D4C94", "day": "#BFD5FA", "sun": "#A9C9FF", "office": "#0F5296" },
+      "mention-mark": { "$description": "부른 이름 앞 표지", "night": "#2C66C4", "day": "#7FB0FF", "sun": "#7FB0FF", "office": "#1460AD" },
+      "primary": { "$description": "불 — 보내기와 답 쓰기. 낮불의 주황은 여기에만 쓴다", "night": "#F7A24B", "day": "#D9741A", "sun": "#BF4C00", "office": "#0E4C8A" },
+      "primary-press": { "$description": "불 눌림(불 색 90% + 검정)", "night": "#DE9244", "day": "#C36817", "sun": "#AC4400", "office": "#0D447C" },
+      "on-primary": { "$description": "불 위 글자", "night": "#241604", "day": "#111111", "sun": "#FFFFFF", "office": "#FFFFFF" },
+      "primary-line": { "$description": "불 단추 테두리 — 낮불만", "night": "transparent", "day": "#111111", "sun": "transparent", "office": "transparent" },
+      "accent": { "$description": "주 단추, 「내 차례」 · 「답변 필요」 알약, 고른 칸, 질문 카드 테두리", "night": "#F7A24B", "day": "#111111", "sun": "#BF4C00", "office": "#0E4C8A" },
+      "on-accent": { "$description": "주 단추와 알약 글자", "night": "#241604", "day": "#FFFFFF", "sun": "#FFFFFF", "office": "#FFFFFF" },
+      "accent-text": { "$description": "「새 글」 글자, 알림 점", "night": "#F7A24B", "day": "#111111", "sun": "#A84300", "office": "#0E4C8A" },
+      "accent-soft": { "$description": "「권장」 알약 바탕", "night": "#3B3226", "day": "transparent", "sun": "#FBE6D6", "office": "#DDEAF7" },
+      "rec-text": { "$description": "「권장」 알약 글자", "night": "#FFC385", "day": "#111111", "sun": "#8F3A00", "office": "#0E4C8A" },
+      "flame": { "$description": "둘레 표지 가운데 불", "night": "#F7A24B", "day": "#111111", "sun": "#D9600F", "office": "#0E4C8A" },
+      "ring-bg": { "$description": "둘레 표지 바탕", "night": "#262D3F", "day": "#FFFFFF", "sun": "#FFFFFF", "office": "#FFFFFF" },
+      "ring-line": { "$description": "둘레 표지 고리", "night": "#465069", "day": "#9A9A96", "sun": "#C3CFDB", "office": "#B9C3CD" },
+      "sel": { "$description": "목록에서 열린 방", "night": "#262E42", "day": "#ECECE8", "sun": "#FFFFFF", "office": "#FFFFFF" },
+      "sel-line": { "$description": "열린 방 안쪽 선", "night": "transparent", "day": "#111111", "sun": "transparent", "office": "#1460AD" },
+      "warn": { "$description": "위험 선", "night": "#A8615A", "day": "#111111", "sun": "#C4675D", "office": "#C4675D" },
+      "warn-text": { "$description": "위험 글자와 표시", "night": "#FFB3A3", "day": "#111111", "sun": "#A3261B", "office": "#A3261B" },
+      "warn-soft": { "$description": "위험 바탕", "night": "#3A2529", "day": "#FFFFFF", "sun": "#FBE8E5", "office": "#FBECEA" },
+      "focus": { "$description": "키보드로 움직일 때의 굵은 선", "night": "#F1DFBD", "day": "#111111", "sun": "#1A212A", "office": "#1460AD" },
+      "toast-bg": { "$description": "토스트 면", "night": "#2B3348", "day": "#111111", "sun": "#1A212A", "office": "#1D242B" },
+      "toast-fg": { "$description": "토스트 글자", "night": "#F1EEE7", "day": "#FFFFFF", "sun": "#FFFFFF", "office": "#FFFFFF" }
     },
     "shape": {
-      "line-w": {
-        "$description": "선 굵기",
-        "night": "1px",
-        "day": "1.5px",
-        "sun": "1px",
-        "office": "1px"
-      },
-      "card-line-w": {
-        "$description": "차례 카드 선",
-        "night": "1.5px",
-        "day": "2px",
-        "sun": "1.5px",
-        "office": "1px"
-      },
-      "radius-s": {
-        "$description": "반경 작은",
-        "night": "10px",
-        "day": "10px",
-        "sun": "10px",
-        "office": "2px"
-      },
-      "radius": {
-        "$description": "반경 기본",
-        "night": "16px",
-        "day": "16px",
-        "sun": "16px",
-        "office": "3px"
-      },
-      "radius-l": {
-        "$description": "반경 큰",
-        "night": "24px",
-        "day": "24px",
-        "sun": "24px",
-        "office": "4px"
-      },
-      "bubble-radius": {
-        "$description": "말풍선 반경",
-        "night": "18px",
-        "day": "18px",
-        "sun": "18px",
-        "office": "3px"
-      },
-      "bubble-tail": {
-        "$description": "말풍선 꼬리",
-        "night": "6px",
-        "day": "6px",
-        "sun": "6px",
-        "office": "3px"
-      },
-      "pill-radius": {
-        "$description": "알약·칩 반경",
-        "night": "999px",
-        "day": "999px",
-        "sun": "999px",
-        "office": "2px"
-      },
-      "agent-mark": {
-        "$description": "에이전트 표지 모양 — 0 = ● 동그라미, 1 = ◆ 마름모",
-        "night": "0",
-        "day": "1",
-        "sun": "0",
-        "office": "1"
-      },
-      "agent-border-style": {
-        "$description": "에이전트 말풍선 선",
-        "night": "solid",
-        "day": "dashed",
-        "sun": "solid",
-        "office": "solid"
-      },
-      "disabled-border-style": {
-        "$description": "비활성 선 모양",
-        "night": "solid",
-        "day": "dashed",
-        "sun": "solid",
-        "office": "solid"
-      },
-      "shadow-1": {
-        "$description": "그림자 1 · 카드",
-        "night": "0 1px 2px rgba(0, 0, 0, 0.35), 0 6px 20px rgba(0, 0, 0, 0.25)",
-        "day": "none",
-        "sun": "0 1px 2px rgba(74, 56, 40, 0.10)",
-        "office": "none"
-      },
-      "shadow-2": {
-        "$description": "그림자 2 · 시트",
-        "night": "0 16px 48px rgba(0, 0, 0, 0.6)",
-        "day": "none",
-        "sun": "0 8px 28px rgba(74, 56, 40, 0.18)",
-        "office": "0 2px 8px rgba(0, 0, 0, 0.15)"
-      },
-      "motion": {
-        "$description": "움직임(1 켬 · 0 끔) — 지금 웹 규칙은 낮불 선택자로 끈다",
-        "night": "1",
-        "day": "0",
-        "sun": "1",
-        "office": "1"
-      }
+      "line-w": { "$description": "선 굵기", "night": "1px", "day": "1.5px", "sun": "1px", "office": "1px" },
+      "card-line-w": { "$description": "질문 카드 테두리", "night": "1.5px", "day": "2px", "sun": "1.5px", "office": "1.5px" },
+      "radius-s": { "$description": "반지름 · 단추", "night": "10px", "day": "10px", "sun": "10px", "office": "3px" },
+      "radius-m": { "$description": "반지름 · 목록 줄, 시트 단추", "night": "12px", "day": "12px", "sun": "12px", "office": "4px" },
+      "radius": { "$description": "반지름 · 묶음", "night": "16px", "day": "16px", "sun": "16px", "office": "3px" },
+      "radius-l": { "$description": "반지름 · 시트", "night": "20px", "day": "20px", "sun": "20px", "office": "4px" },
+      "bubble-radius": { "$description": "반지름 · 말풍선", "night": "20px", "day": "20px", "sun": "20px", "office": "4px" },
+      "bubble-tail": { "$description": "말풍선 꼬리", "night": "6px", "day": "6px", "sun": "6px", "office": "3px" },
+      "pill-radius": { "$description": "반지름 · 알약", "night": "999px", "day": "999px", "sun": "999px", "office": "3px" },
+      "icon-w": { "$description": "아이콘 선 굵기(24 격자)", "night": "1.75", "day": "2", "sun": "1.75", "office": "1.75" },
+      "agent-mark": { "$description": "에이전트 표지 모양 — 0 = ● 동그라미, 1 = ◆ 마름모", "night": "0", "day": "1", "sun": "0", "office": "1" },
+      "motion": { "$description": "움직임 — 1 켬, 0 끔", "night": "1", "day": "0", "sun": "1", "office": "1" }
     }
   },
   "alias": {
-    "$description": "부품 별칭 — :root 한 곳에서 role 을 가리킨다. except = 그 테마가 덮어쓰는 값(이유는 why).",
+    "$description": "부품 별칭 — :root 한 곳에서 role 을 가리킨다. except = 그 테마가 덮어쓰는 값(이유는 why). 테마마다 같으면 별칭을 만들지 않고 role 을 바로 쓴다.",
     "default": {
-      "edge-image": "linear-gradient(to top, color-mix(in srgb, var(--edge-glow) 75%, transparent) 0%, color-mix(in srgb, var(--edge-glow) 30%, transparent) 45%, transparent 100%)",
-      "card-blur": "none",
-      "backdrop-blur": "blur(2px)",
-      "wordmark-color": "var(--on-head)",
-      "wordmark-glow": "0 0 18px color-mix(in srgb, var(--accent) 35%, transparent)",
-      "ember-shadow": "0 0 24px color-mix(in srgb, var(--accent) 18%, transparent)",
-      "dot-glow": "0 0 8px var(--accent)",
-      "fingerprint-color": "var(--person)",
-      "button-line": "var(--primary-line)",
-      "room-current-line": "var(--focus)",
+      "edge-image": "linear-gradient(to top, var(--edge-glow), transparent)",
+      "accent-press": "var(--primary-press)",
+      "warn-w": "var(--line-w)",
+      "bell-dot": "var(--accent-text)",
       "room-bg": "transparent",
       "room-line": "transparent",
-      "room-current-bg": "var(--surface)",
-      "invite-line": "var(--accent-line)",
-      "ls-fg": "var(--text)",
-      "ls-fg-2": "var(--text-2)",
-      "ls-fg-3": "var(--text-3)",
-      "ls-accent": "var(--accent)",
-      "ls-accent-text": "var(--accent-text)",
-      "ls-chip": "var(--surface-2)",
-      "ls-chip-line": "var(--line-strong)",
-      "ls-bg": "var(--surface)",
-      "ls-line": "var(--line)",
-      "ls-hover": "var(--press)",
-      "ls-toggle-bg": "var(--surface)",
-      "ember-fill": "var(--accent-soft)",
-      "ember-line": "var(--accent-line)",
-      "warn-fill": "var(--warn-soft)",
-      "warn-fill-2": "var(--warn-soft)",
-      "warn-line": "var(--warn)",
-      "warn-line-2": "var(--warn)",
-      "step-off": "var(--line)",
-      "pill-bg": "var(--surface-2)",
-      "ash-soft": "var(--disabled-bg)",
-      "cream-face": "var(--text)",
-      "on-cream": "var(--on-accent)",
-      "cream-press": "var(--text-2)",
-      "cream-line-w": "0px",
-      "log": "var(--off)",
-      "ic-ember": "var(--accent)",
-      "ic-ember-deep": "var(--primary-press)",
-      "ic-person": "var(--person)",
-      "ic-agent": "var(--agent)",
-      "ic-ink": "var(--text)",
-      "ic-unlit": "0.35",
-      "ic-seat-circle": "inline",
-      "ic-seat-diamond": "none",
-      "agent-fill": "var(--agent-soft)",
-      "agent-dot-radius": "calc(50% - var(--agent-mark) * (50% - 1px))",
-      "agent-dot-rotate": "calc(var(--agent-mark) * 45deg)",
-      "fire-bg": "var(--accent-soft)",
-      "fire-line": "transparent",
-      "fire-out-bg": "var(--surface-2)",
-      "fire-out-line": "transparent",
-      "room-out-opacity": "1",
-      "room-out-line": "transparent",
-      "room-out-style": "var(--disabled-border-style)",
-      "room-out-text": "var(--text-3)",
+      "room-current-bg": "var(--sel)",
+      "room-current-line": "var(--sel-line)",
       "unread-dot": "inline-flex",
       "unread-pill": "none",
-      "tool-bg": "transparent",
-      "tool-line": "transparent",
-      "bell-dot": "var(--unread)",
-      "bell-dot-ring": "var(--head-bg)",
-      "turn-bg": "var(--accent)",
-      "turn-fg": "var(--on-accent)",
-      "turn-line": "transparent",
-      "turn-box-bg": "var(--accent-soft)",
-      "turn-box-line": "var(--accent-line)",
-      "report-bg": "var(--surface)",
-      "report-line": "var(--line)",
-      "tick-bg": "var(--accent)",
-      "tick-fg": "var(--on-accent)",
-      "tick-line": "var(--line-strong)",
-      "tick-row-bg": "var(--accent-soft)",
-      "tick-row-weight": "400",
-      "btn-primary-weight": "600",
-      "btn-disabled-style": "var(--disabled-border-style)",
-      "btn-disabled-line": "var(--disabled-line)",
-      "btn-primary-disabled-bg": "var(--disabled-bg)",
-      "btn-secondary-disabled-bg": "var(--disabled-bg)",
-      "btn-secondary-disabled-line": "var(--disabled-line)",
-      "btn-cream-disabled-bg": "var(--disabled-bg)",
-      "btn-danger-bg": "var(--warn-soft)",
-      "btn-danger-line": "var(--warn)",
-      "btn-danger-w": "var(--card-line-w)",
-      "btn-danger-fg": "var(--warn-text)",
-      "btn-danger-press-bg": "color-mix(in srgb, var(--warn) 22%, transparent)",
-      "btn-danger-press-line": "var(--warn)",
-      "btn-danger-press-fg": "var(--warn-text)",
-      "btn-danger-disabled-line": "var(--disabled-line)",
-      "btn-danger-disabled-fg": "var(--disabled-fg)",
-      "input-focus-w": "2px",
-      "input-error-w": "1.5px",
-      "warn-box-w": "var(--card-line-w)",
+      "ic-seat-circle": "inline",
+      "ic-seat-diamond": "none",
+      "agent-dot-radius": "calc(50% - var(--agent-mark) * (50% - 1px))",
+      "agent-dot-rotate": "calc(var(--agent-mark) * 45deg)",
       "warn-dot-size": "8px",
-      "warn-dot-radius": "50%",
-      "chip-on-bg": "var(--accent)",
-      "chip-on-fg": "var(--on-accent)",
-      "chip-check": "none",
-      "link-underline": "none",
-      "section-weight": "600",
-      "danger-zone-w": "var(--card-line-w)",
-      "danger-zone-bg": "transparent",
-      "toast-line": "var(--line-strong)",
-      "banner-w": "1px",
-      "bubble-queued-bg": "var(--me)",
-      "bubble-queued-fg": "var(--on-me)",
-      "bubble-queued-line": "transparent",
-      "bubble-queued-opacity": "0.75",
-      "bubble-failed-bg": "color-mix(in srgb, var(--accent) 22%, transparent)",
-      "bubble-failed-fg": "var(--text)",
-      "bubble-failed-line": "var(--warn)",
-      "bubble-failed-w": "var(--card-line-w)"
+      "warn-dot-radius": "50%"
     },
     "except": {
       "day": {
-        "why": "낮불(e-ink): 빛남·그라데이션·반투명·흐림 0, 목록은 흰 카드, 점 대신 알약, 비활성·꺼짐은 점선 + 회색 글자, 경고 표지 ■, 보고서는 파랑 실선, 진행 막대의 남은 칸은 꺼짐색 — 선과 강조가 같은 먹이다(HANDE-DESIGN-SYSTEM B1 · 5차).",
-        "values": {
-          "wordmark-glow": "none",
-          "ember-shadow": "none",
-          "dot-glow": "none",
-          "backdrop-blur": "none",
-          "cream-face": "var(--surface)",
-          "on-cream": "var(--text)",
-          "cream-press": "var(--press)",
-          "ic-unlit": "1",
-          "ic-seat-circle": "none",
-          "ic-seat-diamond": "inline",
-          "fire-bg": "transparent",
-          "fire-out-bg": "transparent",
-          "fire-out-line": "var(--off)",
-          "room-out-text": "var(--off)",
-          "turn-box-bg": "var(--surface)",
-          "unread-dot": "none",
-          "unread-pill": "inline-flex",
-          "tool-bg": "var(--surface)",
-          "tool-line": "var(--line-strong)",
-          "tick-row-weight": "700",
-          "chip-check": "inline",
-          "link-underline": "underline",
-          "section-weight": "700",
-          "danger-zone-bg": "var(--surface)",
-          "toast-line": "transparent",
-          "bubble-queued-bg": "var(--surface)",
-          "bubble-queued-opacity": "1",
-          "bubble-failed-bg": "var(--surface)",
-          "btn-danger-press-bg": "var(--warn)",
-          "btn-danger-press-fg": "var(--bg)",
-          "input-error-w": "2px",
-          "cream-line-w": "2px",
-          "fire-line": "var(--text)",
-          "room-out-line": "var(--off)",
-          "ic-ember-deep": "var(--text)",
-          "btn-primary-weight": "700",
-          "warn-dot-size": "9px",
-          "warn-dot-radius": "0",
-          "banner-w": "2px",
-          "step-off": "var(--off)",
-          "bubble-queued-fg": "var(--text)",
-          "bubble-queued-line": "var(--text)",
-          "edge-image": "none",
-          "room-bg": "var(--surface)",
-          "room-line": "var(--line)",
-          "room-current-bg": "var(--accent-soft)",
-          "report-line": "var(--agent)"
-        }
+        "why": "낮불(e-ink): 그라데이션 없음, 먹 단추는 더 어두워질 수 없어 눌러도 그대로, 위험은 2px 먹 선과 네모 표지, 목록은 흰 카드, 「새 글」은 알약, 좌석 아이콘의 에이전트는 ◆.",
+        "values": { "edge-image": "none", "accent-press": "var(--accent)", "warn-w": "2px", "room-bg": "var(--surface)", "room-line": "var(--line)", "unread-dot": "none", "unread-pill": "inline-flex", "ic-seat-circle": "none", "ic-seat-diamond": "inline", "warn-dot-size": "9px", "warn-dot-radius": "0" }
       },
       "sun": {
-        "why": "볕: 밝은 바탕이라 밤의 빛남·흐림을 끄고(가장자리 불빛만), 크림 버튼은 흰 면 + 1px 선, 불 표지에 진한 선(--primary-line), 「내 마지막 말」 글자는 강조 글자색(--accent-text).",
-        "values": {
-          "wordmark-glow": "none",
-          "ember-shadow": "none",
-          "dot-glow": "none",
-          "backdrop-blur": "none",
-          "cream-face": "var(--surface)",
-          "on-cream": "var(--text)",
-          "cream-press": "var(--press)",
-          "cream-line-w": "1px",
-          "btn-danger-press-fg": "var(--warn-text)",
-          "turn-line": "var(--primary-line)",
-          "ls-bg": "var(--surface-2)",
-          "ls-accent": "var(--accent-text)"
-        }
+        "why": "볕: 잉걸불은 밤에만 둔다(2026-12-22 — 전에는 볕에도 옅은 불빛이 있었다).",
+        "values": { "edge-image": "none" }
       },
       "office": {
-        "why": "office: 빛남·그라데이션 0, 사무용 버튼(흰 면 + 선), 새 글은 알약, 차례 표지는 남색(--primary), 보고서는 회색 문서 상자, 에이전트 표지 ◆ 좌석 아이콘, 흰 바탕의 워드마크는 본문색, 파란 머리줄의 알림 점은 머리 글자색, 「내 마지막 말」 글자는 강조 글자색(--accent-text).",
-        "values": {
-          "wordmark-glow": "none",
-          "wordmark-color": "var(--text)",
-          "bell-dot": "var(--on-head)",
-          "ember-shadow": "none",
-          "dot-glow": "none",
-          "backdrop-blur": "none",
-          "cream-face": "var(--surface)",
-          "on-cream": "var(--text)",
-          "cream-press": "var(--press)",
-          "ic-unlit": "1",
-          "ic-seat-circle": "none",
-          "ic-seat-diamond": "inline",
-          "fire-bg": "transparent",
-          "fire-out-bg": "transparent",
-          "fire-out-line": "var(--off)",
-          "room-out-text": "var(--off)",
-          "turn-box-bg": "var(--surface)",
-          "unread-dot": "none",
-          "unread-pill": "inline-flex",
-          "tool-bg": "var(--surface)",
-          "tool-line": "var(--line-strong)",
-          "tick-row-weight": "700",
-          "chip-check": "inline",
-          "link-underline": "underline",
-          "section-weight": "700",
-          "danger-zone-bg": "var(--surface)",
-          "toast-line": "transparent",
-          "bubble-queued-bg": "var(--surface)",
-          "bubble-queued-opacity": "1",
-          "bubble-failed-bg": "var(--surface)",
-          "btn-danger-press-bg": "var(--warn)",
-          "btn-danger-press-fg": "var(--bg)",
-          "input-error-w": "2px",
-          "cream-line-w": "1px",
-          "fire-line": "var(--accent)",
-          "room-out-line": "var(--disabled-line)",
-          "bubble-queued-fg": "var(--text-2)",
-          "bubble-queued-line": "var(--line-strong)",
-          "edge-image": "none",
-          "turn-bg": "var(--primary)",
-          "turn-fg": "var(--on-primary)",
-          "turn-box-line": "var(--accent)",
-          "report-line": "var(--pane-line)",
-          "ls-bg": "var(--surface-2)",
-          "ls-accent": "var(--accent-text)"
-        }
+        "why": "office: 그라데이션 없음, 파란 머리 위의 알림 점은 머리 글자색(흰색), 「새 글」은 알약, 좌석 아이콘의 에이전트는 ◆.",
+        "values": { "edge-image": "none", "bell-dot": "var(--on-head)", "unread-dot": "none", "unread-pill": "inline-flex", "ic-seat-circle": "none", "ic-seat-diamond": "inline" }
       }
     }
   },
   "legacy": {
-    "$description": "옛 이름 → 새 이름(v1 → v2). 지운 이름은 null.",
+    "$description": "옛 이름 → 지금 이름. 지운 이름은 null. 앞 12개는 v2 에서 v3 로 오며 뺀 것이다.",
+    "pane-line": "line",
+    "text-3": "text-2",
+    "unread": "accent-text",
+    "off": "disabled-fg",
+    "disabled-line": "line-strong",
+    "disabled-bg": null,
+    "agent-pick": null,
+    "accent-line": null,
+    "agent-border-style": null,
+    "disabled-border-style": null,
+    "shadow-1": null,
+    "shadow-2": null,
     "ember": "accent",
     "ember-deep": "primary-press",
     "on-ember": "on-accent",
@@ -756,7 +168,7 @@
     "bubble-me-line": "me-line",
     "danger": "warn",
     "danger-soft": "warn-soft",
-    "ash": "off",
+    "ash": "disabled-fg",
     "agent-stroke": "agent-line",
     "pane-list-bg": "bg-pane",
     "surface-solid": "surface-raised",
@@ -775,55 +187,17 @@
     "bg-image": "edge-image"
   },
   "typography": {
-    "family": {
-      "$value": "Pretendard, -apple-system, 'Apple SD Gothic Neo', Roboto, 'Noto Sans KR', sans-serif",
-      "$description": "Pretendard 1벌(OFL)까지 허용. 시스템 글꼴 기본"
-    },
-    "mono": {
-      "$value": "'JetBrains Mono', ui-monospace, Menlo, monospace",
-      "$description": "지문·기기 ID·서버 주소. 14"
-    },
-    "wordmark": {
-      "$value": "Questrial",
-      "$description": "소문자 hande, 자간 0.04em, 크림, 은은한 불빛 번짐. 대문자·굵은 글꼴 금지"
-    },
+    "$description": "크기는 여섯 단계(13 · 14 · 15 · 16 · 20 · 24)뿐이다. 예외 둘: 지문은 고정폭 17, 글 속 코드는 둘레 글자의 0.9배. 앱은 시스템 글꼴의 텍스트 스타일에 맞춰 「글자 크기」 설정을 따른다.",
+    "weight": { "본문": 400, "이름": 600, "강조와 제목": 700 },
     "scale": {
-      "display": {
-        "size": 32,
-        "weight": 600,
-        "ios": "largeTitle"
-      },
-      "title": {
-        "size": 22,
-        "weight": 600,
-        "ios": "title2"
-      },
-      "body": {
-        "size": 17,
-        "weight": 400,
-        "ios": "body"
-      },
-      "label": {
-        "size": 15,
-        "weight": 500,
-        "ios": "subheadline"
-      },
-      "caption": {
-        "size": 13,
-        "weight": 400,
-        "ios": "footnote"
-      },
-      "mono": {
-        "size": 14,
-        "weight": 400,
-        "ios": "body(monospaced)"
-      }
+      "caption": { "size": 13, "web": "text-xs", "ios": "footnote" },
+      "small": { "size": 14, "web": "text-s", "ios": "subheadline" },
+      "label": { "size": 15, "web": "text-ms", "ios": "subheadline" },
+      "body": { "size": 16, "web": "text-m", "ios": "callout" },
+      "title": { "size": 20, "web": "text-l", "ios": "title3" },
+      "display": { "size": 24, "web": "text-xl", "ios": "title2" }
     }
   },
-  "touch": {
-    "min": 44
-  },
-  "motion": {
-    "$description": "오프닝 불꽃(끌 수 있음) · 생각하는 중 점 3개 · 전송 햅틱 1회. 낮불·reduce motion에서 전부 0"
-  }
+  "touch": { "min": 44 },
+  "motion": { "$description": "앱의 오프닝 불꽃(끌 수 있음)과 전송 햅틱 1회. 웹에는 오프닝이 없다. 낮불과 「움직임 줄이기」에서는 모두 끈다." }
 }
