@@ -490,7 +490,8 @@ test('모양: 폰은 아래에서, PC 는 가운데 520(설정 560). 단추 줄�
 });
 
 test('모양: 글자 단추와 접힌 줄도 누르는 자리는 44, 지문 줄은 줄 전체가 눌린다', () => {
-  assert.match(rules, /\n\.sheet button\.more \{[^}]*min-height: var\(--touch\);/);
+  assert.match(rules, /\nbutton\.more \{/);
+  assert.doesNotMatch(rules, /button\.more[^{,]*\{[^}]*min-height/, '글자 단추도 단추의 기본 높이(--touch) 그대로');
   assert.match(rules, /\n\.fold > summary \{[^}]*min-height: var\(--touch\);/);
   assert.match(rules, /\n\.device-name > button \{ min-height: var\(--touch\);/);
   assert.match(rules, /\n\.fp-tick-row \{ width: 100%;/);

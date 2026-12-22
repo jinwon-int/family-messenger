@@ -425,8 +425,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 #app { min-height: 100dvh; display: flex; flex-direction: column; }
-main { flex: 1; width: 100%; max-width: var(--column); margin: 0 auto; padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-4); }
-main.center { justify-content: center; }
+main { flex: 1; width: 100%; display: flex; flex-direction: column; }
 
 h1, h2, h3 { margin: 0; letter-spacing: -0.01em; line-height: var(--lh-title); font-weight: 700; }
 h1 { font-size: var(--text-xl); }
@@ -447,7 +446,9 @@ a { color: var(--agent-text); }
 }
 
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
-.boot-note { font-family: sans-serif; padding: 24px; color: var(--text-2); }
+/* 스크립트가 오기 전의 한 줄. 여는 중 화면에서 같은 글이 설 자리에 미리 둔다(위의 그림 200 + 틈 26 + 이름 34) — 그림이 나타날 때 글이 움직이지 않는다. */
+.boot-note { padding: 24px; color: var(--text-2); text-align: center; }
+#app > .boot-note { margin: auto; padding: 260px 24px 0; }
 
 /* ---------- 워드마크 ---------- */
 
@@ -455,23 +456,9 @@ a { color: var(--agent-text); }
 .wordmark { font-size: var(--text-xl); font-weight: 700; text-transform: lowercase; letter-spacing: -0.01em; line-height: 1.15; color: var(--text); }
 .brand .subtitle { color: var(--text-2); font-size: var(--text-s); }
 
-/* ---------- 표면 ---------- */
+/* ---------- 기술 정보: 이름과 값, 복사할 글 ---------- */
 
-.card {
-  background: var(--surface);
-  border: var(--line-w) solid var(--line);
-  border-radius: var(--radius-l);
-  padding: var(--space-6);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-.card.hero { gap: var(--space-4); margin-top: 6vh; }
-.card.hero .brand { margin-bottom: var(--space-2); }
-.card.starting { align-items: center; text-align: center; }
-.spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--line-strong); border-top-color: var(--accent); animation: spin 0.9s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-pre.detail, pre.json {
+pre.json {
   margin: 0;
   padding: var(--space-3) var(--space-4);
   background: var(--code-bg);
@@ -491,26 +478,15 @@ pre.detail, pre.json {
 .fact { display: flex; flex-direction: column; gap: 2px; }
 .fact dt { font-size: var(--text-xs); font-weight: 700; color: var(--text-2); letter-spacing: 0.02em; }
 .fact dd { margin: 0; overflow-wrap: anywhere; }
-code.fingerprint {
-  display: block;
-  padding: var(--space-3) var(--space-4);
-  background: var(--code-bg);
-  border: var(--line-w) dashed var(--line-strong);
-  border-radius: var(--radius-s);
-  font-size: var(--text-print);
-  letter-spacing: 0.02em;
-  line-height: 1.7;
-  word-break: break-word;
-  user-select: all;
-  color: var(--text);
-}
 
 /* ---------- 폼 ---------- */
 
 input, button, textarea { font: inherit; color: inherit; }
-.field { display: flex; flex-direction: column; gap: var(--space-1); }
 label { font-size: var(--text-s); font-weight: 600; color: var(--text-2); }
-input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea {
+.field { display: flex; flex-direction: column; gap: 7px; }
+.field > label { color: var(--text); font-size: var(--text-ms); line-height: var(--lh-list); }
+/* :where 로 우선순위를 낮춰 둔다. 그래야 높이 · 포커스 · 오류 · 꺼짐 규칙이 이 규칙에 지지 않는다. */
+input:where(:not([type="checkbox"], [type="radio"], [type="file"])), textarea {
   width: 100%;
   min-height: var(--touch);
   padding: 0 var(--space-4);
@@ -520,6 +496,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea {
   color: var(--text);
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
+.field > input[name] { min-height: 50px; }
 textarea { padding: 10px var(--space-4); line-height: var(--lh-list); resize: vertical; }
 /* 포커스와 오류 = 2px. 선 굵기를 바꾸지 않고 테두리 밖에 덧그려 맞춘다(자리가 흔들리지 않게). */
 input:not([type="checkbox"], [type="radio"]):focus, textarea:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 calc(2px - var(--line-w)) var(--focus); }
@@ -553,7 +530,10 @@ button.secondary:hover, button.secondary:active, button.ghost:hover { background
 button.danger { background: var(--warn-soft); color: var(--warn-text); border: var(--warn-w) solid var(--warn); }
 button.danger:hover, button.danger:active { background: var(--warn-soft); border-color: var(--warn-text); }
 button.danger-text { color: var(--warn-text); }
-button.block { width: 100%; }
+/* 글자 단추(「이름 바꾸기」 「복사」 「이 기기 지우기」): 바탕도 선도 없이 글자만, 누르는 자리는 44. */
+button.more { flex: none; padding: 0 10px; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--agent-text); font-size: var(--text-ms); white-space: nowrap; }
+button.more:hover { background: var(--press); }
+button.more.danger-text { color: var(--warn-text); }
 button.small { min-height: 36px; padding: 0 var(--space-3); font-size: var(--text-s); border-radius: var(--radius-s); }
 button.icon { width: var(--touch); padding: 0; flex: none; font-size: var(--text-l); line-height: 1; border-radius: var(--radius-s); }
 /* 도구 단추(칸 머리 · 파일 줄): 바탕도 선도 없고, 가리키면 면이 깔린다. */
@@ -562,14 +542,9 @@ button.tool:focus-visible { outline-offset: -3px; }
 /* 꺼진 단추 = 점선 테두리 + 흐린 글자. 투명도를 쓰지 않는다. */
 button:disabled, button.primary:disabled, button.secondary:disabled, button.danger:disabled { background: transparent; color: var(--disabled-fg); border: var(--line-w) dashed var(--line-strong); cursor: not-allowed; }
 
-.row { display: flex; align-items: center; }
-.row.between { justify-content: space-between; gap: var(--space-2); }
-.row.gap { gap: var(--space-2); flex-wrap: wrap; }
-.row.end { justify-content: flex-end; }
-.column { display: flex; flex-direction: column; gap: var(--space-3); }
+.row.between { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
 .actions > button { flex: 1; }
-.actions.wrap { flex-wrap: wrap; }
 .feedback { color: var(--warn-text); font-size: var(--text-s); }
 .feedback:empty { display: none; }
 
@@ -624,7 +599,6 @@ button:disabled, button.primary:disabled, button.secondary:disabled, button.dang
 .status.toast.ok { color: var(--toast-fg); }
 .status.toast.warn { color: var(--toast-fg); border-color: var(--warn); }
 .status.toast.danger, .status.toast.error { color: var(--toast-fg); border-color: var(--warn); }
-.status .meta { color: inherit; }
 
 /* ---------- 칸 머리(목록 · 방 · 파일 칸) ---------- */
 
@@ -785,7 +759,7 @@ html[data-theme="sun"] .ring-big.dashed .ring-line, html[data-theme="office"] .r
 
 /* ---------- 셸: 목록 | 대화 ---------- */
 
-main.shell { flex: none; max-width: none; padding: 0; gap: 0; height: 100dvh; flex-direction: column; overflow: hidden; position: relative; }
+main.shell { flex: none; height: 100dvh; overflow: hidden; position: relative; }
 .pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .pane-room { flex: 1; }
 main.shell[data-view="list"] .pane-room { display: none; }
@@ -1317,12 +1291,6 @@ dialog.sheet > form { flex: 1 1 auto; min-height: 0; display: flex; flex-directi
 .sheet code { color: var(--text-2); font-size: var(--text-xs); overflow-wrap: anywhere; }
 .sheet section > h3 { margin-bottom: 8px; color: var(--text-2); font-size: var(--text-s); line-height: var(--lh-list); }
 .sheet section > .hint { margin: 6px 2px 0; }
-.sheet .field { gap: 7px; }
-.sheet .field > label { color: var(--text); font-size: var(--text-ms); line-height: var(--lh-list); }
-.sheet .field > input[name] { min-height: 50px; }
-/* 줄 끝의 글자 단추: 누르는 자리는 44. */
-.sheet button.more { flex: none; display: inline-flex; min-height: var(--touch); padding: 0 10px; border-radius: var(--radius-s); font-size: var(--text-ms); white-space: nowrap; }
-.sheet button.more:hover { background: var(--press); text-decoration: none; }
 
 /* 묶음 카드: 여러 줄을 한 칸에 담고 줄 사이에만 선을 긋는다. */
 .sheet-card { list-style: none; margin: 0; padding: 0 16px; border: var(--pane-edge-w) solid var(--line); border-radius: var(--radius); background: var(--group); }
@@ -1350,6 +1318,7 @@ dialog.sheet > form { flex: 1 1 auto; min-height: 0; display: flex; flex-directi
 .fold[open] > summary > .ln { transform: rotate(90deg); }
 .fold-body { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 0 0 8px 22px; }
 .fold-body code { font-size: inherit; }
+.fold-body > .json-block { align-self: stretch; }
 
 .bullets { list-style: none; margin: 0; padding: 0; line-height: 1.65; }
 .bullets > li { display: flex; gap: 10px; }
@@ -1466,13 +1435,6 @@ html[data-theme="office"] .theme-thumb { border-radius: 2px; }
   .sheet-foot > .warn-box { padding-top: 6px; padding-bottom: 6px; }
 }
 
-/* ---------- 데스크톱 ---------- */
-
-@media (min-width: 720px) {
-  main:not(.shell) { padding: var(--space-6); }
-  .card.hero { margin-top: 10vh; padding: var(--space-8); }
-}
-
 /* ---------- 파일 칸(#544 D) ----------
  * 처음에는 닫혀 있다. 폰은 화면 전체, 900 부터는 대화 위 오른쪽에 덮고, 1280 부터는 세 번째 열로 선다. 탭은 「첨부」와 config.json 의 파일보관함. */
 .pane-box { display: none; flex: 1; background: var(--bg); }
@@ -1555,52 +1517,61 @@ ul.files .download { flex: none; color: var(--text-2); }
 .bubble[data-me="true"] .body:not(.media) :is(.link-card, button):hover { background: color-mix(in srgb, currentColor 20%, transparent); }
 .bubble[data-me="true"] .body:not(.media) :is(a, button):focus-visible { outline-color: currentColor; }
 
-/* ---------- 기기 셀프서비스(#574 PR 2b): 형제 승인 대기 화면 ---------- */
-/* 형제 승인 모드의 등록 화면: 지문이 주인공 — 다른 기기의 카드와 한 자리씩 비교할 수 있게 크게. */
-.enroll .fingerprint-hero { display: flex; flex-direction: column; gap: var(--space-2); }
-.enroll .fingerprint-hero .label { font-size: var(--text-s); font-weight: 600; color: var(--text-2); }
-code.fingerprint.small { font-size: var(--text-s); line-height: 1.6; padding: var(--space-2) var(--space-3); }
-.enroll details.operator-fallback { border-top: 1px solid var(--line); padding-top: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
-.enroll details.operator-fallback summary { cursor: pointer; color: var(--text-2); font-size: var(--text-s); }
-/* ---------- 온보딩 · 지문 · 알림 카드 · 토스트 ---------- */
-
-/* 진행 막대: 지난 칸 4, 남은 칸 2(낮불 1.5) — 색이 아니라 굵기로도 갈린다. */
-.step-bar { display: flex; align-items: center; gap: 8px; min-height: 4px; }
-.step-bar span { flex: 1; height: calc(2 * var(--line-w)); background: var(--line-strong); }
-.step-bar span.on { height: 4px; background: var(--accent); }
-html[data-theme="day"] .step-bar span:not(.on) { height: 1.5px; }
-
-/* 온보딩 화면 틀: 제목 24/700 · 선언 카드 · 입력 칸 · 아래 주 단추. */
-main.onboarding .card.hero.onboarding-screen { gap: 18px; }
-.onboarding-title { font-size: var(--text-xl); }
-.declaration { padding: 14px 16px; border-radius: var(--radius); background: var(--surface); border: var(--line-w) solid var(--line); line-height: 1.5; color: var(--text); }
-.onboarding-field { gap: var(--space-2); }
-.onboarding-field label { font-size: var(--text-ms); padding: 0 var(--space-1); }
-.onboarding-field input { min-height: 52px; }
+/* ---------- 시작 화면: 이름 · 등록 · 여는 중 · 열지 못함 ----------
+ * 폰은 화면 전체를 쓰고 단추가 맨 아래에 선다. PC 는 가운데 520 카드. */
+.start-screen { flex: 1; display: flex; flex-direction: column; gap: 20px; padding: 28px 22px max(26px, env(safe-area-inset-bottom)); }
+.start-head { display: flex; flex-direction: column; gap: 8px; }
+.start-head h1 { letter-spacing: normal; line-height: var(--lh-list); }
+.start-head p, .opening p { color: var(--text-2); }
+.start-screen .feedback:not(:empty) { display: flex; align-items: center; gap: 6px; font-size: var(--text-ms); font-weight: 600; line-height: 1.5; }
 .field.invalid input, .field.invalid input:focus { border-color: var(--warn); box-shadow: 0 0 0 calc(2px - var(--line-w)) var(--warn); }
-.onboarding-field .feedback { padding: 0 var(--space-1); }
-/* 글자 단추(「복사」「자세히」「바꾸기」): 에이전트 글자색 600. */
-button.more { background: none; border: 0; padding: 0; min-height: 0; border-radius: 4px; color: var(--agent-text); font-size: inherit; font-weight: 600; display: inline; vertical-align: baseline; }
-button.more:hover { background: none; text-decoration: underline; text-underline-offset: 2px; }
-button.more.danger-text { color: var(--warn-text); }
-.more-line { display: flex; flex-direction: column; gap: var(--space-2); }
-.more-line .hint.line { padding: 0 var(--space-1); }
-.more-card { padding: 12px 14px; border-radius: var(--radius); gap: 0; }
-.more-card[hidden] { display: none; }
-.onboarding-footer { margin-top: var(--space-2); }
-.onboarding-footer > button.primary, .onboarding-footer > button.secondary { min-height: 52px; }
-.row.center-row { justify-content: center; }
-.enroll .onboarding-footer .row { gap: var(--space-4); }
-.enroll .fingerprint-hero { gap: 6px; }
-.enroll .device-caption { padding: 0 var(--space-1); }
-.enroll .device-caption code { color: var(--text); }
-.enroll details.operator-fallback.section-card { border-top: 0; padding: var(--space-3) var(--space-4); }
-.enroll details.operator-fallback.section-card summary { font-size: var(--text-ms); }
-.enroll details.operator-fallback .facts { margin-top: var(--space-2); }
-/* 등록 대기 줄(§A2): 정지된 크림 점 3 + 「운영자 승인을 기다리는 중」 — 면·선 없이 글자 그대로. */
-.status.enroll-status.waiting { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; background: transparent; border: 0; padding: 2px var(--space-1); font-size: var(--text-m); color: var(--text); }
-.status.enroll-status.waiting .text { flex: 1; min-width: 0; }
-.status.enroll-status.waiting .meta { flex-basis: 100%; font-size: var(--text-xs); padding-left: 38px; }
+
+/* 단계 막대: 지난 칸과 지금 칸 4, 남은 칸 2(낮불 1.5) — 색이 아니라 굵기로도 갈린다. */
+.step-bar { display: flex; gap: 8px; font-size: var(--text-xs); font-weight: 600; }
+.step-bar span { flex: 1; padding-top: 10px; border-top: 2px solid var(--line-strong); color: var(--text-2); }
+.step-bar span.on { padding-top: 8px; border-top: 4px solid var(--accent); color: var(--text); }
+html[data-theme="day"] .step-bar span:not(.on) { padding-top: 10.5px; border-top-width: 1.5px; }
+html[data-theme="office"] .step-bar span.on { border-top-color: var(--text); }
+
+/* 등록: 지문 여덟 줄과 기기 이름, 기다리는 줄(움직임 없는 점 셋). */
+.start-prints { display: flex; flex-direction: column; gap: 8px; }
+.start-prints h2, .start-screen .fold-body h2 { color: var(--text-2); font-size: var(--text-s); letter-spacing: normal; line-height: var(--lh-list); }
+.device-caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; color: var(--text-2); font-size: var(--text-s); line-height: 1.5; }
+.device-caption code { font-size: inherit; overflow-wrap: anywhere; }
+.start-wait { display: flex; align-items: center; gap: 12px; line-height: 1.5; }
+.start-wait strong { display: block; font-weight: 600; }
+.start-wait .sub { color: var(--text-2); font-size: var(--text-s); }
+.start-wait .seat-dots { gap: 5px; }
+/* 등록의 「자세히」: 누르는 자리 44 를 지키면서 앞뒤로 당겨, 안내 상자가 뜬 화면도 390×844 에서 단추까지 한눈에 선다. */
+.enroll > .fold { margin-top: -14px; }
+.enroll > .fold:not([open]) { margin-bottom: -17px; }
+.start-wait .seat-dot.agent { width: calc(8px - var(--agent-mark) * 1px); height: calc(8px - var(--agent-mark) * 1px); }
+
+/* 열지 못함: 운영자에게 보낼 기록. */
+.start-log { margin: 0; padding: 14px 16px; border: var(--pane-edge-w) solid var(--line); border-radius: var(--radius-m); background: var(--surface); font-size: var(--text-s); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+html[data-theme="office"] .start-log { background: var(--group); }
+
+/* 단추: 주 단추가 남는 폭을 다 쓰고 옆 단추는 글만큼. 한 줄에 다 못 서면 옆 단추도 제 줄을 채운다. 나머지는 그 아래 글자 단추. */
+.start-foot { display: flex; flex-wrap: wrap; gap: 10px 8px; margin-top: auto; }
+.start-foot > button { flex: 999 1 auto; min-height: 48px; padding: 0 18px; white-space: nowrap; }
+.start-foot > button.aside { flex: 1 0 auto; }
+.start-more { flex: 1 0 100%; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 12px; }
+/* 단추가 맨 아래에 있으므로 토스트는 위에 뜬다. */
+#app:has(> main.start) > .status.toast { top: max(16px, env(safe-area-inset-top)); bottom: auto; }
+
+/* 여는 중: 큰 둘레 그림과 한 줄. 움직임은 없다. */
+.opening { align-items: center; justify-content: center; gap: 26px; padding: 24px; text-align: center; }
+.opening p { text-wrap: balance; }
+.opening .wordmark { display: block; letter-spacing: normal; line-height: var(--lh-list); }
+
+@media (min-width: 720px) {
+  main.start { align-items: center; justify-content: center; padding: 24px; }
+  .start-screen { flex: none; width: min(100%, 520px); gap: 22px; padding: 36px 40px 38px; border: var(--line-w) solid var(--line); border-radius: var(--radius-l); background: var(--surface-raised); }
+  html[data-theme="sun"] .start-screen { border-width: 0; }
+  .start-log { background: var(--group); }
+}
+
+/* ---------- 자리 점 · 지문 · 알림 카드 · 토스트 ---------- */
 
 /* 자리 점(사람 ● / 에이전트 ● 또는 ◆). 「…하는 중」은 움직임 없는 점 3개. */
 .seat-dots { display: inline-flex; gap: 6px; align-items: center; flex: none; }
@@ -1608,22 +1579,15 @@ button.more.danger-text { color: var(--warn-text); }
 .seat-dot.agent { background: var(--agent); border-radius: var(--agent-dot-radius); transform: rotate(var(--agent-dot-rotate)); }
 .thinking-line { display: flex; align-items: center; gap: 10px; min-height: 28px; color: var(--text-2); font-size: var(--text-ms); }
 
-/* 지문 여덟 줄: 번호 · 고정폭 값. 등록 화면은 읽기만, 승인 시트(.ticking)는 줄 전체를 눌러 표시한다. */
-.fp-list { list-style: none; margin: 0; padding: 0; border: var(--line-w) solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
-.fp-row { display: grid; grid-template-columns: 28px 1fr; align-items: center; min-height: 42px; padding: 0 14px; }
-.fp-row + .fp-row { border-top: var(--line-w) solid var(--line); }
-.fp-n { font-size: var(--text-xs); color: var(--text-2); }
-.fp-v { font-size: var(--text-print); letter-spacing: 0.02em; color: var(--text); user-select: all; }
-.fp-list.ticking { padding: 2px 16px; border: var(--pane-edge-w) solid var(--line); background: var(--group); }
-.fp-list.ticking .fp-row { display: block; min-height: 0; padding: 0; border: 0; }
+/* 지문 여덟 줄: 한 칸에 번호와 고정폭 값. 등록 화면은 읽기만 하고(줄 36), 승인 시트(.ticking)는 줄 전체를 눌러 표시한다. */
+.fp-list { list-style: none; margin: 0; padding: 2px 16px; border: var(--pane-edge-w) solid var(--line); border-radius: var(--radius); background: var(--group); }
+.fp-row { display: flex; align-items: center; gap: 14px; min-height: 36px; line-height: var(--lh-list); }
+.fp-row + .fp-row { border-top: var(--line-w) solid var(--sheet-line); }
+.fp-n { flex: none; width: 14px; color: var(--text-2); font-size: var(--text-s); font-weight: 600; }
+.fp-v { flex: 1; min-width: 0; font-size: var(--text-print); font-weight: 600; letter-spacing: 0.02em; white-space: nowrap; user-select: all; }
+.fp-list.ticking .fp-row { display: block; min-height: 0; border: 0; }
 .fp-tick-row { width: 100%; gap: 14px; padding: 0; border: 0; border-radius: 0; background: transparent; font-weight: 400; line-height: var(--lh-list); text-align: left; }
 .fp-row + .fp-row > .fp-tick-row { border-top: var(--line-w) solid var(--sheet-line); }
-.fp-tick-row .fp-n { flex: none; width: 14px; font-size: var(--text-s); font-weight: 600; }
-.fp-tick-row .fp-v { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; }
-
-/* 등록 화면의 「운영자에게 직접 요청하기」 접힌 칸. */
-.section-card { background: var(--group); border: var(--line-w) solid var(--sheet-line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
-.section-card > * + * { border-top: var(--line-w) solid var(--sheet-line); }
 
 /* 알림 카드(새 기기 · 초대): 제목 한 줄, 설명 한 줄, 단추 두 개. 목록 위와 알림함 시트가 같이 쓴다(시트에서는 바탕만 --group).
  * 상태 셋 — 기본 / 수락하는 중(점 3 + 글자, 단추 자리) / 실패(위험 선 + 느낌표 + 사람 말 한 줄). */

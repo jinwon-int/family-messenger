@@ -285,9 +285,8 @@ function auditPage() {
     if (value < 3) add('표시 대비', el, value, `${value.toFixed(2)}:1 (기준 3)`);
   }
   for (const bar of top.querySelectorAll('.step-bar')) {
-    const on = bar.querySelector('.on'), off = bar.querySelector('span:not(.on)');
-    const thick = (el) => el.getBoundingClientRect().height;
-    if (on && off && ratio(rgba(getComputedStyle(on).backgroundColor), rgba(getComputedStyle(off).backgroundColor)) < 1.2 && thick(on) < thick(off) * 1.5) add('표시 대비', bar, 1, '지난 칸과 남은 칸이 색도 굵기도 같음');
+    const [on, off] = ['.on', 'span:not(.on)'].map((part) => bar.querySelector(part)).map((el) => el && getComputedStyle(el));   // 막대는 칸 위의 선이다
+    if (on && off && ratio(rgba(on.borderTopColor), rgba(off.borderTopColor)) < 1.2 && parseFloat(on.borderTopWidth) < parseFloat(off.borderTopWidth) * 1.5) add('표시 대비', bar, 1, '지난 칸과 남은 칸이 색도 굵기도 같음');
   }
   // 3. 폰에서 누르는 크기(44).
   if (innerWidth < 700) for (const el of top.querySelectorAll('button, a[href], summary, select, label:has(input), input:not([type="hidden"])')) {

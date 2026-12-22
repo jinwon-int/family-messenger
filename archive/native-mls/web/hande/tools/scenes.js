@@ -283,9 +283,9 @@ export const SCENES = {
   nameerror: ['처음 — 이름이 규칙에 안 맞음', () => { ui.renderActorSetup(root, {onSubmit: noop}); const input = document.querySelector('#f-actor'); input.value = '엄마'; click('[data-testid="actor-submit"]'); }],
   enroll: ['처음 — 다른 기기에서 승인 기다리기', () => enroll()],
   enrollmismatch: ['처음 — 이름이 다르다는 안내', () => enroll({actor: 'ownr', deviceId: 'ownr-web-9f8e7d', actorMismatch: ['owner']})],
-  enrolltaken: ['처음 — 이미 쓰는 기기 이름', () => enroll({mode: 'id-taken', takenReason: 'fingerprint'})],
+  enrolltaken: ['처음 — 이미 쓰는 기기 이름', () => enroll({mode: 'id-taken', takenReason: 'fingerprint', onRechoose: null})],
   starting: ['여는 중', () => ui.renderStarting(root, {})],
-  fatal: ['열지 못함', () => ui.renderFatal(root, {detail: '저장소를 열지 못했습니다.\n\n최근 기록:\n17:04:58 신원 열기: 빠른 길\n17:05:01 방 저장소 응답 없음\n기기 owner-web-1a2b3c', onRetry: noop, onWipe: noop})],
+  fatal: ['열지 못함', () => ui.renderFatal(root, {detail: `${strings.app.storageUnavailable('방 저장소 응답 없음')}\n\n최근 기록:\n17:04:58 신원 열기: 빠른 길\n17:05:01 방 저장소 응답 없음\n기기 owner-web-1a2b3c`, onRetry: noop, onWipe: noop})],
 };
 
 /** 화면 갱신을 두 번 기다린다. 가려진 탭에서는 갱신 신호가 오지 않으므로 시간으로도 끝낸다. */

@@ -231,7 +231,8 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     if (app.phase === 'fatal') {
       // The last log lines ride along so a screenshot is a complete field report (no DevTools).
       const tail = app.logs.slice(-6).join('\n');
-      ui.renderFatal(root, {title: strings.app.fatalTitle, detail: app.fatal + (tail ? `\n\n최근 기록:\n${tail}` : '') + `\n기기 ${app.device ?? '?'}`, onRetry: () => location.reload(),
+      const record = tail || app.device ? `\n\n${tail ? `최근 기록:\n${tail}\n` : ''}기기 ${app.device ?? '?'}` : '';
+      ui.renderFatal(root, {title: strings.app.fatalTitle, detail: app.fatal + record, onRetry: () => location.reload(),
         onWipe: D ? confirmWipe : app.fatalWipe ? confirmWipeStores : null, wipeLabel: D ? null : strings.fatal.wipeStores});
       return;
     }
@@ -637,7 +638,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
       if (refusedInit) { try { dev?.stop(); } catch (_) { /* 워커가 스토어를 쥐고 있으면 지우기(deleteDatabase)가 막힌다 */ } }
       const lead = refusedInit && /^legacy_/.test(stage ?? '') ? strings.app.legacyStoreUnavailable
         : /worker|boot|init_multi/.test(error.message) ? strings.app.workerUnavailable : strings.app.storageUnavailable(error.message);
-      fatal(lead + ` [${error.message}]`);
+      fatal(lead.includes(error.message) ? lead : `${lead}\n\n[${error.message}]`);   // 빈 줄 앞은 읽을 글, 뒤는 운영자에게 보낼 기록(ui.js renderFatal)
     }
   }
   /**

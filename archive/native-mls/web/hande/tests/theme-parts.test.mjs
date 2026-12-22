@@ -47,9 +47,17 @@ test('불 색(--primary)은 보내기와 답 쓰기에만 — 다른 주 단추�
   assert.match(rules, /\.turn-card\.approval-card \.turn-action \{ background: var\(--accent\); color: var\(--on-accent\); border-color: transparent; \}/, '허락은 답 쓰기가 아니다');
 });
 
-test('진행 막대: 지난 칸 4px, 남은 칸은 가늘다 — 색이 비슷해도 굵기로 갈린다', () => {
-  assert.match(rules, /\.step-bar span \{ flex: 1; height: calc\(2 \* var\(--line-w\)\); background: var\(--line-strong\); \}/);
-  assert.match(rules, /\.step-bar span\.on \{ height: 4px; background: var\(--accent\); \}/);
+test('단계 막대: 지난 칸과 지금 칸 4px, 남은 칸 2px(낮불 1.5) — 색이 비슷해도 굵기로 갈리고, 글자 높이는 나란하다', () => {
+  const bar = (selector) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const [, pad, line] = new RegExp(`\\n${escaped} \\{ (?:flex: 1; )?padding-top: ([\\d.]+)px; border-top(?:-width)?: ([\\d.]+)px[ ;]`).exec(rules) ?? [];
+    return [Number(line), Number(pad) + Number(line)];
+  };
+  assert.deepEqual(bar('.step-bar span'), [2, 12]);
+  assert.deepEqual(bar('.step-bar span.on'), [4, 12]);
+  assert.deepEqual(bar('html[data-theme="day"] .step-bar span:not(.on)'), [1.5, 12]);
+  assert.match(rules, /\n\.step-bar span \{[^}]*solid var\(--line-strong\); color: var\(--text-2\); \}/);
+  assert.match(rules, /\n\.step-bar span\.on \{[^}]*solid var\(--accent\); color: var\(--text\); \}/);
 });
 
 test('차례 표지(「내 차례」 · 「답변 필요」)는 --accent — 밤 · 볕 불, 낮불 먹, office 남색', () => {
