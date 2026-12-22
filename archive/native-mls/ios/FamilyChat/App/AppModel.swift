@@ -614,6 +614,7 @@ final class AppModel: ObservableObject {
         if on(.logout, .expire, .wipe, .changeServer) {
             typing = [:]; relayReadSeq = [:]; relayMuted = [:]; relayDiverged = [:]
             agentStatuses = [:]; statusBoards = [:]
+            unjoinedLeftovers = []   // #1180: 다음 로그인의 첫 방 목록이 다시 판정한다
         }
         // 이 세션에서 보낸 것과 세션 판정 — 같은 값을 다시 보내지 않기 · 로비 Welcome 자동 시도 횟수 · 등록 대기 모드 · 후보 게시 시각 ·
         // 셀프서비스 404 · `/v2/me` 다시 묻기. 새 세션을 여는 경로(`logout`·`expire` 뒤에는 `login` 이 버린다).
@@ -844,13 +845,26 @@ final class AppModel: ObservableObject {
     enum ForgetError: Error, Equatable {
         /// 저장소가 방 상태(`RoomStateRemoving`)나 방 기록(`RoomForgetting`) 삭제를 지원하지 않는다.
         case unsupported
-        /// 내보내졌거나 닫힌 방만 지운다 — 다른 정지는 '다시 참여 준비'로 돌아갈 수 있다.
+        /// 내보내졌거나 닫힌 방, 참여 요청만 했던 방만 지운다 — 다른 정지는 '다시 참여 준비'로 돌아갈 수 있다.
         case notForgettable
     }
 
     /// 목록에서 지울 수 있는 정지 사유: 이 기기가 그 방에 스스로 돌아갈 길이 없다(내보내짐·닫힘).
     nonisolated static func canForget(reason: String?) -> Bool {
         reason == SyncHaltReason.removedFromRoom || reason == SyncHaltReason.roomClosed
+    }
+
+    /// 참여 요청만 했던 방(#1180): 이 기기가 참여한 적이 없고, 마지막 방 목록에 이 기기의 자리도 살아 있는 요청(방별 key package, 7일)도
+    /// 없다. 이 기기에만 남은 카드라 지울 수 있다(웹 `isLocalOnlyRoom`, #557). 목록을 받지 못했으면(오프라인 · 옛 릴레이) 비어 있다.
+    @Published private(set) var unjoinedLeftovers: Set<RoomID> = []
+
+    /// `relayRooms` = 이 바퀴의 방 목록이 기록을 만들게 한 방. 여기 있는 방은 지워도 다음 바퀴가 다시 만드므로 대상이 아니다.
+    /// 참여 여부는 저장된 상태로 본다 — 목록에 없는 방만 묻는다(보통 0~1개).
+    private func unjoinedRooms(notIn relayRooms: Set<RoomID>) -> Set<RoomID> {
+        Set(rooms.filter { record in
+            record.haltedReason == nil && !relayRooms.contains(record.room)
+                && (try? membership(record.room).status())?.joined == false
+        }.map(\.room))
     }
 
     /// 앱 전체 정지(`phase = .halted` → 모든 화면 위 「이 기기의 대화가 멈췄어요」 배너)로 올릴 사유인가.
@@ -876,17 +890,19 @@ final class AppModel: ObservableObject {
         reason == SyncHaltReason.roomClosed
     }
 
-    /// 내보내졌거나 닫힌 방을 이 기기에서 잊는다(모두 `serial` 안): 동기화 객체 폐기 → MLS 방 상태 삭제 → pending outbox reconciled
-    /// → 커서 0 → 방 행·메시지 행 삭제. 릴레이는 건드리지 않는다 — 내보내진 기기는 목록에 `member=false`, 닫힌 방은 `closed=true` 로
-    /// 나와 `refreshLocked` 가 다시 만들지 않는다. 다시 초대받으면(새 Welcome) 방은 처음부터 다시 생긴다.
+    /// 내보내졌거나 닫힌 방, 참여 요청만 했던 방(#1180)을 이 기기에서 잊는다(모두 `serial` 안): 동기화 객체 폐기 → MLS 방 상태 삭제
+    /// → pending outbox reconciled → 커서 0 → 방 행·메시지 행 삭제. 릴레이는 건드리지 않는다 — 내보내진 기기는 목록에 `member=false`,
+    /// 닫힌 방은 `closed=true` 로 나와 `refreshLocked` 가 다시 만들지 않는다. 다시 초대받으면(새 Welcome) 방은 처음부터 다시 생긴다.
     func forgetRoom(room: RoomID) async throws {
         guard room != Strings.identityRoom, room != LobbyKeyring.slot else { throw ForgetError.notForgettable }
         guard let remover = deps.stateStore as? RoomStateRemoving,
               let forgetting = deps.messageStore as? RoomForgetting else { throw ForgetError.unsupported }
-        guard Self.canForget(reason: try deps.messageStore.rooms().first { $0.room == room }?.haltedReason) else {
-            throw ForgetError.notForgettable
-        }
+        let reason = try deps.messageStore.rooms().first { $0.room == room }?.haltedReason
+        let leftover = reason == nil && unjoinedLeftovers.contains(room)
+        guard leftover || Self.canForget(reason: reason) else { throw ForgetError.notForgettable }
         try await serial.run {
+            // 확인하는 사이에 초대를 받아 참여했으면(이 앱 · 알림 확장) 지우지 않는다.
+            if leftover, try self.membership(room).status().joined { throw ForgetError.notForgettable }
             self.syncEngines[room] = nil
             self.relayDiverged[room] = nil
             self.seenCursors[room] = nil
@@ -899,6 +915,7 @@ final class AppModel: ObservableObject {
             try self.deps.cursors.setCursor(room: room, seq: 0)
             try forgetting.forgetRoom(room)
             self.rooms = try self.deps.messageStore.rooms()
+            self.unjoinedLeftovers.remove(room)
             if case .halted = self.phase { self.phase = self.haltedReasonFromRooms().map { .halted($0) } ?? .ready }
             self.bumpRevision(room)
         }
@@ -988,15 +1005,17 @@ final class AppModel: ObservableObject {
         // #659: 이 바퀴의 방 목록이 알려 준 `last_seq`(옛 릴레이·목록 실패 = 없음). 방 루프가 엔진 힌트로 넘긴다.
         var listedLastSeq: [RoomID: Int64] = [:]
         var listedAt = Date()
+        // #1180: 이 바퀴의 방 목록이 기록을 만들게 한 방(nil = 목록을 받지 못함).
+        var relayRooms: Set<RoomID>?
         do {
             do {
                 let listing = try await transport.listRooms(device: deviceId)
                 timing?.listing = deps.uptime() - roundStarted
                 listedAt = Date()
                 startup.mark("listing", at: deps.uptime())   // #836: 첫 화면 전일 때만 남는다(그 뒤는 무시)
-                for room in listing.rooms where !room.closed && (room.member || room.keypackagesOutstanding > 0) {
-                    try ensureRoomRecord(room.room)
-                }
+                let mine = listing.rooms.filter { !$0.closed && ($0.member || $0.keypackagesOutstanding > 0) }.map(\.room)
+                for room in mine { try ensureRoomRecord(room) }
+                relayRooms = Set(mine)
                 for room in listing.rooms { if let seq = room.lastSeq { listedLastSeq[room.room] = seq } }
                 // #1036: 목록이 멤버로 알린 방 — 앱을 켠 뒤 첫 바퀴에도 바뀐 것 없는 방의 GET 을 건너뛸 근거(엔진 `joined` 대신).
                 listedMembers = Set(listing.rooms.filter { $0.member && !$0.closed }.map(\.room))
@@ -1094,6 +1113,7 @@ final class AppModel: ObservableObject {
             }
             startup.mark("sync", at: deps.uptime())   // #836: 방 동기화·보낼 것 내보내기
             try reloadRooms()
+            publish(\.unjoinedLeftovers, relayRooms.map { unjoinedRooms(notIn: $0) } ?? [])
             publish(\.reconnecting, false)
             if pending {
                 publish(\.phase, .needsEnrollment)

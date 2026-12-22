@@ -10,6 +10,8 @@ struct RoomListView: View {
     @EnvironmentObject private var navigator: Navigator
     @State private var showJoinRequest = false
     @State private var showCreateRoom = false
+    /// #1180: 길게 눌러 「목록에서 지우기」를 고른 방(참여 요청만 했던 방) — 확인창이 묻는 동안.
+    @State private var forgetTarget: RoomID?
     /// #521: 🔔 알림 시트(받은 초대와 처리 상태).
     @State private var showNotifications = false
     /// #405 P2: 방별 카드 요약(마지막 글·둘러앉은 자리). 목록 진입·새 메시지 때 다시 만든다.
@@ -215,6 +217,10 @@ struct RoomListView: View {
                                 if orderedIds.count > 1 {
                                     Button { setOrderEditing(true) } label: { Label(Strings.orderEditLabel, systemImage: "arrow.up.arrow.down") }
                                 }
+                                // #1180: 참여 요청만 했던 방 — 이 기기에만 남은 카드라 지울 수 있다(확인을 받고).
+                                if model.unjoinedLeftovers.contains(room.room) {
+                                    Button(role: .destructive) { forgetTarget = room.room } label: { Label(Strings.forgetRoomTitle, systemImage: "trash") }
+                                }
                             }
                     }
                 }
@@ -229,6 +235,7 @@ struct RoomListView: View {
         .environment(\.editMode, $editMode)
         // 방이 하나뿐이 되면(나감·닫힘) 순서 모드는 뜻이 없다 — 조용히 끈다.
         .onChange(of: orderedRooms.count) { count in if count < 2 && orderEditing { setOrderEditing(false) } }
+        .modifier(ForgetRequestDialog(room: $forgetTarget))
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(CampfireBackground())
@@ -775,6 +782,36 @@ struct EmptyCampfireArt: View {
         }
         .frame(width: Self.size.width, height: Self.size.height)
         .accessibilityHidden(true)
+    }
+}
+
+/// 참여 요청만 했던 방을 지우기 전의 확인(#1180). 멈춘 방 · 닫힌 방의 확인은 `HaltedRoomCard` 에 있다.
+private struct ForgetRequestDialog: ViewModifier {
+    @EnvironmentObject private var model: AppModel
+    @Binding var room: RoomID?
+    @State private var failure: String?
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog(Strings.forgetRoomTitle, isPresented: isPresent($room), titleVisibility: .visible, presenting: room) { target in
+                Button(Strings.forgetRoomTitle, role: .destructive) { Task { await forget(target) } }
+                Button(Strings.close, role: .cancel) {}
+            } message: { target in
+                Text(Strings.forgetRequestConfirm(model.personNames.roomLabel(target)))
+            }
+            .alert(Strings.forgetRoomTitle, isPresented: isPresent($failure), presenting: failure) { _ in
+                Button(Strings.close, role: .cancel) {}
+            } message: { reason in
+                Text(reason)
+            }
+    }
+
+    private func isPresent(_ value: Binding<String?>) -> Binding<Bool> {
+        Binding(get: { value.wrappedValue != nil }, set: { if !$0 { value.wrappedValue = nil } })
+    }
+
+    private func forget(_ target: RoomID) async {
+        do { try await model.forgetRoom(room: target) } catch { failure = Strings.forgetRoomFailed("\(error)") }
     }
 }
 

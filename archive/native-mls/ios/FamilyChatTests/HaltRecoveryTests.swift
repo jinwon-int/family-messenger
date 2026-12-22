@@ -37,12 +37,13 @@ final class RemovableInMemoryStateStore: MlsStateStore, RoomStateRemoving {
 
 @MainActor
 final class HaltRecoveryTests: XCTestCase {
-    private func makeModel(stateStore: MlsStateStore, rooms: [RoomRecord], transport: RelayTransport = InMemoryRelay())
+    private func makeModel(stateStore: MlsStateStore, rooms: [RoomRecord], transport: RelayTransport = InMemoryRelay(),
+                           engineFactory: MlsEngineFactory = FakeFactory())
         -> (AppModel, InMemoryOutboxStore, InMemoryCursorStore) {
         let outbox = InMemoryOutboxStore()
         let cursors = InMemoryCursorStore()
         let deps = AppModel.Dependencies(
-            engineFactory: FakeFactory(), stateStore: stateStore, messageStore: InMemoryMessageStore(seedRooms: rooms),
+            engineFactory: engineFactory, stateStore: stateStore, messageStore: InMemoryMessageStore(seedRooms: rooms),
             outbox: outbox, cursors: cursors,
             identityProvider: { "mom-iphone-a1b2c3" }, expectedDecryptFormat: { 2 },
             makeTransport: { _ in transport })
@@ -152,6 +153,62 @@ final class HaltRecoveryTests: XCTestCase {
         XCTAssertFalse(AppModel.canForget(reason: SyncHaltReason.historyGap))
         XCTAssertFalse(AppModel.canForget(reason: nil))
     }
+
+    // MARK: 참여 요청만 했던 방(#1180)
+
+    /// 살아 있는 요청은 지워도 다음 바퀴가 다시 만들므로 내놓지 않는다. 만료되면(7일) 이 기기에만 남은 카드다 — 지우면 돌아오지 않는다.
+    func testForgetRoomTakesAnExpiredJoinRequest() async throws {
+        let state = RemovableInMemoryStateStore()
+        let relay = InMemoryRelay()
+        let (model, _, _) = makeModel(stateStore: state, rooms: [], transport: relay)
+        await model.bootstrap(); model.login(.bearer("t")); await model.refresh()
+        try await model.requestJoin(room: "agent-room")
+        await model.refresh()
+        XCTAssertTrue(model.unjoinedLeftovers.isEmpty, "a live request would come back with the next listing")
+        do { try await model.forgetRoom(room: "agent-room"); XCTFail("a live request is not forgettable") }
+        catch { XCTAssertEqual(error as? AppModel.ForgetError, .notForgettable) }
+
+        relay.expireKeyPackages(room: "agent-room", device: model.deviceId)
+        await model.refresh()
+        XCTAssertEqual(model.listedRooms.map(\.room), ["agent-room"], "the card does not go away by itself")
+        XCTAssertEqual(model.unjoinedLeftovers, ["agent-room"])
+
+        try await model.forgetRoom(room: "agent-room")
+        XCTAssertTrue(model.rooms.isEmpty)
+        XCTAssertTrue(model.unjoinedLeftovers.isEmpty)
+        XCTAssertEqual(state.removed, ["agent-room"])
+        await model.refresh()
+        XCTAssertTrue(model.rooms.isEmpty, "a refresh does not bring it back")
+    }
+
+    /// 참여한 방은 릴레이 목록에 없어도(아직 아무도 초대하지 않은 새 방) 대상이 아니다.
+    func testAJoinedRoomIsNeverALeftover() async throws {
+        let state = RemovableInMemoryStateStore()
+        try state.withExclusive(room: "work", timeout: 1) { try $0.save(Data("group".utf8)) }
+        let (model, _, _) = makeModel(stateStore: state, rooms: [Self.unlisted], engineFactory: MemberFakeFactory())
+        await model.bootstrap(); model.login(.bearer("t")); await model.refresh()
+        XCTAssertTrue(model.unjoinedLeftovers.isEmpty)
+        do { try await model.forgetRoom(room: "work"); XCTFail("a joined room keeps its messages") }
+        catch { XCTAssertEqual(error as? AppModel.ForgetError, .notForgettable) }
+        XCTAssertEqual(model.rooms.map(\.room), ["work"], "nothing changed")
+        XCTAssertTrue(state.removed.isEmpty)
+    }
+
+    /// 방 목록이 없는 옛 릴레이(404)에서는 아무 방도 내놓지 않고, 로그아웃하면 판정을 버린다.
+    func testLeftoversNeedARoomListingFromThisSession() async {
+        let noListing = RefusingRelay(RelayError.refused(code: "not_found", status: 404))
+        let (old, _, _) = makeModel(stateStore: RemovableInMemoryStateStore(), rooms: [Self.unlisted], transport: noListing)
+        await old.bootstrap(); old.login(.bearer("t")); await old.refresh()
+        XCTAssertTrue(old.unjoinedLeftovers.isEmpty, "without a listing the app cannot tell")
+
+        let (model, _, _) = makeModel(stateStore: RemovableInMemoryStateStore(), rooms: [Self.unlisted])
+        await model.bootstrap(); model.login(.bearer("t")); await model.refresh()
+        XCTAssertEqual(model.unjoinedLeftovers, ["work"])
+        model.logout()
+        XCTAssertTrue(model.unjoinedLeftovers.isEmpty)
+    }
+
+    private static let unlisted = RoomRecord(room: "work", epoch: 0, revision: 0, haltedReason: nil, displayOrder: 0)
 
     // MARK: 닫힌 방은 앱 전체 정지 배너를 띄우지 않는다(#993)
 
