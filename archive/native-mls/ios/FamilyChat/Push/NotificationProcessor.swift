@@ -157,20 +157,24 @@ final class NotificationProcessor {
         // 있는 봇만) → 고정 이름, 사람은 릴레이 닉네임(앱이 캐시한 표) → 기본 표(Matrix 와 같은 닉네임) → actor.
         let names = PersonNames(nicknames: environment.nicknames(), owners: environment.nicknameOwners(), agentActors: environment.agentActors)
         let title = names.participant(device: record.senderDevice)
+        let isAgent = AgentRoster(actors: environment.agentActors).isAgent(record)
         let body: String
         switch record.kind {
         case .text, .system:
-            // 답장 글은 인용 머리를 빼고 내 글만(ReplyQuote — 잠금화면에 원문 요약이 겹쳐 보이지 않게).
-            body = record.body.isEmpty ? Strings.pushFallbackBody : ReplyQuote.visibleText(record.body)
+            // 답장 글은 인용 머리를 빼고 내 글만(ReplyQuote — 잠금화면에 원문 요약이 겹쳐 보이지 않게). 에이전트 글은 서식 기호와 앱이 읽는
+            // 줄도 뺀다(#1184 `AgentNotice`). 남는 글자가 없으면 기본 문구.
+            let visible = ReplyQuote.visibleText(record.body)
+            let shown = isAgent ? AgentNotice.text(visible) : visible
+            body = shown.isEmpty ? Strings.pushFallbackBody : shown
         case .attachment, .fileV2:
             // fileV2 의 body 는 보낸 쪽 mime 힌트(설명자 JSON·키는 attachment 칸에만) — 「사진」/「파일」 문구만 고른다.
             body = Self.isImage(record.body) ? Strings.pushPhoto : Strings.pushFile
         case .undecryptable:
             return nil
         }
-        // #1143 A: 에이전트 글이면 알림에서 바로 결정할 수 있는 질문인지 본다(사람 글 · 첨부는 언제나 일반).
+        // #1143 A: 에이전트 글이면 알림에서 바로 결정할 수 있는 질문인지 **원문으로** 본다(사람 글 · 첨부는 언제나 일반).
         var category: String?
-        if record.kind == .text, AgentRoster(actors: environment.agentActors).isAgent(record) {
+        if record.kind == .text, isAgent {
             category = NotificationDecision.category(for: record.body)?.rawValue
         }
         return ProcessedNotification(title: title, body: body, outcome: .decrypted(seq: record.seq), category: category)

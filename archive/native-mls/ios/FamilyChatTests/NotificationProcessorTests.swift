@@ -247,6 +247,23 @@ final class NotificationProcessorTests: XCTestCase {
         XCTAssertEqual(processor.content(for: record("alice-pc", .fileV2, "application/pdf"))?.body, Strings.pushFile)
     }
 
+    /// #1184: 에이전트 글의 알림에는 서식 기호와 「대체」 줄이 없다. 버튼 판정은 원문으로 하므로 그대로고, 사람 글은 바꾸지 않는다.
+    func testAgentTextIsShownWithoutMarkup() {
+        var env = environment()
+        env.agentActors = NotificationProcessor.agentActors(from: "bot")
+        let processor = NotificationProcessor(env)
+        func content(_ device: DeviceID, _ body: String) -> ProcessedNotification? {
+            processor.content(for: MessageRecord(room: room, seq: 7, senderDevice: device, clientId: "c", kind: .text, body: body,
+                                                 attachment: nil, receivedAt: Date(), decryptedBy: .nse))
+        }
+        let question = "`main` 확인이 끝났습니다.\n\n대체: Q12\n\n**[답변 필요]** 하나만 선택\n1. (권장) 계속\n2. 보류"
+        XCTAssertEqual(content("bot-gongmyoung", question),
+                       ProcessedNotification(title: "공명✴️", body: "main 확인이 끝났습니다.\n[답변 필요] 하나만 선택\n1. (권장) 계속\n2. 보류",
+                                             outcome: .decrypted(seq: 7), category: "fc.choice2"))
+        XCTAssertEqual(content("bot-gongmyoung", "대체: 직전")?.body, Strings.pushFallbackBody, "nothing left to show")
+        XCTAssertEqual(content("owner-iphone-27a879", "**별표**와 `백틱`")?.body, "**별표**와 `백틱`", "a person's text stays as typed")
+    }
+
     /// #1143 A: 에이전트의 승인 요청 · 작은 「하나만 선택」 질문만 결정 카테고리를 단다. 사람 글 · 큰 질문 · 여러 개 선택 · 첨부는 일반(nil).
     func testDecisionCategoryOnlyForAgentQuestions() {
         var env = environment()

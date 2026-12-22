@@ -49,10 +49,17 @@ object PushWake {
     fun onTimeout(messages: List<MessageUi>, readSeq: Long, target: Target): Notice =
         pick(messages, readSeq, target.room) ?: Notice.Generic
 
-    /** 읽지 않은 남의 글 중 가장 새 것. 없으면 null. 복호화하지 못한 글이면 일반 알림. */
+    /** 읽지 않은 남의 글 중 가장 새 것. 없으면 null. 복호화하지 못했거나 보일 글자가 없으면 일반 알림. */
     private fun pick(messages: List<MessageUi>, readSeq: Long, room: String): Notice? {
         val m = messages.lastOrNull { !it.mine && it.seq > readSeq } ?: return null
-        if (m.undecryptable || m.text.isBlank()) return Notice.Generic
-        return Notice.Message(room, m.sender, m.text.trim().take(MAX_TEXT), m.seq)
+        val text = shown(m)
+        if (m.undecryptable || text.isEmpty()) return Notice.Generic
+        return Notice.Message(room, m.sender, text.take(MAX_TEXT), m.seq)
+    }
+
+    /** 알림에 보일 글(iOS `NotificationProcessor` 와 같다): 답장이면 인용을 뺀 본문, 에이전트 글이면 서식 기호와 앱이 읽는 줄도 뺀다(#1184). */
+    private fun shown(m: MessageUi): String {
+        val visible = ReplyQuote.visibleText(m.text)
+        return (if (AgentActors.isAgentDevice(m.sender)) AgentNotice.text(visible) else visible).trim()
     }
 }
