@@ -6,11 +6,13 @@
 // be such a URL, and the shared transport still refuses to dial non-public
 // addresses (previewDialControl: loopback, private, link-local, CGNAT/tailnet,
 // multicast, unspecified), so a name resolving inward is never followed.
-// Only text/html (UTF-8 or ASCII) pages are read; fields fall back from og:
-// to twitter: to <title> / meta description. A bot wall, access-denied, login
-// or not-found page that answers 200 gets no card (openBlockedTitleRe). Open fetches log "site=open",
-// status and duration only — not even the host, so the relay keeps no record
-// of which sites the family shared.
+// Only text/html pages are read. A page that declares an encoding other than
+// UTF-8 (EUC-KR, MS949, Shift_JIS, …) is converted first (#1179); one with an
+// unknown charset name gets no card. Fields fall back from og: to twitter: to
+// <title> / meta description. A bot wall, access-denied, login or not-found
+// page that answers 200 gets no card (openBlockedTitleRe). Open fetches log
+// "site=open", status and duration only — not even the host, so the relay
+// keeps no record of which sites the family shared.
 package main
 
 import (
@@ -23,6 +25,12 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"golang.org/x/text/encoding"
+	"golang.org/x/text/encoding/htmlindex"
+	"golang.org/x/text/encoding/korean"
+	"golang.org/x/text/encoding/unicode"
+	"golang.org/x/text/transform"
 )
 
 // previewOpenSite is the pseudo-site of open previews. It is never in the
@@ -147,6 +155,45 @@ func utf8Charset(cs string) bool {
 	return false
 }
 
+// openCharsetAliases are names pages declare that are not WHATWG labels: the
+// Java and Windows names of Korean code page 949 (korean.EUCKR covers all of
+// it) and EUC-KR without the hyphen.
+var openCharsetAliases = map[string]encoding.Encoding{
+	"ms949":         korean.EUCKR,
+	"cp949":         korean.EUCKR,
+	"x-windows-949": korean.EUCKR,
+	"euckr":         korean.EUCKR,
+}
+
+// openCharset finds the encoding of a declared charset: nil for text that is
+// UTF-8 as-is or declares nothing (never guessed), ok=false for a name that is
+// neither a WHATWG label nor an alias.
+func openCharset(cs string) (enc encoding.Encoding, ok bool) {
+	if cs == "" || utf8Charset(cs) {
+		return nil, true
+	}
+	if enc, ok = openCharsetAliases[strings.ToLower(strings.TrimSpace(cs))]; ok {
+		return enc, true
+	}
+	enc, err := htmlindex.Get(cs)
+	return enc, err == nil
+}
+
+// openImageURL resolves a page's image address against the final page URL.
+// One written with http:// is asked for over https at the same host and path
+// (#1179) — the relay itself never connects over http.
+func openImageURL(page *url.URL, raw string) (string, bool) {
+	ref, err := url.Parse(raw)
+	if err != nil {
+		return "", false
+	}
+	u := page.ResolveReference(ref)
+	if u.Scheme == "http" && (u.Port() == "" || u.Port() == "80") {
+		u.Scheme, u.Host = "https", u.Hostname()
+	}
+	return normalizeOpenURL(u.String())
+}
+
 // openMeta is what an arbitrary page told us about itself.
 type openMeta struct {
 	Title, Description, Image, SiteName string
@@ -202,8 +249,8 @@ func parseOpenMeta(page []byte) openMeta {
 }
 
 // fetchOpenPage fetches an open page and extracts its fields. 404 when the
-// page is not UTF-8 HTML with a title or description (or the site refused
-// with a 4xx), 502 on transport failure or 5xx. The second result is false
+// page is not HTML with a title or description in a charset we know (or the
+// site refused with a 4xx), 502 on transport failure or 5xx. The second result is false
 // for local refusals (no upstream slot) that must not be cached.
 func (p *linkPreviewer) fetchOpenPage(ctx context.Context, canonical string) (previewResult, bool) {
 	if !p.acquire(ctx) {
@@ -248,22 +295,27 @@ func (p *linkPreviewer) fetchOpenPage(ctx context.Context, canonical string) (pr
 		return previewResult{status: http.StatusNotFound}, true
 	}
 	// The HTTP charset wins; otherwise the page's own <meta charset>. Text in
-	// any other encoding would come out garbled, so there is no card.
-	cs, declared := params["charset"]
-	if !declared {
-		head := body
-		if len(head) > previewMetaCharsetScan {
-			head = head[:previewMetaCharsetScan]
-		}
-		if m := metaCharsetRe.FindSubmatch(head); m != nil {
-			cs, declared = string(m[1]), true
+	// an encoding we cannot name would come out garbled, so there is no card.
+	cs := params["charset"]
+	if cs == "" {
+		if m := metaCharsetRe.FindSubmatch(body[:min(len(body), previewMetaCharsetScan)]); m != nil {
+			cs = string(m[1])
 		}
 	}
-	if declared && !utf8Charset(cs) {
+	enc, ok := openCharset(cs)
+	if enc != nil {
+		// A byte order mark beats the declared charset, as in browsers.
+		body, _, err = transform.Bytes(unicode.BOMOverride(enc.NewDecoder()), body)
+	}
+	switch {
+	case !ok || err != nil:
 		log.Printf("preview: page site=open upstream status=200 charset refused dur=%s", dur)
 		return previewResult{status: http.StatusNotFound}, true
+	case enc != nil:
+		log.Printf("preview: page site=open upstream status=200 charset converted dur=%s", dur)
+	default:
+		log.Printf("preview: page site=open upstream status=200 dur=%s", dur)
 	}
-	log.Printf("preview: page site=open upstream status=200 dur=%s", dur)
 	m := parseOpenMeta(body)
 	if m.Title == "" && m.Description == "" {
 		return previewResult{status: http.StatusNotFound}, true
@@ -278,10 +330,8 @@ func (p *linkPreviewer) fetchOpenPage(ctx context.Context, canonical string) (pr
 		res.siteName = strings.TrimPrefix(strings.ToLower(final.Hostname()), "www.")
 	}
 	if m.Image != "" {
-		if ref, err := url.Parse(m.Image); err == nil {
-			if img, ok := normalizeOpenURL(final.ResolveReference(ref).String()); ok {
-				res.image = previewImagePath + "?u=" + url.QueryEscape(img)
-			}
+		if img, ok := openImageURL(final, m.Image); ok {
+			res.image = previewImagePath + "?u=" + url.QueryEscape(img)
 		}
 	}
 	return res, true
