@@ -19,7 +19,7 @@ class AttachmentTempTest {
     }
 
     private fun put(path: String, ageMs: Long = 0): File = File(cache, path).apply {
-        parentFile.mkdirs()
+        parentFile?.mkdirs()
         writeBytes(byteArrayOf(1))
         assertTrue(setLastModified(now - ageMs))
     }
