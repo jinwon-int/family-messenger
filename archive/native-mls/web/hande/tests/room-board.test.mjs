@@ -74,5 +74,6 @@ test('「내 차례」 모음: 답변 필요 방만, 순서 편집 중에는 없
 });
 
 test('app.js: 방 종류 — 서비스 봇 방 · 에이전트 1:1 · 그 밖', () => {
-  assert.match(app, /kind: S\.roster\.some\(isServiceDevice\) \? 'service' : S\.roster\.some\(isAgentDevice\) && isOneToOne\(S\.roster\) \? 'agent' : 'person'/);
+  assert.match(app, /const roomKind = roster => \(roster\.some\(isServiceDevice\) \? 'service' : roster\.some\(isAgentDevice\) && isOneToOne\(roster\) \? 'agent' : 'person'\);/);
+  assert.equal(app.match(/kind: roomKind\(S\.roster\)/g)?.length, 2, '목록 행의 표지와 방 머리의 부제가 같은 판정을 쓴다');
 });

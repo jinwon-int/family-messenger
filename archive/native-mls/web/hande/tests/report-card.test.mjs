@@ -1,5 +1,5 @@
 // 리디자인 4차-3 결정 1(#954, 방향안 1c): 에이전트의 긴 답 = 보고서 카드. 브라우저 없는 CI 용 — 순수 함수, 가짜 DOM(_fakes.mjs)에
-// 실제 renderShell 로 그린 말풍선과 보고서 머리 · 「공유할 방」 시트(#1047 B-1: bubble() 은 내보내지 않으므로 방 화면째 그린다), 그리고 소스 규칙(CSS · app.js)을 본다.
+// 실제 renderShell 로 그린 말풍선과 보고서 머리 · 「어느 방에 보낼까요」 시트(#1047 B-1: bubble() 은 내보내지 않으므로 방 화면째 그린다), 그리고 소스 규칙(CSS · app.js)을 본다.
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -143,7 +143,7 @@ test('커뮤니티 뉴스 방(오너 2026-12-21): 보고서 카드는 처음부�
   assert.equal(toggle(other).textContent, strings.chat.reportCollapse);
 });
 
-test('공유: 「공유할 방」 시트에서 고른 방으로 방 화면 props 의 onShareReport(roomId, 본문) — 시스템 공유 시트(navigator.share)는 부르지 않는다', (t) => {
+test('공유: 「어느 방에 보낼까요」 시트에서 고른 방으로 방 화면 props 의 onShareReport(roomId, 본문) — 시스템 공유 시트(navigator.share)는 부르지 않는다', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   navigator.share = () => assert.fail('시스템 공유 시트를 부르지 않는다');
   t.after(() => { delete navigator.share; });
@@ -155,9 +155,9 @@ test('공유: 「공유할 방」 시트에서 고른 방으로 방 화면 props
   const button = at('share').querySelector('.report-head [data-testid=report-share]');
   button.click();
   const sheet = shareSheet(at.root);
-  assert.ok(sheet?.open, '「공유할 방」 시트가 열린다');
+  assert.ok(sheet?.open, '「어느 방에 보낼까요」 시트가 열린다');
   assert.equal(sheet.querySelector('h2').textContent, strings.chat.reportShareTitle);
-  assert.equal(sheet.querySelector('.hint').textContent, strings.chat.reportShareHint);
+  assert.equal(sheet.querySelector('.hint').textContent, strings.chat.reportShareHint(reportSummary(REPORT)), '무엇을 보내는지 보고서 제목으로 말한다');
   const rooms = sheet.querySelectorAll('[data-testid=report-share-room]');
   assert.deepEqual(rooms.map((room) => [room.dataset.roomId, room.textContent]), [['r2', '가족'], ['r3', '업무']]);
   assert.deepEqual(sent, [], '고르기 전에는 보내지 않는다');
@@ -169,10 +169,10 @@ test('공유: 「공유할 방」 시트에서 고른 방으로 방 화면 props
   assert.equal(button.textContent, strings.chat.reportShare, '잠깐 뒤 「공유」로 돌아온다');
 });
 
-test('공유: 보낼 방이 없으면 안내 한 줄과 닫기만 · 보내기에 실패하면 「보내지 못했어요」 · 방 화면에 onShareReport 가 없으면 열지 않는다', (t) => {
+test('공유: 보낼 방이 없으면 안내 한 줄과 닫기만 · 보내기에 실패하면 「보내지 못했습니다」 · 방 화면에 onShareReport 가 없으면 열지 않는다', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const shareOf = (at, key) => at(key).querySelector('.report-head [data-testid=report-share]');
-  // 보낼 방 없음: 안내 「보고서를 보낼 수 있는 다른 방이 없어요.」 + 닫기, 방 버튼 없음.
+  // 보낼 방 없음: 안내 「보고서를 보낼 수 있는 다른 방이 없습니다.」 + 닫기, 방 버튼 없음.
   const sent = [];
   const empty = renderAttached(t, [{ key: 'share-empty', isAgent: true, sender: AGENT, body: REPORT }], {
     shareTargets: [], onShareReport: (...args) => { sent.push(args); return true; },
@@ -185,7 +185,7 @@ test('공유: 보낼 방이 없으면 안내 한 줄과 닫기만 · 보내기�
   sheet.querySelector('button.close').click();
   assert.equal(dialogCount(empty.root), 0, '닫기로 닫힌다');
   assert.deepEqual(sent, []);
-  // 보내기 실패(onShareReport 가 false): 버튼 글이 「보내지 못했어요」였다가 돌아온다.
+  // 보내기 실패(onShareReport 가 false): 버튼 글이 「보내지 못했습니다」였다가 돌아온다.
   const failed = renderAttached(t, [{ key: 'share-failed', isAgent: true, sender: AGENT, body: REPORT }], {
     shareTargets: [{ roomId: 'r2', name: '가족' }], onShareReport: () => false,
   });
@@ -215,12 +215,12 @@ test('app: 공유 후보는 지금 방·미참여·정지·첫 sync 전인 방�
   assert.match(body, /queueSend\(roomId, R, text\)/);
 });
 
-test('문구: 공유할 방 · 안내 · 빈 상태 · 결과', () => {
-  assert.equal(strings.chat.reportShareTitle, '공유할 방');
-  assert.equal(strings.chat.reportShareEmpty, '보고서를 보낼 수 있는 다른 방이 없어요.');
-  assert.equal(strings.chat.reportShared, '보냈어요');
-  assert.equal(strings.chat.reportShareFailed, '보내지 못했어요');
-  assert.equal(strings.chat.reportSharedTo('가족'), '「가족」에 보고서를 보냈어요');
+test('문구: 어느 방에 보낼까요 · 안내 · 빈 상태 · 결과', () => {
+  assert.equal(strings.chat.reportShareTitle, '어느 방에 보낼까요');
+  assert.equal(strings.chat.reportShareEmpty, '보고서를 보낼 수 있는 다른 방이 없습니다.');
+  assert.equal(strings.chat.reportShared, '보냈습니다');
+  assert.equal(strings.chat.reportShareFailed, '보내지 못했습니다');
+  assert.equal(strings.chat.reportSharedTo('가족'), '「가족」에 보고서를 보냈습니다');
 });
 
 test('bubble: 에이전트 글(서비스 봇 제외)과 플릿 알림만 보고서 카드, 시각은 머리로', () => {

@@ -51,7 +51,7 @@ test('설정 「내 이름」: 릴레이가 모르면 버튼 대신 안내, nick
   root.replaceChildren();
   openSettingsSheet(root, settingsProps({}));
   assert.equal(byId(root, 'settings-nickname'), null);
-  assert.ok(!root.textContent.includes(strings.settings2.myName));
+  assert.equal(root.querySelector(`section[aria-label="${strings.settings2.myName}"]`), null);
 });
 
 test('닉네임 시트: 기본 이름이면 빈 입력칸·되돌리기 없음, 저장은 앞뒤 공백을 걷어 onSave 로 — 끝나면 닫힌다', async () => {

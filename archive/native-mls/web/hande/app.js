@@ -75,7 +75,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     rooms: new Map(),          // roomId → {session, entries, entryKeys, readSeq, order, statuses}
     current: null, roomOpen: false, draft: new Map(),
     invites: [], adoptFailed: new Map(), dismissed: new Set(), lobbyDue: true, lobbyTick: 0, lobbyRetryAt: null, pendingWelcomeRefs: {set: new Set(), complete: true},
-    filebox: null, boxOpen: false, boxTab: 'attachments', boxRefresh: 0, pendingJump: null,   // 오른쪽 보관함 pane: 첨부 탭(#544 D) + 파일보관함 iframe(config.json filebox)
+    filebox: null, boxOpen: false, boxTab: 'attachments', boxRefresh: 0, pendingJump: null,   // 오른쪽 파일 칸: 첨부 탭(#544 D) + 파일보관함 iframe(config.json filebox)
     consentPrompted: new Set(),                      // AI 참여 동의 시트를 이 페이지 세션에서 자동으로 띄운 방(#544 E)
     relayRooms: null,                                // 릴레이가 이 기기를 멤버라고 한 방 집합(GET /v2/rooms) — 로컬 전용 방 판정용, 받기 전엔 null
     roomOrder: [], orderEditing: false,              // 대화 목록 고정 순서(이 기기 localStorage, #480 A · 릴레이 room-order v1 동기화 #715)
@@ -132,9 +132,9 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
 
   // ---- rendering (coalesced); the phase is re-derived right before each paint ----
   let scheduled = false;
-  /** 오른쪽 보관함 pane 열고 닫기(좁은 화면에선 목록/대화 대신 보임, 넓은 화면에선 세 번째 열). */
+  /** 오른쪽 파일 칸 열고 닫기(좁은 화면에선 목록/대화 대신 보임, 넓은 화면에선 세 번째 열). */
   function toggleBox() { app.boxOpen = !app.boxOpen; render(); }
-  /** 보관함 「첨부」 행 → 그 방을 열고 그 말풍선으로 스크롤(#544 D). 이동은 paint 뒤에 한다(pendingJump). */
+  /** 파일 칸 「첨부」 행 → 그 방을 열고 그 말풍선으로 스크롤(#544 D). 이동은 paint 뒤에 한다(pendingJump). */
   function openAttachmentFromBox(file) {
     if (!app.rooms.has(file.roomId)) return;
     app.pendingJump = {roomId: file.roomId, key: file.key};
@@ -167,11 +167,16 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     if (app.phase === 'starting') app.message = strings.app.starting;
   }
   const status = (text, tone = 'info') => ui.setStatus(root, text, tone);
-  /** 클립보드 복사. 시트 안에서는 ui 가 결과로 토스트(「복사했어요」)를 띄우므로 성공 여부를 돌려준다. */
+  /** 클립보드 복사. 시트 안에서는 ui 가 결과로 토스트(「복사했습니다」)를 띄우므로 성공 여부를 돌려준다. */
   async function copy(text) {
     try { await navigator.clipboard.writeText(text); status(strings.app.copied, 'ok'); return true; }
     catch (_) { status(strings.app.copyFailed, 'warn'); return false; }
   }
+  /**
+   * 방의 종류: 서비스 봇이 있으면 알림만 오는 방, 에이전트와 둘이 쓰면 에이전트 개인방, 그 밖(가족 · 사람끼리)은 사람 방.
+   * 목록 행의 왼쪽 표지(4차 1a #954 ⑤: 네모 · 파랑 · 크림)와 방 머리의 부제가 같은 값을 쓴다.
+   */
+  const roomKind = roster => (roster.some(isServiceDevice) ? 'service' : roster.some(isAgentDevice) && isOneToOne(roster) ? 'agent' : 'person');
   function roomRow(roomId) {
     const R = app.rooms.get(roomId), S = R.session.state;
     const halted = S.halted ? {...S.halted} : null;
@@ -186,15 +191,14 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     // #1039(§10.6): 열린 질문이 여럿이면 「답변 필요 N」, 미리보기는 가장 오래된 것(묻힌 것이 먼저 보이게).
     const turns = halted ? [] : openTurns(R.entries);
     const answer = turns.length > 0 ? {...turns[0], total: turns.length} : null;
-    // 오늘의 불 세기(디자인 2차-B): 최근 24시간 글 수 → 불꽃 1~3갈래(iOS RoomGlance.fireLevel 과 같은 문턱). 꺼진 자리는 장작.
+    // 오늘의 불 세기(디자인 2차-B): 최근 24시간 글 수 → 불꽃 1~3갈래(iOS RoomGlance.fireLevel 과 같은 문턱). 멈춘 방 · 닫힌 방은 장작.
     return {roomId, name: roomLabel(roomId), fire: halted ? 0 : fireLevel(recentMessageCount(R.entries, Date.now())), working, answer,
       // 1:1 방은 상대가 한 명뿐이라 「이름: 」 접두를 빼고 내용만(2026-10-26 오너).
       preview: last ? previewLine(isOneToOne(S.roster) ? '' : last.senderName, body) : (S.joined ? strings.rooms.noMessages : strings.room.notJoined),
       time: last?.ts ? relativeTime(last.ts, Date.now()) : '', unread: isUnread(R.entries, R.readSeq) && !(app.roomOpen && app.current === roomId),
       muted: S.muted === true,
       state: halted ? 'halted' : S.joined ? 'joined' : 'pending', members: participantCount(S.roster), order: R.order,
-      // 4차 1a(#954 ⑤) 행 왼쪽 표지: 서비스 봇이 있는 방 = 네모, 에이전트와 둘이 쓰는 방 = 파랑, 그 밖(가족 · 사람끼리) = 크림.
-      kind: S.roster.some(isServiceDevice) ? 'service' : S.roster.some(isAgentDevice) && isOneToOne(S.roster) ? 'agent' : 'person'};
+      kind: roomKind(S.roster)};
   }
   /** 대화 목록에서 방 하나를 옮긴다 — 화면은 즉시, 저장은 이 기기 localStorage(패밀리챗 moveRoomInList) + 릴레이 PUT(#715, 백그라운드). */
   function moveRoomInList(roomId, toIndex, focus = null) {
@@ -252,7 +256,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     const list = {
       rooms: rows, currentRoomId: app.roomOpen ? app.current : null,
       onSelect: openRoomScreen, onOpenMenu: openMenu, onOpenJoin: openJoin, onOpenCreate: openCreate, onOpenBox: toggleBox,
-      orderEditing: app.orderEditing, onToggleOrderEdit: toggleOrderEdit, onMoveRoom: moveRoomInList,
+      orderEditing: app.orderEditing, orderSynced: orderSync !== null && !orderSync.state.disabled, onToggleOrderEdit: toggleOrderEdit, onMoveRoom: moveRoomInList,
       sync: {lastSyncAt: anySynced, offlineSince: app.offlineAt, reconnecting: relay.offline},
       notice: app.notice, deviceLabel: app.device,
       invites: inviteRows(), candidates: candidateRows(), notes: noteRows(), onOpenNotify: openNotify,
@@ -260,7 +264,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     const R = app.roomOpen && app.current ? app.rooms.get(app.current) : null;
     const room = R ? (() => {
       const S = R.session.state, roomId = app.current;
-      return {roomId: app.current, name: roomLabel(app.current), members: S.roster.slice(), joined: S.joined, halted: S.halted ? {...S.halted} : null,
+      return {roomId: app.current, name: roomLabel(app.current), kind: roomKind(S.roster), members: S.roster.slice(), joined: S.joined, halted: S.halted ? {...S.halted} : null,
         timeline: R.entries, draft: app.draft.get(app.current) ?? '', fire: S.halted ? 0 : fireLevel(recentMessageCount(R.entries, Date.now())),
         // status-v1(#560): 에이전트 「⏳ Working …」 임시 말풍선 — 타임라인 맨 아래, entries 밖(안 읽음·미리보기 제외).
         statuses: visibleStatuses(R.statuses).map(st => ({sender: st.sender, senderName: displayName(st.sender), text: st.text})), onSend: sendText, onAttach: sendAttachment, onOpenAttachment: e => e.load(), onRetryPreview: loadPreview,
@@ -298,11 +302,11 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
         onDismiss: (question) => sendText(composeQuoted({name: question?.name, seq: question?.multi ? question.seq : null, question, body: DISMISS_TEXT})),
         // 허락 카드(#1058): 「허락」·「거절」은 손으로 치는 것과 같은 `승인 n`/`거절 n` 을 작성창과 같은 sendText 로 보낸다(봇 무변경).
         onApprove: (number, allow) => sendText(composeApprovalReply(number, allow)),
-        // 연결 배너(디자인 2차-A §A4): 릴레이에 닿지 않는 동안 머리 아래 「릴레이에 닿지 않아요 — 연결되면 보낼게요」.
+        // 연결 배너(디자인 2차-A §A4): 릴레이에 닿지 않는 동안 머리 아래 「연결이 끊겼습니다. 연결되면 이어서 보냅니다.」.
         offline: Boolean(relay.offline || app.offlineAt),
         attachmentPending: R.session.attachmentPending ? {size: 0, onRetry: () => sendAttachment(null)} : null};
     })() : null;
-    // 보관함(#544 D): 「첨부」 탭은 항상, 파일보관함 탭은 config.json 이 있을 때만. 첨부 목록은 화면 타임라인에서 매 paint 다시 센다.
+    // 파일 칸(#544 D): 「첨부」 탭은 항상, 파일보관함 탭은 config.json 이 있을 때만. 첨부 목록은 화면 타임라인에서 매 paint 다시 센다.
     const box = {
       open: app.boxOpen, tab: app.filebox ? app.boxTab : 'attachments',
       attachments: collectAttachments(app.rooms, {roomLabel}),
@@ -312,7 +316,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
       onOpen: openAttachmentFromBox, onDownload: e => e.load(),
     };
     ui.renderShell(root, {list, room, box});
-    // 보관함에서 고른 첨부로 이동 — 방 화면이 그려진 뒤에만(새 방이면 mount 가 맨 아래로 내린 뒤 덮어쓴다).
+    // 파일 칸에서 고른 첨부로 이동 — 방 화면이 그려진 뒤에만(새 방이면 mount 가 맨 아래로 내린 뒤 덮어쓴다).
     if (app.pendingJump && app.roomOpen && app.current === app.pendingJump.roomId) {
       const {key} = app.pendingJump; app.pendingJump = null;
       if (!ui.jumpToEntry(root, key)) status(strings.chat.lastSent.notLoaded, 'warn');
@@ -449,7 +453,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     return R;
   }
   function openRoomScreen(roomId) {
-    app.boxOpen = false;   // 좁은 화면: 보관함 대신 대화를 보인다
+    app.boxOpen = false;   // 좁은 화면: 파일 칸 대신 대화를 보인다
     if (!app.rooms.has(roomId)) return;
     app.current = roomId; app.roomOpen = true; markRoomRead(roomId); render();
     promptConsentOnce(roomId);
@@ -466,7 +470,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
   function openConsentSheet(roomId) {
     const R = app.rooms.get(roomId);
     if (!R) return;
-    ui.openConsentSheet(root, {roomName: roomLabel(roomId), agentNames: agentsIn(R.session.state.roster).map(displayName), onClose: () => {},
+    ui.openConsentSheet(root, {roomName: roomLabel(roomId), agentNames: agentsIn(R.session.state.roster).map(displayName), direct: isOneToOne(R.session.state.roster), onClose: () => {},
       onConsent: () => {
         R.consented = true;
         if (!writeConsent(storage, app.device, roomId)) logLine(`동의 저장 실패(${roomId}) — 이번 화면에서만 유효`);

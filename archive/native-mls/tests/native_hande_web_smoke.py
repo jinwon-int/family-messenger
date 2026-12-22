@@ -301,7 +301,7 @@ def run_flow(Dev, receipt, screenshot=None, relay_base=None):
     mom.page.unroute('**/v2/**')
     # Once the first sync is through, the composer opens and (wide layout) holds the caret as it did before.
     mom.page.wait_for_function("() => { const c = document.querySelector('[data-testid=\"composer\"]');"
-                               " return !!c && !c.disabled && c.placeholder === '이야기 나누기…' && document.activeElement === c; }", timeout=30000)
+                               " return !!c && !c.disabled && c.placeholder === '메시지 입력' && document.activeElement === c; }", timeout=30000)
     receipt['checks']['reload_composer_unlocks_with_focus_after_first_sync'] = True
     mom.open_room()
     assert sum('잘 받았어요 🔥' in b for b in mom.bubbles()) == 1, mom.bubbles()   # the relay's answer did not repeat a stored bubble
