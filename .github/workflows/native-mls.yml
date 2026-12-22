@@ -273,7 +273,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Scope — bot crate or facade dependency touched?
+      # tests/fixtures/ = the vectors the bot and host-core tests share with the apps (#1047 B-6):
+      # a vectors-only change must run the bot tests too.
+      - name: Scope — bot crate, shared vectors or facade dependency touched?
         id: bot-scope
         env:
           EVENT: ${{ github.event_name }}
@@ -290,8 +292,8 @@ jobs:
           git fetch --no-tags --depth=1 origin "$base"
           changed="$(git diff --name-only "$base" HEAD)"
           printf 'changed files:\n%s\n' "$changed"
-          if grep -qE '^(archive/native-mls/bot/|archive/native-mls/host-core/|archive/experiments/openmls-browser/|scripts/ccc_adapter\.py$|tests/test_native_responder\.py$|\.github/workflows/native-mls\.yml$)' <<<"$changed"; then
-            echo "run=true" >> "$GITHUB_OUTPUT"; echo "bot crate or facade touched → run"
+          if grep -qE '^(archive/native-mls/bot/|archive/native-mls/host-core/|archive/native-mls/tests/fixtures/|archive/experiments/openmls-browser/|scripts/ccc_adapter\.py$|tests/test_native_responder\.py$|\.github/workflows/native-mls\.yml$)' <<<"$changed"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"; echo "bot crate, shared vectors or facade touched → run"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"; echo "no bot-relevant change → skip heavy steps"
           fi

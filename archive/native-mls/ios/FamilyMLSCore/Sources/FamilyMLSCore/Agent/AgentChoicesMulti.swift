@@ -76,7 +76,7 @@ extension AgentChoices {
             var line: [Unicode.Scalar] = []
             var gap = false
             for s in ask.unicodeScalars {
-                if isReplyTrim(s) { gap = true; continue }
+                if isSpaceOrTab(s) || Character(s).isNewline { gap = true; continue }   // 줄바꿈은 `ReplyQuote.parse` 와 같은 일곱 글자 — 머리는 한 줄
                 if gap, !line.isEmpty { line.append(" ") }
                 gap = false
                 line.append(s)

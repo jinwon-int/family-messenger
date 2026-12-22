@@ -2,7 +2,61 @@ import XCTest
 @testable import FamilyMLSCore
 
 /// 말풍선 답장(2026-11-09): 본문 앞 `> 이름: 요약` 한 줄 + 빈 줄 + 내 글. 형식 무변경 — 봇·웹은 마크다운 인용으로 읽는다.
+/// 공유 벡터 tests/fixtures/reply-quote-vectors.json(#1047 B-6)을 Android·봇·웹과 함께 돌린다.
 final class ReplyQuoteTests: XCTestCase {
+    /// #filePath 위로 올라가며 찾는다(AgentChoicesTests 와 같은 방식).
+    private func vectors() throws -> [String: Any] {
+        var dir = URL(fileURLWithPath: #filePath)
+        for _ in 0..<10 {
+            dir.deleteLastPathComponent()
+            let file = dir.appendingPathComponent("archive/native-mls/tests/fixtures/reply-quote-vectors.json")
+            guard FileManager.default.fileExists(atPath: file.path) else { continue }
+            return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        }
+        throw NSError(domain: "ReplyQuoteTests", code: 1, userInfo: [NSLocalizedDescriptionKey: "reply-quote-vectors.json not found"])
+    }
+
+    private func cases(_ key: String, atLeast: Int) throws -> [[String: Any]] {
+        let all = try XCTUnwrap(vectors()[key] as? [[String: Any]])
+        XCTAssertGreaterThanOrEqual(all.count, atLeast, "\(key) vectors loaded")
+        return all
+    }
+
+    private func string(_ item: [String: Any], _ key: String) throws -> String { try XCTUnwrap(item[key] as? String, key) }
+
+    func testSharedParseVectors() throws {
+        for item in try cases("parse", atLeast: 49) {
+            let name = try string(item, "name")
+            let want = try (item["expected"] as? [String: Any]).map {
+                ReplyQuote.Parsed(quote: try string($0, "quote"), text: try string($0, "text"), name: $0["name"] as? String,
+                                  seq: ($0["seq"] as? NSNumber)?.int64Value, snippet: try string($0, "snippet"))
+            }
+            XCTAssertEqual(ReplyQuote.parse(try string(item, "body")), want, "parse: \(name)")
+        }
+    }
+
+    func testSharedSnippetVectors() throws {
+        XCTAssertEqual((try vectors()["snippet_limit"] as? NSNumber)?.intValue, ReplyQuote.snippetLimit)
+        for item in try cases("snippet", atLeast: 18) {
+            let name = try string(item, "name")
+            XCTAssertEqual(ReplyQuote.snippet(of: try string(item, "body")), try string(item, "expected"), "snippet: \(name)")
+        }
+    }
+
+    /// 만든 글이 벡터와 같고, 다시 읽으면 같은 번호와 같은 본문이 나온다(0 이하 = 번호 없음).
+    func testSharedComposeVectors() throws {
+        for item in try cases("compose", atLeast: 10) {
+            let name = try string(item, "name")
+            let seq = (item["seq"] as? NSNumber)?.int64Value
+            let reply = try string(item, "reply")
+            let body = ReplyQuote.compose(name: try string(item, "sender"), seq: seq, original: try string(item, "original"), reply: reply)
+            XCTAssertEqual(body, try string(item, "expected"), "compose: \(name)")
+            let back = ReplyQuote.parse(body)
+            XCTAssertEqual(back?.seq, seq.flatMap { $0 > 0 ? $0 : nil }, "compose → parse seq: \(name)")
+            XCTAssertEqual(back?.text, reply, "compose → parse text: \(name)")
+        }
+    }
+
     func testComposeThenParseRoundTrips() {
         let body = ReplyQuote.compose(name: "엄마", original: "내일 몇 시에 와?", reply: "7시쯤!\n늦으면 연락할게")
         XCTAssertEqual(body, "> 엄마: 내일 몇 시에 와?\n\n7시쯤!\n늦으면 연락할게")

@@ -1,12 +1,64 @@
 // 말풍선 답장 형식(#880) — iOS FamilyMLSCoreTests `ReplyQuoteTests` 이식. 형식이 같아야 iOS·웹·봇과 서로 읽힌다.
+// 공유 벡터 `archive/native-mls/tests/fixtures/reply-quote-vectors.json`(#1047 B-6)을 iOS·봇·웹과 함께 돌린다.
 package com.seoyoon_family.hande.core
 
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 class ReplyQuoteTest {
+    private val vectors: Map<*, *> by lazy {
+        var dir: File? = File(".").absoluteFile
+        while (dir != null) {
+            val f = File(dir, "archive/native-mls/tests/fixtures/reply-quote-vectors.json")
+            if (f.isFile) return@lazy MiniJson(f.readText(Charsets.UTF_8)).parse() as Map<*, *>
+            dir = dir.parentFile
+        }
+        fail("reply-quote-vectors.json not found above ${File(".").absolutePath}")
+    }
+
+    private fun cases(key: String, atLeast: Int): List<Map<*, *>> {
+        val all = (vectors[key] as List<*>).map { it as Map<*, *> }
+        assertTrue(all.size >= atLeast, "$key vectors loaded")
+        return all
+    }
+
+    @Test
+    fun sharedParseVectors() {
+        for (c in cases("parse", 49)) {
+            val want = (c["expected"] as Map<*, *>?)?.let {
+                ReplyQuote.Parsed(
+                    quote = it["quote"] as String, text = it["text"] as String, name = it["name"] as String?, seq = it["seq"] as Long?,
+                    snippet = it["snippet"] as String,
+                )
+            }
+            assertEquals(want, ReplyQuote.parse(c["body"] as String), "parse: ${c["name"]}")
+        }
+    }
+
+    @Test
+    fun sharedSnippetVectors() {
+        assertEquals((vectors["snippet_limit"] as Long).toInt(), ReplyQuote.SNIPPET_LIMIT)
+        for (c in cases("snippet", 18)) assertEquals(c["expected"] as String, ReplyQuote.snippet(c["body"] as String), "snippet: ${c["name"]}")
+    }
+
+    /** 만든 글이 벡터와 같고, 다시 읽으면 같은 번호와 같은 본문이 나온다(0 이하 = 번호 없음). */
+    @Test
+    fun sharedComposeVectors() {
+        for (c in cases("compose", 10)) {
+            val seq = c["seq"] as Long?
+            val reply = c["reply"] as String
+            val body = ReplyQuote.compose(name = c["sender"] as String, seq = seq, original = c["original"] as String, reply = reply)
+            assertEquals(c["expected"] as String, body, "compose: ${c["name"]}")
+            val back = ReplyQuote.parse(body)
+            assertEquals(seq?.takeIf { it > 0 }, back?.seq, "compose → parse seq: ${c["name"]}")
+            assertEquals(reply, back?.text, "compose → parse text: ${c["name"]}")
+        }
+    }
+
     @Test
     fun composeThenParseRoundTrips() {
         val body = ReplyQuote.compose(name = "엄마", original = "내일 몇 시에 와?", reply = "7시쯤!\n늦으면 연락할게")

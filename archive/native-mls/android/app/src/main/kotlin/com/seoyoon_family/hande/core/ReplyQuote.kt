@@ -20,6 +20,12 @@ object ReplyQuote {
     /** 인용 한 줄에 넣는 원문 요약 최대 글자 수(사람이 보는 글자 — 한글·이모지도 한 글자, iOS Character 와 같게). */
     const val SNIPPET_LIMIT = 200
 
+    /**
+     * 줄바꿈으로 보는 글자 일곱: LF · CR · VT · FF · NEL · LS · PS — iOS `Character.isNewline` · 봇 `is_newline` · 웹 `LINE_BREAKS` 와 같다(공유 벡터 `reply-quote-vectors.json`).
+     * 머리는 한 줄이어야 해서, 이 가운데 하나라도 머리에 남으면 받는 쪽이 답장으로 읽지 못한다.
+     */
+    internal val LINE_BREAKS = charArrayOf('\n', '\r', '\u000B', '\u000C', '\u0085', '\u2028', '\u2029')
+
     data class Parsed(
         /** 인용 머리(「엄마 #1234: 내일 몇 시에 와?」 — `> ` 뺀 것). */
         val quote: String,
@@ -36,7 +42,7 @@ object ReplyQuote {
     /** 인용 한 줄에 넣을 원문 요약: 원문이 답장이면 그 인용을 뺀 본문, 줄 앞 `>`·줄바꿈은 걷어 한 줄로, 길면 자르고 「…」. */
     fun snippet(body: String): String {
         val base = parse(body)?.text ?: body
-        val flat = base.split('\n', '\r')
+        val flat = base.split(*LINE_BREAKS)
             .map { line ->
                 var s = line.trimSpaces()
                 while (s.startsWith(">")) s = s.substring(1).trimSpaces()
@@ -67,10 +73,10 @@ object ReplyQuote {
         val gap = body.indexOf("\n\n")
         if (gap < 0) return null
         val head = body.substring(2, gap)
-        if (head.any { it == '\n' || it == '\r' }) return null
+        if (head.indexOfAny(LINE_BREAKS) >= 0) return null
         val quote = head.trimSpaces()
         val text = body.substring(gap + 2)
-        if (quote.isEmpty() || text.isBlank()) return null
+        if (quote.isEmpty() || text.all { isSpace(it) || it in LINE_BREAKS }) return null
         val (name, seq, snippet) = splitHead(quote)
         return Parsed(quote = quote, text = text, name = name, seq = seq, snippet = snippet)
     }
@@ -120,5 +126,7 @@ object ReplyQuote {
     }
 
     /** iOS `.whitespaces`(줄바꿈 제외) 와 같은 범위로 앞뒤를 깎는다. */
-    private fun String.trimSpaces(): String = trim { it == '\t' || Character.isSpaceChar(it) }
+    private fun String.trimSpaces(): String = trim { isSpace(it) }
+
+    private fun isSpace(c: Char) = c == '\t' || Character.isSpaceChar(c)
 }

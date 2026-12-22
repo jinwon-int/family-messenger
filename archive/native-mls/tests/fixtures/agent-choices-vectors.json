@@ -6810,6 +6810,27 @@
     "seq": null,
     "body": "1"
    }
+  },
+  {
+   "text": "> 에이전트 #5: 첫 줄\u2028둘째 줄\n\n1",
+   "expected": {
+    "seq": null,
+    "body": "1"
+   }
+  },
+  {
+   "text": "> 에이전트 #5: 첫 줄\u0085둘째 줄\n\n1",
+   "expected": {
+    "seq": null,
+    "body": "1"
+   }
+  },
+  {
+   "text": "> \u3000에이전트 #5: 요약\u00a0\n\n1",
+   "expected": {
+    "seq": 5,
+    "body": "1"
+   }
   }
  ],
  "quoteCompose": [
@@ -6963,6 +6984,39 @@
    },
    "body": "답변 안 함",
    "expected": "> [직접 답변] 정부24 신청내역의 처리 상태를 알려 주세요.\n답변 안 함"
+  },
+  {
+   "name": "ask with every line-break character",
+   "sender": "에이전트",
+   "seq": 4822,
+   "question": {
+    "kind": "ask",
+    "ask": "\u2028하나\n둘\r셋\u000b넷\u000c다섯\u0085여섯\u2028 \u2029일곱\u2029"
+   },
+   "body": "답",
+   "expected": "> 에이전트 #4822: [직접 답변] 하나 둘 셋 넷 다섯 여섯 일곱\n\n답"
+  },
+  {
+   "name": "sender name with U+2028",
+   "sender": "에이\u2028전트",
+   "seq": 4822,
+   "question": {
+    "kind": "ask",
+    "ask": "주소?"
+   },
+   "body": "답",
+   "expected": "> #4822: [직접 답변] 주소?\n\n답"
+  },
+  {
+   "name": "sender name with U+0085",
+   "sender": "에이\u0085전트",
+   "seq": 4822,
+   "question": {
+    "kind": "ask",
+    "ask": "주소?"
+   },
+   "body": "답",
+   "expected": "> #4822: [직접 답변] 주소?\n\n답"
   }
  ],
  "supersede": [
