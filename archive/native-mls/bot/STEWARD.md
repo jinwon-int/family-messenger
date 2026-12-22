@@ -10,7 +10,7 @@
 |---|---|
 | `--identity-file <path>` | `Device::export_identity` 봉투(서명키만, 그룹 없음). 0600. 한 번 만들면 바꾸지 않는다. |
 | `<dir>/<room>.state` | 방별 `StateEnvelope`(기존 `--state-file` 과 같은 형식: 커서·epoch·joined·그룹 상태). |
-| `<dir>/<room>.mode` | `agent`·`silent`·`alert`(#423)·`archive`(#1094, [ARCHIVE.md](ARCHIVE.md)). 없으면 `silent`. `agent` 는 기본 **한 방만**; `--room-frames` 로 띄우면 여러 방(아래). `archive` 는 `--archive-dir`·`--archive-recipient-file` 로 띄운 steward 에서만 — 이 둘이 있으면 `join` 한 방의 기본 모드가 `archive` 다. |
+| `<dir>/<room>.mode` | `agent`·`silent`·`alert`(#423)·`feed`(#1171)·`archive`(#1094, [ARCHIVE.md](ARCHIVE.md)). 없으면 `silent`. `agent` 는 기본 **한 방만**; `--room-frames` 로 띄우면 여러 방(아래). `archive` 는 `--archive-dir`·`--archive-recipient-file` 로 띄운 steward 에서만 — 이 둘이 있으면 `join` 한 방의 기본 모드가 `archive` 다. |
 | `<dir>/<room>.wake` | #940 그룹방 호출어(한 줄에 하나, `#` 주석). 있으면 그 `agent` 방은 **오너가 이름을 부른 메시지만** turn(아래 「그룹방」). 없으면 개인방 규칙. 메시지마다 다시 읽음. |
 | `<dir>/<room>.moderator` | #989 그 방의 사회자 actor(한 줄, `#` 주석). 있으면 사회자 봇의 라운드 머리 붙은 호명이 이 에이전트의 의견 전용 turn이 된다(아래 「팀 토론방」). 메시지마다 다시 읽음. |
 | `<dir>/<room>.roster` | #989 **사회자 노드에만**: `actor 호출어…` 한 줄에 한 에이전트. 사회자 답이 누구를 불렀는지 세는 데 쓴다. |
@@ -42,13 +42,13 @@
 ```
 native-mls-bot extract-identity <room> <device> --state-file <기존 state> --identity-file <새 identity>
 native-mls-bot <base-url> steward <device> --identity-file <path> --rooms-dir <dir> [--responder-unix …] [--access-jwt-file …]
-native-mls-bot room create  <room> [agent|silent|alert|archive] --rooms-dir <dir>   # 로컬 그룹 생성(릴레이 방은 첫 초대 commit 이 만든다)
+native-mls-bot room create  <room> [agent|silent|alert|feed|archive] --rooms-dir <dir>   # 로컬 그룹 생성(릴레이 방은 첫 초대 commit 이 만든다)
 native-mls-bot room join    <room>                  --rooms-dir <dir>   # key package 게시 → 멤버가 초대하면 Welcome 으로 참여
 native-mls-bot room invite  <room> <device>         --rooms-dir <dir>   # 상대의 key package 소비(방 → 없으면 로비, #380 P5) → Add commit → echo 뒤 Welcome
 native-mls-bot room remove  <room> <device>         --rooms-dir <dir>   # Remove commit(bare)
 native-mls-bot room close   <room>                  --rooms-dir <dir>   # 릴레이 방 닫기(410 room_closed) + 이 봇에서 방 잊기(#389)
 native-mls-bot room members <room>                  --rooms-dir <dir>
-native-mls-bot room mode    <room> agent|silent|alert|archive --rooms-dir <dir>
+native-mls-bot room mode    <room> agent|silent|alert|feed|archive --rooms-dir <dir>
 native-mls-bot room status  <room>                  --rooms-dir <dir>   # room 인자는 형식상 필요(아무 식별자)
 ```
 
@@ -63,13 +63,13 @@ native-mls-bot room status  <room>                  --rooms-dir <dir>   # room �
 
 | tool | 명령 |
 |---|---|
-| `room_create{room, mode?}` | `room create <room> [agent\|silent\|alert]`(기본 silent) |
+| `room_create{room, mode?}` | `room create <room> [agent\|silent\|alert\|feed]`(기본 silent) |
 | `room_join{room}` | `room join <room>` |
 | `room_invite{room, device}` | `room invite <room> <device>`(방 key package → 없으면 로비, #380 P5) |
 | `room_remove{room, device}` | `room remove <room> <device>` |
 | `room_close{room}` | `room close <room>`(#389) |
 | `room_members{room}` | `room members <room>` |
-| `room_mode{room, mode}` | `room mode <room> agent\|silent\|alert` |
+| `room_mode{room, mode}` | `room mode <room> agent\|silent\|alert\|feed` |
 | `room_status{}` | `room status`(room 자리는 `-`) |
 
 결과 JSON 은 `out/<id>.json` 과 같은 모양(`ok` 포함). `steward` 모드가 아니면 `steward_only`, 오너가
@@ -125,11 +125,12 @@ native-mls-bot room status  <room>                  --rooms-dir <dir>   # room �
 |---|---|---|
 | `turn` 프레임 | `room` 없음, `turn_id = t-<seq>` | `"room": "<방>"`, `turn_id = t-<방>-<seq>`(릴레이 seq 는 방마다 따로라 충돌 방지) |
 | 답·진행·승인·uncertain | 유일한 agent 방 | **요청이 온 방**(그 방이 아직 `agent` 일 때만 — 도중에 silent 로 바꾸면 말하지 않음) |
-| `notice` 프레임 | agent 방 이름일 때만 | 그 방이 `agent` 또는 `alert` 면 게시, 아니면 버림(`agent_outbound_dropped`) |
+| `notice` 프레임 | agent 방 이름일 때만 | 그 방이 `agent`·`alert`·`feed` 면 게시, 아니면 버림(`agent_outbound_dropped`) |
 | 재시작 시 미확인 턴 | agent 방 | 그 턴의 방(inbox 에 `room` 기록; #423 이전 inbox 는 첫 agent 방) |
 
 - 동시 turn 은 프로세스 전체 1개, 큐(`queue_max`) 하나를 방들이 공유한다(Matrix 브리지와 같음).
 - `alert` 모드 = 플릿 알림방: `notice` 만 게시하고, 그 방 메시지는 turn 이 되지 않는다(복호화·커서만 진행). 봇끼리의 말 규칙은 #425.
+- `feed` 모드(#1171) = 글만 올리는 방(뉴스 묶음 등): `notice` 를 쓴 그대로 게시한다 — `alert` 와 달리 `[alert:<actor>]` 머리를 붙이지 않는다(첫 줄 `## …` 이 제목이 된다). 읽는 봇이 없는 방에만 쓴다: 방 메시지도 다른 봇의 글도 turn 이 되지 않는다. 워커가 써 넣은 `[alert:…]` 머리는 지운다. 이 모드를 모르는 옛 바이너리는 `silent` 로 읽어 글을 버리므로 **바이너리를 먼저** 바꾼다.
 - 응답기(ccc-node hande 브리지)는 `room` 이 자기 설정 방 목록에 있어야 받는다(없으면 `rejected: room-not-allowed`) — 방을 agent 로
   바꾸기 전에 브리지 방 목록에 먼저 넣는다. 세션은 `(actor, room)` 별로 갈린다.
 - `status` 이벤트는 내용이 바뀌면 1초 안에, 그대로면 20초마다 한 번 찍힌다(전에는 매초 — 봇 하나가 하루 약 8만 6천 줄). 지금 상태는 `journalctl … | grep '"event":"status"' | tail -1`, 정체 감시는 `health.json`(30초)으로 본다.

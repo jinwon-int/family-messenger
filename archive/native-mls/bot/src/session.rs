@@ -113,6 +113,10 @@ pub enum Mode {
     /// posted here, room messages never become turns (decrypted and logged
     /// like `Silent`; bot-to-bot rules are #425's).
     Alert,
+    /// #1171: a one-way feed room (news digests) — `notice` frames are posted as
+    /// written, without the `[alert:<actor>]` header: no peer bot reads the
+    /// room. Room messages never become turns, a peer bot's post included.
+    Feed,
     /// #1094: keep every message (bots' included) in the archive before the
     /// room's state is flushed, answer nothing (`archive.rs`).
     Archive,
@@ -120,10 +124,10 @@ pub enum Mode {
 
 impl Mode {
     pub fn parse(s: &str) -> Option<Mode> {
-        match s.trim() { "agent" => Some(Mode::Agent), "silent" => Some(Mode::Silent), "alert" => Some(Mode::Alert), "archive" => Some(Mode::Archive), _ => None }
+        match s.trim() { "agent" => Some(Mode::Agent), "silent" => Some(Mode::Silent), "alert" => Some(Mode::Alert), "feed" => Some(Mode::Feed), "archive" => Some(Mode::Archive), _ => None }
     }
     fn name(self) -> &'static str {
-        match self { Mode::Echo => "echo", Mode::Agent => "agent", Mode::Silent => "silent", Mode::Watch => "watch", Mode::Alert => "alert", Mode::Archive => "archive" }
+        match self { Mode::Echo => "echo", Mode::Agent => "agent", Mode::Silent => "silent", Mode::Watch => "watch", Mode::Alert => "alert", Mode::Feed => "feed", Mode::Archive => "archive" }
     }
 }
 
@@ -923,10 +927,8 @@ fn run_rounds(
                                 }
                             }
                         }
-                        // #425: every notice in the alert room carries this
-                        // node's own header (and the hop depth).
-                        if let (Outbound::Notice { depth, .. }, Mode::Alert) = (&item, main.mode) {
-                            text = responder::alert_text(responder::actor_of(ctx.own), *depth, &text);
+                        if let Outbound::Notice { depth, .. } = &item {
+                            text = notice_text(main.mode, responder::actor_of(ctx.own), *depth, text);
                         }
                         emit(&serde_json::json!({
                             "event": "agent_outbound", "room": main.room, "kind": agent_kind(&item), "bytes": text.len(),
@@ -1028,7 +1030,7 @@ fn worker_gone_event(rooms: &mut [RoomState], multi: bool, item_room: &str, item
 /// Single-room wire (`multi` off): always the one agent room — exactly the
 /// #354/#474 behaviour (a notice for another room is then dropped by the
 /// caller). With room frames: a notice goes to its own room when that room
-/// is in `agent` or `alert` mode; a turn's item goes to the turn's room while
+/// is in `agent`, `alert` or `feed` mode; a turn's item goes to the turn's room while
 /// it is still in `agent` mode (switched to silent mid-turn = unsaid); an item
 /// with no room (`WorkerGone`, inbox from before #423) to the first agent room.
 fn target_room<'r>(rooms: &'r mut [RoomState], multi: bool, item_room: &str, item: &Outbound) -> Option<&'r mut RoomState> {
@@ -1036,7 +1038,22 @@ fn target_room<'r>(rooms: &'r mut [RoomState], multi: bool, item_room: &str, ite
         return rooms.iter_mut().find(|r| r.mode == Mode::Agent);
     }
     let notice = matches!(item, Outbound::Notice { .. });
-    rooms.iter_mut().find(|r| r.room == item_room && (r.mode == Mode::Agent || (notice && r.mode == Mode::Alert)))
+    rooms.iter_mut().find(|r| r.room == item_room && (r.mode == Mode::Agent || (notice && matches!(r.mode, Mode::Alert | Mode::Feed))))
+}
+
+/// What a `notice` looks like in its room. #425: in the alert room every one
+/// carries this node's own header (and the hop depth). #1171: in a feed room it
+/// is posted as written — minus a header the worker wrote itself, so a node
+/// cannot speak for another there either.
+fn notice_text(mode: Mode, actor: &str, depth: u8, text: String) -> String {
+    match mode {
+        Mode::Alert => responder::alert_text(actor, depth, &text),
+        Mode::Feed => match responder::parse_alert_header(&text) {
+            Some((_, _, rest)) => rest.trim_start().to_string(),
+            None => text,
+        },
+        _ => text,
+    }
 }
 
 /// Room text for one worker item (Korean, plain — the family reads this).
@@ -1404,7 +1421,7 @@ fn echo(ctx: &Ctx, state: &mut RoomState, ev: &StoredRow, sender: &[u8], plainte
                 Ok(())
             }
         },
-        Mode::Silent | Mode::Watch | Mode::Alert | Mode::Archive => Ok(()),
+        Mode::Silent | Mode::Watch | Mode::Alert | Mode::Feed | Mode::Archive => Ok(()),
         Mode::Echo => match publish_echo(ctx, state, plaintext, 0, None) {
             Ok(_) => Ok(()),
             Err(err) => Err(report_dropped(state, plaintext, err)),
@@ -5092,6 +5109,25 @@ for line in sys.stdin:
         assert_eq!(pick(&mut rooms, true, "dungae", &status("dungae")).as_deref(), Some("dungae"));
         assert_eq!(pick(&mut rooms, true, "fleet", &status("fleet")), None, "no wait line in the alert room");
         assert_eq!(pick(&mut rooms, true, "family", &status("family")), None);
+        // #1171: a feed room takes notices only.
+        rooms.push(room_in("news", Mode::Feed));
+        assert_eq!(pick(&mut rooms, true, "news", &notice("news")).as_deref(), Some("news"));
+        assert_eq!(pick(&mut rooms, true, "news", &reply), None);
+        assert_eq!(pick(&mut rooms, true, "news", &status("news")), None);
+    }
+
+    /// #1171: a feed post starts with its own first line (so `## …` is a
+    /// heading), the alert room keeps its header, and neither lets a worker
+    /// write another node's header.
+    #[test]
+    fn notice_text_heads_alerts_only() {
+        let text = |mode, t: &str| notice_text(mode, "soonwook", 1, t.to_string());
+        assert_eq!(text(Mode::Feed, "## News 12/22\n\n1. a"), "## News 12/22\n\n1. a");
+        assert_eq!(text(Mode::Feed, "[alert:dungae] ## News"), "## News");
+        assert_eq!(text(Mode::Feed, "[alerts] today"), "[alerts] today");
+        assert_eq!(text(Mode::Alert, "disk 91%"), "[alert:soonwook] disk 91%");
+        assert_eq!(text(Mode::Alert, "[alert:dungae] spoof"), "[alert:soonwook] spoof");
+        assert_eq!(text(Mode::Agent, "[alert:dungae] quoted"), "[alert:dungae] quoted");
     }
 
     /// #783: a dead worker ends the session even on an alert-only bot (the
@@ -5257,6 +5293,8 @@ for line in sys.stdin:
     fn alert_mode_parses_and_names() {
         assert_eq!(Mode::parse("alert"), Some(Mode::Alert));
         assert_eq!(Mode::Alert.name(), "alert");
+        assert_eq!(Mode::parse("feed\n"), Some(Mode::Feed));
+        assert_eq!(Mode::Feed.name(), "feed");
         assert_eq!(Mode::parse(" agent\n"), Some(Mode::Agent));
         assert_eq!(Mode::parse("loud"), None);
     }

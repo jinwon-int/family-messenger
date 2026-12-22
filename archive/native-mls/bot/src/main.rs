@@ -296,7 +296,7 @@ fn main() -> ExitCode {
             eprintln!("       native-mls-bot <base-url> steward <device> --identity-file <path> --rooms-dir <dir>   (#372 P2)");
             eprintln!("       native-mls-bot extract-identity <room> <device> --state-file <path> --identity-file <path>");
             eprintln!("       native-mls-bot identity-public-key [<device>] --identity-file <path>   (#492: 64 hex, = steward_ready public_key)");
-            eprintln!("       native-mls-bot room <create|join|invite|remove|close|members|mode|status> <room> [<device>|agent|silent|alert|archive] --rooms-dir <dir>");
+            eprintln!("       native-mls-bot room <create|join|invite|remove|close|members|mode|status> <room> [<device>|agent|silent|alert|feed|archive] --rooms-dir <dir>");
             eprintln!("       native-mls-bot archive-keygen <secret-out>                       (#1094: owner side; prints the recipient line)");
             eprintln!("       native-mls-bot archive-open <secret-file> <chat-file>...          (#1094: owner side; records as JSON lines)");
             eprintln!("       native-mls-bot <base-url> publish <room> <device>");
