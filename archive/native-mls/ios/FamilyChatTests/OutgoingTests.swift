@@ -413,6 +413,18 @@ final class OutgoingTests: XCTestCase {
         XCTAssertNil(model.agentReply(room: "family-acc", after: 104), "nothing after the last agent message")
     }
 
+    /// #1142: 부르는 쪽이 받지 않는 글(중간 안내)은 답이 아니다 — 시간이 다 되도록 그런 글만 있으면 nil.
+    func testAwaitAgentReplyPassesOverTextsTheCallerDoesNotAccept() async throws {
+        let (model, store, _) = await askModel()
+        let voice: (String) -> Bool = { $0.hasPrefix("[음성]") }
+        try store.insert(record(10, from: "bot-gongmyoung", "먼저 찾아보겠습니다."))
+        let early = await model.awaitAgentReply(room: "family-acc", after: 9, timeout: 0.2, accept: voice)
+        XCTAssertNil(early, "progress text only")
+        try store.insert(record(11, from: "bot-gongmyoung", "[음성] 정상이에요."))
+        let reply = await model.awaitAgentReply(room: "family-acc", after: 9, timeout: 5, accept: voice)
+        XCTAssertEqual(reply, "[음성] 정상이에요.")
+    }
+
     func testAwaitAgentReplyReturnsAnAnswerAlreadyStored() async throws {
         let (model, store, _) = await askModel()
         try store.insert(record(10, from: "bot-gongmyoung", "답"))
