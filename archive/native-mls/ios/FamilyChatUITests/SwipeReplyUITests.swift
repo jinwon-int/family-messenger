@@ -62,10 +62,10 @@ final class SwipeReplyUITests: XCTestCase {
     /// 옆으로 미는 끌기가 끝나는 자리와 화면 왼쪽 끝 사이의 여백(pt).
     private static let edge: CGFloat = 16
 
-    /// `prefix` 로 시작하는 글자의 줄에서 (dx, dy) 만큼 민다. 반환: 열린 답장(`replied:<seq>` / `replied:none`)과 밀기 전후 글자의 세로 이동.
+    /// `prefix` 로 시작하는 글자의 줄에서 (dx, dy) 만큼 민다. 반환: 열린 답장(`replied:<seq>` / `replied:none`), 밀기 전후 글자의 세로 이동, 판정 기록.
     /// nil 은 끝내 밀지 못한 것 — 이미 실패로 적었으니 부르는 쪽은 다음 밀기로 넘어가면 된다.
     private func swipe(_ app: XCUIApplication, _ prefix: String, dx: CGFloat = -140, dy: CGFloat = 0,
-                       at x: CGFloat = 0.6, label: String) -> (replied: String, moved: CGFloat)? {
+                       at x: CGFloat = 0.6, label: String) -> (replied: String, moved: CGFloat, trace: String)? {
         for send in 1...Self.sends {
             app.buttons["harness-clear"].tap()
             let el = text(app, prefix)
@@ -96,7 +96,7 @@ final class SwipeReplyUITests: XCTestCase {
             let input = "sent=(\(Int(sent.dx)),\(Int(sent.dy))) \(came ? "came" : "LOST") send=\(send)"
             let line = trace.replacingOccurrences(of: "\n", with: " | ")
             print("[swipe] \(label) '\(prefix)' \(replied) moved=\(Int(moved)) start=\(startFrame) end=\(endFrame) \(input) trace: \(line)")
-            if came { return (replied, moved) }
+            if came { return (replied, moved, trace) }
         }
         XCTFail("\(label): the drag never reached the app in \(Self.sends) sends — see the [swipe] lines (LOST / NOT-HITTABLE)")
         return nil
@@ -127,6 +127,20 @@ final class SwipeReplyUITests: XCTestCase {
             }
         }
         XCTAssertEqual(failed, [], "diagonal swipe-to-reply failed: \(failed)")
+    }
+
+    /// #810: 팬이 늦게 시작해도 손가락이 민 거리를 모두 센다. iOS 가 다른 인식기를 기다리느라 팬을 늦게 시작하면 UIKit 은 그때까지의 이동을 0 으로
+    /// 되돌린다 — 종전엔 그만큼이 빠져 넉넉히 밀어도 답장이 열리지 않았다. 재현 화면이 100pt 까지 붙잡아 그 상황을 만든다.
+    func testLateStartStillCountsWholeSwipe() {
+        let app = launch(["-swipeReplyRows", "8", "-swipeReplyLateStart"])
+        for n in [8, 5] {
+            guard let r = swipe(app, "메시지 \(n) ", at: 0.85, label: "late-\(n)") else { continue }
+            let began = "pan state=1 t=("
+            let line = r.trace.split(separator: "\n").first { $0.hasPrefix(began) } ?? ""
+            let atStart = Int(line.dropFirst(began.count).prefix { $0 != "," }) ?? 0
+            XCTAssertLessThanOrEqual(atStart, -80, "late-\(n): the pan was not held back, so this run proves nothing: \(r.trace)")
+            XCTAssertEqual(r.replied, "replied:\(n)", "late-\(n): a 140pt swipe must reply even when the pan starts late")
+        }
     }
 
     /// 회귀(#732): 말풍선 위에서 시작한 세로 끌기는 여전히 타임라인을 스크롤하고 답장을 열지 않는다.
