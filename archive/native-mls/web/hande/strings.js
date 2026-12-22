@@ -446,6 +446,8 @@ export const strings = {
   copy: '복사',
   confirm: '확인',
   cancel: '취소',
+  // 확인 시트의 경고 글에서 이 말만 굵게 그린다.
+  irreversible: '되돌릴 수 없습니다.',
   retry: '다시 시도',
 
   actor: {
@@ -693,7 +695,8 @@ export const strings = {
     title: '참여 요청',
     field: '대화방 영문 이름',
     hint: '운영자가 알려 준 영문을 그대로 적으세요. 가족 대화방은 보통 family입니다.',
-    // 요청하면 무엇이 가나요.
+    // 접힌 줄의 제목과 속.
+    moreTitle: '요청하면 무엇이 가나요',
     more: '이 기기를 알아볼 공개 정보만 갑니다. 메시지나 비밀키는 보내지 않습니다. 운영자가 다른 기기에서 초대하면 대화가 시작됩니다.',
     button: '참여 요청',
     busy: '요청하는 중…',
@@ -744,7 +747,11 @@ export const strings = {
     copyRegistration: '등록 정보 복사',
     openApprove: '새 기기 승인',
     openDevices: '내 기기',
+    // 줄 끝의 단추: 무엇을 여는지는 줄 제목이 말하고, 화면을 읽어 주는 기능에는 둘을 이어 들려준다.
+    open: '열기',
+    openLabel: (title) => `${title} 열기`,
     wipe: '이 기기 지우기',
+    wipeButton: '지우기',
     wipeHint: '이 기기의 암호화 상태(서명키)·대화 기록·기기 이름을 모두 지우고 새 기기가 됩니다.',
     // 화면 테마(theme.js, 디자인 1차): 밤이 기본·고정, 낮불은 e-ink·밝은 곳용, 「시스템 따라가기」만 OS 라이트 모드를 본다.
     theme: '화면',
@@ -765,6 +772,7 @@ export const strings = {
     grant: '승인 담당으로 지정',
     release: '승인 담당 해제',
     busy: '서명하는 중…',
+    showFingerprint: '지문 보기',
     lastRegistrar: '하나뿐인 승인 담당이라 해제할 수 없습니다. 다른 기기를 먼저 지정하세요.',
     cannotSign: '이 기기에서는 승인 담당을 바꿀 수 없습니다. 승인 담당이 아니거나 폐기된 기기입니다.',
     done: (device, grant) => `${device} 기기를 승인 담당${grant ? '으로 지정했습니다' : '에서 해제했습니다'}.`,
@@ -797,7 +805,7 @@ export const strings = {
     siblingGaveUp: (device, rooms) => `${device} 기기를 ${rooms} 대화방에 초대하지 못했습니다(하루 동안 그 기기의 초대용 키가 없음). 그 기기에서 앱을 연 뒤 「초대」로 직접 초대하세요.`,
     siblingFailed: (device, room, reason) => `${device} 기기를 「${room}」 대화방에 초대하지 못했습니다: ${reason}`,
     siblingRescanned: (devices, rooms) => `내 다른 기기 ${devices}대를 대화방 ${rooms}개에 다시 넣었습니다.`,
-    noteDismiss: '확인',
+    noteDismiss: '이 알림 지우기',
   },
 
   // 로컬 전용 방 「이 기기에서 지우기」(2026-10-28 오너 요청): 릴레이에 없는 방(참여 요청만·방금 만든 방)만 — 다른 기기 무관.
@@ -862,10 +870,10 @@ export const strings = {
   menu: {
     title: '메뉴',
     open: '설정',
-    join: '🔑 참여 요청',
-    create: '🔥 새 대화방',
-    settings: '⚙ 설정',
-    sync: '🔄 지금 동기화',
+    join: '참여 요청',
+    create: '새 대화방',
+    settings: '설정',
+    sync: '지금 동기화',
   },
   // 로비 초대(#380 P5-3, iOS와 동일): 운영자/봇이 로비 키로 보낸 새 대화방 Welcome.
   lobby: {
@@ -1013,6 +1021,7 @@ export const strings = {
   settings2: {
     server: '서버',
     screen: '화면',
+    device: '기기',
     thisDevice: '이 기기',
     deviceManage: '기기 관리',
     account: '계정',
@@ -1028,15 +1037,15 @@ export const strings = {
     themeSunHint: '밝은 곳의 일반 화면. 부드러운 종이 색에 불 색은 밤과 같아요.',
     themeOfficeHint: '흰 바탕 · 파란 머리줄 · 회색 목록의 차분한 사무용 화면이에요.',
     themeAutoHint: '시스템이 라이트 모드면 볕, 아니면 밤으로 바뀝니다.',
-    // 테마 고르기 카드(테마 리디자인 3단계) — 카드 한 줄 설명 · 표지 · 아래 안내.
+    // 테마 고르기: 고른 테마의 한 줄 설명 · 표지 · 아래 안내.
     themeNightDesc: '기본. 오래 읽어도 편한 어두운 화면',
     themeDayDesc: 'e-ink·강한 햇빛. 고대비, 움직임 없음',
-    themeSunDesc: '밝은 곳의 일반 화면. 부드러운 종이 색',
+    themeSunDesc: '밝은 곳의 일반 화면. 옅은 하늘색 바탕',
     themeOfficeDesc: '사무실 PC. 평평한 업무 화면',
     themeAutoDesc: 'OS가 라이트면 볕, 아니면 밤',
     themeOfficeBadge: '웹 전용',
     themeCurrent: '사용 중',
-    themeCardsHint: '고르면 바로 바뀌고 이 브라우저에만 저장됩니다. 방향키로 옮기고 Space로 고릅니다.',
+    themeCardsHint: '고르면 바로 바뀌고 이 브라우저에만 저장됩니다.',
     rescanTitle: '빠진 방 다시 찾기',
     rescanLabel: '내 다른 기기가 빠진 대화방에 자동으로 다시 초대',
     rescanHint: '앱을 열 때, 최소 6시간 간격으로 확인합니다. 일부러 내보낸 방은 건너뜁니다.',
@@ -1053,9 +1062,9 @@ export const strings = {
     nicknameEdit: '이름 바꾸기',
     nicknameHint: '가족 모두에게 이 이름으로 보입니다.',
     nicknameUnsupported: '이 서버는 아직 이름 바꾸기를 지원하지 않습니다.',
-    // #1077 v1.1: 「내 에이전트」 칸 — 내가 주인인 에이전트(릴레이 owners)의 이름 바꾸기.
+    // #1077 v1.1: 내가 주인인 에이전트(릴레이 owners)는 내 이름 아래에 같은 줄로 선다.
     myBots: '내 에이전트',
-    myBotsHint: '내가 주인인 에이전트입니다. 가족 모두에게 이 이름으로 보입니다.',
+    myBotsHint: '나와 내 에이전트의 이름입니다. 가족 모두에게 이 이름으로 보입니다.',
   },
   // #1077 이름 바꾸기 시트. 규칙은 nicknames.js nicknameProblem(릴레이와 같은 규칙).
   nickname: {

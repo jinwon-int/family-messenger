@@ -4,7 +4,7 @@
 
 import {
   strings, ACTOR, ROOM, DEVICE, formatTime, dayLabel, dayKey, groupFingerprint, fingerprintRows, displayName, isServiceDevice, humanSize, relativeTime,
-  participantCount, participantOf, groupParticipants, deviceKind, deviceKinds, ownedDeviceLabel, subjectParticle,
+  participantCount, participantOf, groupParticipants, isAgentDevice, deviceKind, deviceKinds, ownedDeviceLabel, subjectParticle,
 } from './strings.js';
 import {contentType, downloadSpec, mediaBoxStyle, mediaDims, pendingMedia, dimsAgree, PDF_TYPE} from './attachment-view.js';
 import { pickTransferFile, transferHasFiles } from './composer-files.js';
@@ -139,22 +139,27 @@ function moreLine(line, detail, { className = '' } = {}) {
 }
 
 /**
- * 지문 1열(§A1): 행 42px · 번호 13 · 값 모노 19 · (승인 쪽) 표시 원 22px. 등록 화면과 승인 시트가 같은 번호로 같은 행을 보인다.
- * ticks 가 Set 이면 행이 버튼(눌러 표시, aria-pressed), 아니면 그냥 행. onToggle(index) 는 호출자가 다시 그린다.
+ * 지문 여덟 줄: 번호 · 값(고정폭), 승인 쪽은 표시 칸까지. 등록 화면과 승인 시트가 같은 번호로 같은 줄을 보인다.
+ * ticks 가 Set 이면 줄 전체가 단추다(눌러 표시, aria-pressed). 누르면 onToggle(index) 로 알리고 그 줄만 제자리에서 고친다 —
+ * 다시 그리면 포커스와 스크롤 자리를 잃는다.
  * @param {string[]} rows fingerprintRows() 결과
  */
 export function renderFingerprintRows(rows, { ticks = null, onToggle = null, label = strings.enroll.fingerprintLabel, ...attrs } = {}) {
   const interactive = ticks instanceof Set && typeof onToggle === 'function';
-  return el('ol', { class: `fp-list${interactive ? ' ticking' : ''}`, 'aria-label': label, ...attrs },
-    rows.map((value, index) => {
-      const ticked = interactive ? ticks.has(index) : null;
-      const number = el('span', { class: 'fp-n', 'aria-hidden': 'true' }, String(index + 1));
-      const text = el('span', { class: 'fp-v mono', 'aria-hidden': 'true' }, value);
-      if (!interactive) return el('li', { class: 'fp-row', 'aria-label': strings.onboarding.fingerprintRowLabel(index + 1, value) }, number, text);
-      return el('li', { class: `fp-row${ticked ? ' ticked' : ''}` },
-        el('button', { type: 'button', class: 'fp-tick-row', 'aria-pressed': ticked ? 'true' : 'false', 'aria-label': strings.onboarding.fingerprintRowLabel(index + 1, value, ticked), 'data-row': String(index), onclick: () => onToggle(index) },
-          number, text, el('span', { class: 'fp-tick', 'aria-hidden': 'true' }, ticked ? '✓' : '')));
-    }));
+  const rowLabel = strings.onboarding.fingerprintRowLabel;
+  const cells = (value, index) => [el('span', { class: 'fp-n', 'aria-hidden': 'true' }, String(index + 1)), el('span', { class: 'fp-v mono', 'aria-hidden': 'true' }, value)];
+  const row = (value, index) => el('li', { class: 'fp-row', 'aria-label': rowLabel(index + 1, value) }, cells(value, index));
+  const tickRow = (value, index) => {
+    const button = el('button', { type: 'button', class: 'fp-tick-row', 'data-row': String(index), onclick: () => { onToggle(index); sync(); } },
+      cells(value, index), el('span', { class: 'fp-tick', 'aria-hidden': 'true' }));
+    const sync = () => {
+      button.setAttribute('aria-pressed', String(ticks.has(index)));
+      button.setAttribute('aria-label', rowLabel(index + 1, value, ticks.has(index)));
+    };
+    sync();
+    return el('li', { class: 'fp-row' }, button);
+  };
+  return el('ol', { class: `fp-list${interactive ? ' ticking' : ''}`, 'aria-label': label, ...attrs }, rows.map(interactive ? tickRow : row));
 }
 
 const TOAST_BRIEF_MS = 2000;
@@ -165,12 +170,6 @@ function sheetToast(dialog, text) {
   dialog.append(toast);
   setTimeout(() => toast.remove(), TOAST_BRIEF_MS);
 }
-
-/** 「복사」 글자 버튼 + 시트 토스트. */
-const copyLink = (dialog, copy, label = strings.settings2.copy) => el('button', { type: 'button', class: 'more', onclick: async () => {
-  const ok = await copy();
-  sheetToast(dialog, ok === false ? strings.app.copyFailed : strings.settings2.copied);
-} }, label);
 
 // ---- 시작·이름·치명 오류·등록 화면 ----
 
@@ -374,6 +373,9 @@ function roomStatusCell(status, room) {
   }
 }
 
+/** 둘레 표지의 종류: 에이전트와 둘이 쓰는 방 · 알림 전용 방 · 그 밖(사람들이 있는 방). */
+const ringKind = (room) => (room.kind === 'agent' || room.kind === 'service' ? room.kind : 'person');
+
 /**
  * 방 앞의 둘레 표지(icons.js ringMark): 누가 있는 방인가. 볼 것이 있으면(답변 필요 · 새 글) 가운데 불이 켜진다.
  * 불만으로 알리지 않는다 — 켜질 때는 오른쪽에 「답변 필요」나 「새 글」 글자가 늘 같이 있다. 그래서 「작업 중」이 보이는 방의 새 글에는 켜지 않는다.
@@ -392,7 +394,7 @@ function roomRing(room, { kind, status, size }) {
  */
 function roomListItem(room, onSelect, active, order = null) {
   const out = room.state === 'halted' || room.state === 'closed';
-  const kind = room.kind === 'agent' || room.kind === 'service' ? room.kind : 'person';
+  const kind = ringKind(room);
   const unread = Boolean(room.unread) && !out;
   const muted = Boolean(room.muted) && !out;
   // 미리보기 자리: 답변 필요(#870) > status-v1 「⏳ Working/대기 중」 줄(#560, 오너 2026-10-30) > 원래 미리보기.
@@ -532,11 +534,13 @@ function candidateCard(candidate) {
     el('button', { type: 'button', class: 'primary', 'data-testid': 'candidate-approve', onclick: () => candidate.onApprove?.() }, strings.candidates.approve),
     el('button', { type: 'button', class: 'secondary', 'data-testid': 'candidate-ignore', onclick: () => candidate.onIgnore?.() }, strings.candidates.ignore));
 }
-/** 알림함의 짧은 알림 줄(형제 기기 초대 결과 등): 글 + 「확인」. note = {key, text, tone, onDismiss} */
+/** 알림함의 짧은 알림 한 줄(형제 기기 초대 결과 등): 상자 없이 글과 지우기(✕). 잘 안 된 일이면 느낌표가 앞에 선다. note = {key, text, tone, onDismiss} */
 function noteRow(note) {
-  return el('li', { class: `invite-item notice-card note-item tone-${note.tone || 'info'}`, 'data-testid': 'notify-note', 'data-key': note.key },
-    el('p', { class: 'body-line' }, note.text),
-    note.onDismiss ? el('div', { class: 'actions' }, el('button', { type: 'button', class: 'secondary', onclick: () => note.onDismiss() }, strings.candidates.noteDismiss)) : null);
+  const label = strings.candidates.noteDismiss;
+  return el('li', { class: 'note-row', 'data-testid': 'notify-note', 'data-key': note.key },
+    note.tone === 'danger' || note.tone === 'warn' ? lineIcon('alert', { size: 19 }) : null,
+    el('p', {}, note.text),
+    note.onDismiss ? el('button', { type: 'button', class: 'icon ghost tool', 'aria-label': label, title: label, onclick: () => note.onDismiss() }, lineIcon('close', { size: 18 })) : null);
 }
 
 const candidateFrame = (candidates) => candidates.map((c) => [c.deviceId, c.fingerprint, c.createdAt ?? null, c.expiresAt ?? null, Boolean(c.busy), c.message ?? null]);
@@ -1877,8 +1881,8 @@ function openRoomMenu(room) {
   if (!room) return;
   const c = strings.chat;
   openMenuSheet(shellRoot ?? document.body, { title: room.name || room.roomId, items: [
-    typeof room.muted === 'boolean' ? { label: room.muted ? c.unmuteButton : c.muteButton, testid: 'menu-mute', run: () => room.onToggleMute?.() } : null,
-    { label: c.membersInvite, testid: 'menu-members', run: () => room.onOpenMembers?.() },
+    typeof room.muted === 'boolean' ? { label: room.muted ? c.unmuteButton : c.muteButton, icon: room.muted ? 'bell' : 'bell-off', testid: 'menu-mute', run: () => room.onToggleMute?.() } : null,
+    { label: c.membersInvite, icon: 'members', testid: 'menu-members', run: () => room.onOpenMembers?.() },
   ].filter(Boolean) });
 }
 
@@ -1891,7 +1895,7 @@ function roomHeader(room, live) {
   const c = strings.chat;
   const name = room.name || room.roomId;
   const subtitle = roomSubtitle({ halted: room.halted, kind: room.kind, members: Array.isArray(room.members) ? room.members : [] });
-  const kind = room.kind === 'agent' || room.kind === 'service' ? room.kind : 'person';
+  const kind = ringKind(room);
   const state = room.halted ? 'halted' : room.joined ? 'joined' : 'pending';
   const muted = typeof room.muted === 'boolean' ? room.muted : null;   // 방별 알림(mute.go): 옛 릴레이 · 미참여 · 멈춘 방은 단추가 없다
   const muteLabel = muted ? c.unmuteButton : c.muteButton;
@@ -2165,213 +2169,208 @@ function openImageViewer(entry) {
 }
 
 // ---- 시트 ----
+// 틀은 하나다(「A 둘레」 2026-12-22, #1174): 머리(제목 · ✕) → 스크롤되는 본문 → 맨 아래 주 단추 줄. 폰은 아래에서, PC 는 가운데에 뜬다.
+// 닫기는 ✕ 와 Esc 가 맡는다. 아래에 「닫기」 단추를 따로 두지 않는다. 모양은 styles.css 「시트」.
 
-function openSheet(root, { className = '', labelledBy, onClose }) {
-  const dialog = el('dialog', { class: `sheet ${className}`.trim(), 'aria-labelledby': labelledBy });
+/**
+ * action 은 ✕ 옆의 글자 단추. onSubmit 을 주면 본문과 단추 줄을 한 폼으로 묶는다(Enter 와 맨 아래 단추가 같은 일을 한다).
+ * foot 은 비워 두면 보이지 않는다.
+ */
+function openSheet(root, { className, title, action = null, onSubmit = null, onClose }) {
+  const titleId = `${className}-title`;
+  const dialog = el('dialog', { class: `sheet ${className}`, 'aria-labelledby': titleId });
   // close 이벤트는 비동기로 온다 — 코드로 닫을 때는 바로 떼고, Esc(cancel→close)도 같은 finish 로(한 번만).
   const finish = () => { if (!dialog.isConnected) return; dialog.remove(); onClose?.(); };
   const close = () => { if (dialog.open) dialog.close(); finish(); };
   dialog.addEventListener('close', finish);
   root.append(dialog);
-  dialog.showModal();
-  return { dialog, close };
+  dialog.showModal();   // 빈 채로 연다 — 포커스가 시트에 머물러, 마우스로 열었을 때 첫 단추에 굵은 선이 뜨지 않는다.
+  const body = el('div', { class: 'sheet-body' });
+  const foot = el('div', { class: 'sheet-foot' });
+  setChildren(dialog,
+    el('header', { class: 'sheet-head' },
+      el('h2', { id: titleId }, title),
+      action,
+      el('button', { type: 'button', class: 'icon ghost tool close', 'aria-label': strings.close, title: strings.close, onclick: close }, lineIcon('close', { size: 22 }))),
+    onSubmit ? el('form', { onsubmit: onSubmit }, body, foot) : [body, foot]);
+  return { dialog, close, body, foot };
 }
 
-const closeRow = (close, ...extra) => el('div', { class: 'row end gap' }, ...extra, el('button', { type: 'button', class: 'ghost close', onclick: close }, strings.close));
+/** 글자 단추: 줄 끝에 서는 작은 일(이름 바꾸기 · 복사 · 열기 · 내보내기). */
+const textButton = (label, onclick, { danger = false, ...attrs } = {}) => el('button', { type: 'button', class: danger ? 'more danger-text' : 'more', onclick, ...attrs }, label);
 
-/** 메뉴 시트(목록의 메뉴 · 폰 방 머리의 ⋯): items [{label, run, tone}]. 누르면 닫고 run(). */
+/** 묶음 카드의 한 줄: 왼쪽에 글, 오른쪽에 단추 하나. */
+const sheetRow = (main, aside = null, attrs = {}) => el('div', { class: 'sheet-row', ...attrs }, el('div', { class: 'texts' }, main), aside);
+
+/** 사람이나 에이전트 한 줄의 머리: 표지(사람 ● · 에이전트 ● 또는 ◆) + 이름. */
+const sheetWho = (isAgent, ...children) => el('span', { class: 'sheet-who' }, el('span', { class: `seat-dot ${isAgent ? 'agent' : 'person'}`, 'aria-hidden': 'true' }), children);
+
+/** 접힌 줄: 기술 설명이나 운영자용 정보처럼 늘 볼 필요가 없는 것. */
+const fold = (label, ...children) => el('details', { class: 'fold' },
+  el('summary', {}, lineIcon('next', { size: 16 }), label),
+  el('div', { class: 'fold-body' }, children));
+
+const bulletList = (lines) => el('ul', { class: 'bullets' }, lines.map((line) => el('li', {}, line)));
+
+/** 글 속의 한 마디만 굵게. 그 말이 없으면 글 그대로. */
+function withStrong(text, phrase) {
+  const at = text.indexOf(phrase);
+  return at < 0 ? [text] : [text.slice(0, at), el('strong', {}, phrase), text.slice(at + phrase.length)];
+}
+
+/** 경고 상자: 늘 보이고 닫을 수 없다. */
+const warnBox = (text) => el('div', { class: 'warn-box', role: 'note' }, lineIcon('alert', { size: 20 }), el('span', {}, withStrong(text, strings.irreversible)));
+
+/**
+ * 메뉴(목록의 메뉴 · 폰 방 머리의 ⋯): items [{label, icon, run}]. 누르면 닫고 run().
+ * PC 에서는 머리 없이 메뉴 단추 아래에 작게 뜬다(styles.css). ✕ 가 없는 창이라 밖을 누르면 닫힌다.
+ */
 export function openMenuSheet(root, { title = strings.menu.title, items, onClose }) {
-  const { dialog, close } = openSheet(root, { className: 'menu', labelledBy: 'menu-title', onClose });
-  setChildren(dialog,
-    el('h2', { id: 'menu-title' }, title),
-    el('div', { class: 'menu-items' }, items.map((item) => el('button', { type: 'button', class: item.tone === 'danger' ? 'danger block' : 'block', 'data-testid': item.testid ?? null, onclick: () => { close(); item.run?.(); } }, item.label))),
-    closeRow(close));
+  const { dialog, close, body } = openSheet(root, { className: 'menu', title, onClose });
+  dialog.addEventListener('click', (event) => { if (event.target === dialog) close(); });
+  setChildren(body, el('div', { class: 'menu-items' }, items.map((item) => el('button', { type: 'button', 'data-testid': item.testid ?? null, onclick: () => { close(); item.run?.(); } },
+    item.icon ? lineIcon(item.icon, { size: 21 }) : null, item.label))));
   return { close };
 }
 
 /**
- * 「어느 방에 보낼까요」 시트(보고서 「공유」, 오너 2026-12-07): targets [{roomId, name}] 중 하나를 누르면 닫고 onPick(roomId).
- * title 은 보낼 보고서의 제목. 보낼 수 있는 방이 없으면 안내 한 줄과 닫기만 둔다.
+ * 「어느 방에 보낼까요」 시트(보고서 「공유」, 오너 2026-12-07): targets [{roomId, name, kind, seats}] 중 하나를 누르면 닫고 onPick(roomId).
+ * title 은 보낼 보고서의 제목. 보낼 수 있는 방이 없으면 안내 한 줄만 둔다.
  */
 export function openShareSheet(root, { title = '', targets = [], onPick, onClose }) {
-  const { dialog, close } = openSheet(root, { className: 'menu share', labelledBy: 'share-title', onClose });
   const c = strings.chat;
-  setChildren(dialog,
-    el('h2', { id: 'share-title' }, c.reportShareTitle),
+  const { close, body } = openSheet(root, { className: 'share', title: c.reportShareTitle, onClose });
+  setChildren(body,
     el('p', { class: 'hint' }, targets.length ? c.reportShareHint(title) : c.reportShareEmpty),
-    targets.length ? el('div', { class: 'menu-items' }, targets.map((target) => el('button', {
-      type: 'button', class: 'block', 'data-testid': 'report-share-room', 'data-room-id': target.roomId,
+    targets.length ? el('div', { class: 'room-picks' }, targets.map((target) => el('button', {
+      type: 'button', 'data-testid': 'report-share-room', 'data-room-id': target.roomId,
       onclick: () => { close(); onPick?.(target.roomId); },
-    }, target.name ?? target.roomId))) : null,
-    closeRow(close));
+    }, roomRing(target, { kind: ringKind(target), size: 40 }), el('span', { class: 'name' }, target.name ?? target.roomId), lineIcon('next', { size: 18 })))) : null);
   return { close };
 }
 
 /**
- * 🔔 알림 시트(#521 → 디자인 2차-A 2e): 머리 「알림」 + 오른쪽 위 글자 버튼 「기록 복사」(토스트 「복사했습니다」).
- * 카드 = 새 기기 승인(2a 기기 카드) → 새 대화방 초대(3상태) → 짧은 알림. 빈 상태 = 흐린 자리 점 3 + 「새 알림이 없어요」 + 한 줄.
- * 수락·승인·무시는 닫고 처리한다(결과는 목록·배지에 반영).
+ * 알림함(#521): 새 기기 승인 → 새 대화방 초대(기본 · 수락하는 중 · 실패) → 짧은 알림. 머리의 「기록 복사」는 진단 기록을 복사한다.
+ * 수락 · 승인 · 무시 · 지우기는 시트를 닫고 처리한다(결과는 목록과 배지에 보인다).
  */
 export function openNotifySheet(root, { invites = [], candidates = [], notes = [], onCopyLogs = null, onClose }) {
-  const { dialog, close } = openSheet(root, { className: 'notify', labelledBy: 'notify-title', onClose });
   const n = strings.notify2;
-  const wrapped = invites.map((i) => ({ ...i, onAccept: () => { close(); i.onAccept?.(); }, onIgnore: () => { close(); i.onIgnore?.(); } }));
-  const wrappedCandidates = candidates.map((c) => ({ ...c, onApprove: () => { close(); c.onApprove?.(); }, onIgnore: () => { close(); c.onIgnore?.(); } }));
-  const wrappedNotes = notes.map((nt) => ({ ...nt, onDismiss: nt.onDismiss ? () => { close(); nt.onDismiss(); } : null }));
-  const empty = wrapped.length === 0 && wrappedCandidates.length === 0 && wrappedNotes.length === 0;
   const copyLogs = onCopyLogs
-    ? el('button', { type: 'button', class: 'more sheet-action', 'data-testid': 'notify-copy-logs', 'aria-label': strings.notify.copyLogs, title: strings.notify.copyLogs, onclick: async () => {
+    ? textButton(n.copyLogsShort, async () => {
       const ok = await onCopyLogs();
       sheetToast(dialog, ok === false ? strings.app.copyFailed : n.copied);
-    } }, n.copyLogsShort)
+    }, { 'data-testid': 'notify-copy-logs', 'aria-label': strings.notify.copyLogs, title: strings.notify.copyLogs })
     : null;
-  setChildren(dialog,
-    el('div', { class: 'sheet-head' },
-      el('button', { type: 'button', class: 'icon ghost close', 'aria-label': strings.close, title: strings.close, onclick: close }, '✕'),
-      el('h2', { id: 'notify-title' }, strings.notify.title),
-      copyLogs ?? el('span', { class: 'sheet-action-space', 'aria-hidden': 'true' })),
-    empty
-      ? el('div', { class: 'empty notify-empty', 'data-testid': 'notify-empty' }, seatDots(['p', 'p', 'a'], 'dim'), el('p', { class: 'empty-title' }, n.empty), el('p', { class: 'hint' }, n.emptyBody))
-      : null,
-    wrappedCandidates.length ? el('ul', { class: 'invite-list', 'aria-label': strings.notify.candidateNew }, wrappedCandidates.map(candidateCard)) : null,
-    wrapped.length ? el('ul', { class: 'invite-list', 'aria-label': strings.notify.inviteNew }, wrapped.map(inviteCard)) : null,
-    wrappedNotes.length ? el('ul', { class: 'invite-list', 'aria-label': strings.notify.notes }, wrappedNotes.map(noteRow)) : null,
-    empty ? null : el('p', { class: 'hint notify-hint' }, n.hint));
+  const { dialog, close, body } = openSheet(root, { className: 'notify', title: strings.notify.title, action: copyLogs, onClose });
+  const leaving = (run) => () => { close(); run?.(); };
+  const lists = [
+    [strings.notify.candidateNew, candidates.map((c) => candidateCard({ ...c, onApprove: leaving(c.onApprove), onIgnore: leaving(c.onIgnore) }))],
+    [strings.notify.inviteNew, invites.map((i) => inviteCard({ ...i, onAccept: leaving(i.onAccept), onIgnore: leaving(i.onIgnore) }))],
+    [strings.notify.notes, notes.map((note) => noteRow({ ...note, onDismiss: note.onDismiss ? leaving(note.onDismiss) : null }))],
+  ].filter(([, cards]) => cards.length > 0);
+  setChildren(body,
+    lists.length === 0 ? el('div', { class: 'notify-empty', 'data-testid': 'notify-empty' }, el('p', { class: 'empty-title' }, n.empty), el('p', { class: 'hint' }, n.emptyBody)) : null,
+    lists.map(([label, cards]) => el('ul', { class: 'invite-list', 'aria-label': label }, cards)),
+    // 「기록 복사」가 필요한 때는 수락이 안 됐을 때뿐이다.
+    invites.some((i) => i.failed) ? el('p', { class: 'hint' }, n.hint) : null);
   return { close };
 }
 
 /**
- * 설정 「화면」(한데 디자인 1차 → 2차-A 칩 탭): 밤 · 낮불 · office · 시스템 — 라디오를 칩 탭(높이 36·반경 10)으로 입힌다. 고르면 바로 적용(theme.js).
- * testid theme-row · theme-night/day/office/auto. 아래 힌트는 고른 테마 설명 한 줄.
+ * 설정 「화면」: 다섯 테마를 한 줄에서 고른다 — 그 테마로 그린 작은 그림 + 라디오와 이름. 고르면 바로 적용된다(theme.js).
+ * 고른 것은 테두리 · 라디오 · 굵은 이름으로 함께 알린다(색만 쓰지 않는다). 아래 한 줄은 고른 테마의 설명이다.
  */
 function themeRow(theme, onTheme) {
-  // 테마 리디자인 3단계(5차-3 「테마 고르기」): 이름 칩 대신 미리보기 카드 — 그림은 각 테마의 실제 2층 값으로 그린 목록 + 대화 축소판.
-  // 고른 표시는 굵은 테두리 + 라디오 + 「사용 중」 글자(색만 쓰지 않는다). 키보드는 기본 라디오 그대로(방향키로 옮기고 Space 로 고른다).
   const t = strings.settings2;
-  const options = [['night', t.themeChipNight, t.themeNightDesc], ['day', t.themeChipDay, t.themeDayDesc], ['sun', t.themeChipSun, t.themeSunDesc],
-    ['office', t.themeChipOffice, t.themeOfficeDesc], ['auto', t.themeChipAuto, t.themeAutoDesc]];
-  return el('fieldset', { class: 'theme-row theme-cards', 'data-testid': 'theme-row' },
-    el('legend', { class: 'visually-hidden' }, strings.settings.theme),
-    el('div', { class: 'theme-card-grid', role: 'radiogroup', 'aria-label': strings.settings.theme },
-      options.map(([value, label, desc]) => el('label', { class: 'theme-card', 'data-value': value },
+  const options = [['night', t.themeChipNight, t.themeNightDesc], ['sun', t.themeChipSun, t.themeSunDesc], ['day', t.themeChipDay, t.themeDayDesc],
+    ['office', t.themeChipOffice, `${t.themeOfficeDesc}. ${t.themeOfficeBadge}`], ['auto', t.themeChipAuto, t.themeAutoDesc]];
+  const about = el('span', { 'aria-live': 'polite' }, `${options.find(([value]) => value === theme)?.[2] ?? t.themeNightDesc}.`);
+  return [
+    el('div', { class: 'theme-row', role: 'radiogroup', 'aria-label': strings.settings.theme, 'data-testid': 'theme-row' },
+      options.map(([value, label, desc]) => el('label', { class: 'theme-pick', 'data-value': value },
         themeThumb(value),
-        el('span', { class: 'theme-card-head' },
-          el('input', { type: 'radio', name: 'theme', value, checked: theme === value ? true : null, 'data-testid': `theme-${value}`, onchange: () => onTheme(value) }),
-          el('span', { class: 'theme-card-name' }, label),
-          value === 'office' ? el('span', { class: 'theme-card-badge' }, t.themeOfficeBadge) : null,
-          el('span', { class: 'theme-card-current' }, t.themeCurrent)),
-        el('span', { class: 'theme-card-desc' }, desc)))),
-    el('p', { class: 'hint theme-hint' }, t.themeCardsHint));
+        el('span', { class: 'theme-name' },
+          el('input', { type: 'radio', name: 'theme', value, checked: theme === value ? true : null, 'data-testid': `theme-${value}`, onchange: () => { about.textContent = `${desc}.`; onTheme(value); } }),
+          label)))),
+    el('p', { class: 'hint' }, about, ` ${t.themeCardsHint}`)];
 }
 
-/** 테마 축소판(장식): 목록 칸(머리 막대 · 표지 + 줄 3) + 대화(남 · 에이전트 · 내 말풍선 · 입력창). 「시스템」은 반은 밤, 반은 볕. 색은 styles.css .theme-thumb[data-thumb]. */
+/** 테마 그림(장식): 목록 칸 + 에이전트 말풍선과 내 말풍선. 「시스템」은 반은 볕, 반은 밤. 색은 지금 테마와 상관없이 그 테마의 것이다(styles.css .theme-thumb[data-thumb]). */
 function themeThumb(value) {
-  const pane = (theme) => el('span', { class: 'theme-thumb', 'data-thumb': theme, 'aria-hidden': 'true' },
-    el('span', { class: 'tt-list' }, el('span', { class: 'tt-head' }), el('span', { class: 'tt-row' }), el('span', { class: 'tt-row' }), el('span', { class: 'tt-row' })),
-    el('span', { class: 'tt-chat' }, el('span', { class: 'tt-b other' }), el('span', { class: 'tt-b agent' }), el('span', { class: 'tt-b me' }), el('span', { class: 'tt-input' })));
-  if (value !== 'auto') return pane(value);
-  return el('span', { class: 'theme-thumb-split', 'aria-hidden': 'true' }, pane('night'), pane('sun'));
+  const pane = (theme, ...parts) => el('span', { class: 'theme-thumb', 'data-thumb': theme }, parts);
+  return el('span', { class: 'theme-frame', 'aria-hidden': 'true' }, value === 'auto'
+    ? [pane('sun'), pane('night')]
+    : pane(value, el('span', { class: 'tt-list' }), el('span', { class: 'tt-chat' }, el('span', { class: 'tt-b agent' }), el('span', { class: 'tt-b me' }))));
 }
 
-/** #616: 「빠진 방 다시 찾기」 켜고 끄기(기본 켜짐). */
-function rescanRow(on, onRescan) {
-  const t = strings.settings2;
-  return el('label', { class: 'section-row rescan-row', 'data-testid': 'rescan-row' },
-    el('span', { class: 'texts' }, el('span', {}, t.rescanTitle), el('span', { class: 'hint' }, t.rescanHint)),
-    el('input', { type: 'checkbox', checked: on ? true : null, 'aria-label': t.rescanLabel, 'data-testid': 'rescan-toggle', onchange: (event) => onRescan(Boolean(event.target.checked)) }));
-}
-
-/** 설정 칸: 머리 13/600 + 카드(행 48). tone 'danger' 면 머리가 warn 색. */
-const section = (title, body, tone = null) => el('section', { class: `section${tone ? ` ${tone}` : ''}`, 'aria-label': title },
-  el('h3', { class: 'section-title' }, title), body);
-const sectionRow = (main, aside = null, attrs = {}) => el('div', { class: 'section-row', ...attrs }, el('div', { class: 'texts' }, main), aside);
+/** 설정의 한 칸: 작은 제목 + 묶음 카드, 있으면 안내 한 줄. */
+const section = (title, ...children) => el('section', { 'aria-label': title }, el('h3', {}, title), children);
 
 /**
- * 설정 시트(디자인 2차-A §A5, 순서 = 자주 → 드물게 → 위험): 서버 → 화면 → 이 기기(ID + 복사 · 「운영자용 정보」 접힘) →
- * 기기 관리 → 위험 구역(「이 기기 지우기」 하나만). 웹에는 서버 바꾸기·로그아웃·버전이 없어 계정·정보 칸은 없다.
- * 운영자용 정보: 지문(묶음) · 이름 · 로그인 주체 · 정책 revision · 등록 정보 복사 · 신뢰 기기 승인(붙여넣기).
+ * 설정 「이름」(#1077): 내 이름과 내가 주인인 에이전트(릴레이 owners)의 이름을 한 카드에. 줄마다 「이름 바꾸기」.
+ * 릴레이가 닉네임을 모르면(404) 단추 대신 그렇다는 안내를 둔다. 에이전트가 없으면 내 줄만 선다.
+ * @param {{nickname: {name: string, supported: boolean}|null, agents: {actor: string, name: string}[]}} props
  */
-/**
- * 설정 「내 이름」(#1077): 지금 보이는 내 이름 + 「바꾸기」. 릴레이가 닉네임을 모르면(404) 버튼 대신 안내 한 줄.
- * @param {{name: string, supported: boolean}} nickname
- */
-/**
- * 설정 「내 봇」(#1077 v1.1): 내가 주인인 봇(릴레이 owners)마다 지금 이름 + 「바꾸기」. 없으면 칸이 없다.
- * @param {{actor: string, name: string}[]} bots
- */
-function botsSection(close, bots, onEditBot) {
+function nameSection({ nickname, onEditNickname, agents, onEditBot }, leaving) {
+  if (!nickname && agents.length === 0) return null;
   const t = strings.settings2;
-  return section(t.myBots, el('div', { class: 'section-card' },
-    ...bots.map(({ actor, name }) => sectionRow([el('strong', { 'data-testid': `bot-name-${actor}` }, name)],
-      el('button', { type: 'button', class: 'more', 'data-testid': `bot-edit-${actor}`, onclick: () => { close(); onEditBot(actor); } }, t.nicknameEdit),
-      { 'data-testid': `settings-bot-${actor}` })),
-    el('p', { class: 'hint nickname-hint' }, t.myBotsHint)));
+  const canEdit = nickname?.supported && typeof onEditNickname === 'function';
+  return section(nickname ? t.myName : t.myBots,
+    el('div', { class: 'sheet-card' },
+      nickname ? sheetRow(sheetWho(false, el('strong', { 'data-testid': 'nickname-current' }, nickname.name)),
+        canEdit ? textButton(t.nicknameEdit, leaving(onEditNickname), { 'data-testid': 'nickname-edit' }) : null,
+        { 'data-testid': 'settings-nickname' }) : null,
+      agents.map(({ actor, name }) => sheetRow(sheetWho(true, el('strong', { 'data-testid': `bot-name-${actor}` }, name)),
+        textButton(t.nicknameEdit, leaving(() => onEditBot(actor)), { 'data-testid': `bot-edit-${actor}`, 'aria-label': strings.nickname.botTitle(name) }),
+        { 'data-testid': `settings-bot-${actor}` }))),
+    el('p', { class: 'hint' }, nickname && !nickname.supported ? t.nicknameUnsupported : agents.length ? t.myBotsHint : t.nicknameHint));
 }
 
-function nicknameSection(dialog, close, nickname, onEditNickname) {
-  const t = strings.settings2;
-  const edit = nickname.supported && typeof onEditNickname === 'function'
-    ? el('button', { type: 'button', class: 'more', 'data-testid': 'nickname-edit', onclick: () => { close(); onEditNickname(); } }, t.nicknameEdit)
-    : null;
-  return section(t.myName, el('div', { class: 'section-card' },
-    sectionRow([el('span', { class: 'meta' }, t.nicknameLabel), el('strong', { 'data-testid': 'nickname-current' }, nickname.name)], edit, { 'data-testid': 'settings-nickname' }),
-    el('p', { class: 'hint nickname-hint' }, nickname.supported ? t.nicknameHint : t.nicknameUnsupported)));
-}
-
+/**
+ * 설정 시트: 이름(나와 내 에이전트) → 화면(테마) → 기기 → 접힌 운영자용 정보.
+ * 웹에는 서버 바꾸기 · 로그아웃 · 버전이 없다. 되돌릴 수 없는 「이 기기 지우기」는 확인 시트(onWipe)를 거친다.
+ */
 export function openSettingsSheet(root, { deviceId, actor, fingerprint, subject = null, origin = '', policyRevision = null, onCopyRegistration, onOpenApprove = null, onOpenDevices = null, onWipe, onClose, theme = null, onTheme = null, rescan = null, onRescan = null, nickname = null, onEditNickname = null, bots = [], onEditBot = null }) {
-  const { dialog, close } = openSheet(root, { className: 'settings', labelledBy: 'settings-title', onClose });
+  const s = strings.settings;
   const t = strings.settings2;
-  const operatorInfo = el('details', { class: 'operator-info' },
-    el('summary', { class: 'section-row' }, el('span', {}, t.operatorInfo), el('span', { class: 'chevron', 'aria-hidden': 'true' }, '▸')),
-    el('div', { class: 'operator-body' },
-      el('dl', { class: 'facts' },
-        fact(strings.settings.fingerprintLabel, el('code', { class: 'mono fingerprint-inline', 'aria-label': strings.settings.fingerprintLabel }, groupFingerprint(fingerprint))),
-        fact(strings.settings.actorLabel, actor),
-        fact(strings.settings.subjectLabel, subject || el('span', { class: 'meta' }, strings.enroll.subjectUnknown), Boolean(subject)),
-        policyRevision != null ? fact(t.policyRevision, String(policyRevision), true) : null),
-      el('p', { class: 'hint' }, t.lobbyHint),
-      el('div', { class: 'menu-items' },
-        el('button', { type: 'button', class: 'secondary block', onclick: async () => { const ok = await onCopyRegistration?.(); sheetToast(dialog, ok === false ? strings.app.copyFailed : t.copied); } }, strings.settings.copyRegistration),
-        onOpenApprove ? el('button', { type: 'button', class: 'secondary block', onclick: () => { close(); onOpenApprove(); } }, strings.settings.openApprove) : null)));
-  setChildren(dialog,
-    el('h2', { id: 'settings-title' }, strings.settings.title),
-    nickname ? nicknameSection(dialog, close, nickname, onEditNickname) : null,
-    Array.isArray(bots) && bots.length && typeof onEditBot === 'function' ? botsSection(close, bots, onEditBot) : null,
-    origin ? section(t.server, el('div', { class: 'section-card' }, sectionRow([el('span', {}, strings.settings.originLabel), el('code', { class: 'mono meta' }, origin)]))) : null,
-    typeof onTheme === 'function' ? section(t.screen, el('div', { class: 'section-card padded' }, themeRow(theme ?? 'night', onTheme))) : null,
-    section(t.thisDevice, el('div', { class: 'section-card' },
-      sectionRow([el('span', { class: 'meta' }, strings.settings.deviceIdLabel), el('code', { class: 'mono' }, deviceId)], copyLink(dialog, () => copyText(deviceId)), { 'data-testid': 'settings-device-id' }),
-      operatorInfo)),
-    onOpenDevices ? section(t.deviceManage, el('div', { class: 'section-card' },
-      el('button', { type: 'button', class: 'section-row link-row', 'data-testid': 'open-devices', onclick: () => { close(); onOpenDevices(); } }, el('span', {}, strings.settings.openDevices), el('span', { class: 'chevron', 'aria-hidden': 'true' }, '›')),
-      typeof rescan === 'boolean' && typeof onRescan === 'function' ? rescanRow(rescan, onRescan) : null)) : null,
-    section(t.danger, el('div', { class: 'danger-zone' },
-      el('p', { class: 'hint' }, t.wipeDangerBody),
-      el('button', { type: 'button', class: 'btn-danger block', onclick: () => { close(); onWipe?.(); } }, strings.settings.wipe)), 'danger'),
-    closeRow(close));
+  const { dialog, close, body } = openSheet(root, { className: 'settings', title: s.title, onClose });
+  const leaving = (run) => () => { close(); run?.(); };
+  const copying = (copy) => async () => { const ok = await copy?.(); sheetToast(dialog, ok === false ? strings.app.copyFailed : t.copied); };
+  const openRow = (title, run, attrs = {}) => sheetRow(title, textButton(s.open, leaving(run), { 'aria-label': s.openLabel(title), ...attrs }));
+  setChildren(body,
+    nameSection({ nickname, onEditNickname, agents: Array.isArray(bots) && typeof onEditBot === 'function' ? bots : [], onEditBot }, leaving),
+    typeof onTheme === 'function' ? section(t.screen, themeRow(theme ?? 'night', onTheme)) : null,
+    section(t.device,
+      el('div', { class: 'sheet-card' },
+        onOpenApprove ? openRow(s.openApprove, onOpenApprove) : null,
+        onOpenDevices ? openRow(s.openDevices, onOpenDevices, { 'data-testid': 'open-devices' }) : null,
+        // #616: 「빠진 방 다시 찾기」 켜고 끄기(기본 켜짐).
+        typeof rescan === 'boolean' && typeof onRescan === 'function'
+          ? el('label', { class: 'sheet-row', 'data-testid': 'rescan-row' },
+            el('span', { class: 'texts' }, t.rescanTitle, el('span', { class: 'sub' }, t.rescanHint)),
+            el('input', { type: 'checkbox', checked: rescan ? true : null, 'aria-label': t.rescanLabel, 'data-testid': 'rescan-toggle', onchange: (event) => onRescan(Boolean(event.target.checked)) }))
+          : null,
+        sheetRow([s.deviceIdLabel, ' ', el('code', {}, deviceId)], textButton(t.copy, copying(() => copyText(deviceId))), { 'data-testid': 'settings-device-id' }),
+        origin ? sheetRow([s.originLabel, ' ', el('code', {}, origin)]) : null,
+        sheetRow([s.wipe, el('span', { class: 'sub' }, t.wipeDangerBody)], textButton(s.wipeButton, leaving(onWipe), { danger: true, 'aria-label': s.wipe }))),
+      fold(t.operatorInfo,
+        el('dl', { class: 'facts' },
+          fact(s.fingerprintLabel, el('code', {}, groupFingerprint(fingerprint))),
+          fact(s.actorLabel, actor),
+          fact(s.subjectLabel, subject || strings.enroll.subjectUnknown, Boolean(subject)),
+          policyRevision != null ? fact(t.policyRevision, String(policyRevision), true) : null),
+        el('p', {}, t.lobbyHint),
+        el('button', { type: 'button', class: 'secondary', onclick: copying(onCopyRegistration) }, s.copyRegistration))));
   return { close };
 }
 
 /**
- * 한 칸 입력 시트(참여 요청·방 만들기·초대 공용). onSubmit(value) 가 Promise 를 돌려주면 끝날 때까지 busy,
- * 문자열로 풀리면 그 문구를, 던지면 error.message 를 보여 준다. 돌려주는 update({busy, message, tone}) 로도 바꿀 수 있다.
- * hint 는 무엇을 적는지, more 는 누르면 무엇이 되는지(둘째 줄, 없어도 된다).
+ * 한 칸 입력 시트(이름 바꾸기 · 참여 요청 · 새 대화방 · 초대 공용). onSubmit(value) 가 Promise 를 돌려주면 끝날 때까지 busy,
+ * 던지면 error.message 를 단추 위에 보여 준다. 돌려주는 update({busy, message, tone}) 로도 바꿀 수 있다.
+ * before · after 는 입력 칸의 위 · 아래, aside 는 주 단추 옆 둘째 단추. focus 가 false 면 열 때 입력 칸으로 가지 않는다.
  */
-function openIdSheet(root, { className, title, hint, more = null, fieldLabel, fieldName, placeholder, defaultValue = '', pattern, invalidText, submitLabel, busyLabel, onSubmit, onClose, busy = false, message = null, before = [], after = [], testid = {} }) {
-  const { dialog, close } = openSheet(root, { className, labelledBy: `${className}-title`, onClose });
-  const status = el('p', { class: 'status info', role: 'status', hidden: true });
-  const button = el('button', { type: 'submit', class: 'primary block', 'data-testid': testid.submit ?? null }, submitLabel);
-  const input = el('input', { id: `f-${fieldName}`, name: fieldName, required: true, placeholder, value: defaultValue || null, autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', 'aria-describedby': `${className}-hint`, 'data-testid': testid.input ?? null });
-  const update = (patch = {}) => {
-    if ('busy' in patch) { busy = Boolean(patch.busy); button.disabled = busy; button.textContent = busy ? busyLabel : submitLabel; input.disabled = busy; }
-    if ('message' in patch) {
-      message = patch.message;
-      status.hidden = !message;
-      status.className = `status ${patch.tone || 'info'}`;
-      status.textContent = message ?? '';
-    }
-  };
-  const form = el('form', { class: 'column', onsubmit: async (event) => {
+function openIdSheet(root, { className, title, hint, fieldLabel, fieldName, placeholder, defaultValue = '', pattern, invalidText, submitLabel, busyLabel, onSubmit, onClose, busy = false, message = null, before = null, after = null, aside = null, focus = true, testid = {} }) {
+  const { dialog, close, body, foot } = openSheet(root, { className, title, onClose, onSubmit: async (event) => {
     event.preventDefault();
     if (busy) return;
     const value = input.value.trim();
@@ -2383,26 +2382,39 @@ function openIdSheet(root, { className, title, hint, more = null, fieldLabel, fi
     } catch (error) {
       update({ busy: false, message: error?.message || strings.errors.generic, tone: 'danger' });
     }
-  } },
+  } });
+  const status = el('p', { class: 'status info', role: 'status', hidden: true });
+  const button = el('button', { type: 'submit', class: 'primary', 'data-testid': testid.submit ?? null }, submitLabel);
+  const input = el('input', { id: `f-${fieldName}`, name: fieldName, required: true, placeholder, value: defaultValue || null, autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', 'aria-describedby': `${className}-hint`, 'data-testid': testid.input ?? null });
+  const update = (patch = {}) => {
+    if ('busy' in patch) { busy = Boolean(patch.busy); button.disabled = busy; button.textContent = busy ? busyLabel : submitLabel; input.disabled = busy; }
+    if ('message' in patch) {
+      message = patch.message;
+      status.hidden = !message;
+      status.className = `status ${patch.tone || 'info'}`;
+      status.textContent = message ?? '';
+    }
+  };
+  setChildren(body,
+    before,
     el('div', { class: 'field' }, el('label', { for: input.id }, fieldLabel), input, el('p', { class: 'hint', id: `${className}-hint` }, hint)),
-    more ? el('p', { class: 'hint' }, more) : null,
-    status, button);
-  setChildren(dialog, el('h2', { id: `${className}-title` }, title), before, form, after, closeRow(close));
+    after);
+  setChildren(foot, status, button, aside);
   update({ busy, message });
-  input.focus();
+  if (focus) input.focus();
   return { close, update, dialog };
 }
 
 /**
  * 닉네임 바꾸기 시트(#1077). onSave(value) 는 저장하거나 이유 문구로 던진다(검사·저장은 app.js). custom 이면(지금 릴레이 닉네임이
- * 있으면) 「기본 이름으로 되돌리기」 — onReset() 도 같은 규칙. 성공하면 닫고 결과 문구는 app.js 가 상태줄에 띄운다.
+ * 있으면) 「기본 이름으로」 — onReset() 도 같은 규칙. 성공하면 닫고 결과 문구는 app.js 가 상태줄에 띄운다.
  * title·hint·placeholder 를 주면 그 문구로(v1.1 봇 이름 바꾸기 — 같은 시트), 안 주면 사람 닉네임 문구.
  */
 export function openNicknameSheet(root, { current = '', custom = false, onSave, onReset = null, onClose, title = null, hint = null, placeholder = null }) {
   const n = strings.nickname;
   let sheet = null;
   const reset = custom && typeof onReset === 'function'
-    ? el('button', { type: 'button', class: 'secondary block', 'data-testid': 'nickname-reset', onclick: async (event) => {
+    ? el('button', { type: 'button', class: 'secondary aside', 'data-testid': 'nickname-reset', onclick: async (event) => {
       const button = event.currentTarget;
       button.disabled = true; button.textContent = n.resetBusy;
       sheet?.update({ busy: true, message: null });
@@ -2415,75 +2427,69 @@ export function openNicknameSheet(root, { current = '', custom = false, onSave, 
   sheet = openIdSheet(root, {
     className: 'nickname', title: title ?? n.title, hint: hint ?? n.hint, fieldLabel: n.field, fieldName: 'nickname', placeholder: placeholder ?? n.placeholder,
     defaultValue: custom ? current : '', pattern: null, submitLabel: n.save, busyLabel: n.busy,
-    onSubmit: onSave, onClose, after: reset ? [reset] : [], testid: { input: 'nickname-input', submit: 'nickname-submit' },
+    onSubmit: onSave, onClose, aside: reset, testid: { input: 'nickname-input', submit: 'nickname-submit' },
   });
   return sheet;
 }
 
 export function openJoinSheet(root, { defaultRoom = '', onSubmit, onClose, busy = false, message = null }) {
+  const j = strings.join;
   return openIdSheet(root, {
-    className: 'join', title: strings.join.title, hint: strings.join.hint, more: strings.join.more, fieldLabel: strings.join.field, fieldName: 'room', placeholder: 'family',
-    defaultValue: defaultRoom, pattern: ROOM, invalidText: strings.join.invalid, submitLabel: strings.join.button, busyLabel: strings.join.busy,
-    onSubmit, onClose, busy, message, testid: { input: 'join-room', submit: 'join-submit' },
+    className: 'join', title: j.title, hint: j.hint, fieldLabel: j.field, fieldName: 'room', placeholder: 'family',
+    defaultValue: defaultRoom, pattern: ROOM, invalidText: j.invalid, submitLabel: j.button, busyLabel: j.busy,
+    onSubmit, onClose, busy, message, after: fold(j.moreTitle, j.more), testid: { input: 'join-room', submit: 'join-submit' },
   });
 }
 
 export function openCreateSheet(root, { defaultRoom = '', onSubmit, onClose, busy = false, message = null }) {
+  const c = strings.create;
   return openIdSheet(root, {
-    className: 'create', title: strings.create.title, hint: strings.create.hint, more: strings.create.more, fieldLabel: strings.create.field, fieldName: 'newroom', placeholder: 'family',
-    defaultValue: defaultRoom, pattern: ROOM, invalidText: strings.create.invalid, submitLabel: strings.create.button, busyLabel: strings.create.busy,
-    onSubmit: (value) => onSubmit(value.toLowerCase()), onClose, busy, message, testid: { input: 'create-room', submit: 'create-submit' },
+    className: 'create', title: c.title, hint: c.hint, fieldLabel: c.field, fieldName: 'newroom', placeholder: 'family',
+    defaultValue: defaultRoom, pattern: ROOM, invalidText: c.invalid, submitLabel: c.button, busyLabel: c.busy,
+    onSubmit: (value) => onSubmit(value.toLowerCase()), onClose, busy, message, after: el('p', { class: 'hint' }, c.more), testid: { input: 'create-room', submit: 'create-submit' },
   });
 }
 
 /**
- * 초대 + 멤버 목록(+ onRemove 가 있으면 멤버 제거 — 정책 체인에서 이미 폐기된 기기용).
- * 멤버는 **사람 단위**로 묶어 보인다(2026-10-28 오너): 같은 사람의 PC·폰이 「두 명」으로 서지 않고, 한 사람 행 아래에
- * 기기 줄(종류 · ID · 「이 기기」 · 제거)이 붙는다. MLS 좌석과 릴레이 명단은 그대로 기기 단위다.
+ * 멤버와 초대. 멤버가 먼저, 초대 칸이 그 아래다. onRemove 를 주면 내 이 기기 말고는 줄마다 「내보내기」(정책 체인에서 이미 폐기된 기기용).
+ * 멤버는 **사람 단위**로 묶어 보인다(2026-10-28 오너): 같은 사람의 PC·폰이 「두 명」으로 서지 않고, 그 사람 아래에
+ * 기기 줄(종류 · 기기 이름)이 붙는다. MLS 좌석과 릴레이 명단은 그대로 기기 단위다.
  */
 export function openInviteSheet(root, { roomId, roomName = roomId, members = [], onInvite, onRemove = null, onForget = null, onCloseRoom = null, onClose, busy = false, message = null, selfDevice = null }) {
+  const n = strings.invite;
   const selfKey = selfDevice ? participantOf(selfDevice) : null;
-  const deviceRow = (device) => el('li', { class: 'device', 'data-device': device },
-    el('span', { class: 'texts' },
-      el('span', { class: 'kind' }, deviceKinds[deviceKind(device)] ?? deviceKind(device) ?? '', device === selfDevice ? el('span', { class: 'pill you' }, strings.invite.thisDevice) : null),
-      el('code', { class: 'meta' }, device)),
-    onRemove && device !== selfDevice
-      ? el('button', { type: 'button', class: 'ghost small danger-text', onclick: () => openConfirmSheet(root, {
-          title: strings.invite.remove, body: strings.invite.removeConfirm(device), confirmLabel: strings.invite.remove, tone: 'danger',
-          onConfirm: () => onRemove(device),
-        }) }, strings.invite.remove)
-      : null);
+  const deviceRow = (device) => el('li', { 'data-device': device },
+    el('span', { class: 'texts' }, deviceKinds[deviceKind(device)] ?? deviceKind(device) ?? '', ' ', el('code', {}, device)),
+    device === selfDevice
+      ? el('span', { class: 'pill' }, n.thisDevice)
+      : onRemove ? textButton(n.remove, () => openConfirmSheet(root, {
+        title: n.remove, body: n.removeConfirm(device), confirmLabel: n.remove, tone: 'danger',
+        onConfirm: () => onRemove(device),
+      }), { danger: true }) : null);
   const memberRow = (group) => el('li', { class: 'member', 'data-participant': group.key },
-    el('span', { class: 'texts' },
-      el('span', { class: 'name' }, group.name, group.key === selfKey ? el('span', { class: 'pill you' }, strings.invite.you) : null,
-        el('span', { class: 'pill' }, strings.invite.deviceCount(group.devices.length))),
-      el('ul', { class: 'devices' }, group.devices.map(deviceRow))));
+    sheetWho(isAgentDevice(group.devices[0]), el('strong', {}, group.name), group.key === selfKey ? el('span', { class: 'sub' }, n.you) : null),
+    el('ul', { class: 'devices' }, group.devices.map(deviceRow)));
+  // 되돌릴 수 없는 방 정리: 맨 아래 한 줄. 확인 시트를 거치고, 끝나면 이 시트도 닫는다.
+  const endRow = (words, run, testid) => el('div', { class: 'sheet-card' }, sheetRow([words.button, el('span', { class: 'sub' }, words.hint)],
+    textButton(words.confirm, () => openConfirmSheet(root, {
+      title: words.title, body: words.body(roomName), confirmLabel: words.confirm, tone: 'danger',
+      onConfirm: async () => { await run(); sheet.close(); },
+    }), { danger: true, 'aria-label': words.button, 'data-testid': testid })));
   const groups = groupParticipants(members);
   const sheet = openIdSheet(root, {
-    className: 'invite', title: strings.invite.title(roomName), hint: strings.invite.hint, fieldLabel: strings.invite.field, fieldName: 'device', placeholder: strings.invite.placeholder,
-    pattern: DEVICE, invalidText: strings.invite.invalid, submitLabel: strings.invite.button, busyLabel: strings.invite.busy,
+    className: 'invite', title: n.title(roomName), hint: n.hint, fieldLabel: n.field, fieldName: 'device', placeholder: n.placeholder,
+    pattern: DEVICE, invalidText: n.invalid, submitLabel: n.button, busyLabel: n.busy,
     onSubmit: (value) => {
-      if (selfDevice && value === selfDevice) throw new Error(strings.invite.self);
+      if (selfDevice && value === selfDevice) throw new Error(n.self);
       return onInvite(value);
     },
-    onClose, busy, message, testid: { input: 'invite-device', submit: 'invite-submit' },
-    after: [el('section', { class: 'members-section', 'aria-label': strings.invite.membersTitle },
-      el('h3', {}, strings.invite.membersTitle, ' ', el('span', { class: 'pill' }, String(groups.length))),
-      groups.length === 0 ? el('p', { class: 'hint' }, strings.invite.membersEmpty) : el('ul', { class: 'members' }, groups.map(memberRow))),
-    // 릴레이에 없는 로컬 전용 방만(app.js 가 onForget 을 준다): 확인 시트 → 지우고 이 시트도 닫는다.
-    onForget ? el('section', { class: 'members-section forget-section' },
-      el('button', { type: 'button', class: 'danger block', 'data-testid': 'forget-room', onclick: () => openConfirmSheet(root, {
-        title: strings.forget.title, body: strings.forget.body(roomName), confirmLabel: strings.forget.confirm, tone: 'danger',
-        onConfirm: async () => { await onForget(); sheet.close(); },
-      }) }, strings.forget.button),
-      el('p', { class: 'hint' }, strings.forget.hint)) : null,
-    // 「방 닫기」(2026-12-07): app.js 가 나만 있는 방에만 onCloseRoom 을 준다. 되돌릴 수 없으므로 확인 시트를 거친다.
-    onCloseRoom ? el('section', { class: 'members-section close-room-section' },
-      el('button', { type: 'button', class: 'danger block', 'data-testid': 'close-room', onclick: () => openConfirmSheet(root, {
-        title: strings.closeRoom.title, body: strings.closeRoom.body(roomName), confirmLabel: strings.closeRoom.confirm, tone: 'danger',
-        onConfirm: async () => { await onCloseRoom(); sheet.close(); },
-      }) }, strings.closeRoom.button),
-      el('p', { class: 'hint' }, strings.closeRoom.hint)) : null],
+    onClose, busy, message, focus: false, testid: { input: 'invite-device', submit: 'invite-submit' },
+    before: groups.length === 0 ? el('p', { class: 'hint' }, n.membersEmpty) : el('ul', { class: 'sheet-card', 'aria-label': n.membersTitle }, groups.map(memberRow)),
+    after: [
+      // 릴레이에 없는 로컬 전용 방만(app.js 가 onForget 을 준다).
+      onForget ? endRow(strings.forget, onForget, 'forget-room') : null,
+      // 「방 닫기」(2026-12-07): app.js 가 나만 있는 방에만 onCloseRoom 을 준다.
+      onCloseRoom ? endRow(strings.closeRoom, onCloseRoom, 'close-room') : null],
   });
   return sheet;
 }
@@ -2493,9 +2499,9 @@ export function openInviteSheet(root, { roomId, roomName = roomId, members = [],
  * mode 'relay'(#574): 우편함 후보 `candidate = {deviceId, fingerprint}` 로 비교 단계부터 시작, onApprove() 가 릴레이에 올리고 끝나면 완료 문구(JSON 없음).
  */
 export function openApproveSheet(root, { onOffer = null, onApprove, onReject = null, onCopyDiagnostics = null, onClose, mode = 'paste', candidate: initial = null }) {
-  const { dialog, close } = openSheet(root, { className: 'approve', labelledBy: 'approve-title', onClose });
   const a = strings.approve2;
   const relay = mode === 'relay';
+  const { dialog, close, body, foot } = openSheet(root, { className: 'approve', title: relay ? a.title : strings.approve.title, onClose });
   let step = relay && initial ? 'compare' : 'input';
   let candidate = relay ? initial : null;
   let evidence = '';
@@ -2524,64 +2530,59 @@ export function openApproveSheet(root, { onOffer = null, onApprove, onReject = n
     render();
     onReject?.(rejected);
   };
-  const copyDiagnostics = () => (onCopyDiagnostics ? onCopyDiagnostics() : copyText(`${rejected?.deviceId ?? ''}\n${groupFingerprint(rejected?.fingerprint ?? '')}`));
-  const compareBody = () => {
-    const rows = fingerprintRows(candidate.fingerprint);
-    const total = rows.length;
-    const done = ticks.size >= total && total > 0;
-    const times = candidate.createdAt && candidate.expiresAt ? a.times(formatTime(candidate.createdAt), formatTime(candidate.expiresAt)) : candidate.expiresAt ? a.expiresOnly(formatTime(candidate.expiresAt)) : null;
-    const approveButton = el('button', { type: 'button', class: 'primary block tall', 'data-testid': 'approve-accept', disabled: busy || !done ? true : null,
-      'aria-describedby': done ? null : 'approve-gate-hint', onclick: approve }, busy ? a.signing : done ? a.approve : a.disabled(total));
-    return [
-      el('div', { class: 'card device-card' },
-        el('span', { class: 'hint' }, a.incoming),
-        el('code', { class: 'mono big-id' }, candidate.deviceId),
-        times ? el('span', { class: 'meta' }, times) : null),
-      el('p', { class: 'compare' }, a.compareTitle),
-      renderFingerprintRows(rows, { ticks, onToggle: (index) => { if (busy) return; if (ticks.has(index)) ticks.delete(index); else ticks.add(index); render(); }, label: strings.approve.fingerprint, 'data-testid': 'approve-fingerprint' }),
-      el('p', { class: 'hint progress-line', role: 'status', 'data-testid': 'approve-progress' }, done ? a.allMatched : a.progress(ticks.size, total)),
-      el('div', { class: 'warn-box', role: 'note' }, el('span', { class: 'warn-dot', 'aria-hidden': 'true' }), el('span', {}, a.warning)),
-      el('span', { id: 'approve-gate-hint', class: 'visually-hidden' }, a.disabledAccessibility(total)),
-      el('div', { class: 'column approve-actions' },
-        approveButton,
-        el('div', { class: 'actions' },
-          el('button', { type: 'button', class: 'btn-danger', 'data-testid': 'approve-reject', disabled: busy || null, onclick: reject }, a.mismatch),
-          el('button', { type: 'button', class: 'secondary', 'data-testid': 'approve-later', disabled: busy || null, onclick: close }, a.later))),
-    ];
+  const copyDiagnostics = async () => {
+    const ok = await (onCopyDiagnostics ? onCopyDiagnostics() : copyText(`${rejected?.deviceId ?? ''}\n${groupFingerprint(rejected?.fingerprint ?? '')}`));
+    sheetToast(dialog, ok === false ? strings.app.copyFailed : strings.settings2.copied);
+  };
+  const result = (testid, title, text) => el('div', { class: 'result-state', role: 'status', 'data-testid': testid }, el('p', { class: 'result-title' }, title), el('p', { class: 'hint' }, text));
+  // 단계마다 [본문, 맨 아래 단추, 단추 위에 늘 보일 것].
+  const steps = {
+    input: () => [
+      [el('p', { class: 'hint' }, strings.approve.intro), el('div', { class: 'field' }, el('label', { for: 'f-candidate' }, strings.approve.field), textarea)],
+      el('button', { type: 'button', class: 'primary', disabled: busy || null, onclick: offer }, busy ? strings.approve.checking : strings.approve.show)],
+    compare: () => {
+      const rows = fingerprintRows(candidate.fingerprint);
+      const total = rows.length;
+      const times = candidate.createdAt && candidate.expiresAt ? a.times(formatTime(candidate.createdAt), formatTime(candidate.expiresAt)) : candidate.expiresAt ? a.expiresOnly(formatTime(candidate.expiresAt)) : null;
+      const progress = el('span', { class: 'fp-progress', role: 'status', 'data-testid': 'approve-progress' });
+      const accept = el('button', { type: 'button', class: 'primary wide', 'data-testid': 'approve-accept', onclick: approve });
+      // 줄을 누를 때마다 다시 그리지 않고 센 수와 단추만 고친다 — 포커스와 지문 칸의 스크롤 자리가 남는다.
+      const sync = () => {
+        const done = ticks.size >= total && total > 0;
+        progress.textContent = done ? a.allMatched : a.progress(ticks.size, total);
+        accept.disabled = busy || !done;
+        accept.textContent = busy ? a.signing : done ? a.approve : a.disabled(total);
+        if (done) accept.removeAttribute('aria-describedby'); else accept.setAttribute('aria-describedby', 'approve-gate-hint');
+      };
+      sync();
+      return [
+        [el('div', { class: 'approve-device' }, el('strong', {}, ownedDeviceLabel(candidate.deviceId)), ' ', el('code', {}, candidate.deviceId), times ? el('p', { class: 'hint' }, times) : null),
+          el('div', { class: 'fp-intro' }, el('p', {}, a.compareTitle), progress),
+          renderFingerprintRows(rows, { ticks, onToggle: (index) => { if (busy) return; if (ticks.has(index)) ticks.delete(index); else ticks.add(index); sync(); }, label: strings.approve.fingerprint, 'data-testid': 'approve-fingerprint' }),
+          el('span', { id: 'approve-gate-hint', class: 'visually-hidden' }, a.disabledAccessibility(total))],
+        [accept,
+          el('button', { type: 'button', class: 'danger', 'data-testid': 'approve-reject', disabled: busy || null, onclick: reject }, a.mismatch),
+          el('button', { type: 'button', class: 'secondary', 'data-testid': 'approve-later', disabled: busy || null, onclick: close }, a.later)],
+        // 경고는 밀리는 본문이 아니라 단추 줄에 둔다 — 화면이 낮아도 「다릅니다」와 함께 늘 보인다.
+        warnBox(a.warning)];
+    },
+    // 성공은 글자로만 알린다. 붙여넣기로 승인했으면 운영자에게 보낼 증거를 보인다.
+    done: () => (relay
+      ? [result('approve-done', a.approvedTitle(initial?.deviceId ?? ''), a.approvedBody), el('button', { type: 'button', class: 'primary', onclick: close }, a.confirm)]
+      : [[statusLine(strings.room.approvalSigned, 'ok'),
+        el('div', { class: 'json-block' },
+          el('div', { class: 'row between' }, el('span', { class: 'label' }, strings.approve.evidenceTitle), copyButton(() => copyText(evidence))),
+          el('pre', { class: 'json', tabindex: '0' }, evidence)),
+        el('p', { class: 'hint' }, strings.approve.evidenceHint)], null]),
+    rejected: () => [
+      result('approve-rejected', a.rejectedTitle, a.rejectedBody(rejected?.deviceId ?? '')),
+      [el('button', { type: 'button', class: 'secondary', onclick: copyDiagnostics }, a.copyDiagnostics),
+        relay ? null : el('button', { type: 'button', class: 'secondary', onclick: () => { step = 'input'; render(); textarea.focus(); } }, strings.retry)]],
   };
   const render = () => {
-    const body = step === 'input'
-      ? [el('p', { class: 'hint' }, strings.approve.intro),
-        el('div', { class: 'field' }, el('label', { for: 'f-candidate' }, strings.approve.field), textarea),
-        el('button', { type: 'button', class: 'primary block', disabled: busy || null, onclick: offer }, busy ? strings.approve.checking : strings.approve.show)]
-      : step === 'compare'
-        ? compareBody()
-        : step === 'done'
-          ? relay
-            // 성공 표시는 글자로만(체크 배지 없음): 크림 점 3 + 「○○ 기기를 승인했습니다」 + 자동 초대 안내.
-            ? [el('div', { class: 'result-state', role: 'status', 'data-testid': 'approve-done' },
-                seatDots(['p', 'p', 'p']),
-                el('p', { class: 'result-title' }, a.approvedTitle(initial?.deviceId ?? '')),
-                el('p', { class: 'hint' }, a.approvedBody)),
-              el('button', { type: 'button', class: 'primary block', onclick: close }, a.confirm)]
-            : [statusLine(strings.room.approvalSigned, 'ok'),
-              el('div', { class: 'json-block' },
-                el('div', { class: 'row between' }, el('span', { class: 'label' }, strings.approve.evidenceTitle), copyButton(() => copyText(evidence))),
-                el('pre', { class: 'json', tabindex: '0' }, evidence)),
-              el('p', { class: 'hint' }, strings.approve.evidenceHint)]
-          : [el('div', { class: 'result-state', role: 'status', 'data-testid': 'approve-rejected' },
-              el('span', { class: 'seat-dot ash', 'aria-hidden': 'true' }),
-              el('p', { class: 'result-title' }, a.rejectedTitle),
-              el('p', { class: 'hint' }, a.rejectedBody(rejected?.deviceId ?? ''))),
-            el('button', { type: 'button', class: 'secondary block', onclick: async () => { const ok = await copyDiagnostics(); sheetToast(dialog, ok === false ? strings.app.copyFailed : strings.settings2.copied); } }, a.copyDiagnostics),
-            relay ? null : el('button', { type: 'button', class: 'block', onclick: () => { step = 'input'; render(); textarea.focus(); } }, strings.retry)];
-    // 비교 단계는 「나중에」가, 릴레이 승인 완료는 「확인」이 닫는다 — 그 밖은 「닫기」 행.
-    const hasOwnClose = step === 'compare' || (step === 'done' && relay);
-    setChildren(dialog,
-      el('h2', { id: 'approve-title' }, relay ? a.title : strings.approve.title),
-      body,
-      statusLine(error, 'danger'),
-      hasOwnClose ? null : closeRow(close));
+    const [content, buttons, pinned = null] = steps[step]();
+    setChildren(body, content);
+    setChildren(foot, pinned, statusLine(error, 'danger'), buttons);
   };
   render();
   if (step === 'input') textarea.focus();
@@ -2594,7 +2595,8 @@ export function openApproveSheet(root, { onOffer = null, onApprove, onReject = n
  * view = {canSign, actor, devices:[{deviceId, actor, status, registrar, isSelf, grant, release, lastRegistrar}]} · null 이면 옛 릴레이.
  */
 export function openDevicesSheet(root, { view, onGrant, onRelease, onClose }) {
-  const { dialog, close } = openSheet(root, { className: 'devices', labelledBy: 'devices-title', onClose });
+  const d = strings.devices;
+  const { close, body, foot } = openSheet(root, { className: 'devices', title: d.title, onClose });
   let current = view;
   let busyId = null;
   let error = null;
@@ -2604,75 +2606,73 @@ export function openDevicesSheet(root, { view, onGrant, onRelease, onClose }) {
     catch (e) { error = e?.message || strings.errors.generic; }
     busyId = null; render();
   };
-  const row = (d) => {
-    const busy = busyId === d.deviceId;
-    const button = d.grant || d.release
-      ? el('button', { type: 'button', class: d.release ? 'ghost small danger-text' : 'secondary small', 'data-testid': d.release ? 'device-release' : 'device-grant', disabled: busyId ? true : null, onclick: () => act(d.deviceId, d.grant) }, busy ? strings.devices.busy : d.grant ? strings.devices.grant : strings.devices.release)
+  const row = (device) => {
+    // 내 기기는 종류만 적는다(누구 것인지는 시트 제목이 말한다). 이름이 다른 기기가 섞이면 이름까지.
+    const kind = device.actor === current.actor ? deviceKinds[deviceKind(device.deviceId)] : null;
+    const button = device.grant || device.release
+      ? el('button', { type: 'button', class: device.release ? 'secondary danger-text' : 'secondary', 'data-testid': device.release ? 'device-release' : 'device-grant', disabled: busyId ? true : null, onclick: () => act(device.deviceId, device.grant) }, busyId === device.deviceId ? d.busy : device.grant ? d.grant : d.release)
       : null;
-    return el('li', { class: `member device-row status-${d.status}`, 'data-device': d.deviceId, 'data-registrar': d.registrar ? 'true' : 'false' },
-      el('span', { class: 'texts' },
-        el('span', { class: 'name' }, displayName(d.deviceId),
-          d.isSelf ? el('span', { class: 'pill you' }, strings.invite.thisDevice) : null,
-          d.status === 'active' ? null : el('span', { class: 'pill state-closed' }, strings.devices.revoked),
-          d.registrar ? el('span', { class: 'pill registrar' }, strings.devices.registrar) : null),
-        el('code', { class: 'meta' }, d.deviceId),
-        d.fingerprint ? el('code', { class: 'meta fingerprint-inline' }, groupFingerprint(d.fingerprint)) : null,
-        d.lastRegistrar ? el('span', { class: 'meta' }, strings.devices.lastRegistrar) : null),
-      button);
+    return el('li', { class: `device-row status-${device.status}`, 'data-device': device.deviceId, 'data-registrar': device.registrar ? 'true' : 'false' },
+      el('div', { class: 'device-name' }, el('strong', {}, kind ?? displayName(device.deviceId)),
+        device.isSelf ? el('span', { class: 'pill' }, strings.invite.thisDevice) : null,
+        device.status === 'active' ? null : el('span', { class: 'pill state-closed' }, d.revoked),
+        device.registrar ? el('span', { class: 'pill registrar' }, d.registrar) : null,
+        button),
+      el('p', {}, el('code', {}, device.deviceId)),
+      device.fingerprint ? fold(d.showFingerprint, el('code', {}, groupFingerprint(device.fingerprint))) : null);
   };
   const render = () => {
     const devices = current?.devices ?? [];
-    setChildren(dialog,
-      el('h2', { id: 'devices-title' }, strings.devices.title),
-      el('p', { class: 'hint' }, strings.devices.hint),
+    setChildren(body,
+      el('p', { class: 'hint' }, withStrong(d.hint, d.registrar)),
       current === null
-        ? el('p', { class: 'status warn', role: 'status' }, strings.devices.unsupported)
+        ? el('p', { class: 'status warn', role: 'status' }, d.unsupported)
         : devices.length === 0
-          ? el('p', { class: 'hint', 'data-testid': 'devices-empty' }, strings.devices.empty)
-          : el('ul', { class: 'members devices-list', 'aria-label': strings.devices.title }, devices.map(row)),
-      current && devices.length && !current.canSign ? el('p', { class: 'meta', role: 'status' }, strings.devices.cannotSign) : null,
-      statusLine(error, 'danger'),
-      closeRow(close));
+          ? el('p', { class: 'hint', 'data-testid': 'devices-empty' }, d.empty)
+          : el('ul', { class: 'sheet-card', 'aria-label': d.title }, devices.map(row)),
+      devices.some((device) => device.lastRegistrar) ? el('p', { class: 'hint small' }, d.lastRegistrar) : null,
+      current && devices.length && !current.canSign ? el('p', { class: 'hint small', role: 'status' }, d.cannotSign) : null);
+    setChildren(foot, statusLine(error, 'danger'));
   };
   render();
   return { close, update: (next) => { current = next; render(); } };
 }
 
 /**
- * AI 참여 동의 시트(#544 E, 패밀리챗 초대 카드의 동의 블록과 같은 문구): 안내 + 참여자 + 체크 → 「동의하고 대화하기」.
+ * AI 참여 동의 시트(#544 E, 패밀리챗 초대 카드의 동의 블록과 같은 문구): 참여한 에이전트 + 안내 + 체크 → 「동의하고 대화하기」.
  * 「나중에」는 동의 없이 닫는다(작성창은 잠긴 채, 게이트의 「안내 보기」로 다시 연다).
  * direct 는 에이전트와 둘이 쓰는 방인가 — 그 방의 에이전트는 이름을 부르지 않아도 답하므로 안내가 다르다.
  */
-export function openConsentSheet(root, { roomName, agentNames = [], direct = false, onConsent, onClose }) {
-  const { dialog, close } = openSheet(root, { className: 'consent', labelledBy: 'consent-title', onClose });
-  const hint = el('p', { class: 'hint', role: 'status' }, strings.consent.required);
-  const button = el('button', { type: 'button', class: 'primary', disabled: true, 'data-testid': 'consent-confirm', onclick: () => { close(); onConsent?.(); } }, strings.consent.confirm);
-  const check = el('input', { type: 'checkbox', 'data-testid': 'consent-check', onchange: (event) => { button.disabled = !event.target.checked; hint.hidden = event.target.checked; } });
-  setChildren(dialog,
-    el('h2', { id: 'consent-title' }, strings.consent.title),
-    el('p', { class: 'meta' }, roomName),
-    el('p', { class: 'confirm-body' }, strings.consent.body(direct)),
-    agentNames.length ? el('p', { class: 'consent-agents' }, strings.consent.agents(agentNames.join(', '))) : null,
-    el('label', { class: 'consent-check' }, check, el('span', {}, strings.consent.label)),
-    hint,
-    el('div', { class: 'row end gap' }, el('button', { type: 'button', class: 'ghost', 'data-testid': 'consent-later', onclick: close }, strings.consent.later), button));
+export function openConsentSheet(root, { agentNames = [], direct = false, onConsent, onClose }) {
+  const c = strings.consent;
+  const { close, body, foot } = openSheet(root, { className: 'consent', title: c.title, onClose });
+  const button = el('button', { type: 'button', class: 'primary', disabled: true, 'data-testid': 'consent-confirm', onclick: () => { close(); onConsent?.(); } }, c.confirm);
+  const check = el('input', { type: 'checkbox', 'data-testid': 'consent-check', 'aria-describedby': 'consent-required', onchange: (event) => { button.disabled = !event.target.checked; } });
+  setChildren(body,
+    agentNames.length ? el('ul', { class: 'sheet-card', 'aria-label': c.agents(agentNames.join(', ')) }, agentNames.map((name) => el('li', { class: 'sheet-row' }, sheetWho(true, el('strong', {}, name))))) : null,
+    bulletList(c.body(direct).split('\n')),
+    el('label', { class: 'check-row' }, check, c.label),
+    el('p', { id: 'consent-required', class: 'visually-hidden' }, c.required));
+  setChildren(foot, button, el('button', { type: 'button', class: 'secondary aside', 'data-testid': 'consent-later', onclick: close }, c.later));
   check.focus();
   return { close };
 }
 
-/** 확인 시트. onConfirm 이 Promise 면 끝날 때까지 busy, 던지면 문구를 보이고 남는다; 끝나면 닫는다. */
-export function openConfirmSheet(root, { title, body = '', confirmLabel = strings.confirm, tone = null, onConfirm, onClose }) {
-  const { dialog, close } = openSheet(root, { className: 'confirm', labelledBy: 'confirm-title', onClose });
+/**
+ * 확인 시트. onConfirm 이 Promise 면 끝날 때까지 busy, 던지면 문구를 보이고 남는다; 끝나면 닫는다.
+ * 글(text)의 첫 문단은 무슨 일이 생기는지(위험한 일이면 경고 상자), 「• 」로 시작하는 줄은 그 아래 목록이 된다.
+ */
+export function openConfirmSheet(root, { title, body: text = '', confirmLabel = strings.confirm, tone = null, onConfirm, onClose }) {
+  const { close, body, foot } = openSheet(root, { className: 'confirm', title, onClose });
+  const danger = tone === 'danger';
   const feedback = el('p', { class: 'feedback', role: 'alert' });
-  const button = el('button', { type: 'button', class: tone === 'danger' ? 'danger' : 'primary', onclick: async () => {
+  const button = el('button', { type: 'button', class: danger ? 'danger' : 'primary', onclick: async () => {
     button.disabled = true;
     try { await onConfirm?.(); close(); } catch (error) { feedback.textContent = error?.message || strings.errors.generic; button.disabled = false; }
   } }, confirmLabel);
-  setChildren(dialog,
-    el('h2', { id: 'confirm-title' }, title),
-    body ? el('p', { class: 'confirm-body' }, body) : null,
-    feedback,
-    el('div', { class: 'row end gap' }, el('button', { type: 'button', class: 'ghost', onclick: close }, strings.cancel), button));
+  const [lead, ...lines] = text.split('\n• ');
+  setChildren(body, lead ? danger ? warnBox(lead) : el('p', {}, lead) : null, lines.length ? bulletList(lines) : null);
+  setChildren(foot, feedback, el('button', { type: 'button', class: 'secondary', onclick: close }, strings.cancel), button);
   button.focus();
   return { close };
 }

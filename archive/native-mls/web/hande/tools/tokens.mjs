@@ -14,8 +14,14 @@ export const START = '/* ===== 토큰 시작';
 export const END = '/* ===== 토큰 끝 ===== */';
 export const THEMES = ['night', 'day', 'sun', 'office'];
 
-/** 설정의 테마 축소판이 쓰는 변수 → 그 테마의 역할. */
-export const THUMB = { bg: 'bg', pane: 'bg-pane', line: 'line', 'line-strong': 'line-strong', you: 'you', 'text-2': 'text-2', me: 'me', agent: 'agent', 'agent-soft': 'agent-soft', 'agent-line': 'agent-line', headbar: 'head-bg' };
+/** 설정의 테마 그림이 쓰는 변수 → 그 테마의 역할. 손톱만 한 그림이라 흰 바탕의 두 테마는 목록 칸과 말풍선을 한 단계 진한 역할로 그린다. */
+const thumb = { bg: 'bg', pane: 'bg-pane', agent: 'agent-soft', me: 'me' };
+export const THUMB = {
+  night: thumb,
+  day: { ...thumb, pane: 'sel', 'agent-line': 'agent-line' },
+  sun: thumb,
+  office: { ...thumb, pane: 'head-bg', agent: 'chip-bg', me: 'me-line' },
+};
 
 const rows = (group) => Object.entries(group).filter(([name]) => !name.startsWith('$'));
 const decl = (name, value, note) => {
@@ -53,15 +59,11 @@ export function render(spec) {
     for (const [name, value] of Object.entries(except.values)) out.push(decl(name, value));
     out.push('}');
   }
-  out.push('', '/* 테마 고르기 축소판 — 각 테마의 2층 값. 지금 테마와 상관없이 그 테마 색으로 그린다. */');
+  out.push('', '/* 테마 그림 — 각 테마의 2층 값. 지금 테마와 상관없이 그 테마 색으로 그린다. */');
   for (const theme of THEMES) {
     out.push(`.theme-thumb[data-thumb="${theme}"] {`);
-    for (const [name, role] of Object.entries(THUMB)) out.push(decl(`thumb-${name}`, spec.role.color[role][theme]));
-    const diamond = spec.role.shape['agent-mark'][theme] === '1';
-    out.push(decl('thumb-mark-radius', diamond ? '1px' : '50%'), decl('thumb-mark-rotate', diamond ? '45deg' : '0deg'));
-    out.push(decl('thumb-radius', theme === 'office' ? '2px' : '5px'));
-    const glow = spec.role.color['edge-glow'][theme];
-    out.push(decl('thumb-glow', glow === 'none' ? 'transparent' : glow), '}');
+    for (const [name, role] of Object.entries(THUMB[theme])) out.push(decl(`thumb-${name}`, spec.role.color[role][theme]));
+    out.push('}');
   }
   out.push(END);
   return out.join('\n');
