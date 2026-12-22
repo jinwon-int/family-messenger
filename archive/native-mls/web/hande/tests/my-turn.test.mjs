@@ -42,14 +42,13 @@ test('문구: 내 차례 머리 · 보내기 · 직접 답변 · 도크', () => 
   assert.equal(t.turn, '내 차례');
   assert.equal(t.kindOne, '하나만 선택');
   assert.equal(t.kindMany, '여러 개 선택');
-  assert.equal(t.chooseWho('서서'), '서서가 선택을 기다립니다');
-  assert.equal(t.askWho('순욱'), '순욱이 답을 기다립니다');
-  assert.equal(t.confirmWho('플릿 알림'), '플릿 알림이 확인을 기다립니다');
+  assert.equal(t.alertKind, '알림 확인');
+  assert.equal(t.askKind, '직접 답변');
   assert.equal(t.sendIdle, '고른 뒤 보내기');
-  assert.equal(t.sendNumber([1]), '1번 보내기');
+  assert.equal(t.sendPicked(1), '이 답 보내기');
+  assert.equal(t.sendPicked(2), '2개 보내기');
   assert.equal(t.askWrite, '답 쓰기');
   assert.equal(t.elsewhere, '다른 기기에서 보냄');
-  assert.equal(t.dockChoice({ mode: 'one', number: 1, label: '(권장) 웹부터 구현' }), '하나만 선택 · 1. (권장) 웹부터 구현');
   assert.equal(t.dockJump, '질문으로 가기');
 });
 
@@ -59,7 +58,7 @@ const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 
 test('도크는 입력창 바로 위 part — 꺼진 방에는 없다', () => {
   assert.match(ui, /const PART_ORDER = \[[^\]]*'closed', 'dock', 'composer'\];/);
-  assert.match(ui, /dock: closed \? null : turnDock\(room\.turns \?\? \[\]\)/);
+  assert.match(ui, /dock: closed \? null : turnDock\(room\.turns \?\? \[\], room\.timeline\)/);
   // #1039(§10.6): 열린 질문마다 한 줄 — 카드가 보이는 줄은 숨기고, 보이는 줄이 없으면 도크를 숨긴다.
   assert.match(ui, /'data-testid': 'turn-dock-row', 'data-turn-key': turn\.key, hidden: true/);
   assert.match(ui, /if \(dock\.hidden !== !any\) dock\.hidden = !any;/);
@@ -115,9 +114,10 @@ test('#1009 열린 차례는 마지막 글이 아니어도 남는다 — 도크�
   assert.equal(openTurn([agent('a', ASK), agent('p', '중간 보고입니다.'), mine('d', '답변 안 함')]), null);
 });
 
-test('직접 답변 카드가 열린 동안 본문의 같은 줄은 숨긴다(복사 글은 그대로)', () => {
-  assert.match(css, /\.bubble\.turn-ask-open \.body\.md \.md-ask \{ display: none; \}/);
-  assert.match(ui, /if \(askOpen && entry\.isAgent && !preview && askOnly\(agentText\)\) body = null;/);
+test('답을 기다리는 동안 질문 글은 카드 안에만 있다 — 같은 줄을 말풍선에 또 보이지 않는다', () => {
+  assert.doesNotMatch(css, /turn-ask-open/, '본문의 줄을 CSS 로 숨기던 방식은 없다');
+  assert.match(ui, /if \(inCard\) body = null;/);
+  assert.match(ui, /filter\(\(block\) => !\(asked && block\.type === 'ask'\)\)/, '보고서 카드에서는 「직접 답변」 줄만 뺀다');
 });
 
 

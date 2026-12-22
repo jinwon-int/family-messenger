@@ -106,9 +106,7 @@ test('버튼이 보내는 글은 손으로 친 답장과 같고, 그 글이 다�
 
 test('문구: iOS Strings.approval* 와 같다', () => {
   const t = strings.approval;
-  assert.equal(t.title('공명'), '공명이 허락을 구합니다');
-  assert.equal(t.title('서서'), '서서가 허락을 구합니다');
-  assert.equal(t.title(''), '허락을 구합니다');
+  assert.equal(t.kind, '허락을 구합니다', '카드 머리의 종류 — 누가 구하는지는 말풍선 이름 줄에 있다');
   assert.deepEqual([t.target, t.summary, t.impact, t.allow, t.deny], ['대상', '내용', '영향', '허락', '거절']);
   assert.equal(t.allowed, '허락했습니다');
   assert.equal(t.denied, '거절했습니다');
@@ -116,15 +114,16 @@ test('문구: iOS Strings.approval* 와 같다', () => {
   assert.equal(t.closed, '더는 답할 수 없는 요청입니다');
 });
 
-test('소스 규칙: 카드가 연결돼 있다(app.js onApprove → sendText · ui.js choiceCard → approvalCard · 본문 숨김 · 등록)', () => {
+test('소스 규칙: 카드가 연결돼 있다(app.js onApprove → sendText · ui.js choiceCard → approvalCard · 본문은 카드 안 · 등록)', () => {
   const app = src('app.js');
   assert.match(app, /import \{approvalStatesOf, composeApprovalReply\} from '\.\/agent-approval\.js';/);
   assert.match(app, /onApprove: \(number, allow\) => sendText\(composeApprovalReply\(number, allow\)\)/);
   assert.match(app, /state: 'approval', approval: st\.request, approvalState: st\.state/);
   const ui = src('ui.js');
-  assert.match(ui, /if \(choice\.state === 'approval'\) return approvalCard\(choice, entry\);/);
+  assert.match(ui, /if \(choice\.state === 'approval'\) return approvalCard\(choice\);/);
   assert.match(ui, /liveProps\.get\(screen\)\?\.onApprove/);
-  assert.match(ui, /choice\?\.state === 'approval' && choice\.approval && entry\.isAgent\) body = null;/);
+  assert.match(ui, /if \(inCard\) body = null;/, '기다리는 동안은 카드가 다 말한다');
+  assert.match(ui, /else if \(choice\?\.state === 'approval'\) body = approvalRecord\(choice\);/, '답한 뒤는 보통 말풍선');
   assert.match(ui, /choice\?\.state === 'approval' \? approvalSignature\(choice\)/);
   assert.match(src('build.sh'), /agent-approval\.js/);
   assert.match(src('index.html'), /<link rel="modulepreload" href="\.\/agent-approval\.js" \/>/);

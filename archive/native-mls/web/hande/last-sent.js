@@ -4,11 +4,9 @@
 // 더해 합치지만 한데 릴레이에는 그런 조회가 없고 봉인 보관 이력이 전부 로컬에 있으므로 타임라인만 본다.
 // 시스템 행·복호화 실패 행은 "내 말"로 치지 않는다.
 
-import { quoteRef } from './agent-choices.js';
+import { quoteRef, QUESTION_QUOTE } from './agent-choices.js';
 
 const SPOKEN_KINDS = new Set(['text', 'attachment']);
-/** 질문 카드가 보낸 답의 인용 머리(규격 §9.2 · §10.3). 이런 답에만 질문 번호를 남긴다 — 다른 글에 단 답장의 번호는 질문이 아니다. */
-const QUESTION_QUOTE = /^> [^\r\n]*: \[(?:답변 필요|직접 답변)\]/;
 const oneLine = (text) => text.replace(/\s+/g, ' ').trim();
 
 function isSpoken(entry) {

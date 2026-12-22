@@ -57,7 +57,7 @@ function recommendedOf(items) {
  */
 function findExplicitBlock(lines) {
   let found = null;
-  let block = null;   // {items, mode, invalid, headerAt}
+  let block = null;   // {items, mode, invalid, headerAt, to, more} — to = 블록 다음 줄, more = 번호 → 이어지는 줄(화면용)
   let prev = null;    // 바로 앞의 비어 있지 않은 줄 {text, fenced, at}
   let fenced = false;
   const finish = () => {
@@ -73,14 +73,20 @@ function findExplicitBlock(lines) {
       const label = cleanLabel(item[2]);
       if (number === 1) {
         finish();
-        block = {items: [{number, label}], mode: prev && !prev.fenced ? headerMode(prev.text) : null, invalid: false, headerAt: prev ? prev.at : -1};
+        block = {items: [{number, label}], mode: prev && !prev.fenced ? headerMode(prev.text) : null, invalid: false, headerAt: prev ? prev.at : -1, more: new Map()};
       } else if (block && number === block.items.at(-1).number + 1) block.items.push({number, label});
       else if (block) { block.invalid = true; finish(); }
+      if (block) block.to = at + 1;
       prev = {text: line, fenced: false, at};
       continue;
     }
     if (BLANK.test(line)) continue;
-    if (block && INDENTED.test(line)) continue;   // 이어지는 줄(라벨엔 넣지 않는다)
+    if (block && INDENTED.test(line)) {   // 이어지는 줄(라벨엔 넣지 않는다)
+      const {number} = block.items.at(-1);
+      block.more.set(number, [...(block.more.get(number) ?? []), line]);
+      block.to = at + 1;
+      continue;
+    }
     finish();
     prev = {text: line, fenced: false, at};
   }
@@ -108,39 +114,103 @@ export function parseChoices(text) {
   return parseExplicitChoices(text.replace(/\r\n/g, '\n').split('\n'));
 }
 
-// ---- 질문 글(규격 §7.3, 2026-12-22 「A 둘레」) — 화면에 보일 한 줄. 카드 판정과 보내는 글에는 쓰지 않는다 ----
+// ---- 질문 글(규격 §7.3, 2026-12-22 「A 둘레」) — 화면에 보일 글. 카드 판정과 보내는 글에는 쓰지 않는다 ----
 
 const HEADER_WORDS = /\[(?:답변 필요|answer needed)\]|여러 개 선택 가능|여러 개 선택|하나만 선택|하나만|여러 개|(?:choose|pick) one|one only/gi;
 const HEADER_LEAD = /^[ \t#>*_·:,—–-]+/;                                             // 머리 낱말을 뺀 자리에 남는 구분 기호
+const HEADER_TAIL = /[ \t*_·:,—–-]+$/;
+const COUNT_ONLY = /^[0-9]+개$/;                                                     // 「하나만 선택 · 3개」의 개수
 const ASKS = /(?:[?？]|까요|나요|가요)$/;                                        // 묻는 문장
 const REQUESTS = /(?:세요|십시오|바랍니다|부탁드립니다|부탁합니다|부탁드려요)$/;       // 해 달라는 문장
 const SENTENCE_END = /([.!?。？！][)\]」』”"']*)[ \t]+/g;
+const RAW_SENTENCE_END = /[.!?。？！][)\]」』”"'*_`]*(?=[ \t\n])/g;                  // 같은 자리를 서식 기호가 남은 원문에서 찾는다
 const LINK = /!?\[([^\]\n]*)\]\([^()\s]*\)/g;
+
+const plainOf = (text) => cleanLabel(text.replace(LINK, '$1'));
 
 /** 글에서 질문 문장 하나: 묻는 문장이 먼저, 없으면 해 달라는 문장. 없으면 null. 문장은 마침표 뒤의 공백에서만 나눈다(판 번호 `0.1.0` 을 자르지 않게). */
 function askingSentence(text) {
-  const sentences = cleanLabel(text.replace(LINK, '$1')).replace(SENTENCE_END, '$1\n').split('\n').map((t) => t.trim()).filter(Boolean);
+  const sentences = plainOf(text).replace(SENTENCE_END, '$1\n').split('\n').map((t) => t.trim()).filter(Boolean);
   const bare = (t) => t.replace(/[.!。！)\]」』”"' \t]+$/, '');
   return sentences.find((t) => ASKS.test(bare(t))) ?? sentences.find((t) => REQUESTS.test(bare(t))) ?? null;
 }
 
+/** 문장을 나누면 굵게 · 코드 · 링크 기호의 짝이 갈라질 수 있다 — 그런 조각은 기호를 걷은 글로 보인다. */
+const paired = (text) => ['**', '__', '`'].every((mark) => text.split(mark).length % 2 === 1) && text.split('[').length === text.split(']').length;
+const tidy = (text) => (paired(text) ? text.trim() : plainOf(text));
+
+/** 글 한 덩이 → 앞 글 · 질문(main) · 뒤 글. 질문 문장이 없으면 null, 원문에서 그 자리를 못 찾으면(링크 글자 안에서 문장이 나뉘는 글) 나누지 않는다. */
+function splitQuestion(text) {
+  const question = askingSentence(text);
+  if (question === null) return null;
+  let from = 0, parts = [{text, main: false}];
+  for (const end of [...Array.from(text.matchAll(RAW_SENTENCE_END), (m) => m.index + m[0].length), text.length]) {
+    if (plainOf(text.slice(from, end)).trim() === question) {
+      parts = [{text: text.slice(0, from), main: false}, {text: text.slice(from, end), main: true}, {text: text.slice(end), main: false}];
+      break;
+    }
+    from = end;
+  }
+  return {question, parts};
+}
+
+const joinLines = (lines) => lines.join('\n').replace(/^(?:[ \t]*\n)+|[ \t\n]+$/g, '');
+
+/**
+ * 선택지가 든 글을 카드 한 장에 나눠 담을 조각으로(「질문 글과 선택지를 카드 한 장에 합친다. 말풍선에 선택지를 또 쓰지 않는다」). 카드 머리가 대신하는
+ * 머리줄 「[답변 필요] 하나만 선택 · 3개」 말고는 글을 버리지 않는다. 선택지가 없으면 null.
+ *   question 질문 문장(기호를 걷은 글): ① 머리줄에 같이 적은 문장 ② 머리줄 바로 위 문단의 문장. 없으면 null
+ *   above    질문 문단 위의 글 — 보고서면 호출 쪽이 카드 밖에 따로 그린다
+ *   parts    질문 문단과 머리줄에 덧붙은 글 `{text, main}` — main 이 굵게 보일 질문이다
+ *   more     번호 → 그 선택지 아래에 들여쓴 글(라벨에는 들지 않는다)
+ *   below    선택지 아래의 글
+ *   rest     머리줄과 선택지를 뺀 글(알림 카드의 본문) · plain 머리줄만 뺀 글(답한 뒤의 보통 말풍선)
+ */
+export function choiceLayout(source) {
+  if (typeof source !== 'string') return null;
+  const lines = source.replace(/\r\n/g, '\n').split('\n');
+  const found = findExplicitBlock(lines);
+  if (!found) return null;
+  const {headerAt, to} = found;
+  const header = lines[headerAt].replace(HEADER_WORDS, ' ').replace(/\([ \t]*\)/g, ' ').replace(HEADER_LEAD, '');
+  const note = [tidy(header.replace(HEADER_TAIL, ''))].filter((text) => text !== '' && !COUNT_ONLY.test(text));
+  let from = headerAt;   // 여기부터 머리줄까지가 질문 문단이다
+  let split = splitQuestion(header);
+  let parts = split?.parts.map((part) => ({...part, text: part.text.replace(HEADER_LEAD, '').replace(HEADER_TAIL, '')})) ?? null;
+  if (!split) {
+    const above = parseBlocks(lines.slice(0, headerAt).join('\n')).at(-1);
+    split = above?.type === 'paragraph' ? splitQuestion(above.text) : null;
+    if (split) {
+      let end = headerAt;
+      while (BLANK.test(lines[end - 1])) end -= 1;
+      from = end - above.text.split('\n').length;
+    }
+    parts = [...(split?.parts ?? []), ...note.map((text) => ({text, main: false}))];
+  }
+  return {
+    question: split?.question ?? null,
+    above: joinLines(lines.slice(0, from)),
+    parts: parts.map(({text, main}) => ({text: tidy(text), main})).filter((part) => part.text !== ''),
+    more: new Map([...found.more].map(([number, extra]) => [number, joinLines(extra)])),
+    below: joinLines(lines.slice(to)),
+    rest: joinLines([...lines.slice(0, headerAt), ...note, ...lines.slice(to)]),
+    plain: joinLines([...lines.slice(0, headerAt), ...note, ...lines.slice(headerAt + 1)]),
+  };
+}
+
 const asking = new WeakMap();   // entry → {body, text}: 재렌더마다 같은 글을 다시 훑지 않게
-/** 선택 카드가 든 글의 질문 문장: ① 머리줄에 같이 적은 문장 ② 머리줄 바로 위 문단의 문장. 없으면 null. */
+/** 선택 카드가 든 글의 질문 문장, 없으면 null. */
 function choiceQuestionOf(entry) {
   if (!entry || typeof entry.body !== 'string') return null;
   const hit = asking.get(entry);
   if (hit && hit.body === entry.body) return hit.text;
-  const lines = entry.body.replace(/\r\n/g, '\n').split('\n');
-  const at = findExplicitBlock(lines)?.headerAt ?? -1;
-  let text = null;
-  if (at >= 0) {
-    text = askingSentence(lines[at].replace(HEADER_WORDS, ' ').replace(/\([ \t]*\)/g, ' ').replace(HEADER_LEAD, ''));
-    const above = text === null ? parseBlocks(lines.slice(0, at).join('\n')).at(-1) : null;
-    if (above?.type === 'paragraph') text = askingSentence(above.text);
-  }
+  const text = choiceLayout(entry.body)?.question ?? null;
   asking.set(entry, {body: entry.body, text});
   return text;
 }
+
+/** 화면에 보일 선택지 글: 앞의 「(권장)」은 알약이 대신한다. 보내는 글은 라벨 그대로다. */
+export const shownLabel = (label) => (label.startsWith(RECOMMENDED_PREFIX) ? label.slice(RECOMMENDED_PREFIX.length).trim() || EMPTY_LABEL : label);
 
 /**
  * 「내 차례」 하나를 화면에서 한 줄로 부르는 글(규격 §7.3): 「하나만 선택 · 3개」 같은 설명이 아니라 **질문 글**이다.
@@ -153,7 +223,22 @@ export function turnQuestion(turn, entries = []) {
   if (typeof turn.ask === 'string') return turn.ask;
   const label = typeof turn.label === 'string' ? turn.label : '';
   if (turn.kind === 'approval') return label;
-  return choiceQuestionOf(entries?.[turn.index]) ?? (label.startsWith(RECOMMENDED_PREFIX) ? label.slice(RECOMMENDED_PREFIX.length).trim() || EMPTY_LABEL : label);
+  return choiceQuestionOf(entries?.[turn.index]) ?? shownLabel(label);
+}
+
+/** 질문 카드가 보낸 답의 인용 머리(규격 §9.2 · §10.3). 다른 글에 단 답장의 번호는 질문 번호가 아니다. */
+export const QUESTION_QUOTE = /^> [^\r\n]*: \[(?:답변 필요|직접 답변)\]/;
+/**
+ * 질문에 답한 글 → 화면에 보일 `{seq, body, picks}`, 아니면 null. picks = 고른 선택지 글(`N. (권장) 라벨` → 라벨)이나 「답변 안 함」 — 손으로 쓴 답이면 null 이고 body 를 보인다.
+ * 번호가 없는 옛 인용은 질문 글이 거기에만 있으므로 null(글 그대로 보인다).
+ */
+export function questionAnswer(text) {
+  if (typeof text !== 'string' || !QUESTION_QUOTE.test(text)) return null;
+  const {seq, body} = quoteRef(text);
+  if (seq === null || body.trim() === '') return null;
+  if (isDismissReply(body)) return {seq, body, picks: [DISMISS_TEXT]};
+  const items = body.replace(/\r\n/g, '\n').split('\n').filter((line) => !BLANK.test(line)).map((line) => ITEM.exec(line));
+  return {seq, body, picks: items.every(Boolean) ? items.map((item) => shownLabel(cleanLabel(item[2]))) : null};
 }
 
 const isDigit = (ch) => ch >= '0' && ch <= '9';   // ASCII 만 — 전각 `１` 은 숫자가 아니다

@@ -342,7 +342,7 @@ test('알림 카드의 머리: 공유와 ⋯ 둘뿐 — ⋯ 를 누르면 「접
 
 test('CSS: 플릿 알림 보고서 본문은 한 단계 작은 글, 접히면 미리보기 카드도 숨김', () => {
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
-  assert.match(css, /\.bubble\.fleet-report \.body \{ font-size: var\(--text-ms\); \}/);
+  assert.match(css, /^\.fleet-report \.report-card \.body \{ font-size: var\(--text-ms\); \}/m, '알림 글만 — 카드 안의 질문은 보통 크기');
   assert.match(css, /\.bubble\.fleet-report\.collapsed \.link-preview \{ display: none; \}/);
 });
 
@@ -350,7 +350,7 @@ test('CSS: 보고서는 대화 한 열을 다 쓰고 알림 카드는 580 까지
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
   assert.match(css, /^\.bubble\.report \{ align-self: stretch; \}/m);
   assert.match(css, /^\.bubble\.fleet-report \{ align-self: flex-start; width: 580px; \}/m);
-  assert.match(css, /\.bubble\.report\.collapsed \.body, \.bubble\.report\.collapsed \.skill-chips \{ display: none; \}/);
+  assert.match(css, /^\.bubble\.collapsed \.report-card \.body, \.bubble\.collapsed \.report-card \.skill-chips \{ display: none; \}/m, '접어도 아래 질문 카드의 글은 남는다');
 });
 
 test('CSS: 표 칸은 글자 단위로 쪼개지지 않는다 — 긴 코드 · 주소만 칸 안에서 끊고, 그래도 넘치면 표가 옆으로 밀린다', () => {

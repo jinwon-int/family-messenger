@@ -422,7 +422,7 @@ test('상황에 따라 달라지는 안내: 순서(서버에 맞추는가) · �
 });
 
 test('용어(2026-12-05 · 2026-12-22 오너): 화면 글에 옛 말이 없고, 모닥불 말은 빈 화면과 시작 화면에만 있다', () => {
-  const args = { 'enroll.actorMismatch': ['mom', ['dad']], 'chat.typing': [['mom']], 'choices.sendNumber': [[1]], 'choices.answered': [[1], ['가']] };
+  const args = { 'enroll.actorMismatch': ['mom', ['dad']], 'chat.typing': [['mom']], 'choices.answered': [[1], ['가']] };
   const texts = {};
   const walk = (node, path) => {
     for (const [key, value] of Object.entries(node)) {

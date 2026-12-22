@@ -80,7 +80,8 @@ test('내 차례 줄은 상자 없이 방마다 한 줄, 질문 카드의 테두
   assert.match(css, /\n\.turn-rooms \{ display: flex; flex-direction: column; gap: 8px; padding: 8px 16px 10px; \}/, '묶음에는 테두리도 바탕도 없다(상자는 한 겹)');
   assert.match(css, /\n\.turn-room \{[^}]*min-height: 48px;[^}]*border: 0; background: var\(--surface\);/);
   assert.match(css, /\.bubble \.turn-card \{[^}]*border: var\(--card-line-w\) solid var\(--accent\); background: var\(--agent-soft\); \}/);
-  assert.match(css, /\.turn-card \.choice-row\[aria-checked="true"\] \{ border-color: var\(--agent-inner\); background: var\(--chip-bg\); \}/);
+  assert.match(css, /\.turn-card \.choice-row \{[^}]*border: 0; border-top: var\(--line-w\) solid var\(--agent-inner\); border-radius: 0; background: transparent;/, '선택지는 상자 없이 가로선만');
+  assert.match(css, /\.turn-card \.choice-row\[aria-checked="true"\] \.choice-check \{ border-color: var\(--accent\); background: var\(--accent\); \}/, '고른 줄은 고르는 칸만 채운다');
   assert.match(css, /\.bubble\.agent \.body \{ background: var\(--agent-soft\); color: var\(--text\); border-color: var\(--agent-line\); \}/);
   assert.match(css, /\.bubble \.body \{[^}]*background: var\(--you\);\s*color: var\(--on-you\);\s*border: var\(--line-w\) solid var\(--you-line\);/);
   assert.match(css, /\.last-sent \{[^}]*margin: 0;\s*border: 0; border-bottom: var\(--line-w\) solid var\(--line\); border-radius: 0;/);

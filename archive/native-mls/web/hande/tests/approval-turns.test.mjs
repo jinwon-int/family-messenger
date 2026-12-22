@@ -56,7 +56,7 @@ test('방 목록 미리보기 자리: 허락 요청은 「답변 필요」 자�
   assert.equal(strings.rooms.approvalPreview({ number: 12, label: '' }), '허락 요청 #12');
 });
 
-test('도크 한 줄: 허락 요청은 「허락 요청 #n · 내용」(소스 규칙)', () => {
+test('도크 한 줄: 목록의 미리보기와 같은 글(turnQuestion), 글이 없는 요청만 「허락 요청 #n」(소스 규칙)', () => {
   const ui = readFileSync(new URL('../ui.js', import.meta.url), 'utf8');
-  assert.match(ui, /turn\.kind === 'approval' \? strings\.rooms\.approvalPreview\(turn\)/);
+  assert.match(ui, /list\.map\(\(turn\) => turnQuestion\(turn, timeline\) \|\| strings\.rooms\.approvalPreview\(turn\)\)/);
 });
