@@ -1,5 +1,5 @@
 // 말풍선 사진 썸네일(#698 C2)의 순수 규칙 — 미리 받아 볼 첨부인가 · 디코드 표본 크기 · 줄일 크기 · 말풍선 자리 크기.
-// 바이트 받기·디코드·메모리 LRU 는 `ui/AttachmentThumbs.kt`. android.* 없이 JVM 에서 돈다(`ThumbnailSizingTest`).
+// 바이트 받기·디코드·메모리 LRU 는 `AttachmentThumbs.kt`. android.* 없이 JVM 에서 돈다(`ThumbnailSizingTest`).
 package com.seoyoon_family.hande.core
 
 object ThumbnailSizing {

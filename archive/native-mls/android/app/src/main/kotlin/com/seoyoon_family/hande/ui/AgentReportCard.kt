@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.seoyoon_family.hande.core.AgentMarkdown
+import com.seoyoon_family.hande.core.Strings
 import com.seoyoon_family.hande.ui.theme.LocalHandeColors
 
 /**

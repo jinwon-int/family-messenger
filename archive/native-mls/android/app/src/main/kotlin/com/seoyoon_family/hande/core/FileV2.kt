@@ -13,7 +13,6 @@ import com.seoyoon_family.hande.mls.MlsException
 import com.seoyoon_family.hande.mls.MlsFileV2Kind
 import com.seoyoon_family.hande.mls.fileV2Check
 import com.seoyoon_family.hande.mls.fileV2Classify
-import com.seoyoon_family.hande.ui.Strings
 
 object FileV2 {
     const val MAX_FILE_BYTES = 50L * 1024 * 1024 // #499 오너 결정 (코어 `MAX_FILE_V2` 와 같은 값)

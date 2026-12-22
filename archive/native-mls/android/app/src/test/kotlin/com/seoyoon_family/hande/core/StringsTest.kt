@@ -1,12 +1,6 @@
-// 디자인 2차-A 문구 조립 고정(ui/Strings.kt — android.* 없음): 후보 카드 시각 줄·지문 행 접근성·승인 꺼짐 문구. iOS `Strings+Onboarding.swift` 와 같은 결과.
-package com.seoyoon_family.hande.ui
+// 디자인 2차-A 문구 조립 고정(`Strings` — android.* 없음): 후보 카드 시각 줄·지문 행 접근성·승인 꺼짐 문구. iOS `Strings+Onboarding.swift` 와 같은 결과.
+package com.seoyoon_family.hande.core
 
-import com.seoyoon_family.hande.core.ActivityLine
-import com.seoyoon_family.hande.core.AgentChoices
-import com.seoyoon_family.hande.core.HardwareKeys
-import com.seoyoon_family.hande.core.NicknameSync
-import com.seoyoon_family.hande.core.Nicknames
-import com.seoyoon_family.hande.core.RoomBoard
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -52,7 +46,7 @@ class StringsTest {
         assertEquals("8줄을 모두 맞춰 보세요", Strings.approveDisabled(8))
         assertEquals("3 / 8", Strings.approveProgress(3, 8))
         assertEquals("다른 기기의 승인을 기다리는 중 · 21:40까지", Strings.enrollWaitingSiblingUntil("21:40"))
-        assertEquals("4단계 중 2단계", Strings.onboardingStep(2, Strings.onboardingSteps))
+        assertEquals("4단계 중 2단계", Strings.onboardingStep(2, 4))
     }
 
     /** #887 3단계: 스킬 칩 줄 접근성 문구 — 웹 `skillsLabel` 과 같은 머리말. */
@@ -212,7 +206,6 @@ class StringsTest {
      * 모닥불 말은 빈 목록과 온보딩에만 남는다.
      */
     @Test fun plainTerminology() {
-        assertEquals("대화방", Strings.roomsTitle)
         assertEquals("에이전트", Strings.agentBadge)
         assertEquals("메시지 입력", Strings.composerPlaceholder)
         assertEquals("보내지 못함", Strings.outgoingFailed)
@@ -222,6 +215,18 @@ class StringsTest {
         assertEquals("보내기", Strings.sendButton)
         assertEquals("아직 피운 모닥불이 없습니다", Strings.campfireEmpty, "빈 목록에는 모닥불 말을 남긴다")
         assertEquals("불을 피우는 중…", Strings.starting, "온보딩에는 모닥불 말을 남긴다")
+    }
+
+    /** #1047 B-2: 코드에 직접 적혀 있다가 옮겨 온 화면 글 — 글자를 그대로 고정한다. */
+    @Test fun linesMovedFromCodeKeepTheirText() {
+        assertEquals("앱을 시작할 수 없습니다", Strings.fatalTitle)
+        assertEquals("gajok 대화방에 참여했습니다", Strings.roomJoined("gajok"))
+        assertEquals("보내지 못했습니다", Strings.sendFailed)
+        assertEquals("연결되면 보냅니다", Strings.outgoingQueued)
+        assertEquals("키 없음(첫 저장 때 생성)", Strings.keyCustodyNone)
+        assertEquals("Android Keystore · TEE · 데이터 키 봉투", Strings.keyCustodyEnvelope("Android Keystore · TEE"))
+        assertEquals("1 / 12쪽", Strings.pdfPage(0, 12), "번호는 1부터")
+        assertEquals("12 / 12쪽", Strings.pdfPage(11, 12))
     }
 
     /** 정지된 방의 글자: 운영자가 닫은 방과 이 기기에서 멈춘 방을 다른 말로 쓴다(목록 줄 · 순서 바꾸기 줄 · 방 머리). iOS `roomOutNote` 와 같은 말. */
@@ -239,7 +244,6 @@ class StringsTest {
             listOf("입력 중", "생각하는 중", "작업 중", "대기 중"),
             listOf(ActivityLine.Kind.TYPING, ActivityLine.Kind.THINKING, ActivityLine.Kind.WORKING, ActivityLine.Kind.WAITING).map { Strings.activityLabel(it) },
         )
-        assertEquals("활동", Strings.activityRegion)
     }
 
     /** 4차-3 결정 1(#954): 보고서 카드 문구 — 웹 `report-card.test.mjs` 의 문구 사례와 같다. */

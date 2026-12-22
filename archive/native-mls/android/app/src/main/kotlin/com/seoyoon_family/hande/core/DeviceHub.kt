@@ -29,9 +29,6 @@ import com.seoyoon_family.hande.mls.RoomException
 import com.seoyoon_family.hande.mls.SendResult
 import com.seoyoon_family.hande.mls.fileV2Check
 import com.seoyoon_family.hande.mls.fileV2Sniff
-import com.seoyoon_family.hande.ui.AttachmentIo
-import com.seoyoon_family.hande.ui.AttachmentThumbs
-import com.seoyoon_family.hande.ui.Strings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -93,6 +90,18 @@ data class CandidateUi(
     val createdAt: Long? = null,
 )
 
+/** 한 번 보이고 사라지는 알림 한 줄(`HubUi.notice`). 화면이 다르게 다뤄야 하는 알림만 따로 둔다 — 글자로 견주면 문구를 고칠 때 조용히 깨진다. */
+sealed interface HubNotice {
+    val text: String
+
+    data class Line(override val text: String) : HubNotice
+
+    /** 등록 대기에서 막 등록됐다(`StoredFirst.probeOk`) — 방 목록은 이 글 대신 Snackbar 로 보인다(`Strings.enrolledSnackbar`). */
+    data object Enrolled : HubNotice {
+        override val text get() = Strings.enrolledNow
+    }
+}
+
 data class HubUi(
     val phase: Phase = Phase.Setup,
     val deviceId: String? = null,
@@ -102,7 +111,7 @@ data class HubUi(
     val lobbyLive: Int? = null,
     val lobbyMax: Int? = null,
     val connecting: Boolean = false,
-    val notice: String? = null,
+    val notice: HubNotice? = null,
     /** `/v2/me` 의 검증된 subject(#574) — 등록 JSON 의 보조 출처(정본은 세션 JWT 의 `sub`). */
     val subject: String? = null,
     /** 승인할 후보(등록 기기이거나 actor 에 registrar 가 없을 때만 채워진다). */
@@ -213,7 +222,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
 
     init {
         // #366 C: 지난 실행이 남긴 임시 공유 파일(복호화한 첨부)을 지운다 — 이력에는 원래 저장하지 않는다(FILE-V2 §4-2).
-        AttachmentIo.clearShared(context)
+        AttachmentTemp.clearLeftovers(context.cacheDir)
     }
 
     /** 정식 메시지 저장소(B2) — 프로세스에 하나. 내 글 판정은 읽을 때 actor 로(같은 사람의 다른 기기 글도 내 글). */
@@ -280,7 +289,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
             dir, name, seal = sealer::seal, open = sealer::open,
             onEvent = { e ->
                 when (e) {
-                    is RoomEvent.Joined -> notice("$name 대화방에 참여했습니다")
+                    is RoomEvent.Joined -> notice(Strings.roomJoined(name))
                     // #574 후속: 코어가 영속해 둔 대기 Welcome 을 버렸다(그 commit 이 merge 없이 사라짐) — 대상을 대기열에 되돌려 다음 틱에 다시 초대한다.
                     is RoomEvent.WelcomeDropped -> {
                         Log.w(TAG, "$name: pending welcome for ${e.targets} dropped (commit seq ${e.commitSeq}) → re-queued")
@@ -1269,7 +1278,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
                 }
             } catch (e: RoomException) {
                 outgoing.failed(id)
-                notice(if (e is RoomException.Relay && e.transient) "연결 중입니다…" else (e.message ?: "보내지 못했습니다"))
+                notice(if (e is RoomException.Relay && e.transient) Strings.connecting else (e.message ?: Strings.sendFailed))
             }
         } finally {
             // 취소·예상 밖 오류로 끝났어도 「보내는 중」에 멈추지 않는다.
@@ -1342,7 +1351,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
                 }
                 is SendResult.Queued -> {
                     mutex.withLock { h.synced = false } // 글 보내기와 같이 다음 틱에 이 방을 poll(#766 E)
-                    notice("연결되면 보냅니다")
+                    notice(Strings.outgoingQueued)
                 }
                 is SendResult.AlreadyDelivered -> clearNotice()
             }
@@ -1353,7 +1362,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
             Log.w(TAG, "$room: attachment send failed (${e.javaClass.simpleName})")
             notice(
                 when {
-                    e is RoomException.Relay && e.transient -> "연결 중입니다…"
+                    e is RoomException.Relay && e.transient -> Strings.connecting
                     e is RoomException.Relay && AttachmentFiles.isSizeRefusal(e.reason) -> Strings.attachmentTooLarge
                     else -> Strings.attachmentSendFailed
                 },
@@ -1452,7 +1461,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
             linkPreviews.clear()
             AttachmentThumbs.clear() // #698 C2: 메모리의 첨부 썸네일
             runCatching { sealer.forget() }.onFailure { e -> Log.w(TAG, "wipe: keystore: $e") }
-            _ui.value = HubUi(phase = Phase.Setup, notice = Strings.wipeDone)
+            _ui.value = HubUi(phase = Phase.Setup, notice = HubNotice.Line(Strings.wipeDone))
             Log.i(TAG, "wipe: done → setup")
             runCatching { onDeviceWiped?.invoke() }.onFailure { e -> Log.w(TAG, "wipe: push token: $e") }
         }
@@ -1519,7 +1528,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
             settings.forgetDevice()
             linkPreviews.clear()
             AttachmentThumbs.clear()
-            _ui.value = HubUi(phase = Phase.Setup, server = serverLabel(), notice = Strings.rechooseDone)
+            _ui.value = HubUi(phase = Phase.Setup, server = serverLabel(), notice = HubNotice.Line(Strings.rechooseDone))
             Log.i(TAG, "rechoose: done → setup (name)")
             runCatching { onDeviceWiped?.invoke() }.onFailure { e -> Log.w(TAG, "rechoose: push token: $e") }
             true
@@ -1545,7 +1554,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
             .toString(2)
     }
 
-    private fun notice(text: String) = _ui.update { it.copy(notice = text) }
+    private fun notice(text: String) = _ui.update { it.copy(notice = HubNotice.Line(text)) }
 
     /** 세션이 확인됐나(#766 B, `Phase.Ready`) — 저장된 화면(`Phase.Stored`)에서는 세션이 필요한 동작을 하지 않는다. */
     private fun live(): Boolean = StoredFirst.live(_ui.value.phase)

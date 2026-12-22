@@ -65,6 +65,7 @@ import com.seoyoon_family.hande.core.HandeThemeMode
 import com.seoyoon_family.hande.core.HardwareKeys
 import com.seoyoon_family.hande.core.HubUi
 import com.seoyoon_family.hande.core.SelfService
+import com.seoyoon_family.hande.core.Strings
 import com.seoyoon_family.hande.ui.theme.Chevron
 import com.seoyoon_family.hande.ui.theme.DangerButton
 import com.seoyoon_family.hande.ui.theme.DetailDisclosure
@@ -133,7 +134,7 @@ fun SettingsScreen(
     Scaffold(
         containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = { HandeTopBar(title = { Text(Strings.settingsTitle) }, navigationIcon = { BackButton(onBack) }) },
-        snackbarHost = { NoticeHost(ui.notice ?: linkError ?: toast) { linkError = null; toast = null; onNoticeShown() } },
+        snackbarHost = { NoticeHost(ui.notice?.text ?: linkError ?: toast) { linkError = null; toast = null; onNoticeShown() } },
     ) { pad ->
         Column(
             Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 40.dp),

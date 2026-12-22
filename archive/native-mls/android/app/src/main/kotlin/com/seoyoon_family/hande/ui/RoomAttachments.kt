@@ -23,6 +23,7 @@ import com.seoyoon_family.hande.core.AttachmentFiles
 import com.seoyoon_family.hande.core.MessageUi
 import com.seoyoon_family.hande.core.PdfPages
 import com.seoyoon_family.hande.core.PhotoSwipePage
+import com.seoyoon_family.hande.core.Strings
 import com.seoyoon_family.hande.core.ThumbnailSizing
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

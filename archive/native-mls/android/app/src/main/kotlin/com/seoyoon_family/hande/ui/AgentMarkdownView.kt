@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.seoyoon_family.hande.core.AgentMarkdown
+import com.seoyoon_family.hande.core.Strings
 import com.seoyoon_family.hande.ui.theme.HandeColors
 import com.seoyoon_family.hande.ui.theme.LocalHandeColors
 

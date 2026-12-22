@@ -77,7 +77,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import com.seoyoon_family.hande.ui.Strings
+import com.seoyoon_family.hande.core.Strings
 
 /** 반경 토큰(M 16) — `HandeShapes.medium` 과 같은 값. */
 private val KitRadiusM: Dp = 16.dp

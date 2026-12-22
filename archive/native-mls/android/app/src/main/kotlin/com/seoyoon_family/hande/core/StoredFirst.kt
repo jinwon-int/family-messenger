@@ -5,8 +5,6 @@
 // 여기는 그 단계 전이의 순수 판정이다. android.* 없음 — JVM 단위 테스트(`StoredFirstTest`)로 돈다.
 package com.seoyoon_family.hande.core
 
-import com.seoyoon_family.hande.ui.Strings
-
 object StoredFirst {
     /**
      * `boot` 가 저장된 것을 화면 상태에 실은 직후, `probe` **전**: 저장된 신원(로비 슬롯)과 방이 있으면 `Starting` → `Stored`(+ 「연결 중」 표시).
@@ -17,7 +15,7 @@ object StoredFirst {
 
     /** `probe` 성공: 어느 단계에서 왔든 `Ready`. 등록 대기에서 왔으면([wasWaiting]) 「등록되었습니다」 알림. */
     fun probeOk(ui: HubUi, live: Int, max: Int, wasWaiting: Boolean): HubUi =
-        ui.copy(phase = Phase.Ready, lobbyLive = live, lobbyMax = max, connecting = false, notice = if (wasWaiting) Strings.enrolledNow else null)
+        ui.copy(phase = Phase.Ready, lobbyLive = live, lobbyMax = max, connecting = false, notice = if (wasWaiting) HubNotice.Enrolled else null)
 
     /**
      * `probe` 실패: [classified](등록 대기 · 로그인 필요)가 있으면 그 단계로, 없으면(일시 오류 등) 지금 단계 그대로 — `Stored` 면 저장된
@@ -25,7 +23,7 @@ object StoredFirst {
      */
     fun probeFailed(ui: HubUi, classified: Phase?, transient: Boolean, message: String?): HubUi {
         val phase = classified ?: ui.phase
-        return ui.copy(phase = phase, connecting = transient || phase is Phase.Stored, notice = if (transient || classified != null) ui.notice else message)
+        return ui.copy(phase = phase, connecting = transient || phase is Phase.Stored, notice = if (transient || classified != null) ui.notice else message?.let(HubNotice::Line))
     }
 
     /** 세션이 필요한 동작(보내기 · 첨부 · 참여 요청 · 읽음 올리기 …)을 해도 되나: 릴레이가 이 기기·세션을 확인한 `Ready` 에서만. */

@@ -19,7 +19,7 @@ import com.seoyoon_family.hande.MainActivity
 import com.seoyoon_family.hande.R
 import com.seoyoon_family.hande.core.AgentActors
 import com.seoyoon_family.hande.core.PushWake
-import com.seoyoon_family.hande.ui.Strings
+import com.seoyoon_family.hande.core.Strings
 
 object PushNotifier {
     private const val TAG = "hande.push"

@@ -1,7 +1,7 @@
 // 말풍선 사진 썸네일(#698 C2): 화면에 보이는 첨부 행만(LazyColumn 이 그린 항목의 `LaunchedEffect`) 바이트를 얻어 긴 변 360dp × density 로
 // 디코드하고, 결과 비트맵은 **프로세스 메모리 LRU 에만** 둔다 — 복호화한 바이트·썸네일을 디스크에 쓰지 않는다(FILE-V2 §4-2).
-// 바이트는 `DeviceHub.openAttachment`(v1 = 이력의 바이트, file-v2 = blob 받기·검증·복호 — 허브 mutex 밖). 크기 규칙은 `core/ThumbnailSizing`.
-package com.seoyoon_family.hande.ui
+// 바이트는 `DeviceHub.openAttachment`(v1 = 이력의 바이트, file-v2 = blob 받기·검증·복호 — 허브 mutex 밖). 크기 규칙은 `ThumbnailSizing`.
+package com.seoyoon_family.hande.core
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -9,8 +9,6 @@ import android.graphics.ImageDecoder
 import android.os.Build
 import android.util.Log
 import android.util.LruCache
-import com.seoyoon_family.hande.core.AttachmentFiles
-import com.seoyoon_family.hande.core.ThumbnailSizing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore

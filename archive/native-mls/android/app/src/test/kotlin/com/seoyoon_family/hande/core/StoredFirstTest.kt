@@ -3,7 +3,6 @@
 // 허브(`DeviceHub.boot`·`probe`)가 화면 상태를 바꿀 때 쓰는 바로 그 함수들을 허브와 같은 순서로 부른다. android.* 없이 JVM 에서 돈다(CI `:app:testDebugUnitTest`).
 package com.seoyoon_family.hande.core
 
-import com.seoyoon_family.hande.ui.Strings
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -98,7 +97,8 @@ class StoredFirstTest {
         // 등록 대기에서 probe 가 성공하면 「등록되었습니다」 알림과 함께 Ready(전과 같다).
         val ready = StoredFirst.probeOk(waiting, live = 0, max = 8, wasWaiting = true)
         assertEquals<Phase>(Phase.Ready, ready.phase)
-        assertEquals(Strings.enrolledNow, ready.notice)
+        assertEquals<HubNotice?>(HubNotice.Enrolled, ready.notice)
+        assertEquals("이 기기가 등록되었습니다.", ready.notice?.text, "방 목록 밖의 화면은 이 글로 보인다")
     }
 
     /** 분류되지 않은 영구 오류: 저장된 화면은 남고 여전히 세션 확인 전이다(표시 유지 + 사유 알림). 시작 화면에서는 전과 같다. */
@@ -108,13 +108,13 @@ class StoredFirstTest {
         assertEquals<Phase>(Phase.Stored, failed.phase)
         assertEquals(storedRooms, failed.rooms)
         assertTrue(failed.connecting, "Ready 가 아닌 동안 「연결 중」 표시가 남는다")
-        assertEquals("boom", failed.notice)
+        assertEquals<HubNotice?>(HubNotice.Line("boom"), failed.notice)
         assertFalse(StoredFirst.live(failed.phase))
 
         val starting = StoredFirst.probeFailed(booted(emptyList()), classified = null, transient = false, message = "boom")
         assertEquals<Phase>(Phase.Starting, starting.phase)
         assertFalse(starting.connecting)
-        assertEquals("boom", starting.notice)
+        assertEquals<HubNotice?>(HubNotice.Line("boom"), starting.notice)
     }
 
     /** 보내기·첨부·참여 요청·읽음 올리기의 허브 쪽 문(`DeviceHub.live`): `Ready` 에서만 열린다 — 저장된 화면(`Stored`)에서는 닫혀 있다. */

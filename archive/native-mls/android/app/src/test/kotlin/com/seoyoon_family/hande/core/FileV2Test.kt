@@ -3,7 +3,6 @@
 // 공유 벡터의 `lenient` 참고. android.* 없이 JVM 에서 돈다(CI `:app:testDebugUnitTest`, 호스트 cdylib 은 JNA 로).
 package com.seoyoon_family.hande.core
 
-import com.seoyoon_family.hande.ui.Strings
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals

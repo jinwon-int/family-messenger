@@ -1,7 +1,7 @@
 // 받은 PDF 를 앱 안에서 보기(#698 C3): `android.graphics.pdf.PdfRenderer`(시스템 PDFium, 외부 앱·네트워크 없음).
 // 복호화한 바이트를 앱 전용 cache `hande-open/` 에만 잠깐 파일로 두고(PdfRenderer 는 파일 기술자만 연다) 뷰어를 닫으면 지운다 —
-// 남은 것은 허브 시작 때 `AttachmentIo.clearShared` 가 지운다. 평문이 다른 앱으로 가는 것은 사용자가 「공유」·「다른 앱으로 열기」를 누를 때뿐.
-// 크기·쪽 표시 규칙은 `core/PdfPages`.
+// 남은 것은 허브 시작 때 `core/AttachmentTemp` 가 지운다. 평문이 다른 앱으로 가는 것은 사용자가 「공유」·「다른 앱으로 열기」를 누를 때뿐.
+// 크기 규칙은 `core/PdfPages`.
 package com.seoyoon_family.hande.ui
 
 import android.content.Context
@@ -52,7 +52,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.seoyoon_family.hande.core.AttachmentFiles
+import com.seoyoon_family.hande.core.AttachmentTemp
 import com.seoyoon_family.hande.core.PdfPages
+import com.seoyoon_family.hande.core.Strings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -105,14 +107,13 @@ private class PdfDoc private constructor(
 
     companion object {
         private const val TAG = "hande.pdf"
-        private const val OPEN_DIR = "hande-open"
 
         /**
          * 바이트를 앱 cache `hande-open/<nanoTime>/attachment.pdf` 에 쓰고 연다. 보호된(비밀번호) PDF 는 `SecurityException`,
          * 손상 파일은 `IOException` — 둘 다 null(호출자가 「열 수 없음」으로). IO 스레드에서 부른다.
          */
         fun open(context: Context, bytes: ByteArray): PdfDoc? {
-            val dir = File(context.cacheDir, "$OPEN_DIR/${System.nanoTime()}").apply { mkdirs() }
+            val dir = File(context.cacheDir, "${AttachmentTemp.PDF_DIR}/${System.nanoTime()}").apply { mkdirs() }
             var fd: ParcelFileDescriptor? = null
             var renderer: PdfRenderer? = null
             return try {
@@ -132,11 +133,6 @@ private class PdfDoc private constructor(
                 Log.w(TAG, "pdf open failed: ${e.javaClass.simpleName}")
                 runCatching { renderer?.close() }; runCatching { fd?.close() }; dir.deleteRecursively(); null
             }
-        }
-
-        /** 허브 시작 때(`AttachmentIo.clearShared`): 지난 실행이 남긴 PDF 임시 파일을 지운다. */
-        fun clearOpenDir(context: Context) {
-            File(context.cacheDir, OPEN_DIR).deleteRecursively()
         }
     }
 }
@@ -228,7 +224,7 @@ private fun PdfPageItem(doc: PdfDoc, index: Int, count: Int, pageWidth: Int, pag
         val held = bitmap
         onDispose { held?.recycle() }
     }
-    val label = PdfPages.pageLabel(index, count)
+    val label = Strings.pdfPage(index, count)
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp)
             .aspectRatio(1f / PdfPages.aspect(pageWidth, pageHeight))
@@ -244,6 +240,3 @@ private fun PdfPageItem(doc: PdfDoc, index: Int, count: Int, pageWidth: Int, pag
         }
     }
 }
-
-/** `AttachmentIo.clearShared` 에서 부른다 — PDF 임시 파일 디렉터리 정리. */
-internal fun clearPdfOpenDir(context: Context) = PdfDoc.clearOpenDir(context)

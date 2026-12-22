@@ -3,8 +3,6 @@
 // 웹은 어긋남이 없을 때 같은 자리에 동기화 멈춤(#980 `syncStalled`)을 두지만 Android 에는 아직 멈춤 판정이 없다 — 생기면 어긋남 **뒤**에 둔다.
 package com.seoyoon_family.hande.core
 
-import com.seoyoon_family.hande.ui.Strings
-
 object RoomNotice {
     /** [diverged] = 어긋남 사유(`epoch_regressed` · `not_a_member` · `undecryptable_run` …, 모르는 사유도 어긋남) 또는 null(맞음). 보일 글, 없으면 null. */
     fun of(diverged: String?): String? = if (diverged != null) Strings.relayDiverged else null

@@ -1,7 +1,6 @@
 // #942 2번 · #813 2단계: 릴레이와 어긋난 방의 대화 위 안내 — 웹 app.js `notice`(S.diverged → strings.room.relayDiverged, warn) 와 같은 글·규칙.
 package com.seoyoon_family.hande.core
 
-import com.seoyoon_family.hande.ui.Strings
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
