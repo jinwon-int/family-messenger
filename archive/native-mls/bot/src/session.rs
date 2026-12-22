@@ -71,9 +71,12 @@ const DEFAULT_MAX_SECS: u64 = 300;
 /// responder pump, typing keepalive. With the relay watch (#755, `watch.rs`)
 /// the cadence is the same; only the room reads a watch covers are skipped.
 const POLL: Duration = Duration::from_millis(200);
-/// One status heartbeat per second of polling keeps the harness (and CI logs)
-/// informed without flooding stdout.
+/// The status line is looked at once per second of polling, so what a room did
+/// is on stdout within a second.
 const STATUS_EVERY: u32 = 5;
+/// …but an unchanged line is only repeated this often. Printed every second it
+/// was ~86,000 journal records a day per bot, nearly all of them the same line.
+const STATUS_REPEAT: Duration = Duration::from_secs(20);
 pub struct Options {
     pub base: String,
     pub room: String,
@@ -681,6 +684,7 @@ fn run_rounds(
     let expired = |deadline: Option<Instant>| deadline.is_some_and(|d| Instant::now() >= d);
 
     let mut rounds = 0u32;
+    let mut status_line = StatusLine::default();
     let mut auth_wait_announced = false;
     // #392: consecutive rounds that could not reach the relay.
     let mut unreachable = 0u32;
@@ -975,7 +979,9 @@ fn run_rounds(
         }
         rounds += 1;
         if rounds % STATUS_EVERY == 0 {
-            status(rooms, watch.mode());
+            if let Some(line) = status_line.due(status(rooms, watch.mode()), Instant::now()) {
+                emit(line);
+            }
         }
         health_tick(&mut health, rooms);
         // #755: the wait between rounds is still `POLL` at most. A watch goes
@@ -3100,7 +3106,22 @@ fn emit(value: &serde_json::Value) {
     let _ = out.flush();
 }
 
-fn status(rooms: &[RoomState], relay_watch: watch::Mode) {
+/// The last status line printed, and when.
+#[derive(Default)]
+struct StatusLine(Option<(serde_json::Value, Instant)>);
+
+impl StatusLine {
+    /// `line` if it should be printed now: at once when it says something new,
+    /// otherwise every [`STATUS_REPEAT`] (still alive, still the same).
+    fn due(&mut self, line: serde_json::Value, now: Instant) -> Option<&serde_json::Value> {
+        if let Some((last, at)) = &self.0 {
+            if *last == line && now.duration_since(*at) < STATUS_REPEAT { return None; }
+        }
+        Some(&self.0.insert((line, now)).0)
+    }
+}
+
+fn status(rooms: &[RoomState], relay_watch: watch::Mode) -> serde_json::Value {
     let rooms: Vec<_> = rooms
         .iter()
         .map(|state| {
@@ -3117,7 +3138,7 @@ fn status(rooms: &[RoomState], relay_watch: watch::Mode) {
     // relay watch stands in for those reads (a full round is then the 60 s
     // safety net), `poll` while every round is a full one, `starting` until
     // the first watch answers.
-    emit(&serde_json::json!({ "event": "status", "rooms": rooms, "polls_per_round": rooms.len(), "relay_watch": relay_watch.label() }));
+    serde_json::json!({ "event": "status", "rooms": rooms, "polls_per_round": rooms.len(), "relay_watch": relay_watch.label() })
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -3131,6 +3152,19 @@ fn hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unchanged_status_line_is_repeated_only_now_and_then() {
+        let line = |cursor: i64| serde_json::json!({ "event": "status", "rooms": [{ "room": "r", "cursor": cursor }] });
+        let start = Instant::now();
+        let at = |secs: u64| start + Duration::from_secs(secs);
+        let mut status = StatusLine::default();
+        assert_eq!(status.due(line(1), at(0)), Some(&line(1)), "the first line is printed at once");
+        assert_eq!(status.due(line(1), at(1)), None);
+        assert_eq!(status.due(line(2), at(2)), Some(&line(2)), "a change is printed at once");
+        assert_eq!(status.due(line(2), at(21)), None, "the repeat counts from the last printed line");
+        assert_eq!(status.due(line(2), at(22)), Some(&line(2)));
+    }
 
     /// Framing helpers must round-trip the §3.6 shapes the facade parses.
     #[test]
