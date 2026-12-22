@@ -4,7 +4,7 @@
 |---|---|---|
 | `FamilyMLSCore/` | 순수 Swift 계약 층(프로토콜·와이어 타입·참조 구현·계약 테스트). Linux `swift test` | 계약: CONTRACTS.md PR · 구현: L1(`Store/File*`) · L3(`Relay/URLSession*`, `Sync/`, `Policy/`) |
 | `FamilyChat/` | 앱 타깃: `AppModel` 상태기계(starting→needsServer→needsActor→needsLogin→needsEnrollment→ready⇄halted), 화면(§9), `FfiEngine`(xcframework 어댑터) | 파이널라이저 |
-| `FamilyChatTests/` | 시뮬레이터 XCTest: 상태기계(가짜 엔진) + Rust 파사드 2기기 E2EE 왕복 | 파이널라이저 |
+| `FamilyChatTests/` | 시뮬레이터 XCTest: 상태기계(가짜 엔진) + Rust 파사드 2기기 E2EE 왕복 + 장면 촬영(`SceneShotsTests` · `Scenes/`, CI `scenes` 줄이 PNG를 산출물로 올린다) | 파이널라이저 |
 | `project.yml` | XcodeGen 정의(생성물 커밋 금지) | 파이널라이저 |
 
 ```bash
