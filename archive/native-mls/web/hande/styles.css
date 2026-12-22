@@ -125,12 +125,7 @@
   --accent-press: var(--primary-press);
   --warn-w: var(--line-w);
   --bell-dot: var(--accent-text);
-  --room-bg: transparent;
-  --room-line: transparent;
-  --room-current-bg: var(--sel);
-  --room-current-line: var(--sel-line);
-  --unread-dot: inline-flex;
-  --unread-pill: none;
+  --pane-edge-w: 0px;
   --ic-seat-circle: inline;
   --ic-seat-diamond: none;
   --agent-dot-radius: calc(50% - var(--agent-mark) * (50% - 1px));
@@ -355,15 +350,12 @@ html[data-theme="office"] {
   --motion: 1;
 }
 
-/* 3층 예외 — 낮불(e-ink): 그라데이션 없음, 먹 단추는 더 어두워질 수 없어 눌러도 그대로, 위험은 2px 먹 선과 네모 표지, 목록은 흰 카드, 「새 글」은 알약, 좌석 아이콘의 에이전트는 ◆. */
+/* 3층 예외 — 낮불(e-ink): 그라데이션 없음, 먹 단추는 더 어두워질 수 없어 눌러도 그대로, 위험은 2px 먹 선과 네모 표지, 목록 칸에 놓인 면(둘레 표지 · 알림 카드 · 안내 띠)은 바탕과 같은 흰색이라 먹 선으로 가른다, 좌석 아이콘과 둘레 표지의 에이전트는 ◆. */
 html[data-theme="day"] {
   --edge-image: none;
   --accent-press: var(--accent);
   --warn-w: 2px;
-  --room-bg: var(--surface);
-  --room-line: var(--line);
-  --unread-dot: none;
-  --unread-pill: inline-flex;
+  --pane-edge-w: var(--line-w);
   --ic-seat-circle: none;
   --ic-seat-diamond: inline;
   --warn-dot-size: 9px;
@@ -375,12 +367,10 @@ html[data-theme="sun"] {
   --edge-image: none;
 }
 
-/* 3층 예외 — office: 그라데이션 없음, 파란 머리 위의 알림 점은 머리 글자색(흰색), 「새 글」은 알약, 좌석 아이콘의 에이전트는 ◆. */
+/* 3층 예외 — office: 그라데이션 없음, 파란 머리 위의 알림 점은 머리 글자색(흰색), 좌석 아이콘과 둘레 표지의 에이전트는 ◆. */
 html[data-theme="office"] {
   --edge-image: none;
   --bell-dot: var(--on-head);
-  --unread-dot: none;
-  --unread-pill: inline-flex;
   --ic-seat-circle: none;
   --ic-seat-diamond: inline;
 }
@@ -456,17 +446,6 @@ html[data-theme="office"] {
 }
 /* ===== 토큰 끝 ===== */
 
-/* office: 대화 목록 = 회색 메뉴판 위 평평한 줄(카드 · 둥근 모서리 없음, 줄 사이 구분선),
- * 선택된 대화방 = 연한 파랑 바탕 + 왼쪽 파란 선, 목록 머리 = 파란 상자에 흰 글자(로고 · 부제 · 도구 버튼),
- * 입력창 · 보내기 · 아이콘 버튼은 각지게. 선택자 우선순위가 기본 규칙보다 높아 위치와 상관없이 이긴다. */
-html[data-theme="office"] ul.rooms { gap: 0; }
-html[data-theme="office"] .room-item { background: transparent; border-width: 0 0 1px; border-style: solid; border-color: var(--line); border-radius: 0; box-shadow: none; }
-html[data-theme="office"] .room-item:hover { background: var(--press); }
-html[data-theme="office"] .room-item[aria-current="true"] { background: var(--accent-soft); border-color: var(--line); box-shadow: inset 3px 0 0 0 var(--room-current-line); }
-html[data-theme="office"] .room-item:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--room-current-line); }
-html[data-theme="office"] .pane-list .appbar { background: var(--head-bg); color: var(--on-head); }
-html[data-theme="office"] .pane-list .appbar .wordmark, html[data-theme="office"] .pane-list .appbar .subtitle { color: var(--on-head); }
-html[data-theme="office"] .pane-list .appbar .tool { background: transparent; border-color: color-mix(in srgb, var(--on-head) 70%, transparent); color: var(--on-head); border-radius: var(--radius-s); }
 /* 낮불·움직임 줄이기: 애니메이션 0 (디자인: 낮불은 빛남·애니메이션 없음). */
 html[data-theme="day"] *, html[data-theme="day"] *::before, html[data-theme="day"] *::after { transition: none !important; animation: none !important; }
 
@@ -518,7 +497,6 @@ a { color: var(--agent-text); }
 .brand { display: flex; flex-direction: column; gap: 2px; }
 .wordmark { font-size: var(--text-xl); font-weight: 700; text-transform: lowercase; letter-spacing: -0.01em; line-height: 1.15; color: var(--text); }
 .brand .subtitle { color: var(--text-2); font-size: var(--text-s); }
-.brand-s .subtitle { font-size: var(--text-xs); }
 
 /* ---------- 표면 ---------- */
 
@@ -668,8 +646,6 @@ button:disabled, button.primary:disabled, button.secondary:disabled, button.btn-
 .status.ok { background: var(--surface); color: var(--text); border-color: var(--line); }
 .status.warn { background: var(--warn-soft); color: var(--text); border-color: var(--warn); }
 .status.danger, .status.error { background: var(--warn-soft); color: var(--text); border-color: var(--warn); }
-.status.notice { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.status.notice button { flex: none; min-height: 32px; width: 32px; padding: 0; }
 /* 상태 토스트(setStatus): #app 바로 아래 고정, 항상 DOM 에 있고 비면 숨긴다. */
 /* 토스트: 짙은 면 + 밝은 글자. 성공/주의 글자색도 토스트 글자색(먹 위 먹 글자가 되지 않게). */
 .status.toast {
@@ -698,115 +674,164 @@ button:disabled, button.primary:disabled, button.secondary:disabled, button.btn-
 .appbar .subtitle { color: var(--text-2); font-size: var(--text-xs); line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 타닥타닥(#562 입력 중): 방 이름 아래 작은 회색 한 줄, 멤버 수와 같은 결. */
 .appbar .tools { display: flex; gap: var(--space-2); flex: none; align-items: center; }
-.appbar .brand { flex: 1; min-width: 0; }
-.appbar .brand .subtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 머리 도구 단추(순서 · 알림 · 메뉴): 40, 바탕과 선 없음. */
-.appbar .tool { width: 40px; min-height: 40px; background: transparent; border-color: transparent; color: var(--text); }
-.appbar .tool:hover { background: var(--press); }
-.appbar .tool.bell { position: relative; }
-/* 알림 점: 10 + 2px 바탕색 테두리, 숫자 없음(수는 단추의 접근성 이름 「알림 N건」). office 는 파란 머리 위라 흰 점(--bell-dot). */
-.bell-badge { position: absolute; top: 5px; right: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--bell-dot); border: 2px solid var(--head-bg); box-sizing: border-box; }
 dialog.sheet.notify .invite-list { margin: var(--space-2) 0; }
-.sync-line { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-xs); color: var(--text-2); padding: 0 var(--space-1); }
-.sync-line .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text); flex: none; }
-.sync-line.warn .dot { background: var(--warn-text); animation: pulse 1.4s ease-in-out infinite; }
-.sync-line.danger { color: var(--warn-text); }
-.sync-line.danger .dot { background: var(--warn-text); }
-@keyframes pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
-.device-line { margin-top: auto; padding: var(--space-3) var(--space-1) 0; font-size: var(--text-xs); overflow-wrap: anywhere; }
 
-/* ---------- 자리 목록(모닥불 카드) ---------- */
+/* ---------- 목록 칸(「A 둘레」 2026-12-22, #1174) ----------
+ * 위에서 아래로: 머리 → 안내 띠 → 새 기기 → 초대 → 내 차례 줄 → 방 줄.
+ * 방 줄에는 테두리 · 그림자 · 구분선이 없다. 열린 방만 면(--sel)과 안쪽 선(--sel-line)을 둔다.
+ * 폰은 화면 전체를 쓰고 줄이 양 끝까지 닿는다(68). PC 는 375 칸에서 줄을 양옆 8 씩 띄운다(62) — 이 구간 끝의 900px 규칙.
+ * 이 칸이 목록의 스크롤 상자다(#502). 잉걸불은 밤에만 칸 맨 아래에 깔리고, 다른 테마는 --edge-image: none 이다. */
+.pane-list { position: relative; flex: 1; overflow-y: auto; background-color: var(--bg-pane); background-image: var(--edge-image); background-repeat: no-repeat; background-position: left bottom; background-size: 100% 64px; }
+.pane-list > * { flex: none; }
 
-ul.rooms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-.room-item {
-  position: relative;
-  width: 100%;
-  min-height: 72px;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  text-align: left;
-  background: var(--room-bg);
-  border: var(--line-w) solid var(--room-line);
-  border-radius: var(--radius-m);
-  padding: var(--space-3) var(--space-4);
-  font-weight: 400;
+/* 머리: 왼쪽에 hande 와 동기화 한 줄, 오른쪽에 도구 단추. 낮불만 아래에 선을 긋는다. */
+.pane-list .appbar { gap: 0; min-height: 68px; padding: 0 6px 0 18px; background: var(--head-bg); color: var(--on-head); }
+html[data-theme="day"] .pane-list .appbar { border-bottom: var(--line-w) solid var(--line); }
+.list-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.list-title .wordmark { color: inherit; }
+.sync-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sync-line, .sync-foot { font-size: var(--text-xs); line-height: var(--lh-list); color: var(--text-2); }
+.sync-line.danger, .sync-foot.danger { color: var(--warn-text); }
+.pane-list .tools { gap: 0; }
+/* 도구 단추: 폰 44, PC 40. 바탕도 선도 없고, 가리키면 면이 깔린다. */
+.pane-list .tool { position: relative; width: var(--touch); min-height: var(--touch); border-color: transparent; color: inherit; }
+.pane-list .tool:hover { background: var(--press); }
+.pane-list .tool:focus-visible { outline-color: currentColor; outline-offset: -3px; }
+/* 알림 점: 10(머리 바탕색 테두리 2 포함). 숫자는 없다 — 수는 단추의 접근성 이름 「알림함, N건」이 말한다. office 는 파란 머리 위라 흰 점(--bell-dot). */
+.bell-badge { position: absolute; top: 8px; right: 8px; width: 10px; height: 10px; border-radius: 50%; background: var(--bell-dot); border: 2px solid var(--head-bg); }
+.pane-list .order-toggle.primary { margin-right: 4px; border: 0; border-radius: var(--radius-s); font-size: var(--text-ms); }
+
+/* 안내 띠: 한 줄 안내와 닫기. */
+.list-notice { display: flex; align-items: center; gap: 8px; margin: 8px 16px 0; min-height: 48px; padding: 6px 4px 6px 16px; border: var(--pane-edge-w) solid var(--line); border-radius: var(--radius-m); background: var(--surface); font-size: var(--text-ms); line-height: 1.45; }
+.list-notice > span { flex: 1; min-width: 0; }
+.list-notice .tool { color: var(--text-2); }
+.list-notice.tone-danger, .list-notice.tone-warn { border: var(--warn-w) solid var(--warn); }
+
+/* 새 기기와 초대 카드의 자리. 카드 모양은 .notice-card(알림함 시트와 같이 쓴다). */
+.pane-list .invites { padding: 10px 16px 4px; }
+.pane-list .invites + .invites { padding-top: 4px; }
+.pane-list .appbar + .invites { padding-top: 8px; }
+
+/* 내 차례 줄(#954 ⑤): 답을 기다리는 방마다 바로 가는 한 줄. 답할 것이 없으면 줄이 없다. */
+.turn-rooms { display: flex; flex-direction: column; gap: 8px; padding: 8px 16px 10px; }
+.turn-room { justify-content: flex-start; gap: 10px; width: 100%; min-height: 48px; padding: 0 10px 0 12px; border: 0; background: var(--surface); font-size: var(--text-ms); text-align: left; }
+.turn-room .turn-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.turn-room .turn-wait { font-weight: 400; color: var(--text-2); }
+.turn-room .ln { color: var(--text-2); }
+
+/* 방 줄: 둘레 표지 42 · 이름과 상태 · 미리보기. 아래 여백은 마지막 줄을 잉걸불 위로 올려 볼 수 있게 둔다. */
+ul.rooms { list-style: none; margin: 0; padding: 0 0 calc(72px + env(safe-area-inset-bottom)); }
+.room-item { position: relative; justify-content: flex-start; gap: 12px; width: 100%; min-height: 68px; padding: 0 16px; border: 0; border-radius: 0; background: transparent; font-weight: 400; text-align: left; }
+.room-item:hover { background: var(--press); }
+.room-item[aria-current="true"] { background: var(--sel); }
+/* 열린 방과 내 차례 줄의 안쪽 선: 밤 · 볕은 없고(투명) office 는 파랑 1, 낮불은 먹 2.
+   낮불(e-ink)에서는 면 색의 차이가 거의 안 보여 선으로 가른다(#640, 오너 2026-11-01 「테두리만 구분이 가면 돼」 — 막대도 바깥 이중선도 없다). */
+.room-item[aria-current="true"], .turn-room { box-shadow: inset 0 0 0 1px var(--sel-line); }
+html[data-theme="day"] .room-item[aria-current="true"], html[data-theme="day"] .turn-room { box-shadow: inset 0 0 0 2px var(--sel-line); }
+/* 키보드 위치(PageUp/Down · Tab): 줄 안쪽 3px 선. 줄이 화면 끝까지 닿고 서로 붙어 있어 바깥 선은 잘린다.
+   낮불은 4.5px — 열린 방의 2px 와 e-ink 에서도 굵기로 갈리게 한다(고7, 오너 2026-11-22 「지금 어떤 방을 선택하고 있는지 잘 안 보여」). 면은 열린 방에만 있다. */
+.room-item:focus-visible { outline-offset: -3px; }
+html[data-theme="day"] .room-item:focus-visible { outline-width: 4.5px; outline-offset: -4.5px; }
+.room-item .texts { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.room-item .room-head { display: flex; align-items: center; gap: 8px; min-width: 0; line-height: var(--lh-list); }
+/* 이름과 알림 끔 표시는 한 묶음이다: 묶음이 남는 폭을 차지하고, 이름만 줄어들며 말줄임된다(표시는 늘 보인다). */
+.room-item .room-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; }
+.room-item .room-name { flex: 0 1 auto; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-item .muted-mark { flex: none; color: var(--text-2); }
+.room-item .preview { font-size: var(--text-ms); line-height: var(--lh-list); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-item.unread .room-name, .room-item.answer-needed .room-name { font-weight: 700; }
+.room-item.unread .preview, .room-item .preview.answer { color: var(--text); }
+/* 아직 들어가지 않은 방 · 멈춘 방 · 닫힌 방: 흐리지 않고 보조 글자색으로. */
+.room-item.state-pending .room-name, .room-item.state-halted .room-name, .room-item.state-closed .room-name { color: var(--text-2); }
+/* 첫 줄 끝의 상태 한 칸: 답변 필요(알약) · 작업 중 · 새 글과 시각 · 대기 중 · 시각. 알약은 답변 필요 하나뿐이고 나머지는 글자다. */
+.room-item .room-status { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-xs); color: var(--text-2); white-space: nowrap; }
+.room-item .state-label { font-weight: 600; }
+.room-item .unread-label { font-weight: 700; color: var(--accent-text); }
+.room-item .activity-label { font-weight: 600; color: var(--agent-text); }
+.room-item .activity-dot { flex: none; width: calc(8px - var(--agent-mark) * 1px); height: calc(8px - var(--agent-mark) * 1px); border-radius: var(--agent-dot-radius); transform: rotate(var(--agent-dot-rotate)); background: var(--agent); }
+.room-item .status-waiting .activity-dot { width: 8px; height: 8px; border: 2px solid var(--agent); background: transparent; }
+.answer-pill { flex: none; display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: var(--pill-radius); background: var(--accent); color: var(--on-accent); font-size: var(--text-xs); font-weight: 700; line-height: 1; white-space: nowrap; }
+
+/* 순서 바꾸기: 줄은 손잡이 · 표지 36 · 이름, 오른쪽에 위 · 아래 단추 44. PC 에서는 줄을 끌어도 된다. 끝에 닿은 단추는 점선이다. */
+.order-hint { padding: 8px 18px 10px; font-size: var(--text-ms); line-height: 1.55; color: var(--text-2); }
+.ordering ul.rooms { padding-left: 16px; padding-right: 16px; }
+ul.rooms > li.reorderable { display: flex; align-items: center; gap: 12px; min-height: 62px; }
+ul.rooms > li.reorderable .room-item { display: flex; align-items: center; flex: 1; min-width: 0; min-height: 0; padding: 0; border-radius: 0; background: transparent; box-shadow: none; cursor: grab; }
+ul.rooms > li.reorderable .room-name { font-weight: 600; color: var(--text); }
+ul.rooms > li.reorderable .ln-grip { color: var(--text-2); }
+ul.rooms > li.reorderable.dragging { border-radius: var(--radius-m); background: var(--press); }
+.order-tools { flex: none; display: flex; gap: 6px; }
+.order-btn { width: var(--touch); padding: 0; border-color: var(--line-strong); border-radius: var(--radius-s); background: transparent; }
+
+/* 방이 하나도 없을 때: 점선 고리에 내 자리 하나 · 제목 · 한 줄 · 「불 피우기」. */
+.campfire-empty { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 0 28px 40px; }
+.campfire-empty .empty-title { margin-top: 12px; font-size: var(--text-l); font-weight: 700; line-height: var(--lh-list); color: var(--text); }
+.campfire-empty .hint { font-size: var(--text-ms); line-height: var(--lh-body); }
+.campfire-empty button { margin-top: 12px; min-height: 46px; padding: 0 18px; font-size: var(--text-m); }
+/* 방을 고르지 않은 PC 의 오른쪽 칸. */
+.pane-empty { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 22px; }
+.pane-empty .empty { padding: 0; font-size: var(--text-m); line-height: var(--lh-body); }
+
+/* office: 파란 머리에는 「업무 연락」만 두고(오너 2026-12-17), 동기화 줄은 목록 맨 아래에 붙인다. */
+.office-title, .sync-foot { display: none; }
+html[data-theme="office"] .list-title .brand, html[data-theme="office"] .list-title .sync-line { display: none; }
+html[data-theme="office"] .office-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-l); font-weight: 700; line-height: 1.15; }
+html[data-theme="office"] .sync-foot { display: block; position: sticky; bottom: 0; margin-top: auto; padding: 10px 22px calc(14px + env(safe-area-inset-bottom)); background: var(--bg-pane); }
+html[data-theme="office"] ul.rooms { padding-bottom: 0; }
+/* 파란 머리 위에서는 밝은 면(--press)과 파란 주 단추가 묻힌다: 가리킨 단추는 짙은 파랑, 「완료」는 흰 바탕. */
+html[data-theme="office"] .pane-list .appbar .tool:hover { background: var(--accent); }
+html[data-theme="office"] .pane-list .order-toggle.primary { background: var(--on-head); color: var(--accent); }
+
+@media (min-width: 900px) {
+  .pane-list { flex: 0 0 var(--list-width); border-right: var(--line-w) solid var(--line); background-size: 100% 56px; }
+  .pane-list .appbar { padding: 0 12px 0 22px; }
+  .pane-list .tool { width: 40px; min-height: 40px; }
+  .pane-list .order-toggle.primary { min-height: 40px; }
+  .bell-badge { top: 6px; right: 6px; }
+  .list-notice { margin: 8px 12px 0; }
+  .list-notice .tool { width: 36px; min-height: 36px; }
+  .pane-list .invites { padding-left: 12px; padding-right: 12px; }
+  .turn-rooms { padding: 6px 12px 10px; }
+  ul.rooms { padding: 0 8px 72px; }
+  .room-item { min-height: 62px; padding: 0 12px; border-radius: var(--radius-m); }
+  .order-hint { padding: 8px 22px 10px; }
+  .ordering ul.rooms { padding-left: 20px; padding-right: 20px; }
+  ul.rooms > li.reorderable { min-height: 60px; }
 }
-.room-item:hover { background: var(--surface-2); }
-.room-item[aria-current="true"] { border-color: var(--room-current-line); background: var(--room-current-bg); box-shadow: inset 0 0 0 1px var(--room-current-line); }
-/* 낮불 목록 위치 표시(#640): 낮불은 모든 행 테두리가 이미 1.5 먹이라 같은 먹 선의 열린 방·키 포커스가 묻힌다(e-ink 에서는 면 #EFE8DB 차이도 거의 안 읽힘).
-   열린 방·PageUp/Down 키 위치 = 안쪽 링 1px 로 테두리만 2.5px(다른 행 1.5). 오너 2026-11-01 "더 얇게, 테두리만 구분이 가면 돼" → 막대·바깥 이중선 없음.
-   키 포커스는 전역 3px 외곽선 대신 이 링만 쓴다. 열린 방은 면(#EFE8DB)이 남아 키 위치(면 없음)와 구분된다. 밤은 바꾸지 않는다.
-   2026-11-22 오너 "지금 어떤 방을 선택하고 있는지 잘 안 보여"(고7 e-ink): 2.5 대 1.5 는 실기기에서 안 읽혔다(Android #864 와 같은 원인).
-   「테두리만」 원칙(막대·면·바깥 이중선 없음)은 지키고 PageUp/Down 키 위치만 안쪽 링 3px → 테두리 4.5px 로 굵힌다. 열린 방은 1px 링 + 면 그대로. */
-html[data-theme="day"] .room-item[aria-current="true"], html[data-theme="day"] .room-item:focus-visible { box-shadow: inset 0 0 0 1px var(--room-current-line); }
-html[data-theme="day"] .room-item:focus-visible { outline: none; box-shadow: inset 0 0 0 3px var(--room-current-line); }
-/* 불 원: 불꽃 아이콘(icons.js flame 1~3). 꺼지면 장작(embers-out) + 점선. */
+
+/* 둘레 표지(icons.js ringMark · bigRing): 바탕 원 → 고리 → 불 → 점. 점마다 바탕색 테두리 2 를 둘러 고리에서 떼어 놓는다.
+ * 에이전트 점은 밤 · 볕 ●, 낮불 · office ◆(--ic-seat-*). 낮불만 바탕 원에 먹 테두리(--pane-edge-w). */
+.ring { display: block; flex: none; }
+.ring-bg { fill: var(--ring-bg); stroke: var(--line); stroke-width: var(--pane-edge-w); }
+.ring-line { fill: none; stroke: var(--ring-line); stroke-width: 1.5; }
+.ring-fire { fill: var(--flame); }
+.ring-seat { stroke: var(--ring-bg); stroke-width: 2; }
+.ring-seat.person { fill: var(--person); }
+.ring-seat.agent { fill: var(--agent); }
+.ring .seat-circle { display: var(--ic-seat-circle); }
+.ring .seat-diamond { display: var(--ic-seat-diamond); }
+/* 초대 대기 = 점선 고리(아직 앉지 않았다) · 멈춘 방과 닫힌 방 = 속이 빈 점 · 알림만 오는 방 = 둥근 네모에 종. */
+.ring[data-state="pending"] .ring-line { stroke: var(--line-strong); stroke-dasharray: 3 4; }
+.ring[data-state="out"] .ring-seat { fill: var(--ring-bg); stroke: var(--line-strong); stroke-width: 1.5; }
+.ring[data-kind="service"] { border-radius: var(--radius-s); background: var(--ring-bg); box-shadow: inset 0 0 0 var(--pane-edge-w) var(--line); }
+.ring-bell { fill: none; stroke: var(--text-2); stroke-width: var(--icon-w); stroke-linecap: round; stroke-linejoin: round; }
+.ring[data-kind="service"][data-state="out"] { box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.ring-big .ring-seat { stroke: none; }
+.ring-big.dashed .ring-line { stroke: var(--line-strong); stroke-dasharray: 4 6; }
+html[data-theme="sun"] .ring-big.dashed .ring-line, html[data-theme="office"] .ring-big.dashed .ring-line { stroke: var(--ring-line); }
+
+/* 불 원(방 머리): 불꽃 아이콘(icons.js flame 1~3). 꺼지면 장작(embers-out) + 점선. */
 .fire { width: 48px; height: 48px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex: none; background: var(--ring-bg); border: 1.5px solid var(--ring-line); color: var(--text); }
 .fire.out { background: transparent; border-color: var(--line-strong); border-style: dashed; color: var(--text-2); }
-/* 멈춘 방과 닫힌 방: 흐리지 않고 보조 글자색으로. */
-.room-item.state-halted .room-name, .room-item.state-closed .room-name, .room-item.state-halted .preview, .room-item.state-closed .preview { color: var(--text-2); }
-.room-item .texts { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.room-item .room-head { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
-.room-item .room-name { flex: 0 1 auto; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.room-item .when { margin-left: auto; flex: none; font-size: var(--text-xs); color: var(--text-2); }
-.room-item .preview { display: block; font-size: var(--text-ms); line-height: var(--lh-list); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.room-item.unread .room-name { font-weight: 700; }
-.room-item.unread .preview { color: var(--text); }
-/* status-v1(#560): 일하는 중인 방 — 미리보기 자리의 「⏳ Working …」 줄을 에이전트 색으로(오너 2026-10-30). */
-.room-item .preview.working { color: var(--agent-text); font-weight: 600; }
-/* #870(AGENT-CHOICES §7): 답할 카드가 열린 방 — 이름 옆 「답변 필요」 알약(에이전트 색 바탕, 밤·낮불 공통) + 미리보기 자리 질문 요약. */
-.answer-pill { flex: none; display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: var(--pill-radius); background: var(--accent); color: var(--on-accent); font-size: var(--text-xs); font-weight: 700; line-height: 1; white-space: nowrap; }
-/* 목록 관제판(리디자인 4차 1a · #954 ⑤): 왼쪽 표지(누구 방인지) · 오른쪽 상태 열 한 칸 · 맨 위 「내 차례」 모음. 답변 필요 알약은 차례 표지와 같은 불 채움. */
-.room-mark { flex: none; width: 40px; height: 40px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: var(--text-m); line-height: 1;
-  border: 1.5px solid var(--person); background: color-mix(in srgb, var(--person) 16%, transparent); color: var(--text); }
-.room-mark[data-kind="agent"] { border: 1.5px solid var(--agent); background: color-mix(in srgb, var(--agent) 18%, transparent); color: var(--agent-text); }
-.room-mark[data-kind="service"] { border-radius: var(--radius-s); border-color: var(--line-strong); background: var(--surface-2); color: var(--text-2); }
-.room-mark.out { border-style: dashed; background: transparent; color: var(--text-2); }
-.room-item .room-status { flex: none; margin-left: auto; align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 20px; font-size: var(--text-xs); color: var(--text-2); white-space: nowrap; }
-.room-item .room-status .when { margin-left: 0; }
-.room-item .room-status .activity-dot { width: 8px; height: 8px; border-radius: var(--agent-dot-radius); transform: rotate(var(--agent-dot-rotate)); background: var(--agent); }
-.room-item .room-status.status-waiting .activity-dot { background: transparent; border: 1.5px solid var(--agent); width: 7px; height: 7px; }
-.room-item .room-status .activity-label { color: var(--agent-text); font-weight: 600; }
-.turn-rooms { margin: 0 0 var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius); border: var(--card-line-w) solid var(--accent);
-  background: var(--surface); display: flex; flex-direction: column; gap: var(--space-2); }
-.turn-rooms .turn-rooms-head { display: flex; align-items: center; gap: var(--space-2); }
-.turn-rooms .turn-rooms-hint { font-size: var(--text-xs); color: var(--text-2); }
-.turn-rooms .turn-rooms-list { display: flex; flex-wrap: wrap; gap: 6px; }
-.turn-rooms .turn-room { min-height: 32px; padding: 0 12px; border-radius: var(--pill-radius); border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font-weight: 600; font-size: var(--text-s); }
-.turn-rooms .turn-room[aria-current="true"] { border-color: var(--accent); background: var(--sel); }
-.room-item .preview.answer { color: var(--text); }
-/* 이름 + 안 읽음 점 묶음: 묶음이 남는 폭을 차지하고 이름만 줄어들며 말줄임된다(점은 항상 보인다) — 패밀리챗(#480 A). */
-.room-item .room-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
-.room-item .room-title .room-name { flex: 0 1 auto; min-width: 0; }
-/* 안 읽음(2차-B B1) = 밤 주황 점 하나(개수·글자 없음) / 낮불 먹 알약 「새 글」(20 · 반경 10 · 12/700 종이 글자 — 작은 점은 e-ink 잔상에 묻힌다). 보조기기는 숨김 라벨을 읽는다. */
-.unread-badge { flex: none; display: inline-flex; align-items: center; }
-.unread-dot { display: var(--unread-dot); width: 10px; height: 10px; border-radius: 50%; background: var(--accent-text); }
-.unread-pill { display: var(--unread-pill); align-items: center; height: 20px; padding: 0 7px; border-radius: var(--pill-radius); background: transparent; color: var(--accent-text); border: var(--line-w) solid var(--accent-text); font-size: var(--text-xs); font-weight: 700; line-height: 1; white-space: nowrap; }
-.muted-mark { flex: none; font-size: var(--text-xs); line-height: 1; }
-.ember-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--accent-text); }
-/* 순서 편집(▲▼, PC 끌기) — 패밀리챗 ui.js roomListItem 과 같은 모양. */
-ul.rooms > li.reorderable { display: flex; align-items: stretch; gap: var(--space-2); }
-ul.rooms > li.reorderable .room-item { flex: 1; min-width: 0; cursor: grab; }
-ul.rooms > li.reorderable.dragging { opacity: 0.5; }
-.order-tools { display: flex; flex-direction: column; gap: var(--space-1); flex: none; }
-.order-btn { flex: 1; min-width: var(--touch); min-height: var(--touch); padding: 0; font-size: var(--text-s); }
-.order-toggle { display: inline-flex; align-items: center; gap: 4px; }
-.order-hint { font-size: var(--text-s); color: var(--text-2); margin: 0; padding: 0 var(--space-3) var(--space-2); }
-.campfire-empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
-.big-fire { display: inline-flex; line-height: 1; color: var(--text); }
-.pane-empty { margin: auto; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
 
 /* ---------- 셸: 목록 | 대화 ---------- */
 
 main.shell { flex: none; max-width: none; padding: 0; gap: 0; height: 100dvh; flex-direction: column; overflow: hidden; position: relative; }
 .pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-.pane-list { flex: 1; overflow-y: auto; width: 100%; max-width: var(--column); margin: 0 auto; padding: 0 var(--space-4) var(--space-4); gap: var(--space-3); }
-.pane-list .appbar { margin: 0 calc(-1 * var(--space-4)); padding-left: var(--space-4); padding-right: var(--space-4); }
 .pane-room { flex: 1; }
 main.shell[data-view="list"] .pane-room { display: none; }
 main.shell[data-view="room"] .pane-list { display: none; }
-.pane-list, .timeline { scrollbar-gutter: stable; }
+.timeline { scrollbar-gutter: stable; }
 
 .room-screen { display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; max-width: 760px; margin: 0 auto; padding: 0 var(--space-4); }
 .room-screen .appbar { position: static; flex: none; }
@@ -1209,8 +1234,6 @@ ul.files .download { flex: none; min-height: 32px; }
   main.shell { flex-direction: row; }
   main.shell[data-view="list"] .pane-room, main.shell[data-view="room"] .pane-list { display: flex; }
   main.shell[data-box="open"] .pane-list, main.shell[data-box="open"] .pane-room { display: none; }   /* 보관함이 열리면 그 자리 전체 */
-  .pane-list { flex: 0 0 var(--list-width); max-width: none; margin: 0; padding: 0 var(--space-4) var(--space-4); border-right: var(--line-w) solid var(--line); background: var(--bg-pane); }
-  .pane-list .appbar { background: transparent; position: static; }
   .pane-room { background: transparent; }
   .room-screen { max-width: none; padding: 0 var(--space-6); }
   .room-screen .appbar .back { display: none; }
@@ -1223,13 +1246,6 @@ ul.files .download { flex: none; min-height: 32px; }
   main.shell[data-box="open"] .pane-list, main.shell[data-box="open"] .pane-room { display: flex; }
   .pane-box .back, .box-toggle, [data-testid="open-box"] { display: none; }
 }
-
-/* ---------- 로비 초대 카드 (#431 4단계) ---------- */
-.invites { margin: 0 var(--space-3) var(--space-3); padding: 0 var(--space-1); display: flex; flex-direction: column; gap: var(--space-2); }
-.invite-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
-.invite-item { display: flex; flex-direction: column; gap: var(--space-1); }
-.invite-item .invite-head { display: flex; align-items: center; gap: var(--space-2); }
-.invite-item .actions { margin-top: var(--space-1); }
 
 /* ---------- 불지기(AI) 참여 동의(#544 E 선택지 3): 시트 + 작성창 위 게이트 ---------- */
 .sheet.consent .consent-agents { margin: 0; font-weight: 600; }
@@ -1263,8 +1279,6 @@ ul.files .download { flex: none; min-height: 32px; }
 code.fingerprint.small { font-size: var(--text-s); line-height: 1.6; padding: var(--space-2) var(--space-3); }
 .enroll details.operator-fallback { border-top: 1px solid var(--line); padding-top: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
 .enroll details.operator-fallback summary { cursor: pointer; color: var(--text-2); font-size: var(--text-s); }
-/* 새 기기 승인 카드(목록 위·🔔): 초대 카드와 같은 틀, 기기 ID 는 이름 옆에 작게. */
-.candidate-item .invite-head code.meta { font-size: var(--text-xs); overflow-wrap: anywhere; }
 .note-item { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .note-item button { flex: none; }
 /* 내 기기 시트: 활성/폐기·등록 기기 배지, 지문은 한 줄 작게. 「활성」은 초록이 아니라 글자로. */
@@ -1341,7 +1355,6 @@ button.more.danger-text { color: var(--warn-text); }
 .warn-box { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: var(--radius); border: var(--warn-w) solid var(--warn); background: var(--warn-soft); font-size: var(--text-ms); line-height: 1.45; color: var(--text); }
 .warn-dot { width: var(--warn-dot-size); height: var(--warn-dot-size); border-radius: var(--warn-dot-radius); background: var(--warn-text); margin-top: 7px; flex: none; }
 
-button.secondary.dim { color: var(--text-2); }
 .approve-actions { gap: 10px; margin-top: var(--space-1); }
 .approve-actions .actions { margin-top: 0; }
 .approve-actions .actions > button { min-height: 46px; }
@@ -1382,31 +1395,26 @@ code.fingerprint-inline { font-size: var(--text-xs); letter-spacing: 0.02em; ove
 .sheet-action-space { width: var(--touch); flex: none; }
 .sheet .menu-items { gap: var(--space-2); }
 
-/* 알림함: 카드 3상태 — 기본 / 수락하는 중(점 3 + 글자) / 실패(위험 선 + 사람 말 1줄). 빈 상태 = 자리 점 3 + 글자. */
-.notice-card { padding: 14px 16px; border-radius: var(--radius); background: var(--surface); border: var(--line-w) solid var(--line); display: flex; flex-direction: column; gap: 12px; }
-.notice-card.failed { border-color: var(--warn); border-width: var(--warn-w); }
-.notice-card .kicker { font-size: var(--text-xs); color: var(--text-2); }
-.notice-card .body-line { font-size: var(--text-m); line-height: 1.5; }
-.notice-card .plain-fail { font-size: var(--text-s); color: var(--warn-text); line-height: 1.5; }
+/* 알림 카드(새 기기 · 초대): 제목 한 줄, 설명 한 줄, 단추 두 개. 목록 위와 알림함 시트가 같이 쓴다(시트에서는 바탕만 --group).
+ * 상태 셋 — 기본 / 수락하는 중(점 3 + 글자, 단추 자리) / 실패(위험 선 + 느낌표 + 사람 말 한 줄). */
+.invite-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.notice-card { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 16px; border: var(--pane-edge-w) solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.notice-card.failed { border: var(--warn-w) solid var(--warn); }
+.notice-text { display: flex; flex-direction: column; gap: 3px; }
+.notice-text .body-line { display: flex; gap: 8px; font-weight: 700; line-height: 1.45; }
+.notice-text .body-line .ln { margin-top: 2px; color: var(--warn-text); }
+.notice-text .hint, .notice-text .plain-fail, .notice-text .feedback { font-size: var(--text-ms); line-height: 1.55; }
+.notice-text .plain-fail { color: var(--text-2); }
 .notice-card .actions { margin-top: 0; }
-.notice-card .actions > button { min-height: 44px; }
-.notice-card .device-card-id { display: flex; flex-direction: column; gap: 4px; }
-.notice-card .feedback { font-size: var(--text-s); }
+.notice-card .actions > button { flex: none; padding: 0 18px; font-size: var(--text-ms); white-space: nowrap; }
+.notice-card .actions > button:first-child { flex: 1; min-width: 0; }
+dialog.sheet.notify .notice-card { background: var(--group); }
 .note-item.tone-danger, .note-item.tone-warn { border-color: var(--warn); border-width: var(--warn-w); }
 .notify-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: var(--space-8) var(--space-6); }
 .notify-empty .empty-title { font-size: var(--text-l); font-weight: 700; color: var(--text); }
 .notify-hint { padding: var(--space-1); font-size: var(--text-xs); }
 /* 토스트 「복사했어요」(2초): 시트 안 하단 · 높이 40. */
 .toast-brief { position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; min-height: 40px; display: flex; align-items: center; padding: 0 16px; border-radius: var(--pill-radius); background: var(--toast-bg); border: var(--line-w) solid var(--line-strong); color: var(--toast-fg); font-size: var(--text-s); z-index: 30; white-space: nowrap; }
-
-/* 목록 빈 상태: 꺼진 장작 그림 + 제목 20/700 + 1줄 + 초대 안내 카드. */
-.campfire-empty { gap: var(--space-3); }
-.campfire-empty .empty-title { font-size: var(--text-l); font-weight: 700; color: var(--text); }
-.empty-logs .log { stroke: var(--text-2); }
-.empty-logs .ember-spark { fill: var(--flame); }
-.empty-logs .seat.person { fill: var(--person); }
-.empty-logs .seat.agent { fill: var(--agent); }
-.invite-hint-card { flex-direction: row; align-items: center; gap: 10px; padding: 12px 16px; border-radius: var(--radius); text-align: left; font-size: var(--text-ms); margin-top: var(--space-2); color: var(--text); }
 
 /* 닫힌 방: 입력창 자리를 안내 상자로(장작 아이콘 + 한 문장 + 운영자 안내). 멈춘 방과 닫힌 방의 대화 글은 흐리지 않는다. */
 .closed-notice { flex: none; display: flex; gap: 12px; align-items: flex-start; margin: 0 0 max(var(--space-3), env(safe-area-inset-bottom)); padding: var(--space-4); border-radius: var(--radius); background: var(--surface); border: var(--line-w) solid var(--line); }
@@ -1426,6 +1434,9 @@ code.fingerprint-inline { font-size: var(--text-xs); letter-spacing: 0.02em; ove
 .ic [data-role="ink"] { fill: var(--text); }
 .ic .seat-circle { display: var(--ic-seat-circle); }
 .ic .seat-diamond { display: var(--ic-seat-diamond); }
+/* 선 아이콘 한 벌(icons.js lineIcon): 24 격자에 선만, 글자색을 따른다. 굵기 1.75(낮불 2), 방향을 가리키는 꺾쇠와 손잡이는 늘 2. */
+.ln { display: block; flex: none; fill: none; stroke: currentColor; stroke-width: var(--icon-w); stroke-linecap: round; stroke-linejoin: round; }
+.ln-strong { stroke-width: 2; }
 /* 새 메시지 알약의 점과, 머리의 「… 입력 중」 줄(사람 점 6 + 글자). */
 .new-messages::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent-text); flex: none; }
 .appbar .titles .typing { color: var(--text-2); font-size: var(--text-xs); line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
@@ -1441,14 +1452,7 @@ code.fingerprint-inline { font-size: var(--text-xs); letter-spacing: 0.02em; ove
 
 /* ========== 5차 부품 (테마 리디자인 2026-12-16 · docs/design/HANDE-DESIGN-SYSTEM.md 5차-3) ==========
  * 색은 모두 토큰(2층 · 3층)으로 — 테마별 차이는 별칭 예외로 두고, 모양만 다른 곳만 테마 선택자로 적는다. */
-/* 잉걸불은 밤의 목록 칸 아래 가장자리에만 둔다(2026-12-22 — 파일 칸과 볕에서는 뺐다). 다른 테마는 --edge-image: none. */
-.pane-list { background-image: var(--edge-image); background-repeat: no-repeat; background-position: left bottom; background-size: 100% 56px; }
-/* office: 목록 머리 A안 「업무 연락」(워드마크 · 모닥불 문구 없음) · 보고서와 「내 차례」 머리줄 · 칸마다 선이 있는 표.
- * 목록 「대화 | 상태」 머리줄은 오너 결정(2026-12-21)으로 뺐다 — 기능 없는 장식. */
-.office-title { display: none; }
-html[data-theme="office"] .pane-list .appbar .brand { display: none; }
-/* 제목이 남는 폭을 차지해 도구 아이콘을 오른쪽 끝으로 민다 — 다른 테마의 워드마크(.appbar .brand { flex: 1 })와 같은 자리(오너 2026-12-17). */
-html[data-theme="office"] .pane-list .appbar .office-title { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; font-size: var(--text-l); font-weight: 700; color: var(--on-head); }
+/* office: 보고서와 「내 차례」 머리줄 · 칸마다 선이 있는 표. */
 html[data-theme="office"] .bubble.report .report-head { padding: 6px var(--space-3); background: var(--surface-2); border: var(--line-w) solid var(--agent-line); border-bottom: 0; border-radius: var(--radius) var(--radius) 0 0; }
 html[data-theme="office"] .bubble.report.agent .body { border-top-left-radius: 0; border-top-right-radius: 0; }
 html[data-theme="office"] .bubble.report .body.md th, html[data-theme="office"] .bubble.report .body.md td { border: 1px solid var(--line); }

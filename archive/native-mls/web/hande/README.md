@@ -16,7 +16,7 @@ matrix-js-sdk 없음, 빌드 도구·npm 의존 없음, 플레인 ES 모듈).
 <hande-dir>/
   index.html styles.css strings.js icons.js ui.js app.js main.js ← 화면·상태기계 (이 디렉터리; icons.js = 2차-B 고유 아이콘 14종, docs/design/icons/ui 경로 내장)
   keyboard.js shortcuts.js timeline-caret.js                     ← 키보드 판정·전역 단축키·캐럿 모드(패밀리챗 이식, #478)
-  room-order.js                                                  ← 대화 목록 고정 순서(▲▼ 편집, 이 기기 localStorage — 패밀리챗 이식, #480 · 릴레이 room-order v1 동기화 #715)
+  room-order.js                                                  ← 대화 목록 고정 순서(위아래 단추로 편집, 이 기기 localStorage — 패밀리챗 이식, #480 · 릴레이 room-order v1 동기화 #715)
   nicknames.js                                                   ← 닉네임(#1077 v1 사람 · v1.1 봇 주인): 규칙 검사·겹침 검사·localStorage 캐시·릴레이 동기화
   read-seq.js                                                    ← 방별 「어디까지 봤나」·안 읽음 판정(iOS readSeq·Unread.isUnread 이식, #541)
   drafts.js composer-files.js                                    ← 방별 초안 영속화 · 붙여넣기/끌어다 놓기 첨부 파일 고르기(#480 B)
@@ -79,7 +79,7 @@ matrix-js-sdk 없음, 빌드 도구·npm 의존 없음, 플레인 ES 모듈).
    **조용한 멈춤을 드러낸다(#980)**: 같은 seq 해독이 3회 연속 실패하거나 sync 하나가 2분 동안 이벤트를 하나도 처리하지 못하면
    방 머리 아래에 「동기화가 멈춰…」 안내를 두고(어긋남 #813 이 먼저), 앱 기록에 멈춘 동안 10분마다 한 줄을 남긴다. 지나가면 「동기화 다시 진행」.
    🔔 「진단 기록 복사」의 방 줄에 `started`·`busy`·`live`·`stall=<사유>@<seq>x<횟수>` 가 붙는다.
-   헤더: 🔔 알림·🗂 파일·⚙ 메뉴(+순서 바꾸기). 메뉴(⚙): 참여 요청(키 패키지 게시)·새 대화방·설정·초대·멤버 제거(#289)·내 기기(#574)·신뢰 기기 승인·지금 동기화·이 기기 지우기 — 참여 요청·새 대화방은 2026-10-27 헤더에서 메뉴로 옮김.
+   목록 머리: 순서 바꾸기·알림함·파일·메뉴 단추(선 아이콘 `icons.js lineIcon`, 이름은 `aria-label`). 메뉴: 참여 요청(키 패키지 게시)·새 대화방·설정·초대·멤버 제거(#289)·내 기기(#574)·신뢰 기기 승인·지금 동기화·이 기기 지우기 — 참여 요청·새 대화방은 2026-10-27 헤더에서 메뉴로 옮김.
    **다시 열 때(#766 B)**: 참여한 방이 이 기기에 저장돼 있으면 릴레이 응답을 기다리지 않고 저장된 방 목록·대화(봉인
    보관 #370)로 먼저 그린다. 방별 첫 sync 와 그 뒤의 기기 refresh(`/v2/me`·`/v2/rooms` …)는 예전과 같은 순서로 뒤에서 돌며
    화면을 제자리에서 맞춘다(새 글·새 방은 붙고, 그새 내보내진 방은 ⛔). 첫 sync 시도가 끝나기 전에는 그 방의 작성창이 잠겨
@@ -94,7 +94,7 @@ matrix-js-sdk 없음, 빌드 도구·npm 의존 없음, 플레인 ES 모듈).
 의 멤버 방 ∪ 여기서 만든/참여 요청한 방 ∪ 로비 Welcome 으로 열린 방. **로비 키**(#380): 등록 뒤 8초 틱마다 `GET /v2/lobby/status`
 로 부족분을 `-lobby` 스토어에서 만들어 `POST /v2/lobby/keypackages`(소비분은 FIFO 로 로컬 비밀 삭제). `GET /v2/lobby/welcomes` 에
 미참여 방이 있으면 — 오너 actor 는 자동 참여(`-lobby` 스토어를 먼저 열고 → 방 스토어 = 로비 사본 → 커서를 Welcome 앞으로 → join),
-가족 기기는 목록 위 초대 카드(수락 1탭 / 무시). 헤더의 🔔(#521)는 받은 초대와 처리 상태(새 초대·수락 중·자동 수락 실패 n회)를
+가족 기기는 목록 위 초대 카드(수락 1탭 / 무시). 머리의 알림함 단추(#521)는 받은 초대와 처리 상태(새 초대·수락 중·자동 수락 실패 n회)를
 모아 보이고 수락/다시 시도/무시를 받는다 — 오너 기기의 자동 참여가 실패해도 로그가 아니라 여기와 목록 카드에 남는다.
 수락은 같은 Welcome 에 대해 페이지 세션당 2회까지 시도하고(「다시 시도」는 횟수 초기화), 수락 안 된 Welcome 이
 남아 있는 동안 그 Welcome 의 `key_package_ref` 에 해당하는 비밀은 지우지 않는다(ref 를 주지 않는 옛 릴레이면 소비분 삭제를 통째로 미룬다; 발행은 계속) — 탭이 닫힌 동안 온 초대가 첫 refresh 에서 거부된 뒤 비밀이 지워져
@@ -115,7 +115,7 @@ PC·폰이 두 명으로 서지 않고 사람 행 아래에 기기 줄(종류 ·
   404 는 다시 묻지 않는다. `/v2/me` 의 내 기록이 `active` 가 되면 같은 틱에 방 목록을 다시 받아 대화 화면으로 넘어간다.
 - **승인하는 기기**(`discoverCandidates`): 이 기기가 승인할 수 있을 때만(`canApprove` = 활성이고, registrar 이거나 같은 actor 에
   활성 registrar 가 없음 — 서버 `VerifyApproval` 과 같은 규칙) 틱마다 `GET /v2/devices/candidates` 를 보고 **내 actor 의 후보**를
-  목록 위 「새 기기 승인」 카드와 🔔 에 띄운다(기기 이름·ID·지문·만료). 「지문 비교 후 승인」 → `policy_fingerprint` 로 지문을
+  목록 위 새 기기 카드와 알림함에 띄운다(누구의 무엇인지와 만료 시각 — 기기 ID·지문은 비교 시트에서 본다). 「지문 맞춰 보기」 → `policy_fingerprint` 로 지문을
   **로컬에서 다시 계산**해 릴레이가 전한 값과 다르면 거부 → 「신뢰 기기 승인」 시트의 비교 단계(relay 모드) → 「이 지문이 맞습니다」
   → `sign_approval`(base_revision = 목록의 `policy_revision`) → `POST /v2/devices/approvals`. 409 `stale_revision` 이면 응답의
   `revision` 으로 한 번 다시 서명, 403 `approval_rejected` 는 `detail` 을 카드에 보인다. 400 `bad_candidate` 에 `limit` 이 있으면
@@ -154,7 +154,7 @@ PC·폰이 두 명으로 서지 않고 사람 행 아래에 기기 줄(종류 ·
 
 ## 대화 목록 (#480 A — 패밀리챗 `web/app` 과 동일)
 
-- 순서: 최근 활동순으로 움직이지 않는다. 기본은 참여한 순서, 「↕ 순서」로 편집 모드(▲▼, PC 는 끌어서) → 이 기기
+- 순서: 최근 활동순으로 움직이지 않는다. 기본은 참여한 순서, 머리의 순서 단추로 편집 모드(위아래 단추, PC 는 끌어서) → 이 기기
   localStorage `hande:room-order:<device>` 에 저장하고, 릴레이에 room-order v1(#715)이 있으면 사람(actor) 단위로 맞춘다:
   목록을 불러올 때(최소 60초 간격) `GET /v2/me/room-order` — revision>0 이면 서버 순서 채택, revision 0 이고 이 기기 순서가
   있으면 base 0 으로 시드. 옮기면 `PUT base_revision=<마지막 revision>`, 409 면 서버 순서 채택 후 다시 그림. 404(옛 릴레이)면
@@ -170,13 +170,15 @@ PC·폰이 두 명으로 서지 않고 사람 행 아래에 기기 줄(종류 ·
   값과 `owners` 없는 릴레이(v1)에서는 고정 표 그대로. 주인 표는 localStorage `hande:nickname-owners`. 설정 → 「내 봇」(내가 주인인
   봇만) → 「바꾸기」는 같은 시트를 봇 문구로 열고, 같은 규칙·겹침 검사(그 봇의 고정 이름은 겹침 아님) 뒤
   `PUT /v2/actors/{actor}/nickname`. 403 `not_owner` 는 「주인만」 문구, 404 는 「지원 안 함」.
-- 행: 이름 옆 **N 배지**(안 읽은 방, 보조기기에는 "새 메시지" — 판정은 iOS 와 같은 readSeq: 마지막 글이 남의 글이고 이 기기가 본 seq 보다
-  뒤일 때만. 본 위치는 localStorage `hande:readSeq:<device>:<room>` 라 새로고침 뒤 보관 이력이 다시 들어와도 배지가 켜지지 않는다, #541.
+- 행(2026-12-22 「A 둘레」, #1174): 왼쪽 둘레 표지(누가 있는 방인지 — `strings.js ringSeats`·`icons.js ringMark`, 볼 것이 있으면 가운데 불), 첫 줄에 이름과
+  상태 한 칸(답변 필요 > 작업 중 > 새 글과 시각 > 대기 중 > 시각 — `roomStatusKind`), 둘째 줄에 미리보기(답변 필요인 방은 질문 글 — AGENT-CHOICES §7.3).
+- 안 읽은 방은 「새 글」(보조기기에는 "새 메시지" — 판정은 iOS 와 같은 readSeq: 마지막 글이 남의 글이고 이 기기가 본 seq 보다
+  뒤일 때만. 본 위치는 localStorage `hande:readSeq:<device>:<room>` 라 새로고침 뒤 보관 이력이 다시 들어와도 켜지지 않는다, #541.
   **같은 사람의 다른 기기에서 읽은 것도 읽은 것**(#571 B): 방을 보면 `POST /v2/rooms/{room}/read {device, seq}` 로 릴레이에 알리고(`room.js markRead`,
   새 seq 마다 1회, 응답 무시, 옛 릴레이 404 포함), 4초 폴링 `GET /events` 의 `read_seq`(릴레이가 actor 단위로 보관하는 최댓값)가 이 기기 값보다 크면
-  `app.js mergeRelayRead` 가 localStorage 값을 올려 배지를 끈다 — PC 에서 읽으면 폰의 N 배지도 다음 폴링에 꺼진다), 상대 시각(방금/N분 전/N시간 전/어제/M.D.), 미리보기는
+  `app.js mergeRelayRead` 가 localStorage 값을 올려 끈다 — PC 에서 읽으면 폰의 「새 글」도 다음 폴링에 꺼진다), 상대 시각(방금/N분 전/N시간 전/어제/M.D.), 미리보기는
   마크다운 기호를 걷어낸 한 줄 — 첨부는 `[사진]`(내용 판별) / `[파일]`.
-  알림을 끈 방은 이름 옆 🔕(`room-muted`, 보조기기 "알림 꺼짐").
+  알림을 끈 방은 이름 옆 줄 그은 종 아이콘(`room-muted`, 보조기기 "알림 꺼짐").
 - 방별 알림(server/mute.go): 방 머리글 🔔/🔕(`room-mute`) 버튼이 `POST /v2/rooms/{room}/mute {device, muted}` 를 보낸다(`room.js setMuted` —
   화면은 바로 바뀌고 실패하면 되돌리며 상태줄에 알림). 값은 릴레이가 **사람 단위**로 보관해 4초 폴링 `GET /events` 의 `muted` 로 돌아온다 —
   PC 에서 끄면 같은 사람의 iPhone 알림(APNs)도 그 방은 오지 않는다. 키가 없는 옛 릴레이·미참여·정지 방에는 버튼이 없다.

@@ -7121,5 +7121,262 @@
    "text": "보통 글입니다.",
    "expected": null
   }
+ ],
+ "turnQuestion": [
+  {
+   "name": "direct answer -> the question itself",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "확인했습니다.\n\n**[직접 답변]** 서버 주소를 알려 주세요.",
+     "seq": 4821,
+     "sender": "agent-a"
+    }
+   ],
+   "expected": "서버 주소를 알려 주세요."
+  },
+  {
+   "name": "approval -> the request text",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "⚠️ 승인 필요 #3 — 기기 초대\n대상: 새 기기\n내용: 기기를 방에 초대\n영향: 그 기기에서 글이 보입니다\n답장: `승인 3` / `거절 3`",
+     "seq": 4821,
+     "sender": "agent-a"
+    }
+   ],
+   "expected": "기기를 방에 초대"
+  },
+  {
+   "name": "choice: request in the paragraph above",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "로그인 화면 문구를 골라 주세요.\n\n**[답변 필요]** 하나만 선택\n1. (권장) 시작하기\n2. 들어가기",
+     "seq": 4821,
+     "sender": "agent-a"
+    }
+   ],
+   "expected": "로그인 화면 문구를 골라 주세요."
+  },
+  {
+   "name": "choice: a question comes before a request",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "A안과 B안이 있습니다. 번호로 알려 주세요. 어느 쪽으로 할까요?\n\n**[답변 필요]** 하나만 선택\n1. A안\n2. B안",
+     "seq": 4821,
+     "sender": "agent-a"
+    }
+   ],
+   "expected": "어느 쪽으로 할까요?"
+  },
+  {
+   "name": "choice: soft-wrapped paragraph is one text",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "배포는 끝났습니다.\n이제 옛 서버를\n꺼도 될까요?\n\n**[답변 필요]** 하나만 선택\n1. (권장) 끕니다\n2. 둡니다",
+     "seq": 4821,
+     "sender": "agent-a"
+    }
+   ],
+   "expected": "이제 옛 서버를 꺼도 될까요?"
+  },
+  {
+   "name": "choice: text on the header line wins over the paragraph above",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "정리해 주세요.\n\n**[답변 필요]** 하나만 선택 — 어느 서버로 옮길까요?\n1. A\n2. B",
+     "seq": 4821,
+     "sender": "agent-a"
+    }
+   ],
+   "expected": "어느 서버로 옮길까요?"
+  },
+  {
+   "name": "choice: header line with the marker first and the mode in parentheses",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "**[답변 필요] 배포 시점을 정해 주세요.** (하나만 선택)\n1. 지금\n2. 내일",
+     "seq": 4821,
+     "sender": "agent-a"
+    }
+   ],
+   "expected": "배포 시점을 정해 주세요."
+  },
+  {
+   "name": "choice: header line with the mode in parentheses first",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "[답변 필요] (여러 개 선택) 무엇을 지울까요?\n1. 사진\n2. 글",
+     "seq": 4821,
+     "sender": "agent-a"
+    }
+   ],
+   "expected": "무엇을 지울까요?"
+  },
+  {
+   "name": "choice: a version number does not end a sentence",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "0.1.0 판을 올릴까요?\n\n**[답변 필요]** 하나만 선택\n1. 올립니다\n2. 기다립니다",
+     "seq": 4821,
+     "sender": "agent-a"
+    }
+   ],
+   "expected": "0.1.0 판을 올릴까요?"
+  },
+  {
+   "name": "choice: markup and link address are dropped",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "**[안내 문서](https://example.com/a.b)**와 `main`을 맞출까요?\n\n**[답변 필요]** 하나만 선택\n1. 네\n2. 아니요",
+     "seq": 4821,
+     "sender": "agent-a"
+    }
+   ],
+   "expected": "안내 문서와 main을 맞출까요?"
+  },
+  {
+   "name": "choice: english",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "Which one should we use?\n\n[Answer needed] choose one\n1. First\n2. Second",
+     "seq": 4821,
+     "sender": "agent-a"
+    }
+   ],
+   "expected": "Which one should we use?"
+  },
+  {
+   "name": "choice: no question sentence -> recommended option without the prefix",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. A안\n2. (권장) B안",
+     "seq": 4821,
+     "sender": "agent-a"
+    }
+   ],
+   "expected": "B안"
+  },
+  {
+   "name": "choice: no question sentence, nothing recommended -> first option",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "**[답변 필요]** 여러 개 선택 가능\n1. A안\n2. B안",
+     "seq": 4821,
+     "sender": "agent-a"
+    }
+   ],
+   "expected": "A안"
+  },
+  {
+   "name": "choice: a list right above is not read",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "다음을 정했습니다.\n- 무엇을 할까요?\n\n**[답변 필요]** 하나만 선택\n1. A안\n2. B안",
+     "seq": 4821,
+     "sender": "agent-a"
+    }
+   ],
+   "expected": "A안"
+  },
+  {
+   "name": "choice: a question further up is not read",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "어느 쪽으로 할까요?\n\n둘 다 되돌릴 수 있습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안\n2. B안",
+     "seq": 4821,
+     "sender": "agent-a"
+    }
+   ],
+   "expected": "A안"
+  },
+  {
+   "name": "choice: empty recommended option",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "**[답변 필요]** 하나만 선택\n1. (권장)\n2. B안",
+     "seq": 4821,
+     "sender": "agent-a"
+    }
+   ],
+   "expected": "(내용 없음)"
+  },
+  {
+   "name": "choice: service bot confirmation",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "백업이 실패했습니다.\n\n**[답변 필요]** 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 4821,
+     "sender": "agent-a"
+    }
+   ],
+   "expected": "ok 6c9kzj"
+  }
  ]
 }

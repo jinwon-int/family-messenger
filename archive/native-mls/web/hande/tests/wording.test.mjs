@@ -48,8 +48,10 @@ test('새 기기 카드: 누구의 무엇인지와 승인할 수 있는 시각',
   const candidate = { deviceId: 'owner-android-7b8c9d', actor: 'owner', fingerprint: 'ab'.repeat(32), createdAt: UNTIL - 600_000, expiresAt: UNTIL };
   const root = draw({ list: { candidates: [candidate] } });
   const card = root.querySelector('[data-testid="device-candidate"]');
-  assert.ok(card.textContent.includes(candidate.deviceId), '기기 이름은 그대로 보인다');
-  assert.ok(card.textContent.includes(`의 안드로이드. ${formatTime(UNTIL)}까지 승인할 수 있습니다.`), card.textContent);
+  assert.match(card.querySelector('.hint').textContent, new RegExp(`의 안드로이드\\. ${formatTime(UNTIL)}까지 승인할 수 있습니다\\.$`));
+  // 카드에는 사람 말만 둔다. 어느 기기인지는 속성에 있고, 화면에서는 누르면 열리는 비교 시트가 기기 ID 와 지문을 보인다.
+  assert.equal(card.getAttribute('data-device'), candidate.deviceId);
+  assert.ok(!card.textContent.includes(candidate.deviceId), card.textContent);
   assert.equal(card.querySelector('[data-testid="candidate-approve"]').textContent, '지문 맞춰 보기');
 });
 

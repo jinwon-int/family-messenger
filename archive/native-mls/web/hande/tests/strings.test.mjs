@@ -135,8 +135,6 @@ test('디자인 2차-A 문구: iOS Strings+Onboarding·Strings+Agent 와 같은 
   assert.equal(n.empty, '새 알림이 없어요');
   assert.equal(n.emptyBody, '받은 초대와 새 기기 승인이 여기 모입니다.');
   assert.equal(n.hint, '수락이 안 되면 「기록 복사」로 운영자에게 보내 주세요. 비밀값은 들어가지 않습니다.');
-  assert.equal(n.inviteKickerLine(null), '새 대화방 초대');
-  assert.equal(n.inviteKickerLine('방금'), '새 대화방 초대 · 방금');
   assert.equal(n.inviteTitle('할머니댁'), '「할머니댁」에 초대받았습니다');
   assert.equal(n.inviteFailedTitle('할머니댁'), '「할머니댁」에 들어가지 못했습니다');
   assert.equal(n.inviteBody, '운영자가 이 기기를 초대했습니다.');

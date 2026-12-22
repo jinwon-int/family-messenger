@@ -6,7 +6,7 @@
 // (owner actors join automatically, family devices accept with one tap — iOS
 // AppModel.discoverLobbyWelcomes / acceptInvite).
 import * as screens from './ui.js';
-import {strings, actorOf, displayName, isAgentDevice, isServiceDevice, isMine, isOneToOne, participantCount, roomLabel, previewLine, relativeTime, typingPeople, peopleNames, personName, setNicknames, setNicknameOwners, currentNicknameOwners, botName, botDefaultName, currentNicknames} from './strings.js';
+import {strings, actorOf, displayName, isAgentDevice, isServiceDevice, isMine, isOneToOne, participantCount, ringSeats, roomLabel, previewLine, relativeTime, typingPeople, peopleNames, personName, setNicknames, setNicknameOwners, currentNicknameOwners, botName, botDefaultName, currentNicknames} from './strings.js';
 import {createNicknameSync, readNicknames, writeNicknames, readNicknameOwners, writeNicknameOwners, ownedBots, nicknameProblem, nameTakenBy} from './nicknames.js';
 import {splitSkills} from './agent-markdown.js';
 import {orderRooms, moveRoom, readRoomOrder, writeRoomOrder, createRoomOrderSync} from './room-order.js';
@@ -16,7 +16,7 @@ import {readReadSeq, writeReadSeq, latestSeq, isUnread} from './read-seq.js';
 import {readConsent, writeConsent, agentsIn, needsConsent} from './agent-consent.js';
 import {isLocalOnlyRoom, forgetRoomKeys, welcomeReplacesRoom, canCloseRoom, isClosedRoom, listedRoomIds} from './local-room.js';
 import {createStatusBoard, applyStatus, clearStatusOnMessage, visibleStatuses} from './status-v1.js';
-import {choiceStatesOf, composeChoice, composeQuoted, DISMISS_TEXT, openTurns} from './agent-choices.js';
+import {choiceStatesOf, composeChoice, composeQuoted, DISMISS_TEXT, openTurns, turnQuestion} from './agent-choices.js';
 import {approvalStatesOf, composeApprovalReply} from './agent-approval.js';
 import {createWorkerBridge, EXPECTED_WORKER_BUILD} from './worker-bridge.js';
 import {createRelay} from './relay.js';
@@ -174,7 +174,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
   }
   /**
    * 방의 종류: 서비스 봇이 있으면 알림만 오는 방, 에이전트와 둘이 쓰면 에이전트 개인방, 그 밖(가족 · 사람끼리)은 사람 방.
-   * 목록 행의 왼쪽 표지(4차 1a #954 ⑤: 네모 · 파랑 · 크림)와 방 머리의 부제가 같은 값을 쓴다.
+   * 목록 행의 둘레 표지(알림만 오는 방은 종)와 방 머리의 부제가 같은 값을 쓴다.
    */
   const roomKind = roster => (roster.some(isServiceDevice) ? 'service' : roster.some(isAgentDevice) && isOneToOne(roster) ? 'agent' : 'person');
   function roomRow(roomId) {
@@ -189,16 +189,18 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     const working = halted ? null : (visibleStatuses(R.statuses).at(-1)?.text ?? null);
     // #870: 열린 [답변 필요] 카드·「직접 답변」(§7 · §7.1)이 있으면 목록에 「답변 필요」 — Waiting/Working 줄보다 앞선다.
     // #1039(§10.6): 열린 질문이 여럿이면 「답변 필요 N」, 미리보기는 가장 오래된 것(묻힌 것이 먼저 보이게).
+    // §7.3(2026-12-22): 미리보기 자리에는 「하나만 선택 · 3개」 같은 설명이 아니라 질문 글이 온다.
     const turns = halted ? [] : openTurns(R.entries);
-    const answer = turns.length > 0 ? {...turns[0], total: turns.length} : null;
+    const answer = turns.length > 0 ? {...turns[0], total: turns.length, question: turnQuestion(turns[0], R.entries)} : null;
     // 오늘의 불 세기(디자인 2차-B): 최근 24시간 글 수 → 불꽃 1~3갈래(iOS RoomGlance.fireLevel 과 같은 문턱). 멈춘 방 · 닫힌 방은 장작.
     return {roomId, name: roomLabel(roomId), fire: halted ? 0 : fireLevel(recentMessageCount(R.entries, Date.now())), working, answer,
       // 1:1 방은 상대가 한 명뿐이라 「이름: 」 접두를 빼고 내용만(2026-10-26 오너).
-      preview: last ? previewLine(isOneToOne(S.roster) ? '' : last.senderName, body) : (S.joined ? strings.rooms.noMessages : strings.room.notJoined),
+      preview: last ? previewLine(isOneToOne(S.roster) ? '' : last.senderName, body) : (S.joined ? strings.rooms.noMessages : strings.rooms.pendingPreview),
       time: last?.ts ? relativeTime(last.ts, Date.now()) : '', unread: isUnread(R.entries, R.readSeq) && !(app.roomOpen && app.current === roomId),
       muted: S.muted === true,
       state: halted ? 'halted' : S.joined ? 'joined' : 'pending', members: participantCount(S.roster), order: R.order,
-      kind: roomKind(S.roster)};
+      // 둘레 표지(2026-12-22): 이 방에 둘러앉은 이들 — 나를 맨 앞에, 사람 · 에이전트 단위로 최대 다섯.
+      kind: roomKind(S.roster), seats: ringSeats(S.roster, {device: app.device, actor: app.actor})};
   }
   /** 대화 목록에서 방 하나를 옮긴다 — 화면은 즉시, 저장은 이 기기 localStorage(패밀리챗 moveRoomInList) + 릴레이 PUT(#715, 백그라운드). */
   function moveRoomInList(roomId, toIndex, focus = null) {

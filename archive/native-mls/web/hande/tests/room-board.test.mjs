@@ -1,10 +1,10 @@
-// 리디자인 4차 1a 목록 관제판(#954 조각 ⑤): 상태 열 · 왼쪽 표지 · 「내 차례」 모음 · status 줄 나누기. DOM 없는 CI 용 — 순수 함수와 소스 규칙만.
+// 목록 관제판(#954 조각 ⑤, 2026-12-22 「A 둘레」): 상태 한 칸 · 둘레 표지의 자리 · 내 차례 줄 · status 줄 나누기. 순수 함수와 소스 규칙만 — 그려진 모양은 list-round.test.mjs 가 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { roomPreviewSlot, roomStatusKind, roomInitial } from '../ui.js';
+import { roomPreviewSlot, roomStatusKind } from '../ui.js';
 import { activityOf } from '../status-v1.js';
-import { strings } from '../strings.js';
+import { ringSeats, strings } from '../strings.js';
 
 test('activityOf: Working 은 작업 중 + 도구 줄, 결과 대기는 대기 중 + 대상', () => {
   assert.deepEqual(activityOf('⏳ Working — 10s | Bash: ls'), { kind: 'working', detail: 'Bash: ls' });
@@ -41,28 +41,42 @@ test('roomStatusKind: 하나만 — 상태 알약 > 답변 필요 > 작업 중 >
   assert.equal(kind({ state: 'joined', time: '방금' }), 'time');
 });
 
-test('roomInitial: 첫 글자 — 이모지 · 계정 마커 · 공백은 건너뛴다', () => {
-  assert.equal(roomInitial('노숙'), '노');
-  assert.equal(roomInitial('✳️ 육손'), '육');
-  assert.equal(roomInitial('🍎family'), 'F');
-  assert.equal(roomInitial(''), '?');
-  assert.equal(roomInitial(null), '?');
+// 표지는 방 이름의 첫 글자가 아니라 「누가 있는 방인가」를 보인다. 사람 'p' · 에이전트 'a', 나는 늘 맨 앞(표지의 맨 아래 자리).
+const ME = { device: 'owner-web-1a2b3c', actor: 'owner' };
+const AGENTS = ['haram', 'nuri', 'daon', 'raon', 'maru', 'saeron'].map((name) => `bot-${name}`);   // 지어낸 이름
+const PEOPLE = ['mom', 'dad', 'sis', 'bro', 'aunt'].map((name) => `${name}-iphone-1a2b3c`);
+
+test('ringSeats: 나를 맨 앞에, 사람 · 에이전트 단위로(기기 단위가 아니다)', () => {
+  assert.deepEqual(ringSeats([AGENTS[0], ME.device, 'owner-iphone-4d5e6f'], ME), ['p', 'a'], '내 PC 와 폰은 한 자리');
+  assert.deepEqual(ringSeats([PEOPLE[0], 'mom-android-7a8b9c', ME.device], ME), ['p', 'p'], '가족의 기기 둘도 한 자리');
+  assert.deepEqual(ringSeats([PEOPLE[0], ME.device, AGENTS[0], PEOPLE[1]], ME), ['p', 'p', 'a', 'p'], '나머지는 명단 순서');
+  assert.deepEqual(ringSeats([], ME), ['p'], '명단을 아직 모르면 나만');
+  assert.deepEqual(ringSeats(null), ['p']);
+  assert.deepEqual(ringSeats(['archive-1', AGENTS[0], ME.device], ME), ['p', 'a'], '말하지 않는 기록 봇은 세지 않는다');
+});
+
+test('ringSeats: 많아도 다섯, 잘려도 사람이나 에이전트가 통째로 빠지지 않는다', () => {
+  assert.deepEqual(ringSeats([ME.device, ...PEOPLE], ME), ['p', 'p', 'p', 'p', 'p']);
+  assert.deepEqual(ringSeats([ME.device, ...PEOPLE, AGENTS[0]], ME), ['p', 'p', 'p', 'p', 'a'], '에이전트가 있는 방이 사람만 있는 방으로 보이지 않는다');
+  assert.deepEqual(ringSeats([ME.device, ...AGENTS, PEOPLE[0]], ME), ['p', 'a', 'a', 'a', 'p'], '다른 사람이 있는 방이 나와 에이전트만 있는 방으로 보이지 않는다');
+  assert.deepEqual(ringSeats([ME.device, AGENTS[0], ...PEOPLE], ME), ['p', 'a', 'p', 'p', 'p'], '이미 보이면 순서를 바꾸지 않는다');
 });
 
 test('문구: 작업 중 · 대기 중 · 내 차례 모음 · 표지 종류', () => {
   assert.equal(strings.rooms.working, '작업 중');
   assert.equal(strings.rooms.waiting, '대기 중');
-  assert.equal(strings.rooms.turnHint, '답을 기다리는 방');
+  assert.equal(strings.rooms.turnTitle, '내 차례, 답을 기다리는 방');
+  assert.equal(strings.rooms.turnWait('이'), '이 답을 기다립니다', '방 이름 뒤에 조사로 붙는다');
   assert.deepEqual(Object.keys(strings.rooms.kindLabel).sort(), ['agent', 'person', 'service']);
 });
 
 const ui = readFileSync(new URL('../ui.js', import.meta.url), 'utf8');
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 
-test('행: 왼쪽은 표지(불 세기 아님), 오른쪽은 상태 열 한 칸', () => {
+test('행: 왼쪽은 둘레 표지(불 세기 아님), 첫 줄 끝은 상태 한 칸', () => {
   const start = ui.indexOf('function roomListItem(');
   const body = ui.slice(start, ui.indexOf('\n}\n', start));
-  assert.match(body, /roomMark\(kind, name, out\)/);
+  assert.match(body, /const mark = roomRing\(room, \{ kind, status: order \? null : status, size: order \? 36 : 42 \}\);/, '순서를 바꾸는 동안에는 상태 글자가 없으므로 불도 켜지 않는다');
   assert.doesNotMatch(body, /fireMark\(/, '오늘의 불 세기는 목록 행에서 뺀다(1e)');
   assert.match(body, /roomStatusCell\(status, room\)/);
 });
@@ -76,4 +90,5 @@ test('「내 차례」 모음: 답변 필요 방만, 순서 편집 중에는 없
 test('app.js: 방 종류 — 서비스 봇 방 · 에이전트 1:1 · 그 밖', () => {
   assert.match(app, /const roomKind = roster => \(roster\.some\(isServiceDevice\) \? 'service' : roster\.some\(isAgentDevice\) && isOneToOne\(roster\) \? 'agent' : 'person'\);/);
   assert.equal(app.match(/kind: roomKind\(S\.roster\)/g)?.length, 2, '목록 행의 표지와 방 머리의 부제가 같은 판정을 쓴다');
+  assert.match(app, /seats: ringSeats\(S\.roster, \{device: app\.device, actor: app\.actor\}\)/, '둘레의 자리는 방 명단에서 — 새로 묻거나 저장하지 않는다');
 });

@@ -7,7 +7,7 @@
 //
 // 장면 이름은 맨 아래 SCENES. 새 화면을 만들면 여기에 장면을 하나 더한다.
 import * as ui from '/ui.js';
-import {strings, setNicknames, setNicknameOwners, AGENT_ACTORS, serviceNames} from '/strings.js';
+import {strings, setNicknames, setNicknameOwners, AGENT_ACTORS, serviceNames, isAgentDevice, isServiceDevice, isOneToOne} from '/strings.js';
 import {choiceStatesOf, openTurns, composeChoice, composeQuoted, DISMISS_TEXT} from '/agent-choices.js';
 import {approvalStatesOf, composeApprovalReply} from '/agent-approval.js';
 import {applyTheme} from '/theme.js';
@@ -72,8 +72,10 @@ function choicesFor(entries, roomId) {
   return out;
 }
 
-const roomOf = (roomId, name, timeline, extra = {}) => ({
-  roomId, name, timeline, members: [ME.id, MY_PHONE.id, A.id], joined: true, halted: null, draft: '', fire: 3,
+/** 방의 종류(app.js roomKind 와 같은 판정). */
+const kindOf = (members) => (members.some(isServiceDevice) ? 'service' : members.some(isAgentDevice) && isOneToOne(members) ? 'agent' : 'person');
+const roomOf = (roomId, name, timeline, {members = [ME.id, MY_PHONE.id, A.id], ...extra} = {}) => ({
+  roomId, name, timeline, kind: kindOf(members), members, joined: true, halted: null, draft: '', fire: 3,
   statuses: [], typingPeople: [], muted: false, notice: null, sending: false, syncing: false, offline: false, attachmentPending: null, consentRequired: false,
   choices: choicesFor(timeline, roomId), turns: openTurns(timeline, NOW), links: OPEN_LINKS,
   shareTargets: [{roomId: 'nuri', name: '누리✳️'}, {roomId: 'family', name: '🏠 가족'}],
@@ -81,23 +83,23 @@ const roomOf = (roomId, name, timeline, extra = {}) => ({
   onOpenBox: noop, onOpenConsent: noop, onDraft: noop, onToggleMute: noop, onQuote: () => '', onShareReport: noop, onChoose: noop, onDismiss: noop, onApprove: noop, ...extra});
 
 // ---- 방 목록 ----
-const CHOICE_ANSWER = {kind: 'choice', mode: 'one', count: 3, number: 1, label: '(권장) 새 문구로 바꾸고 오늘 배포', total: 1};
+const CHOICE_ANSWER = {kind: 'choice', mode: 'one', count: 3, number: 1, label: '(권장) 새 문구로 바꾸고 오늘 배포', total: 1, question: '로그인 화면 문구를 골라 주세요.'};
 const ROWS = [
-  {roomId: 'haram', name: '하람✴️', kind: 'agent', state: 'joined', preview: '로그인 화면 문구를 골라 주세요.', time: '방금', unread: true, answer: CHOICE_ANSWER, hasAgent: true, members: 3},
-  {roomId: 'nuri', name: '누리✳️', kind: 'agent', state: 'joined', preview: '사진 정리를 시작했어요', time: '2분 전', working: '⏳ Working — 3m 10s | Bash: python3 sort_photos.py --year 2026', hasAgent: true, members: 3},
-  {roomId: 'family', name: '🏠 가족', kind: 'person', state: 'joined', preview: '엄마: 고마워 👍 그럼 7시에 보자', time: '16:30', unread: true, members: 5},
-  {roomId: 'daon', name: '다온✴️', kind: 'agent', state: 'joined', preview: '여행 일정표를 만들어 두었어요', time: '15:12', working: '⏳ Waiting for results · 예매 확인 메일', hasAgent: true, members: 3},
+  {roomId: 'haram', name: '하람✴️', kind: 'agent', seats: ['p', 'a'], state: 'joined', preview: '로그인 화면 문구를 골라 주세요.', time: '방금', unread: true, answer: CHOICE_ANSWER, hasAgent: true, members: 3},
+  {roomId: 'nuri', name: '누리✳️', kind: 'agent', seats: ['p', 'a'], state: 'joined', preview: '사진 정리를 시작했어요', time: '2분 전', working: '⏳ Working — 3m 10s | Bash: python3 sort_photos.py --year 2026', hasAgent: true, members: 3},
+  {roomId: 'family', name: '🏠 가족', kind: 'person', seats: ['p', 'p', 'a', 'p'], state: 'joined', preview: '엄마: 고마워 👍 그럼 7시에 보자', time: '16:30', unread: true, members: 5},
+  {roomId: 'daon', name: '다온✴️', kind: 'agent', seats: ['p', 'a'], state: 'joined', preview: '여행 일정표를 만들어 두었어요', time: '15:12', working: '⏳ Waiting for results · 예매 확인 메일', hasAgent: true, members: 3},
   {roomId: 'server-alerts', name: '🔔 서버 알림', kind: 'service', state: 'joined', preview: '[거실 서버] #k3m9x2 저장 공간 85%', time: '14:05', unread: true, members: 3},
   {roomId: 'ledger-alerts', name: '💳 가계부 알림', kind: 'service', state: 'joined', preview: '편의점 4,800원', time: '13:22', muted: true, members: 4},
-  {roomId: 'raon', name: '라온✳️', kind: 'agent', state: 'joined', preview: '주간 가계부 요약을 올렸습니다', time: '11:40', hasAgent: true, members: 3},
-  {roomId: 'trip', name: '겨울 여행 준비', kind: 'person', state: 'joined', preview: '아빠: 숙소는 바다 쪽으로 잡았어', time: '어제', members: 4},
-  {roomId: 'maru', name: '마루✴️', kind: 'agent', state: 'joined', preview: '휴대폰 백업을 확인했어요', time: '어제', hasAgent: true, members: 3},
-  {roomId: 'reading', name: '책 모임', kind: 'person', state: 'pending', preview: '', time: '', members: 0},
-  {roomId: 'saeron', name: '새론✴️', kind: 'agent', state: 'halted', preview: '지난주 정리 글', time: '12.10.', hasAgent: true, members: 3},
+  {roomId: 'raon', name: '라온✳️', kind: 'agent', seats: ['p', 'a'], state: 'joined', preview: '주간 가계부 요약을 올렸습니다', time: '11:40', hasAgent: true, members: 3},
+  {roomId: 'trip', name: '겨울 여행 준비', kind: 'person', seats: ['p', 'p', 'p'], state: 'joined', preview: '아빠: 숙소는 바다 쪽으로 잡았어', time: '어제', members: 4},
+  {roomId: 'maru', name: '마루✴️', kind: 'agent', seats: ['p', 'a'], state: 'joined', preview: '휴대폰 백업을 확인했어요', time: '어제', hasAgent: true, members: 3},
+  {roomId: 'reading', name: '책 모임', kind: 'person', state: 'pending', preview: strings.rooms.pendingPreview, time: '', members: 0},
+  {roomId: 'saeron', name: '새론✴️', kind: 'agent', seats: ['p', 'a'], state: 'halted', preview: '지난주 정리 글', time: '12.10.', hasAgent: true, members: 3},
 ];
 const listOf = (extra = {}) => ({
-  rooms: ROWS, currentRoomId: null, onSelect: noop, onOpenMenu: noop, onOpenBox: noop, sync: {lastSyncAt: '17:05', offlineSince: null, reconnecting: false},
-  notice: null, deviceLabel: ME.id, invites: [], candidates: [], notes: [], orderEditing: false, onToggleOrderEdit: noop, onMoveRoom: noop, onOpenNotify: noop, ...extra});
+  rooms: ROWS, currentRoomId: null, onSelect: noop, onOpenMenu: noop, onOpenBox: noop, onOpenCreate: noop, sync: {lastSyncAt: '17:05', offlineSince: null, reconnecting: false},
+  notice: null, deviceLabel: ME.id, invites: [], candidates: [], notes: [], orderEditing: false, orderSynced: true, onToggleOrderEdit: noop, onMoveRoom: noop, onOpenNotify: noop, ...extra});
 
 const FINGERPRINT = '3f9a0c7e5b2d41a8c6e09f7d1b3a5c2e84d6f0a1927b3c5d6e8f0a2b4c6d8e1f';
 const CANDIDATE = {deviceId: 'owner-android-7b8c9d', actor: 'owner', fingerprint: FINGERPRINT, createdAt: T(17, 1), expiresAt: T(17, 11), busy: false, message: null, onApprove: noop, onIgnore: noop};
@@ -272,7 +274,7 @@ export const SCENES = {
   nickname: ['내 이름 바꾸기', () => { shell(workRoom()); ui.openNicknameSheet(root, {current: '오너', custom: true, onSave: noop, onReset: noop, onClose: noop}); }],
   join: ['참여 요청', () => { shell(workRoom()); ui.openJoinSheet(root, {onSubmit: noop, onClose: noop}); }],
   create: ['방 만들기', () => { shell(workRoom()); ui.openCreateSheet(root, {onSubmit: noop, onClose: noop}); }],
-  share: ['보고서를 보낼 방 고르기', () => { shell(workRoom()); ui.openShareSheet(root, {targets: [{roomId: 'nuri', name: '누리✳️'}, {roomId: 'family', name: '🏠 가족'}, {roomId: 'trip', name: '겨울 여행 준비'}], onPick: noop, onClose: noop}); }],
+  share: ['보고서를 보낼 방 고르기', () => { shell(workRoom()); ui.openShareSheet(root, {title: '가계부 앱 정리 결과', targets: [{roomId: 'nuri', name: '누리✳️'}, {roomId: 'family', name: '🏠 가족'}, {roomId: 'trip', name: '겨울 여행 준비'}], onPick: noop, onClose: noop}); }],
   consent: ['AI 참여 안내와 동의', () => { shell(familyRoom({consentRequired: true})); ui.openConsentSheet(root, {roomName: '🏠 가족', agentNames: ['하람✴️'], onConsent: noop, onClose: noop}); }],
   wipe: ['되돌릴 수 없는 일 확인 — 이 기기 지우기', () => { shell(workRoom()); ui.openConfirmSheet(root, {title: strings.wipe.title, body: strings.wipe.warning, confirmLabel: strings.wipe.confirm, tone: 'danger', onConfirm: noop, onClose: noop}); }],
   // 시작

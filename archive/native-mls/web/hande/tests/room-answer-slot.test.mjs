@@ -7,14 +7,16 @@ import { strings } from '../strings.js';
 
 const answer = { mode: 'one', count: 3, number: 1, label: '(권장) A안으로 진행' };
 
-test('답할 카드가 있으면 Waiting 줄보다 질문 요약이 앞선다', () => {
-  const slot = roomPreviewSlot({ state: 'joined', preview: '방통: 결과를 정리했습니다', working: '⏳ 대기 중 · PR #870 CI', answer });
-  assert.equal(slot.kind, 'answer');
-  assert.equal(slot.text, '하나만 선택 · 3개 · 1. (권장) A안으로 진행');
+test('답할 카드가 있으면 Waiting 줄보다 질문 글이 앞선다(§7.3) — 질문 문장이 없는 글은 대표 선택지', () => {
+  const room = { state: 'joined', preview: '하람: 결과를 정리했습니다', working: '⏳ 대기 중 · PR #870 CI' };
+  assert.deepEqual(roomPreviewSlot({ ...room, answer: { ...answer, question: '어느 쪽으로 할까요?' } }), { kind: 'answer', text: '어느 쪽으로 할까요?' });
+  assert.deepEqual(roomPreviewSlot({ ...room, answer }), { kind: 'answer', text: 'A안으로 진행' });
 });
 
-test('여러 개 선택 모드 문구', () => {
-  assert.equal(strings.rooms.answerPreview({ mode: 'many', count: 2, number: 2, label: 'B' }), '여러 개 선택 · 2개 · 2. B');
+test('여러 개 고르는 카드도 같다 — 고르는 방식과 개수는 미리보기에 적지 않는다(카드가 말한다)', () => {
+  const many = { mode: 'many', count: 2, number: 2, label: 'B' };
+  assert.equal(roomPreviewSlot({ state: 'joined', preview: 'x', working: null, answer: { ...many, question: '무엇을 지울까요?' } }).text, '무엇을 지울까요?');
+  assert.equal(roomPreviewSlot({ state: 'joined', preview: 'x', working: null, answer: many }).text, 'B');
 });
 
 test('카드가 없으면 status 줄이 미리보기를 덮는다(#560) — 4차 1a(#954 ⑤): 상태는 상태 열, 미리보기에는 내용만', () => {
@@ -51,7 +53,7 @@ test('roomListItem 은 roomPreviewSlot 으로 미리보기 자리를 정하고 �
 test('직접 답변(§7.1, #954)도 「답변 필요」 자리 — Working 줄보다 앞서고, 꺼진 자리는 원래 미리보기', () => {
   const ask = { ask: '정부24 신청내역의 처리 상태를 알려 주세요.' };
   assert.deepEqual(roomPreviewSlot({ state: 'joined', preview: 'x', working: '⏳ Working', answer: ask }),
-    { kind: 'answer', text: '직접 답변 · 정부24 신청내역의 처리 상태를 알려 주세요.' });
+    { kind: 'answer', text: '정부24 신청내역의 처리 상태를 알려 주세요.' });
   assert.equal(roomPreviewSlot({ state: 'closed', preview: 'x', working: null, answer: ask }).kind, 'preview');
   assert.equal(roomPreviewSlot({ state: 'joined', preview: 'x', working: null, answer: { ask: '' } }).kind, 'preview');
 });

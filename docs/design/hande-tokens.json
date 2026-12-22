@@ -113,12 +113,7 @@
       "accent-press": "var(--primary-press)",
       "warn-w": "var(--line-w)",
       "bell-dot": "var(--accent-text)",
-      "room-bg": "transparent",
-      "room-line": "transparent",
-      "room-current-bg": "var(--sel)",
-      "room-current-line": "var(--sel-line)",
-      "unread-dot": "inline-flex",
-      "unread-pill": "none",
+      "pane-edge-w": "0px",
       "ic-seat-circle": "inline",
       "ic-seat-diamond": "none",
       "agent-dot-radius": "calc(50% - var(--agent-mark) * (50% - 1px))",
@@ -128,16 +123,16 @@
     },
     "except": {
       "day": {
-        "why": "낮불(e-ink): 그라데이션 없음, 먹 단추는 더 어두워질 수 없어 눌러도 그대로, 위험은 2px 먹 선과 네모 표지, 목록은 흰 카드, 「새 글」은 알약, 좌석 아이콘의 에이전트는 ◆.",
-        "values": { "edge-image": "none", "accent-press": "var(--accent)", "warn-w": "2px", "room-bg": "var(--surface)", "room-line": "var(--line)", "unread-dot": "none", "unread-pill": "inline-flex", "ic-seat-circle": "none", "ic-seat-diamond": "inline", "warn-dot-size": "9px", "warn-dot-radius": "0" }
+        "why": "낮불(e-ink): 그라데이션 없음, 먹 단추는 더 어두워질 수 없어 눌러도 그대로, 위험은 2px 먹 선과 네모 표지, 목록 칸에 놓인 면(둘레 표지 · 알림 카드 · 안내 띠)은 바탕과 같은 흰색이라 먹 선으로 가른다, 좌석 아이콘과 둘레 표지의 에이전트는 ◆.",
+        "values": { "edge-image": "none", "accent-press": "var(--accent)", "warn-w": "2px", "pane-edge-w": "var(--line-w)", "ic-seat-circle": "none", "ic-seat-diamond": "inline", "warn-dot-size": "9px", "warn-dot-radius": "0" }
       },
       "sun": {
         "why": "볕: 잉걸불은 밤에만 둔다(2026-12-22 — 전에는 볕에도 옅은 불빛이 있었다).",
         "values": { "edge-image": "none" }
       },
       "office": {
-        "why": "office: 그라데이션 없음, 파란 머리 위의 알림 점은 머리 글자색(흰색), 「새 글」은 알약, 좌석 아이콘의 에이전트는 ◆.",
-        "values": { "edge-image": "none", "bell-dot": "var(--on-head)", "unread-dot": "none", "unread-pill": "inline-flex", "ic-seat-circle": "none", "ic-seat-diamond": "inline" }
+        "why": "office: 그라데이션 없음, 파란 머리 위의 알림 점은 머리 글자색(흰색), 좌석 아이콘과 둘레 표지의 에이전트는 ◆.",
+        "values": { "edge-image": "none", "bell-dot": "var(--on-head)", "ic-seat-circle": "none", "ic-seat-diamond": "inline" }
       }
     }
   },
