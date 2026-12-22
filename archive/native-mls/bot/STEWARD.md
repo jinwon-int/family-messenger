@@ -132,6 +132,7 @@ native-mls-bot room status  <room>                  --rooms-dir <dir>   # room �
 - `alert` 모드 = 플릿 알림방: `notice` 만 게시하고, 그 방 메시지는 turn 이 되지 않는다(복호화·커서만 진행). 봇끼리의 말 규칙은 #425.
 - 응답기(ccc-node hande 브리지)는 `room` 이 자기 설정 방 목록에 있어야 받는다(없으면 `rejected: room-not-allowed`) — 방을 agent 로
   바꾸기 전에 브리지 방 목록에 먼저 넣는다. 세션은 `(actor, room)` 별로 갈린다.
+- `status` 이벤트는 내용이 바뀌면 1초 안에, 그대로면 20초마다 한 번 찍힌다(전에는 매초 — 봇 하나가 하루 약 8만 6천 줄). 지금 상태는 `journalctl … | grep '"event":"status"' | tail -1`, 정체 감시는 `health.json`(30초)으로 본다.
 - `status` 이벤트의 `polls_per_round` = 모든 방을 읽는 라운드의 GET 수(방 수). 방을 늘리면 폴링 요청이 비례해 는다(④ #424 측정 입력). #755: `status.relay_watch` 가 `watch` 면 그런 라운드는 60초 안전망일 때뿐이고 평소에는 릴레이 `/v2/watch` 가 알린 방만 읽는다(`AGENT.md` "릴레이 대기"); `poll` 이면 매 라운드다.
 - 되돌리기: 추가 agent 방을 `room mode <방> silent` 로 돌린 뒤 `--room-frames` 를 뺀다.
 - 실제 릴레이 검증: `tests/native_mls_bot_rooms_smoke.py`(CI native-mls) — steward 봇 2개 + 가짜 응답기로 agent 방 2개·silent 방 1개 라우팅, 재시작 뒤 커서·inbox 보존.
