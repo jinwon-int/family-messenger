@@ -20,20 +20,20 @@ struct ActivityLineRow: View {
             ActivityDot(agent: line.agent, hollow: line.hollow)
             Text(name)
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(p.ink)
+                .foregroundStyle(p.text)
                 .lineLimit(1)
                 .fixedSize()
             if let label {
                 Text(label)
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(line.agent ? p.agentText : p.inkDim)
+                    .foregroundStyle(line.agent ? p.agentText : p.text2)
                     .lineLimit(1)
                     .fixedSize()
             }
             if !line.detail.isEmpty {
                 Text(line.detail)
                     .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(p.inkDim)
+                    .foregroundStyle(p.text2)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
@@ -46,7 +46,7 @@ struct ActivityLineRow: View {
         .overlay(alignment: .top) {
             if first {
                 DashedRule()
-                    .stroke(p.agentStroke, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    .stroke(p.line, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                     .frame(height: 1)
                     .accessibilityHidden(true)
             }
@@ -58,7 +58,7 @@ struct ActivityLineRow: View {
     }
 }
 
-/// 활동 점: 에이전트 파랑 ● · 사람 크림 ● · 대기 중 파랑 ○(목록 상태 열과 같은 점).
+/// 활동 점: 에이전트색 ● · 사람색 ● · 대기 중 에이전트색 ○(목록 상태 열과 같은 점).
 struct ActivityDot: View {
     let agent: Bool
     var hollow = false

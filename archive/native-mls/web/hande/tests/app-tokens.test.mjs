@@ -1,0 +1,96 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+
+// 앱의 색과 모양 = 정본(「A 둘레」 #1174 2단계). 웹은 토큰 구간을 정본에서 만들어 내지만 앱은 값을 손으로 옮겨 적는다.
+// 앱 CI 는 필수 검사가 아니므로, 늘 도는 이 웹 시험이 앱 소스를 글로 읽어 하나씩 대조한다 — 정본만 고쳐도, 앱만 고쳐도 여기서 걸린다.
+// office 는 웹 전용이라 앱에 없다. Android(HandeTheme.kt)는 3단계에서 여기에 더한다.
+const repo = (path) => new URL(`../../../../../${path}`, import.meta.url);
+const spec = JSON.parse(readFileSync(repo('docs/design/hande-tokens.json'), 'utf8'));
+const THEMES = ['night', 'day', 'sun'];
+const APP = repo('archive/native-mls/ios/FamilyChat/');
+const swift = readFileSync(new URL('Views/Theme.swift', APP), 'utf8').replace(/\/\/.*$/gm, '');
+
+/** 정본 이름 → 앱 이름: bg-pane → bgPane, surface-2 → surface2. */
+const camel = (name) => name.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase());
+
+/** 여는 괄호로 끝나는 머리부터 짝이 맞는 닫는 괄호까지의 안쪽 글. */
+function inside(head) {
+  const found = head.exec(swift);
+  assert.ok(found, `Theme.swift 에서 ${head} 를 찾지 못했다`);
+  const open = found[0].at(-1);
+  const close = open === '(' ? ')' : '}';
+  const start = found.index + found[0].length;
+  for (let i = start, depth = 1; i < swift.length; i++) {
+    if (swift[i] === open) depth++;
+    else if (swift[i] === close && --depth === 0) return swift.slice(start, i);
+  }
+  return assert.fail(`Theme.swift 의 ${head} 가 닫히지 않는다`);
+}
+
+/** 앱의 색 → 정본에 적는 꼴. */
+function token(expr) {
+  if (expr === '.clear') return 'transparent';
+  if (expr === 'nil') return 'none';
+  const [, hex, alpha] = expr.match(/^Color\(hande: 0x([0-9A-F]{6})\)(?:\.opacity\(0?(\.\d+)\))?$/) ?? assert.fail(`읽을 수 없는 색: ${expr}`);
+  if (!alpha) return `#${hex}`;
+  return `rgba(${[0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')}, ${alpha})`;
+}
+
+/** 팔레트 한 벌의 인자: 이름 → 글. */
+const palette = (theme) => Object.fromEntries(inside(new RegExp(`static let ${theme} = HandePalette\\(`)).split(',')
+  .map((arg) => { const at = arg.indexOf(':'); return [arg.slice(0, at).trim(), arg.slice(at + 1).trim()]; }));
+
+for (const theme of THEMES) {
+  test(`iOS ${theme}: 색 55개의 이름과 값이 정본과 같다`, () => {
+    const { glow, isDay, ...colors } = palette(theme);
+    const expected = Object.entries(spec.role.color).map(([name, row]) => [camel(name), row[theme]]);
+    assert.equal(expected.length, 55);
+    assert.deepEqual(Object.fromEntries(Object.entries(colors).map(([name, expr]) => [name, token(expr)])), Object.fromEntries(expected));
+    // 낮불의 모양 규칙(◆ · 움직임 0)을 켜는 스위치.
+    assert.equal(isDay, String(spec.role.shape['agent-mark'][theme] === '1'), '에이전트 표지 ◆');
+    assert.equal(isDay, String(spec.role.shape.motion[theme] === '0'), '움직임 끔');
+  });
+}
+
+const px = (value) => { assert.match(value, /^[\d.]+px$/); return parseFloat(value); };
+const shape = (theme, name) => px(spec.role.shape[name][theme]);
+const alias = (theme, name) => spec.alias.except[theme]?.values[name] ?? spec.alias.default[name];
+/** 별칭이 가리키는 역할 이름. 치수를 바로 적었으면 undefined. */
+const target = (value) => value.match(/^var\(--([a-z0-9-]+)\)$/)?.[1];
+const width = (theme, name) => { const value = alias(theme, name); return target(value) ? shape(theme, target(value)) : px(value); };
+
+test('iOS: 선 굵기, 위험 선, 묶음 테두리, 주 단추 눌림이 정본과 같다', () => {
+  const body = inside(/struct HandePalette\b[^{]*\{/);
+  for (const theme of THEMES) {
+    /** `var 이름: 형 { isDay ? 낮불 : 나머지 }` 에서 이 테마의 쪽. */
+    const drawn = (name) => {
+      const [, day, rest] = body.match(new RegExp(`var ${name}: \\w+ \\{ isDay \\? (\\S+) : (\\S+) \\}`)) ?? assert.fail(`HandePalette.${name}`);
+      return palette(theme).isDay === 'true' ? day : rest;
+    };
+    assert.equal(Number(drawn('lineWidth')), shape(theme, 'line-w'), `${theme} line-w`);
+    assert.equal(Number(drawn('cardLineWidth')), shape(theme, 'card-line-w'), `${theme} card-line-w`);
+    assert.equal(Number(drawn('warnLineWidth')), width(theme, 'warn-w'), `${theme} warn-w`);
+    assert.equal(drawn('paneEdge'), width(theme, 'pane-edge-w') > 0 ? 'line' : '.clear', `${theme} pane-edge-w`);
+    assert.equal(drawn('accentPress'), camel(target(alias(theme, 'accent-press'))), `${theme} accent-press`);
+  }
+});
+
+const RADII = { radiusS: 'radius-s', radiusM: 'radius-m', radius: 'radius', radiusL: 'radius-l' };
+/** 아직 앱에 값으로 없는 모양: 말풍선 둘은 방 묶음, 아이콘 굵기는 목록 묶음에서 옮기며 뺀다. 알약은 Capsule 이라 옮길 값이 없다. */
+const NOT_YET = ['bubble-radius', 'bubble-tail', 'icon-w', 'pill-radius'];
+
+test('iOS: 반지름이 정본과 같고, 대조하지 않는 모양은 까닭을 적어 둔 것뿐이다', () => {
+  const sizes = inside(/enum Hande \{/);
+  for (const [name, role] of Object.entries(RADII)) {
+    const value = sizes.match(new RegExp(`static let ${name}: CGFloat = ([\\d.]+)\\s`))?.[1];
+    for (const theme of THEMES) assert.equal(`${value}px`, spec.role.shape[role][theme], `${theme} ${name}`);
+  }
+  assert.deepEqual([...Object.values(RADII), 'line-w', 'card-line-w', 'agent-mark', 'motion', ...NOT_YET].sort(), Object.keys(spec.role.shape).sort());
+});
+
+test('iOS: 화면 코드는 색 값을 직접 적지 않고 Theme.swift 의 역할 이름만 쓴다', () => {
+  const files = readdirSync(APP, { recursive: true }).filter((file) => file.endsWith('.swift'));
+  const direct = files.filter((file) => /Color\(hande:/.test(readFileSync(new URL(file, APP), 'utf8')));
+  assert.deepEqual(direct, ['Views/Theme.swift']);
+});

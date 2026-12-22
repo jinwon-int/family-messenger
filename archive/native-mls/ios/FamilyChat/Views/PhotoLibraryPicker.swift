@@ -67,10 +67,12 @@ enum PhotoLibraryLoader {
 struct PhotoLibraryPickerView: UIViewControllerRepresentable {
     let limit: Int
     let tint: UIColor
+    /// 고른 순서 숫자의 글자색(`tint` 면 위).
+    let onTint: UIColor
     let onFinish: ([PHAsset]) -> Void
 
     func makeUIViewController(context: Context) -> UINavigationController {
-        let navigation = UINavigationController(rootViewController: PhotoLibraryPickerController(limit: limit, tint: tint, onFinish: onFinish))
+        let navigation = UINavigationController(rootViewController: PhotoLibraryPickerController(limit: limit, tint: tint, onTint: onTint, onFinish: onFinish))
         navigation.view.tintColor = tint
         return navigation
     }
@@ -95,6 +97,7 @@ final class PhotoLibraryPickerController: UIViewController, UICollectionViewData
 
     private let limit: Int
     private let tint: UIColor
+    private let onTint: UIColor
     private let onFinish: ([PHAsset]) -> Void
     private var selection: PickerSelection<String>
     private var photos: PHFetchResult<PHAsset>
@@ -123,9 +126,10 @@ final class PhotoLibraryPickerController: UIViewController, UICollectionViewData
     private var displayLink: CADisplayLink?
     private var lastTick: CFTimeInterval = 0
 
-    init(limit: Int, tint: UIColor, onFinish: @escaping ([PHAsset]) -> Void) {
+    init(limit: Int, tint: UIColor, onTint: UIColor, onFinish: @escaping ([PHAsset]) -> Void) {
         self.limit = limit
         self.tint = tint
+        self.onTint = onTint
         self.onFinish = onFinish
         selection = PickerSelection(limit: limit)
         photos = Self.fetchPhotos()
@@ -250,7 +254,7 @@ final class PhotoLibraryPickerController: UIViewController, UICollectionViewData
     private func id(at index: Int) -> String { photos.object(at: index).localIdentifier }
 
     private func configure(_ cell: PhotoLibraryCell, id: String) {
-        cell.setState(number: selection.number(of: id), dimmed: selection.isFull && !selection.contains(id), tint: tint)
+        cell.setState(number: selection.number(of: id), dimmed: selection.isFull && !selection.contains(id), tint: tint, onTint: onTint)
     }
 
     private func selectionChanged() {
@@ -541,10 +545,11 @@ final class PhotoLibraryCell: UICollectionViewCell {
         }
     }
 
-    func setState(number: Int?, dimmed: Bool, tint: UIColor) {
+    func setState(number: Int?, dimmed: Bool, tint: UIColor, onTint: UIColor) {
         if let number {
             badge.text = "\(number)"
             badge.backgroundColor = tint
+            badge.textColor = onTint
         } else {
             badge.text = nil
             badge.backgroundColor = UIColor.black.withAlphaComponent(0.18)

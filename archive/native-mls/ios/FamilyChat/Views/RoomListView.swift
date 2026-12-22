@@ -53,28 +53,27 @@ struct RoomListView: View {
     private var listBody: some View {
         List {
             // 오너 요청: 목록 머리 = 오프닝과 같은 hande 워드마크(내비게이션 큰 제목 대신). 그 아래 글줄은 뺐다(오너 2026-12-22 — 오프닝에만 둔다).
-            // 디자인 2차 2c: 순서 모드에서는 머리를 「순서 바꾸기」 + 주황 「완료」 + 안내 한 줄로 바꿔 모드가 바뀐 것이 분명하게.
+            // 디자인 2차 2c: 순서 모드에서는 머리를 「순서 바꾸기」 + 강조색 「완료」 + 안내 한 줄로 바꿔 모드가 바뀐 것이 분명하게.
             Section {
                 if orderEditing {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(alignment: .center) {
-                            Text(Strings.orderModeTitle).font(.system(size: 22, weight: .semibold)).foregroundStyle(p.ink)
+                            Text(Strings.orderModeTitle).font(.system(size: 22, weight: .semibold)).foregroundStyle(p.text)
                                 .accessibilityAddTraits(.isHeader)
                             Spacer()
                             Button { setOrderEditing(false) } label: {
                                 Text(Strings.orderDone)
                                     .font(.system(size: 16, weight: .semibold))
-                                    .foregroundStyle(p.onEmber)
+                                    .foregroundStyle(p.onAccent)
                                     .padding(.horizontal, 16)
                                     .frame(height: 36)
-                                    .background(Capsule().fill(p.ember))
-                                    .overlay(Capsule().stroke(p.isDay ? p.stroke : .clear, lineWidth: p.lineWidth))
+                                    .background(Capsule().fill(p.accent))
                             }
                             .buttonStyle(.borderless)
                             .accessibilityLabel(Strings.orderDoneLabel)
                             .accessibilityIdentifier("rooms-order-done")
                         }
-                        Text(Strings.orderHint(synced: !model.roomOrderSync.unsupported)).font(.system(size: 14)).foregroundStyle(p.inkDim)
+                        Text(Strings.orderHint(synced: !model.roomOrderSync.unsupported)).font(.system(size: 14)).foregroundStyle(p.text2)
                     }
                     .padding(.top, 4)
                     .listRowBackground(Color.clear)
@@ -88,7 +87,7 @@ struct RoomListView: View {
                         .padding(.bottom, p.isDay ? 12 : 0)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .overlay(alignment: .bottom) {
-                            if p.isDay { Rectangle().fill(p.stroke).frame(height: 1.5) }
+                            if p.isDay { Rectangle().fill(p.line).frame(height: p.lineWidth) }
                         }
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
@@ -137,14 +136,14 @@ struct RoomListView: View {
                 Section {
                     VStack(spacing: 16) {
                         EmptyCampfireArt()
-                        Text(Strings.campfireEmpty).font(.system(size: 20, weight: .semibold)).foregroundStyle(p.ink)
+                        Text(Strings.campfireEmpty).font(.system(size: 20, weight: .semibold)).foregroundStyle(p.text)
                             .multilineTextAlignment(.center)
-                        Text(Strings.emptyRoomsHint).font(.system(size: 15)).foregroundStyle(p.inkDim)
+                        Text(Strings.emptyRoomsHint).font(.system(size: 15)).foregroundStyle(p.text2)
                             .multilineTextAlignment(.center)
                         if !model.pendingInvites.isEmpty {
                             HStack(spacing: 10) {
-                                Circle().fill(p.ember).frame(width: 8, height: 8).accessibilityHidden(true)
-                                Text(Strings.invitesInBellPlain).font(.system(size: 15)).foregroundStyle(p.ink)
+                                Circle().fill(p.accentText).frame(width: 8, height: 8).accessibilityHidden(true)
+                                Text(Strings.invitesInBellPlain).font(.system(size: 15)).foregroundStyle(p.text)
                                     .multilineTextAlignment(.leading)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -198,10 +197,10 @@ struct RoomListView: View {
                                     if p.isDay {
                                         // #640: 낮불은 카드 선이 이미 1.5 먹이라 같은 자리 2px 먹 선은 묻힌다 — 안쪽 2.5px 선으로 테두리만 굵게
                                         // (오너 2026-11-01 "더 얇게, 테두리만 구분이 가면 돼": 막대 없음, 웹 낮불 목록 위치 표시와 같은 모양).
-                                        RoundedRectangle(cornerRadius: Hande.radiusM).strokeBorder(p.focus, lineWidth: 2.5)
+                                        RoundedRectangle(cornerRadius: Hande.radius).strokeBorder(p.focus, lineWidth: 2.5)
                                             .accessibilityHidden(true)
                                     } else {
-                                        RoundedRectangle(cornerRadius: Hande.radiusM).stroke(p.focus, lineWidth: 2)
+                                        RoundedRectangle(cornerRadius: Hande.radius).stroke(p.focus, lineWidth: 2)
                                             .accessibilityHidden(true)
                                     }
                                 }
@@ -400,9 +399,7 @@ struct CampfireCard: View {
     @Environment(\.hande) private var p
 
     private var out: Bool { room.haltedReason != nil }
-    /// 꺼진 자리 글자: 낮불 #8A8178 / 밤 보조색.
-    private var mutedText: Color { p.isDay ? p.ash : p.inkDim }
-    /// 낮불 안 읽음 = 이름 800(밤은 굵기 그대로 — 주황 점이 말한다).
+    /// 낮불 안 읽음 = 이름 800(밤은 굵기 그대로 — 불색 점이 말한다).
     private var nameFont: Font { p.isDay && unread && !out ? .headline.weight(.heavy) : .headline }
     private var needsAnswer: Bool { !out && (answer != nil || ask != nil) }
     private var status: RoomBoard.Status {
@@ -410,11 +407,6 @@ struct CampfireCard: View {
     }
     /// 안 읽음이 상태 열에 안 보일 때(답변 필요·작업 중이 앞섬)도 보조기기에는 알린다(웹과 같다).
     private var hiddenUnread: Bool { unread && !out && status != .unread }
-    /// 행 테두리: 낮불만(꺼진 자리 = 재 색 점선), 밤 · 볕은 평평한 줄이라 없음.
-    private var cardStroke: Color {
-        guard p.isDay else { return .clear }
-        return out ? p.ash : p.stroke
-    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -429,14 +421,13 @@ struct CampfireCard: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
-        // 테마 리디자인 2단계(웹 5차-5 목록 행): 밤 · 볕은 평평한 줄(면 · 선 없음), 낮불은 흰 카드 + 선(e-ink) 그대로.
+        // 테마 리디자인 2단계(웹 5차-5 목록 행): 밤 · 볕은 평평한 줄(면 · 선 없음), 낮불은 먹 선(꺼진 자리는 점선)으로 묶는다.
         // 키보드 위치(열 방)는 목록이 포커스 색 테두리를 덧그린다(`keyHighlight`).
-        .background(RoundedRectangle(cornerRadius: Hande.radiusM).fill(p.isDay ? p.surface : Color.clear))
-        .overlay(RoundedRectangle(cornerRadius: Hande.radiusM)
-            .stroke(cardStroke, style: StrokeStyle(lineWidth: p.lineWidth, dash: out ? p.disabledDash : [])))
+        .overlay(RoundedRectangle(cornerRadius: Hande.radius)
+            .stroke(p.paneEdge, style: StrokeStyle(lineWidth: p.lineWidth, dash: out ? [5, 4] : [])))
         // 면이 없어도 행 전체(빈 자리 포함)를 누를 수 있게 — 종전 카드 면과 같은 누름 영역.
-        .contentShape(RoundedRectangle(cornerRadius: Hande.radiusM))
-        // 낮불은 투명도 금지 — 꺼진 자리는 점선·회색으로만.
+        .contentShape(RoundedRectangle(cornerRadius: Hande.radius))
+        // 낮불은 투명도 금지 — 꺼진 자리는 점선으로만.
         .opacity(out && !p.isDay ? 0.6 : 1)
         .accessibilityElement(children: .combine)
         .accessibilityValue(hiddenUnread ? Strings.unreadLabel : "")
@@ -444,10 +435,10 @@ struct CampfireCard: View {
 
     private var nameRow: some View {
         HStack(spacing: 8) {
-            Text(names.roomLabel(room.room)).font(nameFont).foregroundStyle(out ? mutedText : p.ink)
+            Text(names.roomLabel(room.room)).font(nameFont).foregroundStyle(out ? p.text2 : p.text)
                 .lineLimit(1).truncationMode(.tail)
             if muted && !out {
-                Image(systemName: "bell.slash").font(.caption).foregroundStyle(p.inkDim)
+                Image(systemName: "bell.slash").font(.caption).foregroundStyle(p.text2)
                     .accessibilityLabel(Strings.mutedLabel)
             }
             // 「에이전트」 배지는 넣지 않는다(오너 2026-10-31 #613 — 웹 #540 과 같다; 디자인 1차 1b 의 배지보다 이 결정이 우선).
@@ -462,11 +453,11 @@ struct CampfireCard: View {
     @ViewBuilder private var previewText: some View {
         if let answer, !out {
             Text(Strings.answerNeededPreview(answer)).font(.footnote.weight(.semibold))
-                .foregroundStyle(p.ink).lineLimit(1).truncationMode(.tail)
+                .foregroundStyle(p.text).lineLimit(1).truncationMode(.tail)
                 .accessibilityLabel(Strings.answerNeededListAccessibility(answer))
         } else if let ask, !out {
             Text(Strings.askNeededPreview(ask)).font(.footnote.weight(.semibold))
-                .foregroundStyle(p.ink).lineLimit(1).truncationMode(.tail)
+                .foregroundStyle(p.text).lineLimit(1).truncationMode(.tail)
                 .accessibilityLabel(Strings.askNeededListAccessibility(ask))
         } else if let activity, !out {
             // 4차 1a(#954 ⑤): 상태는 상태 열이 말하고, 미리보기 자리에는 내용만 — 내용이 없으면 평소 미리보기(웹 `roomPreviewSlot`).
@@ -475,7 +466,7 @@ struct CampfireCard: View {
                 .accessibilityIdentifier("room-working")
         } else {
             Text(preview).font(unread && !out ? .footnote.weight(.semibold) : .footnote)
-                .foregroundStyle(out ? mutedText : (unread ? p.ink : p.inkDim)).lineLimit(1)
+                .foregroundStyle(unread && !out ? p.text : p.text2).lineLimit(1)
         }
     }
 
@@ -490,7 +481,7 @@ struct CampfireCard: View {
     }
 }
 
-/// 방 행 왼쪽 표지(리디자인 4차 1a · #954 ⑤ — 「누구 방인지만」): 40pt, 이름 첫 글자. 에이전트 1:1 방 = 파랑 원(낮불 점선) · 사람 방 = 크림 원 ·
+/// 방 행 왼쪽 표지(리디자인 4차 1a · #954 ⑤ — 「누구 방인지만」): 40pt, 이름 첫 글자. 에이전트 1:1 방 = 에이전트색 원(낮불 점선) · 사람 방 = 사람색 원 ·
 /// 서비스 봇 방 = 둥근 네모. 닫히거나 멈춘 방은 점선 + 면 없음. 글자는 장식, 종류는 보조기기만 말로(「에이전트 방」 · 「대화방」 · 「알림만 오는 방」).
 struct RoomMark: View {
     let kind: RoomBoard.Kind
@@ -505,26 +496,22 @@ struct RoomMark: View {
         switch kind {
         case .agent: return p.agent
         case .person: return p.person
-        case .service: return p.stroke
+        case .service: return p.lineStrong
         }
     }
 
-    /// 면: 낮불은 투명도 금지라 없음, 꺼진 자리도 없음.
+    /// 면: 낮불은 바탕과 같은 흰색이라 없음, 꺼진 자리도 없음.
     private var fillColor: Color {
         if out || p.isDay { return .clear }
-        switch kind {
-        case .agent: return p.agent.opacity(0.18)
-        case .person: return p.person.opacity(0.16)
-        case .service: return p.ink.opacity(0.06)
-        }
+        return kind == .agent ? p.agentSoft : p.ringBg
     }
 
     private var textColor: Color {
-        if out { return p.isDay ? p.ash : p.inkDim }
+        if out { return p.text2 }
         switch kind {
         case .agent: return p.agentText
-        case .person: return p.ink
-        case .service: return p.inkDim
+        case .person: return p.text
+        case .service: return p.text2
         }
     }
 
@@ -588,21 +575,20 @@ struct RoomStatusCell: View {
     private var statePill: some View {
         Text(closed ? Strings.roomStateClosed : Strings.roomStateHalted)
             .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(p.isDay ? p.ash : p.inkDim)
+            .foregroundStyle(p.text2)
             .padding(.horizontal, 8)
             .frame(height: 20)
-            .overlay(Capsule().stroke(p.ash, lineWidth: p.lineWidth))
+            .overlay(Capsule().stroke(p.lineStrong, lineWidth: p.lineWidth))
     }
 
-    /// 「답변 필요」 — 차례 표지 알약(`TurnPill` 과 같은 면 · 글자 · 선, 12/700 · 높이 20): 밤 · 볕 불 채움(볕 진한 선), 낮불 먹 채움.
+    /// 「답변 필요」 — 차례 표지 알약(`TurnPill` 과 같은 면 · 글자, 12/700 · 높이 20): 밤 · 볕 불색 채움, 낮불 먹 채움.
     private var answerPill: some View {
         Text(Strings.answerNeededPill(count: answerCount))
             .font(.system(size: 12, weight: .bold))
-            .foregroundStyle(p.turnText)
+            .foregroundStyle(p.onAccent)
             .padding(.horizontal, 8)
             .frame(height: 20)
-            .background(Capsule().fill(p.turnFill))
-            .overlay(Capsule().strokeBorder(p.turnLine, lineWidth: 1))
+            .background(Capsule().fill(p.accent))
             .accessibilityIdentifier("room-answer")
     }
 
@@ -611,14 +597,13 @@ struct RoomStatusCell: View {
             // 테마 리디자인 2단계(웹 5차-5 · Android 1d): 먹 **선** 알약 「새 글」 20pt · 12/700 먹 글자 — 먹 채움은 「답변 필요」가 쓴다.
             Text(Strings.unreadPill)
                 .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(p.ink)
+                .foregroundStyle(p.accentText)
                 .padding(.horizontal, 7)
                 .frame(height: 20)
-                .background(Capsule().fill(p.surface))
-                .overlay(Capsule().strokeBorder(p.ink, lineWidth: p.lineWidth))
+                .overlay(Capsule().strokeBorder(p.accentText, lineWidth: p.lineWidth))
                 .accessibilityLabel(Strings.unreadLabel)
         } else {
-            Circle().fill(p.ember).frame(width: 10, height: 10).shadow(color: p.ember.opacity(0.6 * p.glow), radius: 4)
+            Circle().fill(p.accentText).frame(width: 10, height: 10).shadow(color: p.accentText.opacity(0.6 * p.glow), radius: 4)
                 .accessibilityLabel(Strings.unreadLabel)
         }
     }
@@ -628,7 +613,7 @@ struct RoomStatusCell: View {
         if let last {
             TimelineView(.periodic(from: .now, by: 30)) { context in
                 Text(Strings.relativeTime(last, now: context.date))
-                    .font(.caption2).foregroundStyle(p.inkDim)
+                    .font(.caption2).foregroundStyle(p.text2)
                     .fixedSize()
             }
         }
@@ -648,7 +633,7 @@ struct TurnRoomsStrip: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 TurnPill()
-                Text(Strings.roomTurnHint).font(.caption).foregroundStyle(p.inkDim)
+                Text(Strings.roomTurnHint).font(.caption).foregroundStyle(p.text2)
             }
             .accessibilityElement(children: .combine)
             ScrollView(.horizontal, showsIndicators: false) {
@@ -662,9 +647,8 @@ struct TurnRoomsStrip: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14).fill(p.isDay ? p.surface : p.agent.opacity(0.08)))
-        .overlay(RoundedRectangle(cornerRadius: 14)
-            .strokeBorder(p.isDay ? p.agent : p.agent.opacity(0.45), style: StrokeStyle(lineWidth: 1.5, dash: p.agentDash)))
+        .background(RoundedRectangle(cornerRadius: 14).fill(p.surface))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(p.paneEdge, lineWidth: p.lineWidth))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Strings.roomTurnTitle)
         .accessibilityIdentifier("turn-rooms")
@@ -674,12 +658,12 @@ struct TurnRoomsStrip: View {
         Button { open(room) } label: {
             Text(names.roomLabel(room))
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(p.ink)
+                .foregroundStyle(p.text)
                 .lineLimit(1)
                 .padding(.horizontal, 12)
                 .frame(minHeight: 32)
-                .background(Capsule().fill(p.surface))
-                .overlay(Capsule().stroke(p.stroke, lineWidth: p.lineWidth))
+                .overlay(Capsule().stroke(p.lineStrong, lineWidth: p.lineWidth))
+                .contentShape(Capsule())
         }
         .buttonStyle(.borderless)
         .accessibilityIdentifier("turn-room")
@@ -687,7 +671,7 @@ struct TurnRoomsStrip: View {
 }
 
 /// #549: 순서 모드의 ▲▼(웹 한데 `orderUp`/`orderDown`). 끝에서는 비활성, 눌러도 방은 열리지 않는다(`.borderless` 로 행 탭과 분리).
-/// 디자인 2차 2c: 각 40×22, 주황 글자, 면 없음 — 끌기가 어려운 조부모용.
+/// 디자인 2차 2c: 각 40×22, 면 없음 — 끌기가 어려운 조부모용.
 struct OrderStepButtons: View {
     let room: RoomID
     let ids: [RoomID]
@@ -709,7 +693,7 @@ struct OrderStepButtons: View {
                 .font(.system(size: 13, weight: .bold))
                 .frame(width: 40, height: 22)
                 .contentShape(Rectangle())
-                .foregroundStyle(enabled ? p.ember : p.inkDim.opacity(0.35))
+                .foregroundStyle(enabled ? p.text2 : p.disabledFg.opacity(0.35))
         }
         .disabled(!enabled)
         .accessibilityLabel(label)
@@ -717,7 +701,7 @@ struct OrderStepButtons: View {
 }
 
 /// 디자인 2차 2c: 순서 모드의 행 — 카드(면 + 선) 안에 이름 17/600 + 보조 13(「맨 위 고정」 / 「닫힌 방 · 운영자가 닫음」 / 「멈춘 방」) +
-/// 고정 핀 40pt(켜짐 = 주황 16% 면 + 주황 핀, 꺼짐 = 면 없이 보조색) + ▲▼. 불 세기·미리보기·안 읽음은 보이지 않는다.
+/// 고정 핀 40pt(켜짐 = 옅은 강조 면 + 강조 핀, 꺼짐 = 면 없이 보조색) + ▲▼. 불 세기·미리보기·안 읽음은 보이지 않는다.
 /// 끌기 손잡이 ≡ 는 List 편집 모드의 시스템 손잡이(오른쪽)를 그대로 쓴다 — 같은 손잡이를 둘 그리지 않는다.
 struct OrderRow: View {
     let room: RoomRecord
@@ -737,19 +721,19 @@ struct OrderRow: View {
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(names.roomLabel(room.room)).font(.system(size: 17, weight: .semibold)).foregroundStyle(p.ink)
+                Text(names.roomLabel(room.room)).font(.system(size: 17, weight: .semibold)).foregroundStyle(p.text)
                     .lineLimit(1).truncationMode(.tail)
                 if let note {
-                    Text(note).font(.system(size: 13)).foregroundStyle(p.inkDim).lineLimit(1)
+                    Text(note).font(.system(size: 13)).foregroundStyle(p.text2).lineLimit(1)
                 }
             }
             Spacer(minLength: 0)
             Button(action: onPin) {
                 Image(systemName: isFirst ? "pin.fill" : "pin")
                     .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(isFirst ? p.ember : p.inkDim)
+                    .foregroundStyle(isFirst ? p.accentText : p.text2)
                     .frame(width: 40, height: 40)
-                    .background(Circle().fill(isFirst ? p.ember.opacity(0.16) : Color.clear))
+                    .background(Circle().fill(isFirst ? p.accentSoft : Color.clear))
             }
             .buttonStyle(.borderless)
             .disabled(isFirst || out)
@@ -764,7 +748,7 @@ struct OrderRow: View {
     }
 }
 
-/// 디자인 2차 2c: 목록 빈 상태 그림(96×64) — 꺼진 장작 두 토막 + 가지 둘(재 색) + 남은 불씨 1점 + 둘러앉을 자리 점 2개(크림·파랑, 흐림).
+/// 디자인 2차 2c: 목록 빈 상태 그림(96×64) — 꺼진 장작 두 토막 + 가지 둘(멈춘 색) + 남은 불씨 1점 + 둘러앉을 자리 점 2개(크림·파랑, 흐림).
 /// 불 그림은 이 빈 상태에만 쓴다. 정적(움직이지 않는다).
 struct EmptyCampfireArt: View {
     @Environment(\.hande) private var p
@@ -775,8 +759,8 @@ struct EmptyCampfireArt: View {
     var body: some View {
         ZStack {
             OpeningArt.path(Self.logs)
-                .stroke(p.ash, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-            Circle().fill(p.ember.opacity(0.7)).frame(width: 6, height: 6).position(x: 48, y: 30)
+                .stroke(p.disabledFg, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+            Circle().fill(p.flame.opacity(0.7)).frame(width: 6, height: 6).position(x: 48, y: 30)
             Circle().fill(p.person.opacity(0.5)).frame(width: 8, height: 8).position(x: 20, y: 40)
             Circle().fill(p.agent.opacity(0.5)).frame(width: 8, height: 8).position(x: 76, y: 40)
         }
@@ -846,19 +830,19 @@ struct LobbyInviteRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(Strings.inviteKickerLine(relativeTime)).font(.system(size: 13)).foregroundStyle(p.inkDim)
+            Text(Strings.inviteKickerLine(relativeTime)).font(.system(size: 13)).foregroundStyle(p.text2)
             Text(failed ? Strings.inviteFailedTitle(label) : Strings.inviteCardBody(label))
-                .font(.system(size: 16)).foregroundStyle(p.ink)
+                .font(.system(size: 16)).foregroundStyle(p.text)
                 .fixedSize(horizontal: false, vertical: true)
             if failed {
-                Text(Strings.inviteAutoFailedPlain(tries)).font(.system(size: 14)).foregroundStyle(p.warn)
+                Text(Strings.inviteAutoFailedPlain(tries)).font(.system(size: 14)).foregroundStyle(p.warnText)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let message { Text(message).font(.system(size: 13)).foregroundStyle(p.warn) }
+            if let message { Text(message).font(.system(size: 13)).foregroundStyle(p.warnText) }
             if accepting {
                 HStack(spacing: 10) {
                     DotsRow(color: p.person, size: 8)
-                    Text(Strings.inviteAccepting).font(.system(size: 15)).foregroundStyle(p.inkDim)
+                    Text(Strings.inviteAccepting).font(.system(size: 15)).foregroundStyle(p.text2)
                 }
                 .frame(height: 28)
             } else {
@@ -880,7 +864,7 @@ struct LobbyInviteRow: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
-        .handeCard(stroke: failed ? p.warn.opacity(0.45) : nil)
+        .handeCard(fill: p.group, stroke: failed ? p.warn : nil, lineWidth: failed ? p.warnLineWidth : nil)
     }
 
     private var relativeTime: String? {
@@ -913,9 +897,9 @@ struct InviteStateLine: View {
     var body: some View {
         switch state {
         case .some(.accepting):
-            Text(Strings.inviteAccepting).font(.footnote).foregroundStyle(p.inkDim)
+            Text(Strings.inviteAccepting).font(.footnote).foregroundStyle(p.text2)
         case .some(.failed(let tries, let reason)):
-            Text(Strings.inviteAutoFailed(tries, reason)).font(.footnote).foregroundStyle(p.warn)
+            Text(Strings.inviteAutoFailed(tries, reason)).font(.footnote).foregroundStyle(p.warnText)
         default:
             EmptyView()
         }
@@ -927,12 +911,12 @@ struct InviteCountBadge: View {
     let count: Int
     @Environment(\.hande) private var p
 
-    /// 2차-B B3(오너 결정 2026-10-31): 숫자 없이 점 하나 — 10pt + 2px 바탕색 테두리(밤 불 / 낮불 먹). 수는 버튼의 접근성 라벨(「알림 n건」)이 말한다.
+    /// 2차-B B3(오너 결정 2026-10-31): 숫자 없이 점 하나 — 10pt + 2px 바탕색 테두리(밤 · 볕 불색 / 낮불 먹). 수는 버튼의 접근성 라벨(「알림 n건」)이 말한다.
     var body: some View {
         if count > 0 {
-            Circle().fill(p.isDay ? p.ink : p.ember)
+            Circle().fill(p.accentText)
                 .frame(width: 10, height: 10)
-                .overlay(Circle().stroke(p.bgTop, lineWidth: 2))
+                .overlay(Circle().stroke(p.headBg, lineWidth: 2))
                 .offset(x: 4, y: -4)
                 .accessibilityHidden(true)
         }

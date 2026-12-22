@@ -32,10 +32,10 @@ struct DevicesView: View {
             }
             Section {
                 if view.devices.isEmpty {
-                    HandeCard {
+                    HandeCard(fill: p.group) {
                         Text(model.me == nil ? Strings.devicesEmpty : Strings.devicesUnknownRelay)
                             .font(.system(size: 14))
-                            .foregroundStyle(p.inkDim)
+                            .foregroundStyle(p.text2)
                     }
                     .listRowStyling()
                 }
@@ -45,26 +45,27 @@ struct DevicesView: View {
                     }
                     .listRowStyling()
                 }
-            } header: {
-                SectionLabel(Strings.devicesTitle)
-            } footer: {
+                // 꼬리(footer)가 아니라 줄이다 — 꼬리에는 시스템 바탕(흰색 · 검정)이 깔려 시트 위에 띠로 보였다.
                 Text(Strings.devicesHint)
                     .font(.system(size: 13))
-                    .foregroundStyle(p.inkDim)
-                    .padding(.horizontal, 4)
+                    .foregroundStyle(p.text2)
+                    .padding(.horizontal, 8)
+                    .listRowStyling()
+            } header: {
+                SectionLabel(Strings.devicesTitle)
             }
             if let message {
                 Section {
                     Text(message)
                         .font(.system(size: 14))
-                        .foregroundStyle(p.inkDim)
+                        .foregroundStyle(p.text2)
                         .listRowStyling()
                 }
             }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .background(CampfireBackground())
+        .background(p.surfaceRaised.ignoresSafeArea())
         .navigationTitle(Strings.devicesTitle)
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -90,7 +91,7 @@ struct SectionLabel: View {
     var body: some View {
         Text(text)
             .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(p.inkDim)
+            .foregroundStyle(p.text2)
             .textCase(nil)
             .padding(.horizontal, 4)
     }
@@ -116,24 +117,24 @@ struct DeviceRowView: View {
     @Environment(\.hande) private var p
 
     var body: some View {
-        HandeCard {
+        HandeCard(fill: p.group) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     Text(row.deviceId)
                         .font(.system(size: 15, design: .monospaced))
-                        .foregroundStyle(p.ink)
+                        .foregroundStyle(p.text)
                         .lineLimit(1)
-                    if row.isSelf { Pill(text: Strings.thisDevicePill, color: p.inkDim, fill: p.surface) }
-                    if row.registrar { Pill(text: Strings.registrarPill, color: p.ember, fill: p.ember.opacity(0.16)) }
-                    if row.status != SelfService.statusActive { Pill(text: Strings.revokedPill, color: p.inkDim, fill: p.ash.opacity(0.35)) }
+                    if row.isSelf { Pill(text: Strings.thisDevicePill, color: p.text2, stroke: p.lineStrong) }
+                    if row.registrar { Pill(text: Strings.registrarPill, color: p.surfaceRaised, fill: p.text) }
+                    if row.status != SelfService.statusActive { Pill(text: Strings.revokedPill, color: p.text2, stroke: p.lineStrong) }
                 }
                 Text(name)
                     .font(.system(size: 15))
-                    .foregroundStyle(p.inkDim)
+                    .foregroundStyle(p.text2)
                 if !row.fingerprint.isEmpty {
                     Text(SelfService.fingerprintGroups(row.fingerprint))
                         .font(.system(size: 12, design: .monospaced))
-                        .foregroundStyle(p.inkDim)
+                        .foregroundStyle(p.text2)
                         .textSelection(.enabled)
                 }
                 if row.grant || row.release {
@@ -144,7 +145,7 @@ struct DeviceRowView: View {
                 } else if row.lastRegistrar {
                     Text(Strings.lastRegistrarHint)
                         .font(.system(size: 13))
-                        .foregroundStyle(p.inkDim)
+                        .foregroundStyle(p.text2)
                 }
             }
         }
@@ -152,14 +153,18 @@ struct DeviceRowView: View {
     }
 }
 
-/// 작은 표지(승인 담당 · 이 기기 · 폐기됨). `fill` 을 주지 않으면 글자색 18%(옛 호출부 호환).
+/// 작은 표지: 승인 담당은 채움, 이 기기 · 폐기됨은 테두리만.
 struct Pill: View {
     let text: String
     let color: Color
-    var fill: Color? = nil
+    var fill: Color = .clear
+    var stroke: Color = .clear
+    @Environment(\.hande) private var p
     var body: some View {
         Text(text).font(.caption2.weight(.semibold)).padding(.horizontal, 8).padding(.vertical, 3)
-            .background(fill ?? color.opacity(0.18)).foregroundStyle(color).clipShape(Capsule())
+            .foregroundStyle(color)
+            .background(Capsule().fill(fill))
+            .overlay(Capsule().strokeBorder(stroke, lineWidth: p.lineWidth))
     }
 }
 
@@ -197,19 +202,19 @@ struct CandidateCard<Extra: View>: View {
     }
 
     var body: some View {
-        HandeCard {
+        HandeCard(fill: p.group) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(Strings.candidateIncoming)
                     .font(.system(size: 15))
-                    .foregroundStyle(p.inkDim)
+                    .foregroundStyle(p.text2)
                 Text(candidate.deviceId)
                     .font(.system(size: 18, design: .monospaced))
-                    .foregroundStyle(p.ink)
+                    .foregroundStyle(p.text)
                     .lineLimit(1)
                 Text(Strings.candidateTimes(created: Date(timeIntervalSince1970: TimeInterval(candidate.createdAt)),
                                             expires: Date(timeIntervalSince1970: TimeInterval(candidate.expiresAt))))
                     .font(.system(size: 14))
-                    .foregroundStyle(p.inkDim)
+                    .foregroundStyle(p.text2)
                 extra
             }
         }
@@ -237,7 +242,7 @@ struct CandidateApprovalView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                CampfireBackground()
+                p.surfaceRaised.ignoresSafeArea()
                 switch outcome {
                 case .some(.approved): approvedView
                 case .some(.rejected): rejectedView
@@ -250,7 +255,7 @@ struct CandidateApprovalView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button { dismiss() } label: {
-                        Image(systemName: "xmark").font(.system(size: 17, weight: .semibold)).foregroundStyle(p.isDay ? p.ink : p.ember)
+                        Image(systemName: "xmark").font(.system(size: 17, weight: .semibold)).foregroundStyle(p.text2)
                     }
                     .accessibilityLabel(Strings.close)
                 }
@@ -269,7 +274,7 @@ struct CandidateApprovalView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(Strings.approveCompareTitle)
                             .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(p.ink)
+                            .foregroundStyle(p.text)
                             .padding(.horizontal, 4)
                         if fingerprint != nil {
                             FingerprintList(groups: rows, ticked: $ticked, disabled: busy)
@@ -278,7 +283,7 @@ struct CandidateApprovalView: View {
                                 .accessibilityIdentifier("approve-fingerprint")
                             Text(allTicked ? Strings.approveAllMatched : Strings.approveProgress(ticked.count, of: rows.count))
                                 .font(.system(size: 14))
-                                .foregroundStyle(p.inkDim)
+                                .foregroundStyle(p.text2)
                                 .padding(.horizontal, 4)
                         }
                     }
@@ -286,7 +291,7 @@ struct CandidateApprovalView: View {
                     if let message {
                         Text(message)
                             .font(.system(size: 14))
-                            .foregroundStyle(p.warn)
+                            .foregroundStyle(p.warnText)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 4)
                     }
@@ -300,7 +305,7 @@ struct CandidateApprovalView: View {
                     Task { await approve() }
                 } label: {
                     HStack(spacing: 8) {
-                        if busy { ProgressView().tint(p.onEmber) }
+                        if busy { ProgressView().tint(p.disabledFg) }
                         Text(allTicked ? Strings.approveButton : Strings.approveDisabled(rows.count))
                     }
                 }
@@ -322,26 +327,26 @@ struct CandidateApprovalView: View {
         }
     }
 
-    /// 경고 상자: 밤 선 1.5px warn 55% · 면 7% · 점 8pt + 글자 15/500 / 낮불(2차-B) 흰 면 + 2px warn · **네모** 표지 9pt(사람 ●·에이전트 ◆와
-    /// 다른 모양) + 글자 15/600. 문구 고정, 닫기 없음.
+    /// 경고 상자: 위험 면 + 위험 선 · 점 8pt + 글자 15/500 / 낮불은 선 2 · **네모** 표지 9pt(사람 ●·에이전트 ◆와 다른 모양) + 글자 15/600.
+    /// 문구 고정, 닫기 없음.
     private var warningBox: some View {
         HStack(alignment: .top, spacing: 10) {
             if p.isDay {
-                Rectangle().fill(p.warn).frame(width: 9, height: 9).padding(.top, 6)
+                Rectangle().fill(p.warnText).frame(width: 9, height: 9).padding(.top, 6)
             } else {
-                Circle().fill(p.warn).frame(width: 8, height: 8).padding(.top, 7)
+                Circle().fill(p.warnText).frame(width: 8, height: 8).padding(.top, 7)
             }
             Text(Strings.approveWarning)
                 .font(.system(size: 15, weight: p.isDay ? .semibold : .medium))
-                .foregroundStyle(p.ink)
+                .foregroundStyle(p.text)
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14).fill(p.isDay ? p.surface : p.warn.opacity(0.07)))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.isDay ? p.warn : p.warn.opacity(0.55), lineWidth: p.warnLineWidth))
+        .background(RoundedRectangle(cornerRadius: 14).fill(p.warnSoft))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.warn, lineWidth: p.warnLineWidth))
     }
 
     // MARK: 결과
@@ -357,10 +362,10 @@ struct CandidateApprovalView: View {
                 }
                 Text(Strings.approvedTitle(candidate.deviceId))
                     .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(p.ink)
+                    .foregroundStyle(p.text)
                 Text(Strings.approvedBody)
                     .font(.system(size: 16))
-                    .foregroundStyle(p.inkDim)
+                    .foregroundStyle(p.text2)
                     .lineSpacing(4)
             }
             .multilineTextAlignment(.center)
@@ -377,13 +382,13 @@ struct CandidateApprovalView: View {
         VStack(spacing: 0) {
             Spacer()
             VStack(spacing: 14) {
-                Circle().fill(p.ash).frame(width: 12, height: 12)
+                Circle().fill(p.disabledFg).frame(width: 12, height: 12)
                 Text(Strings.rejectedTitle)
                     .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(p.ink)
+                    .foregroundStyle(p.text)
                 Text(Strings.rejectedBody(candidate.deviceId))
                     .font(.system(size: 16))
-                    .foregroundStyle(p.inkDim)
+                    .foregroundStyle(p.text2)
                     .lineSpacing(4)
             }
             .multilineTextAlignment(.center)

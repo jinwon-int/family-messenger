@@ -18,10 +18,10 @@ struct ServerSelectView: View {
     var body: some View {
         OnboardingScreen(step: 1, title: Strings.serverStepTitle, wordmark: true) {
             // #584 PR 4(가이드라인 4.2 대비): 서버 주소가 없어도 앱이 무엇인지 알 수 있는 선언 — 첫 화면 맨 위 카드.
-            HandeCard(fill: p.ember.opacity(0.08), stroke: p.ember.opacity(0.35)) {
+            HandeCard {
                 Text(Strings.serverDeclaration)
                     .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(p.ink)
+                    .foregroundStyle(p.text)
                     .lineSpacing(4)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -40,15 +40,15 @@ struct ServerSelectView: View {
                     Link(Strings.privacyPolicy, destination: PolicyLinks.privacy)
                 }
                 .font(.system(size: 13, weight: .medium))
-                .tint(p.ember)
+                .tint(p.agentText)
                 .padding(.horizontal, 4)
             }
 
             if let error = model.lastError {
-                HandeCard(stroke: p.warn, lineWidth: 1.5) {
+                HandeCard(fill: p.warnSoft, stroke: p.warn, lineWidth: p.warnLineWidth) {
                     Text(error)
                         .font(.system(size: 14))
-                        .foregroundStyle(p.ink)
+                        .foregroundStyle(p.text)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } else if let found = model.serverCandidate {
@@ -58,16 +58,16 @@ struct ServerSelectView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(found.name ?? Strings.serverNoName)
                                 .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(p.ink)
+                                .foregroundStyle(p.text)
                             Text(found.baseURL.host ?? found.baseURL.absoluteString)
                                 .font(.system(size: 13, design: .monospaced))
-                                .foregroundStyle(p.inkDim)
+                                .foregroundStyle(p.text2)
                                 .lineLimit(1)
                         }
                         Spacer(minLength: 8)
                         Text(Strings.serverFound)
                             .font(.system(size: 13))
-                            .foregroundStyle(p.inkDim)
+                            .foregroundStyle(p.text2)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -83,7 +83,7 @@ struct ServerSelectView: View {
                     find()
                 } label: {
                     HStack(spacing: 8) {
-                        if model.discovering { ProgressView().tint(p.onEmber) }
+                        if model.discovering { ProgressView().tint(p.disabledFg) }
                         Text(model.discovering ? Strings.serverSearching : Strings.serverFind)
                     }
                 }
@@ -119,7 +119,7 @@ struct ServerSwitchSection: View {
             HStack(spacing: 10) {
                 Text(Strings.serverCurrentLine(server.displayName))
                     .font(.system(size: 13))
-                    .foregroundStyle(p.inkDim)
+                    .foregroundStyle(p.text2)
                     .lineLimit(1)
                 Button(Strings.serverOther) { Task { await model.changeServer() } }
                     .buttonStyle(HandeLinkButtonStyle(size: 13))

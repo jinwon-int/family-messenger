@@ -24,7 +24,7 @@ struct NotificationsView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         // #574: 같은 계정의 새 기기가 우편함에 올린 승인 요청 — 지문 비교 시트로 승인하거나 무시(웹 `candidateCard`).
                         if !model.candidates.isEmpty {
-                            Text(Strings.candidatesSectionTitle).font(.footnote.weight(.semibold)).foregroundStyle(p.inkDim)
+                            Text(Strings.candidatesSectionTitle).font(.footnote.weight(.semibold)).foregroundStyle(p.text2)
                                 .padding(.horizontal, 4)
                                 .accessibilityAddTraits(.isHeader)
                             ForEach(model.candidates, id: \.deviceId) { candidate in
@@ -40,18 +40,18 @@ struct NotificationsView: View {
                         if !model.siblingNotes.isEmpty {
                             ForEach(model.siblingNotes) { note in
                                 VStack(alignment: .leading, spacing: 12) {
-                                    Text(Strings.siblingNotesTitle).font(.system(size: 13)).foregroundStyle(p.inkDim)
-                                    Text(note.text).font(.system(size: 16)).foregroundStyle(p.ink)
+                                    Text(Strings.siblingNotesTitle).font(.system(size: 13)).foregroundStyle(p.text2)
+                                    Text(note.text).font(.system(size: 16)).foregroundStyle(p.text)
                                         .fixedSize(horizontal: false, vertical: true)
                                     Button(Strings.dismissNote) { model.dismissSiblingNote(note.id) }
                                         .buttonStyle(HandeSecondaryButtonStyle())
                                 }
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 14)
-                                .handeCard()
+                                .handeCard(fill: p.group)
                             }
                         }
-                        Text(Strings.notifyHint).font(.system(size: 13)).foregroundStyle(p.inkDim).lineSpacing(3)
+                        Text(Strings.notifyHint).font(.system(size: 13)).foregroundStyle(p.text2).lineSpacing(3)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(4)
                     }
@@ -60,7 +60,7 @@ struct NotificationsView: View {
                     .padding(.bottom, 40)
                 }
             }
-            .background(CampfireBackground())
+            .background(p.surfaceRaised.ignoresSafeArea())
             .navigationTitle(Strings.notifyTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -93,8 +93,8 @@ struct NotificationsView: View {
             }
             .opacity(0.6)
             .accessibilityHidden(true)
-            Text(Strings.notifyEmpty).font(.system(size: 19, weight: .semibold)).foregroundStyle(p.ink)
-            Text(Strings.notifyEmptyBody).font(.system(size: 15)).foregroundStyle(p.inkDim)
+            Text(Strings.notifyEmpty).font(.system(size: 19, weight: .semibold)).foregroundStyle(p.text)
+            Text(Strings.notifyEmptyBody).font(.system(size: 15)).foregroundStyle(p.text2)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)

@@ -22,14 +22,14 @@ struct EnrollView: View {
             DetailDisclosure(hint: Strings.enrollStepLine, hintSize: 15, text: detailText)
 
             if model.enrollment.mode == .idTaken {
-                HandeCard(stroke: p.warn, lineWidth: 1.5) {
+                HandeCard(fill: p.warnSoft, stroke: p.warn, lineWidth: p.warnLineWidth) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(Strings.enrollIdTakenTitle)
                             .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(p.ink)
+                            .foregroundStyle(p.text)
                         Text(Strings.enrollIdTakenBody)
                             .font(.system(size: 14))
-                            .foregroundStyle(p.inkDim)
+                            .foregroundStyle(p.text2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -47,7 +47,7 @@ struct EnrollView: View {
                     DotsRow(color: p.person)
                     Text(statusLine)
                         .font(.system(size: 15))
-                        .foregroundStyle(p.ink)
+                        .foregroundStyle(p.text)
                 }
                 .padding(.horizontal, 4)
             }
@@ -71,7 +71,7 @@ struct EnrollView: View {
                 if let rechooseMessage {
                     Text(rechooseMessage)
                         .font(.system(size: 13))
-                        .foregroundStyle(p.warn)
+                        .foregroundStyle(p.warnText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -101,7 +101,7 @@ struct EnrollView: View {
     private var deviceIdCaption: some View {
         Text("\(Strings.deviceIdLabel) \(model.deviceId)")
             .font(.system(size: 13, design: .monospaced))
-            .foregroundStyle(p.inkDim)
+            .foregroundStyle(p.text2)
             .textSelection(.enabled)
             .padding(.horizontal, 4)
     }

@@ -274,18 +274,18 @@ struct RoomView: View {
                             hasNewBelow = false
                             scrollToLatest(proxy, animated: true)
                         } label: {
-                            // 디자인 2차 2d: 높이 36 알약 — 면 #1C2136(밤)/종이 면(낮불) + 따뜻한 선 30%, 주황 점 + 「새 메시지 ↓」. 개수 없음.
+                            // 디자인 2차 2d: 높이 36 알약 — 면 + 또렷한 선, 불색 점 + 「새 메시지 ↓」. 개수 없음.
                             HStack(spacing: 6) {
-                                Circle().fill(p.ember).frame(width: 7, height: 7).accessibilityHidden(true)
+                                Circle().fill(p.accentText).frame(width: 7, height: 7).accessibilityHidden(true)
                                 Text(Strings.newMessagesBelow)
                                 Image(systemName: "arrow.down").font(.system(size: 12, weight: .semibold))
                             }
                             .font(.system(size: 14))
-                            .foregroundStyle(p.ink)
+                            .foregroundStyle(p.text)
                             .padding(.horizontal, 16)
                             .frame(height: 36)
-                            .background(Capsule().fill(p.isLight ? p.surface : HandeToast.nightFill))
-                            .overlay(Capsule().stroke(p.isLight ? p.stroke : HandeToast.nightStroke, lineWidth: p.lineWidth))
+                            .background(Capsule().fill(p.surface))
+                            .overlay(Capsule().stroke(p.lineStrong, lineWidth: p.lineWidth))
                             .shadow(color: Color.black.opacity(0.35 * p.glow), radius: 7, y: 4)
                         }
                         .buttonStyle(.plain)
@@ -379,12 +379,12 @@ struct RoomView: View {
               .opacity(haltedReason == nil ? 1 : 0.6)
             }
             if let error = model.lastError {
-                // 긴 오류가 대화를 가리지 않게 두 줄까지만(연결 끊김은 여기 오지 않고 제목 아래 「연결 중입니다…」). 주의색은 붉은 잉걸 + 글자.
-                Text(error).font(.footnote).foregroundStyle(p.warn).lineLimit(2).padding(.horizontal)
+                // 긴 오류가 대화를 가리지 않게 두 줄까지만(연결 끊김은 여기 오지 않고 제목 아래 「연결 중입니다…」). 주의는 색 + 글자.
+                Text(error).font(.footnote).foregroundStyle(p.warnText).lineLimit(2).padding(.horizontal)
             }
             if attachBusy {
                 Text(photoBatchStep.map { Strings.attachPhotosProgress($0.current, $0.total) } ?? Strings.attachPreparing)
-                    .font(.footnote).foregroundStyle(p.inkDim).padding(.horizontal)
+                    .font(.footnote).foregroundStyle(p.text2).padding(.horizontal)
             }
             if let halted = haltedReason {
                 // 디자인 2차 2f: 입력창 자리를 안내 상자로 교체 — 장작 아이콘 + 한 문장 이유 + 운영자 안내 + 작은 주황 링크(보고·지우기·다시 참여 준비).
@@ -397,7 +397,7 @@ struct RoomView: View {
                 composer
             }
         }
-        .background(CampfireBackground())
+        .background(p.bg.ignoresSafeArea())
         .background(keyboardShortcuts)
         .background(AgentChoiceKeyCommands(card: openChoiceKeyCard, perform: choiceKey))
         .handeToast($toast)
@@ -408,7 +408,7 @@ struct RoomView: View {
             // 제목 칸이 길면 UIKit 이 칸을 옆으로 밀어 방 이름이 화면 가운데에서 벗어난다. 꺼진 자리·연결 중은 작성창 자리 안내·경고 배너가 알린다.
             // 입력 중(#562)은 리디자인 4차 1a(#954 ⑥)부터 머리글이 아니라 타임라인 맨 아래 활동 줄(「쩡이 입력 중」)에 있다.
             ToolbarItem(placement: .principal) {
-                Text(model.personNames.roomLabel(room)).font(.headline).foregroundStyle(p.ink).lineLimit(1)
+                Text(model.personNames.roomLabel(room)).font(.headline).foregroundStyle(p.text).lineLimit(1)
             }
             // 오너 2026-11-19: 우측 아이콘(💬 · 🔔 · 초대)은 **한 항목 안의 좁은 HStack** — 따로 둔 ToolbarItem 셋은 시스템 간격이 넓어
             // 오른쪽이 길어지고, 그만큼 제목(방 이름)이 가운데에서 밀렸다. 칸 규격은 `Hande.toolbarIconWidth`·`toolbarIconSpacing`(목록과 같음).
@@ -447,7 +447,7 @@ struct RoomView: View {
         }
         // 사진 보관함 선택 창(끌어서 여러 장 고르기, 오너 요청 2026-12-14) — 고른 순서대로 한 장씩 보낸다(`PhotoBatch`).
         .sheet(isPresented: $showLibraryPicker) {
-            PhotoLibraryPickerView(limit: PhotoBatch.maxCount, tint: UIColor(p.ember)) { assets in
+            PhotoLibraryPickerView(limit: PhotoBatch.maxCount, tint: UIColor(p.accent), onTint: UIColor(p.onAccent)) { assets in
                 showLibraryPicker = false
                 guard !assets.isEmpty else { return }
                 Task { await sendAssets(assets) }
@@ -489,7 +489,7 @@ struct RoomView: View {
                 }
                 .id(room) // 펼침 상태(@State)는 접힘에서 시작 — 방을 바꾸면 새로 만든다.
                 // 테마 리디자인 2단계: 방 머리 아래 평평한 한 줄 — 그림자 없이 아래 선만(테마 선 색 · 굵기).
-                Rectangle().fill(p.stroke).frame(height: p.lineWidth).accessibilityHidden(true)
+                Rectangle().fill(p.line).frame(height: p.lineWidth).accessibilityHidden(true)
             }
             .transition(.move(edge: .top).combined(with: .opacity))
             .accessibilityIdentifier("last-sent-panel")
@@ -510,16 +510,16 @@ struct RoomView: View {
     /// 작성창 위 「OO에게 답장 · 원문 요약 ✕」 띠. ✕ 는 답장만 취소한다(쓰던 글은 그대로).
     private func replyBanner(_ target: ReplyTarget) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: "arrowshape.turn.up.left.fill").font(.footnote).foregroundStyle(p.ember)
+            Image(systemName: "arrowshape.turn.up.left.fill").font(.footnote).foregroundStyle(p.text2)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(Strings.replyingTo(target.name)).font(.caption.weight(.semibold)).foregroundStyle(p.ink)
-                Text(target.snippet).font(.caption).foregroundStyle(p.inkDim).lineLimit(1)
+                Text(Strings.replyingTo(target.name)).font(.caption.weight(.semibold)).foregroundStyle(p.text)
+                Text(target.snippet).font(.caption).foregroundStyle(p.text2).lineLimit(1)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
             Button { replying = nil } label: {
-                Image(systemName: "xmark.circle.fill").foregroundStyle(p.inkDim).frame(width: 32, height: 32)
+                Image(systemName: "xmark.circle.fill").foregroundStyle(p.text2).frame(width: 32, height: 32)
             }
             .accessibilityLabel(Strings.replyCancel)
             .accessibilityIdentifier("reply-cancel")
@@ -574,21 +574,21 @@ struct RoomView: View {
                 Button { openPhotos() } label: { Label(Strings.attachPhoto, systemImage: "photo") }
                 Button { showFileImporter = true } label: { Label(Strings.attachFile, systemImage: "doc") }
             } label: {
-                Image(systemName: "plus").font(.title3.weight(.semibold)).foregroundStyle(p.ember)
+                Image(systemName: "plus").font(.title3.weight(.semibold)).foregroundStyle(p.text2)
                     .frame(width: 44, height: 44)
             }
                 .accessibilityLabel(Strings.attachMenu)
                 .disabled(!isReady || attachBusy)
-            // #405 P2 → 디자인 1차 1c: 둥근 입력칸(면 + 선, 반경 23) + 44pt 불빛 원형 전송 버튼. 「메시지 입력」.
+            // #405 P2 → 디자인 1차 1c: 둥근 입력칸(면 + 선, 반경 23) + 44pt 원형 전송 버튼(불색 — 낮불에서도 주황). 「메시지 입력」.
             // 하드웨어 Return 을 입력칸이 스스로 처리하는 UITextView(Return = 보내기 · Shift+Return = 커서 자리 줄바꿈, 커서 유지).
             // SwiftUI TextField 는 하드웨어 Return 에 커서를 놓았다(오너 실기기 70·73·75) — ComposerTextView.swift 머리말.
-            ComposerTextView(text: $draft, isFocused: $composerFocused, textColor: UIColor(p.ink),
+            ComposerTextView(text: $draft, isFocused: $composerFocused, textColor: UIColor(p.text),
                              accessibilityLabel: Strings.composerPlaceholder,
                              onSubmit: { text in if let out = HardwareKeys.outgoingText(text) { sendText(out) } },
                              onKeyNote: { model.noteKey($0) })
                 .overlay(alignment: .topLeading) {
                     if draft.isEmpty {
-                        Text(Strings.composerPlaceholder).foregroundStyle(p.inkDim)
+                        Text(Strings.composerPlaceholder).foregroundStyle(p.text2)
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
                     }
@@ -612,16 +612,17 @@ struct RoomView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 11)
-                .foregroundStyle(p.ink)
+                .foregroundStyle(p.text)
                 .background(RoundedRectangle(cornerRadius: 23).fill(p.surface))
-                .overlay(RoundedRectangle(cornerRadius: 23).stroke(composerFocused ? p.focus.opacity(0.6) : p.stroke, lineWidth: p.lineWidth))
+                .overlay(RoundedRectangle(cornerRadius: 23).stroke(composerFocused ? p.focus : p.lineStrong, lineWidth: p.lineWidth))
             Button {
                 sendText(draft)
             } label: {
-                Image(systemName: "arrow.up").font(.body.weight(.bold)).foregroundStyle(p.onEmber)
+                let face = p.buttonFace(.send, pressed: false, enabled: canSend)
+                Image(systemName: "arrow.up").font(.body.weight(.bold)).foregroundStyle(face.text)
                     .frame(width: 44, height: 44)
-                    .background(Circle().fill(canSend ? p.ember : p.ember.opacity(0.35)))
-                    .overlay(Circle().stroke(p.isDay ? p.stroke : .clear, lineWidth: p.lineWidth))
+                    .background(Circle().fill(face.fill))
+                    .overlay(Circle().stroke(face.stroke, style: face.strokeStyle))
             }
             .accessibilityLabel(Strings.sendButton)
             .disabled(!canSend)
@@ -680,13 +681,9 @@ struct RoomView: View {
                           myDevice: model.deviceId, agentActors: model.agentRoster.actors)
     }
 
-    /// 작성창 뒤: 밤은 아래로 짙어지는 불빛, 낮불은 종이 위 선 하나(그라데이션 금지).
-    @ViewBuilder private var composerBackground: some View {
-        if let glow = p.bgGlow {
-            LinearGradient(colors: [glow.opacity(0.0), glow.opacity(0.85)], startPoint: .top, endPoint: .bottom)
-        } else {
-            p.bgTop.overlay(alignment: .top) { Rectangle().fill(p.stroke).frame(height: p.lineWidth) }
-        }
+    /// 작성창 뒤: 대화와 같은 바탕. 낮불만 위에 선 하나.
+    private var composerBackground: some View {
+        p.bg.overlay(alignment: .top) { Rectangle().fill(p.paneEdge).frame(height: p.lineWidth) }
     }
 
     /// #1029: 지난 보고서 접힘 경계를 정한다(Core `ReportFold.foldBelow` — 불러온 보고서 중 뒤에서 3번째). 진입 때와, 경계가 없을 때의
@@ -1528,8 +1525,8 @@ struct MessageRow: View {
             // 처리 결과(「승인 #1: 허용했습니다.」)는 카드 대신 한 줄 — 위 승인 카드가 이미 결과를 보여 준다.
             HStack(spacing: 6) {
                 SeatDot(agent: true, size: 6)
-                Text(message.body).font(.caption).foregroundStyle(p.inkDim)
-                if let time { Text("· \(Strings.messageTime(time))").font(.caption2).foregroundStyle(p.inkDim) }
+                Text(message.body).font(.caption).foregroundStyle(p.text2)
+                if let time { Text("· \(Strings.messageTime(time))").font(.caption2).foregroundStyle(p.text2) }
             }
             .frame(maxWidth: .infinity, alignment: .center)
         } else {
@@ -1568,18 +1565,17 @@ struct MessageRow: View {
     @ViewBuilder private var outgoingStatus: some View {
         switch item.outgoing {
         case .sending?:
-            Text(Strings.outgoingSending).font(.caption2).foregroundStyle(p.inkDim)
+            Text(Strings.outgoingSending).font(.caption2).foregroundStyle(p.text2)
         case .queued?:
             HStack(spacing: 4) {
-                Label(Strings.outgoingQueued, systemImage: "clock").foregroundStyle(p.inkDim)
-                Text("·").foregroundStyle(p.inkDim)
-                Button(Strings.outgoingDiscard, action: discard).buttonStyle(.borderless).font(.caption2.weight(.semibold)).foregroundStyle(p.inkDim)
+                Label(Strings.outgoingQueued, systemImage: "clock").foregroundStyle(p.text2)
+                Text("·").foregroundStyle(p.text2)
+                Button(Strings.outgoingDiscard, action: discard).buttonStyle(.borderless).font(.caption2.weight(.semibold)).foregroundStyle(p.text2)
                     .accessibilityIdentifier("outgoing-discard")
             }
             .font(.caption2)
         case .failed(let reason)?:
-            // 주의/실패 = 붉은 잉걸 + 글자(디자인 2차 2d: 「보내지 못함 · 다시 보내기」, 링크 600) — 색만이 아니라 글자로 남긴다.
-            // 2차-B B3: 글자 600, 밤은 #F08A70(붉은 잉걸 위 가독).
+            // 주의/실패 = 위험 글자색 + 글자(디자인 2차 2d: 「보내지 못함 · 다시 보내기」, 링크 600) — 색만이 아니라 글자로 남긴다.
             HStack(spacing: 4) {
                 Text("\(Strings.outgoingFailed) ·").foregroundStyle(p.warnText)
                 Button(Strings.outgoingRetry, action: retry).buttonStyle(.borderless).font(.caption2.weight(.semibold)).foregroundStyle(p.warnText)
@@ -1597,7 +1593,7 @@ struct MessageRow: View {
 
     @ViewBuilder private var timeLabel: some View {
         if let time {
-            Text(Strings.messageTime(time)).font(.caption2).foregroundStyle(p.inkDim).fixedSize()
+            Text(Strings.messageTime(time)).font(.caption2).foregroundStyle(p.text2).fixedSize()
         }
     }
 
@@ -1605,39 +1601,31 @@ struct MessageRow: View {
         if case .failed? = item.outgoing { return true }
         return false
     }
-    private var queued: Bool {
-        if case .queued? = item.outgoing { return true }
-        return false
-    }
-    /// 낮불의 「연결되면 보냅니다」 = 흰 면 + 1.5 먹 점선 + 먹 글자(투명도 대신 — 2차-B B3).
-    private var queuedDay: Bool { mine && queued && p.isDay }
+    /// 아직 저장소에 없는 글(보내는 중 · 연결되면 보냅니다).
+    private var waiting: Bool { item.outgoing != nil && !failed }
+    /// 이 기기에서 열 수 없는 글.
+    private var unreadable: Bool { message.kind == .undecryptable }
     /// 보내는 중인 첨부(저장소에 아직 없음) — 200×150 자리 그림 말풍선(여백 0).
     private var isPendingAttachment: Bool { message.kind.isFile && item.outgoing != nil }
 
-    /// 내 말풍선 = 불(낮불은 먹 — 주황은 허락·보내기 버튼만), 남의 말풍선 = 면 + 선. 디자인 1차 1c/1d.
-    /// 보내지 못함(디자인 2차 2d) = 밤 면 주황 22% + 선 1.5 붉은 잉걸 + 크림 글자 / 낮불 흰 면 + 2px 붉은 잉걸 + 먹 글자(2차-B).
+    /// 말풍선 색 짝: 내 글 `me` · 남의 글 `you`. 아직 못 간 글과 못 여는 글은 면을 비우고 선으로 말한다(투명도로 흐리지 않는다):
+    /// 보내는 중 · 연결되면 보냅니다 = 실선, 보내지 못함 = 위험 점선, 이 기기에서 열 수 없는 글 = 점선 + 꺼진 글자.
     private var bubbleFill: Color {
-        if isPendingAttachment { return .clear }
-        if mine && failed { return p.isDay ? p.surface : p.ember.opacity(0.22) }
-        if queuedDay { return p.surface }
-        return mine ? (p.isDay ? p.ink : p.ember) : p.surface
+        if isPendingAttachment || waiting || failed || unreadable { return .clear }
+        return mine ? p.me : p.you
     }
     private var bubbleText: Color {
-        if mine && (failed || queuedDay) { return p.ink }
-        return mine ? (p.isDay ? p.bgTop : p.onEmber) : p.ink
+        if waiting || failed { return p.text }
+        if unreadable { return p.disabledFg }
+        return mine ? p.onMe : p.onYou
     }
     private var bubbleStroke: Color {
         if failed { return p.warn }
-        if queuedDay { return p.ink }
-        return mine ? .clear : p.stroke
+        if waiting || unreadable { return p.lineStrong }
+        return mine ? p.meLine : p.youLine
     }
-    private var bubbleStrokeWidth: CGFloat {
-        if failed { return p.warnLineWidth }
-        return queuedDay ? 1.5 : p.lineWidth
-    }
-    private var bubbleDash: [CGFloat] { queuedDay ? p.disabledDash : [] }
-    /// 연결되면 보냅니다·보내는 중 = 밤 75% 흐림(시계 아이콘과 함께). 보내지 못함은 흐리지 않는다 — 색·선·글자로 말한다. 낮불은 투명도 0.
-    private var bubbleOpacity: Double { item.outgoing == nil || failed || p.isDay ? 1 : 0.75 }
+    private var bubbleStrokeWidth: CGFloat { failed ? p.cardLineWidth : p.lineWidth }
+    private var bubbleDash: [CGFloat] { failed || unreadable ? [5, 4] : [] }
     private var contentInset: CGFloat { isMedia ? Self.mediaInset : (isPendingAttachment ? 0 : 14) }
     private var contentInsetV: CGFloat { isMedia ? Self.mediaInset : (isPendingAttachment ? 0 : 11) }
 
@@ -1658,10 +1646,10 @@ struct MessageRow: View {
     private func bubbleColumn(fleetReport: Bool = false) -> some View {
         VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
             if !mine {
-                // #405 P2: 기기 ID 대신 이름 · 기기 종류(오너 · PC). 앞에 사람 점 ●(크림).
+                // #405 P2: 기기 ID 대신 이름 · 기기 종류(오너 · PC). 앞에 사람 점 ●.
                 HStack(spacing: 5) {
                     SeatDot(size: 7)
-                    Text(Strings.senderLabel(device: message.senderDevice, names: names)).font(.caption).foregroundStyle(p.inkDim)
+                    Text(Strings.senderLabel(device: message.senderDevice, names: names)).font(.caption).foregroundStyle(p.text2)
                 }
                 .padding(.leading, 4)
             }
@@ -1679,7 +1667,6 @@ struct MessageRow: View {
                     .overlay(BubbleShape(mine: mine).stroke(bubbleStroke, style: StrokeStyle(lineWidth: bubbleStrokeWidth, dash: bubbleDash)))
                     .contentShape(.contextMenuPreview, BubbleShape(mine: mine))
                     .messageCopyMenu(MessageCopy.text(of: message), select: selectText, reply: reply)
-                    .opacity(bubbleOpacity)
                     // #683 2단계: 말풍선이 보일 때 미리보기를 묻는다(lazy). 대상이 없으면 바로 끝난다.
                     .task(id: previewTarget) { await loadPreview() }
             }
@@ -1761,7 +1748,7 @@ struct MessageRow: View {
         case .undecryptable:
             Text(Strings.undecryptable)
         default:
-            // 링크 색 = 말풍선 글자색(+ ServiceLinks 의 밑줄). 앱 tint(불색)를 그대로 쓰면 밤 테마 내 말풍선(불색 면)에서 링크가 안 보였다.
+            // 링크 색 = 말풍선 글자색(+ ServiceLinks 의 밑줄). 앱 tint(불색)를 그대로 쓰면 밤 테마 내 말풍선(밝은 면)에서 링크가 잘 안 보인다.
             if Strings.serviceNames[message.senderActor] != nil {
                 // 서비스 봇(알림 전용): 허용 링크(인스타그램 + 사이트 목록 호스트, #1162 open 모드면 평범한 호스트 이름 아무거나)를 누를 수 있게.
                 Text(ServiceLinks.attributed(message.body, hosts: ServiceLinks.serviceHosts(previewSites), open: previewSites.isOpen,
@@ -1905,9 +1892,9 @@ struct SwipeToReply: ViewModifier {
         let progress = min(1, Double(-offset) / SwipeReply.triggerDistance)
         return Image(systemName: "arrowshape.turn.up.left.fill")
             .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(armed ? p.ember : p.inkDim)
+            .foregroundStyle(armed ? p.accentText : p.text2)
             .frame(width: 30, height: 30)
-            .background(Circle().fill(p.inkDim.opacity(0.15)))
+            .background(Circle().fill(p.surface2))
             .scaleEffect(armed ? 1.1 : 0.6 + 0.4 * progress)
             .opacity(progress)
             .padding(.trailing, 10)
@@ -2053,27 +2040,22 @@ extension SwipeReplyTrace {
 }
 #endif
 
-/// 디자인 2차 2d: 보내는 중인 첨부의 자리 그림 — 200×150(말풍선 모양은 바깥 BubbleShape 18/6), 어두운 두 색 그라데이션 면(밝은 바탕 — 낮불 · 볕 — 은 흰 면),
-/// 아래 덮개에 「사진·파일 보내는 중」 13 + 진행선 3px. 진행률 값이 없으므로 선은 45% 토막이 오가는 부정형(reduce motion·낮불은 고정).
+/// 디자인 2차 2d: 보내는 중인 첨부의 자리 그림 — 200×150(말풍선 모양은 바깥 BubbleShape), 사진 자리와 같은 면,
+/// 아래에 「사진·파일 보내는 중」 13 + 진행선 3px. 진행률 값이 없으므로 선은 45% 토막이 오가는 부정형(reduce motion·낮불은 고정).
 struct OutgoingAttachmentPlaceholder: View {
     @Environment(\.hande) private var p
     static let size = CGSize(width: 200, height: 150)
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            if p.isLight {
-                p.surface
-            } else {
-                LinearGradient(colors: [Color(hande: 0x3A2A22), Color(hande: 0x2A2230)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            }
+            p.surface2
             VStack(alignment: .leading, spacing: 6) {
-                Text(Strings.outgoingAttachment).font(.system(size: 13)).foregroundStyle(p.ink)
+                Text(Strings.outgoingAttachment).font(.system(size: 13)).foregroundStyle(p.text)
                 IndeterminateBar()
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(LinearGradient(colors: [p.bgTop.opacity(0), p.bgTop.opacity(p.isLight ? 0 : 0.85)], startPoint: .top, endPoint: .bottom))
         }
         .frame(width: Self.size.width, height: Self.size.height)
         .accessibilityElement(children: .ignore)
@@ -2081,7 +2063,7 @@ struct OutgoingAttachmentPlaceholder: View {
     }
 }
 
-/// 3px 부정형 진행선: 주황 45% 토막이 왼쪽↔오른쪽을 오간다(숫자·% 없음). reduce motion 이거나 낮불(움직임 0)이면 45% 고정.
+/// 3px 부정형 진행선: 강조색 45% 토막이 왼쪽↔오른쪽을 오간다(숫자·% 없음). reduce motion 이거나 낮불(움직임 0)이면 45% 고정.
 struct IndeterminateBar: View {
     @Environment(\.hande) private var p
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -2093,8 +2075,8 @@ struct IndeterminateBar: View {
         GeometryReader { geo in
             let width = geo.size.width
             ZStack(alignment: .leading) {
-                Capsule().fill(p.ink.opacity(0.15))
-                Capsule().fill(p.ember)
+                Capsule().fill(p.lineStrong)
+                Capsule().fill(p.accent)
                     .frame(width: width * 0.45)
                     .offset(x: toEnd && !still ? width * 0.55 : 0)
             }
@@ -2382,11 +2364,12 @@ struct PDFAttachmentCard: View {
     let loading: Bool
     /// #1140: 보낸 쪽 파일 이름(file-v2 설명자 `name`, 받은 뒤에만). 한 줄 · 가운데 줄임이라 카드 높이는 그대로다(#647).
     var name: String? = nil
+    @Environment(\.hande) private var p
 
     var body: some View {
         VStack(spacing: 0) {
             ZStack {
-                Color.primary.opacity(0.06)
+                p.surface2
                 if let firstPage {
                     Image(uiImage: firstPage)
                         .resizable()
@@ -2396,12 +2379,12 @@ struct PDFAttachmentCard: View {
                 } else {
                     Image(systemName: "doc.richtext")
                         .font(.system(size: 44, weight: .light))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(p.text2)
                 }
             }
             .frame(width: PDFFirstPage.cardWidth, height: PDFFirstPage.pageHeight)
             HStack(spacing: 6) {
-                Image(systemName: "doc.fill").foregroundStyle(.red)
+                Image(systemName: "doc.fill").foregroundStyle(.secondary)
                 Text(Strings.attachmentPDFSize(byteCount, name: name)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 4)
                 // 오너 2026-12-20: 「눌러서 보기」를 빼 파일 이름 자리를 넓힌다(카드 전체가 버튼 — 접근성 라벨이 「열기」를 말한다).
@@ -2422,10 +2405,11 @@ struct PDFAttachmentCard: View {
 struct AttachmentPhotoFrame<Content: View>: View {
     let size: CGSize
     let content: Content
+    @Environment(\.hande) private var p
 
     var body: some View {
         RoundedRectangle(cornerRadius: AttachmentThumbnail.cornerRadius)
-            .fill(Color.primary.opacity(0.06))
+            .fill(p.surface2)
             .aspectRatio(size.width / size.height, contentMode: .fit)
             .frame(maxWidth: size.width)
             .overlay(content)
@@ -2435,7 +2419,7 @@ struct AttachmentPhotoFrame<Content: View>: View {
 
 /// #647(오너 요청 2026-11-01): 사진 말풍선 + 바깥 옆 공유 아이콘. 받은 사진 = 말풍선 오른쪽 바깥, 내 사진 = 왼쪽 바깥, 아래 맞춤
 /// (텔레그램의 옆 공유 단추처럼). 아이콘 자리(44×44 누름 영역, 아이콘은 말풍선 쪽으로 붙여 간격 ≈ `spacing`)는 공유 파일이 준비되기 전에도
-/// 같은 크기로 둔다(흐린 비활성 단추) — 준비돼도 행 높이·말풍선 위치가 바뀌지 않는다. 사진 말풍선(최소 48 + 테두리)이 아이콘보다 높아 행 높이는 말풍선이 정한다.
+/// 같은 크기로 둔다(꺼진 색의 비활성 단추) — 준비돼도 행 높이·말풍선 위치가 바뀌지 않는다. 사진 말풍선(최소 48 + 테두리)이 아이콘보다 높아 행 높이는 말풍선이 정한다.
 struct PhotoShareRow<Bubble: View>: View {
     enum Part: Hashable { case bubble, share }
 
@@ -2481,10 +2465,10 @@ struct PhotoShareRow<Bubble: View>: View {
     @ViewBuilder private var shareButton: some View {
         Group {
             if let shareURL {
-                ShareLink(item: shareURL) { shareIcon(p.inkDim) }
+                ShareLink(item: shareURL) { shareIcon(p.text2) }
             } else {
-                // 준비 전: 같은 크기의 비활성 단추(흐림) — 자리를 미리 차지한다.
-                Button {} label: { shareIcon(p.inkDim.opacity(0.35)) }.disabled(true)
+                // 준비 전: 같은 크기의 비활성 단추 — 자리를 미리 차지한다.
+                Button {} label: { shareIcon(p.disabledFg) }.disabled(true)
             }
         }
         .buttonStyle(.plain)
@@ -2664,9 +2648,9 @@ struct DayDivider: View {
     @Environment(\.hande) private var p
     var body: some View {
         HStack(spacing: 10) {
-            Rectangle().fill(p.stroke).frame(height: p.lineWidth)
-            Text(text).font(.caption2.weight(.semibold)).foregroundStyle(p.inkDim).fixedSize()
-            Rectangle().fill(p.stroke).frame(height: p.lineWidth)
+            Rectangle().fill(p.line).frame(height: p.lineWidth)
+            Text(text).font(.caption2.weight(.semibold)).foregroundStyle(p.text2).fixedSize()
+            Rectangle().fill(p.line).frame(height: p.lineWidth)
         }
         .padding(.vertical, 6)
         .accessibilityAddTraits(.isHeader)
