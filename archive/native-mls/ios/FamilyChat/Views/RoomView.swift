@@ -2714,6 +2714,7 @@ struct SwipeReplyHarness: View {
     let rows: Int
     @State private var replied = "none"
     /// 판정 기록은 참조 상자에 모은다 — 끌기 도중 상태를 바꿔 화면을 다시 그리면 재현 조건이 달라진다. 「dump」를 눌러야 보인다.
+    /// 첫 줄 `input:` 은 앱에 실제로 도착한 손가락(`HarnessTouchRecorder`, #810).
     @State private var box = TraceBox()
     @State private var shown = ""
     @State private var followLatest = true
@@ -2792,9 +2793,11 @@ struct SwipeReplyHarness: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("harness-trace")
             HStack {
-                Button("clear") { replied = "none"; box.lines = []; shown = "" }
+                Button("clear") { replied = "none"; box.lines = []; shown = ""; HarnessTouchRecorder.shared.clear() }
                     .accessibilityIdentifier("harness-clear")
-                Button("dump") { shown = box.lines.suffix(12).joined(separator: "\n") }
+                Button("dump") {
+                    shown = (["input:\(HarnessTouchRecorder.shared.summary)"] + box.lines.suffix(12)).joined(separator: "\n")
+                }
                     .accessibilityIdentifier("harness-dump")
             }
             ScrollViewReader { proxy in
@@ -2833,7 +2836,11 @@ struct SwipeReplyHarness: View {
                 .onAppear { proxy.scrollTo(Int64(-2), anchor: .bottom) }
             }
         }
-        .onAppear { SwipeReplyTrace.sink = { [box] line in box.lines.append(line) } }
+        .onAppear {
+            SwipeReplyTrace.sink = { [box] line in box.lines.append(line) }
+            // 창은 첫 화면이 붙은 다음 차례에 있다.
+            DispatchQueue.main.async { HarnessTouchRecorder.shared.attach() }
+        }
     }
 }
 final class TraceBox {
