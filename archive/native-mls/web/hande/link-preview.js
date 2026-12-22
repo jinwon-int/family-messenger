@@ -18,6 +18,8 @@
  *   404(라우트 꺼짐 `-link-preview` off · no_preview)·502·400·401·네트워크 실패·이상한 본문은 전부 조용히 「카드 없음」(null).
  * - 응답의 `image` 는 릴레이 상대 경로 `/v2/preview/image?u=…` 일 때만 받는다(그 밖의 값은 버림). 같은 origin 이라
  *   CSP `img-src 'self'` 안이고, <img> 요청에도 같은 Access 쿠키가 실린다.
+ *   받지 못한 사진은 10분 동안 기억해 카드를 사진 없이 그린다(#1179) — 화면은 자주 다시 그려지고, 릴레이는 사진 실패를
+ *   기억하지 않아 <img> 를 새로 만들 때마다 그 사이트에 또 묻게 된다.
  * iOS·Android 클라이언트도 같은 규칙(계약 v1 → v2 + open).
  */
 import {linkParts, xHosts, plainHosts} from './service-links.js';
@@ -29,6 +31,8 @@ const STATUS_ID = /^[0-9]{1,25}$/;
 export const IMAGE_PREFIX = '/v2/preview/image?u=';
 /** 앱 메모리 캐시 상한(릴레이 캐시와 같은 512개, 오래된 것부터 버림). */
 export const MAX_ENTRIES = 512;
+/** 받지 못한 카드 사진을 다시 묻기까지(Android 의 사진 실패 기억, 릴레이의 「카드 없음」 기억과 같은 10분). */
+export const IMAGE_RETRY_MS = 10 * 60 * 1000;
 
 /**
  * x.com 계열 https 주소 → 정규 글 주소(`https://x.com/{handle}/status/{id}` · `https://x.com/i/web/status/{id}`), 아니면 null.
@@ -102,17 +106,20 @@ export function cardFrom(target, body) {
  * @param {object} [deps]
  * @param {typeof fetch} [deps.fetch] 주입용(테스트). 기본은 전역 fetch.
  * @param {number} [deps.maxEntries]
+ * @param {() => number} [deps.now] 주입용(테스트). 기본은 Date.now.
  */
-export function createLinkPreviews({fetch = (...args) => globalThis.fetch(...args), maxEntries = MAX_ENTRIES} = {}) {
+export function createLinkPreviews({fetch = (...args) => globalThis.fetch(...args), maxEntries = MAX_ENTRIES, now = () => Date.now()} = {}) {
   /** 정규 URL → 끝난 결과(카드 또는 null). */
   const done = new Map();
   /** 정규 URL → 진행 중 Promise(같은 URL 을 겹쳐 물으면 한 번만 요청). */
   const pending = new Map();
+  /** 받지 못한 사진 경로 → 다시 물어도 되는 시각. */
+  const deadImages = new Map();
 
-  function remember(target, card) {
-    done.delete(target);
-    done.set(target, card);
-    while (done.size > maxEntries) done.delete(done.keys().next().value);
+  function remember(map, key, value) {
+    map.delete(key);
+    map.set(key, value);
+    while (map.size > maxEntries) map.delete(map.keys().next().value);
   }
 
   async function request(target) {
@@ -140,12 +147,16 @@ export function createLinkPreviews({fetch = (...args) => globalThis.fetch(...arg
       if (inFlight) return inFlight;
       const promise = request(target).then((card) => {
         pending.delete(target);
-        remember(target, card);
+        remember(done, target, card);
         return card;
       });
       pending.set(target, promise);
       return promise;
     },
+    /** 카드 사진(`card.image`)을 받지 못했다고 알린다. */
+    imageFailed(path) { remember(deadImages, path, now() + IMAGE_RETRY_MS); },
+    /** 최근 10분 안에 받지 못한 사진인가 — 그렇다면 카드를 사진 없이 그린다. */
+    imageDead(path) { return now() < (deadImages.get(path) ?? 0); },
     get size() { return done.size; },
   };
 }
