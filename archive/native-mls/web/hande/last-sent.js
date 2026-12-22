@@ -4,16 +4,25 @@
 // 더해 합치지만 한데 릴레이에는 그런 조회가 없고 봉인 보관 이력이 전부 로컬에 있으므로 타임라인만 본다.
 // 시스템 행·복호화 실패 행은 "내 말"로 치지 않는다.
 
+import { quoteRef } from './agent-choices.js';
+
 const SPOKEN_KINDS = new Set(['text', 'attachment']);
+/** 질문 카드가 보낸 답의 인용 머리(규격 §9.2 · §10.3). 이런 답에만 질문 번호를 남긴다 — 다른 글에 단 답장의 번호는 질문이 아니다. */
+const QUESTION_QUOTE = /^> [^\r\n]*: \[(?:답변 필요|직접 답변)\]/;
+const oneLine = (text) => text.replace(/\s+/g, ' ').trim();
 
 function isSpoken(entry) {
   return Boolean(entry) && SPOKEN_KINDS.has(entry.kind);
 }
 
+/** 한 줄 미리보기: 답장 인용 줄은 떼고 내가 한 말만, 질문의 답이면 앞에 그 번호(「Q302 답변 안 함」). 인용뿐인 글은 그대로 둔다. */
 function previewOf(entry, labels) {
   if (entry.kind === 'attachment') return entry.image ? labels.photo : labels.file;
-  const text = String(entry.body ?? '').replace(/\s+/g, ' ').trim();
-  return text;
+  const raw = String(entry.body ?? '');
+  const { seq, body } = quoteRef(raw);
+  const said = oneLine(body);
+  if (!said) return oneLine(raw);
+  return seq !== null && labels.question && QUESTION_QUOTE.test(raw) ? `${labels.question(seq)} ${said}` : said;
 }
 
 function summarize(entry, text, replies) {
@@ -44,7 +53,7 @@ export function lastSentEntry(timeline) {
  * 남이 쓴 메시지 수 — 가장 최근 항목은 끝까지 센다. 미리보기가 비는 내 말은 목록에도 경계에도 넣지 않는다.
  * @param {Array<object>|null|undefined} timeline
  * `minimum`(기본 1)개까지는 날짜와 무관하게 넣고, 그 뒤로는 `sinceTs` 이후 것만 — 첫 항목(바 본문)은 언제나 들어간다.
- * @param {{labels: {photo: string, file: string}, limit?: number, sinceTs?: number, minimum?: number}} options
+ * @param {{labels: {photo: string, file: string, question?: (seq: number) => string}, limit?: number, sinceTs?: number, minimum?: number}} options
  * @returns {Array<{key: string|null, text: string, ts: number|null, replies: number}>}
  */
 export function recentSentSummaries(timeline, { labels, limit = 50, sinceTs = 0, minimum = 1 } = {}) {
@@ -74,7 +83,7 @@ export const EARLIER_MINIMUM = 10;
  * earlierSent = 오늘 내 말 전부(최대 limit) — 오늘 말이 `minimum` 개보다 적으면 지난 날 말로 `minimum` 개까지 채운다
  * (오늘만 보이던 때는 아침에 한 말이 없으면 빈 목록이었다). `minimum: 0` = 예전 규칙(오늘 것만).
  * @param {Array<object>|null|undefined} timeline
- * @param {{labels: {photo: string, file: string}, now?: number, limit?: number, minimum?: number}} options
+ * @param {{labels: {photo: string, file: string, question?: (seq: number) => string}, now?: number, limit?: number, minimum?: number}} options
  */
 export function lastSentView(timeline, { labels, now = Date.now(), limit = 50, minimum = EARLIER_MINIMUM } = {}) {
   const earlierFloor = Math.max(0, Number.isInteger(minimum) ? minimum : EARLIER_MINIMUM);

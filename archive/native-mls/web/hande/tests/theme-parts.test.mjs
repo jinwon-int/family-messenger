@@ -25,8 +25,8 @@ test('그림자 · 빛남 · 흐림이 없고, 꺼진 것을 투명도로 흐리
   assert.match(rules, /input:disabled, textarea:disabled \{ background: transparent; border-style: dashed; color: var\(--disabled-fg\); opacity: 1; \}/);
 });
 
-test('글자 크기는 여섯 단계(토큰)뿐 — 토큰이 아닌 것은 글 속 코드(.9em) · 숨긴 글자(0) · 둘레를 따르는 글자 단추(inherit)만, 굵기는 400 · 600 · 700', () => {
-  assert.deepEqual([...new Set([...rules.matchAll(/font-size: ([^;]+);/g)].map((m) => m[1]).filter((v) => !/^var\(--text-(xs|s|ms|m|l|xl|print)\)$/.test(v)))].sort(), ['0', '0.9em', 'inherit']);
+test('글자 크기는 여섯 단계(토큰)뿐 — 토큰이 아닌 것은 글 속 코드(.9em) · 둘레를 따르는 글자 단추(inherit)만, 굵기는 400 · 600 · 700', () => {
+  assert.deepEqual([...new Set([...rules.matchAll(/font-size: ([^;]+);/g)].map((m) => m[1]).filter((v) => !/^var\(--text-(xs|s|ms|m|l|xl|print)\)$/.test(v)))].sort(), ['0.9em', 'inherit']);
   assert.deepEqual([...new Set([...rules.matchAll(/font-weight: ([^;]+);/g)].map((m) => m[1]))].sort(), ['400', '600', '700']);
 });
 

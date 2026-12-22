@@ -7,7 +7,7 @@
 //
 // 장면 이름은 맨 아래 SCENES. 새 화면을 만들면 여기에 장면을 하나 더한다.
 import * as ui from '/ui.js';
-import {strings, setNicknames, setNicknameOwners, AGENT_ACTORS, serviceNames, isAgentDevice, isServiceDevice, isOneToOne} from '/strings.js';
+import {strings, setNicknames, setNicknameOwners, AGENT_ACTORS, serviceNames, isAgentDevice, isServiceDevice, isOneToOne, ringSeats} from '/strings.js';
 import {choiceStatesOf, openTurns, composeChoice, composeQuoted, DISMISS_TEXT} from '/agent-choices.js';
 import {approvalStatesOf, composeApprovalReply} from '/agent-approval.js';
 import {applyTheme} from '/theme.js';
@@ -75,7 +75,7 @@ function choicesFor(entries, roomId) {
 /** 방의 종류(app.js roomKind 와 같은 판정). */
 const kindOf = (members) => (members.some(isServiceDevice) ? 'service' : members.some(isAgentDevice) && isOneToOne(members) ? 'agent' : 'person');
 const roomOf = (roomId, name, timeline, {members = [ME.id, MY_PHONE.id, A.id], ...extra} = {}) => ({
-  roomId, name, timeline, kind: kindOf(members), members, joined: true, halted: null, draft: '', fire: 3,
+  roomId, name, timeline, kind: kindOf(members), members, seats: ringSeats(members, {device: ME.id, actor: 'owner'}), boxOpen: false, joined: true, halted: null, draft: '',
   statuses: [], typingPeople: [], muted: false, notice: null, sending: false, syncing: false, offline: false, attachmentPending: null, consentRequired: false,
   choices: choicesFor(timeline, roomId), turns: openTurns(timeline, NOW), links: OPEN_LINKS,
   shareTargets: [{roomId: 'nuri', name: '누리✳️'}, {roomId: 'family', name: '🏠 가족'}],
@@ -221,7 +221,7 @@ const root = document.getElementById('app');
 const shell = (room = null, {list = {}, box = {}} = {}) => ui.renderShell(root, {list: listOf({currentRoomId: room?.roomId ?? null, ...list}), room, box: boxOf(box)});
 const workRoom = (extra = {}) => roomOf('haram', '하람✴️', work(), {statuses: [{sender: A.id, senderName: A.name, text: '⏳ Working — 12s | Bash: npm test'}], ...extra});
 const FAMILY_MEMBERS = [ME.id, MY_PHONE.id, MOM.id, DAD.id, A.id];
-const familyRoom = (extra = {}) => roomOf('family', '🏠 가족', family(), {members: FAMILY_MEMBERS, typingPeople: [{sender: DAD.id, name: '아빠', isAgent: false}], fire: 2, ...extra});
+const familyRoom = (extra = {}) => roomOf('family', '🏠 가족', family(), {members: FAMILY_MEMBERS, seats: ['p', 'p', 'a', 'p'], typingPeople: [{sender: DAD.id, name: '아빠', isAgent: false}], ...extra});
 const click = (selector) => document.querySelector(selector)?.click();
 const DEVICES = {canSign: true, actor: 'owner', devices: [
   {deviceId: ME.id, actor: 'owner', status: 'active', registrar: true, isSelf: true, grant: false, release: false, lastRegistrar: true, fingerprint: FINGERPRINT},
@@ -242,19 +242,19 @@ export const SCENES = {
   }],
   approval: ['허락 카드 — 허락한 것 · 기다리는 것', () => shell(roomOf('haram', '하람✴️', approval()))],
   family: ['가족방 — 사진 · 링크 카드 · 입력 중 · 날짜', () => shell(familyRoom())],
-  group: ['그룹방 — 사람 셋, 에이전트 둘', () => shell(roomOf('trip', '겨울 여행 준비', group(), {members: [...FAMILY_MEMBERS, B.id], fire: 2,
+  group: ['그룹방 — 사람 셋, 에이전트 둘', () => shell(roomOf('trip', '겨울 여행 준비', group(), {members: [...FAMILY_MEMBERS, B.id],
     statuses: [{sender: A.id, senderName: A.name, text: '⏳ Working — 8s | Read: 작업-순서.md'}, {sender: B.id, senderName: B.name, text: '⏳ Waiting for results · 창고 재고 확인'}]}))],
-  alerts: ['알림 봇 방 — 알림 보고서 · 확인 질문', () => shell(roomOf('server-alerts', '🔔 서버 알림', alerts(), {members: [ME.id, MY_PHONE.id, ALERT.id], fire: 1}))],
-  news: ['소식 방 — 접힌 보고서', () => shell(roomOf('community-news', '아침 소식', news(), {members: [ME.id, B.id], fire: 1}))],
+  alerts: ['알림 봇 방 — 알림 보고서 · 확인 질문', () => shell(roomOf('server-alerts', '🔔 서버 알림', alerts(), {members: [ME.id, MY_PHONE.id, ALERT.id]}))],
+  news: ['소식 방 — 접힌 보고서', () => shell(roomOf('community-news', '아침 소식', news(), {members: [ME.id, B.id]}))],
   states: ['전송 상태와 연결 끊김 — 실패 · 보내는 중 · 못 읽는 글 · 파일', () => shell(familyRoom({timeline: states(), typingPeople: [], offline: true, attachmentPending: {size: 1_200_000, onRetry: noop}}),
     {list: {sync: {lastSyncAt: null, offlineSince: '17:03', reconnecting: false}}})],
   lastsent: ['「내 마지막 말」 펼침', () => { shell(workRoom()); click('[data-testid="last-sent-toggle"]'); }],
   stress: ['넘침 확인 — 긴 글 · 긴 주소 · 넓은 표 · 긴 코드', () => shell(roomOf('trip', '겨울 여행 준비와 기차표 예매를 함께 하는 아주 긴 이름의 방', stress(), {members: FAMILY_MEMBERS}))],
   halted: ['정지된 방 — 이 기기가 내보내짐', () => shell(familyRoom({halted: {reason: 'removed', removed: true, seq: 412, committer: MOM.id, at: '16:58'}, typingPeople: [], muted: null}))],
-  closed: ['닫힌 방', () => shell(familyRoom({halted: {reason: 'room_closed'}, typingPeople: [], muted: null, fire: 0}))],
+  closed: ['닫힌 방', () => shell(familyRoom({halted: {reason: 'room_closed'}, typingPeople: [], muted: null}))],
   gate: ['AI 동의 전 — 입력창 잠김', () => shell(familyRoom({consentRequired: true, typingPeople: []}))],
-  emptyroom: ['글이 없는 새 방', () => shell(roomOf('reading', '책 모임', [], {members: [ME.id], fire: 1}))],
-  box: ['파일 칸 — 넓은 화면에서 세 번째 열', () => shell(familyRoom(), {box: {open: true}})],
+  emptyroom: ['글이 없는 새 방', () => shell(roomOf('reading', '책 모임', [], {members: [ME.id]}))],
+  box: ['파일 칸 — 넓은 화면에서 세 번째 열', () => shell(familyRoom({boxOpen: true}), {box: {open: true}})],
   // 목록
   list: ['방 목록 — 상태가 다른 방들', () => shell(null)],
   listalerts: ['방 목록 — 새 기기 승인 · 초대 · 안내', () => shell(null, {list: {candidates: [CANDIDATE], invites: INVITES, notice: {text: '새 버전이 있어요. 새로고침하면 바뀝니다.', tone: 'info', onClose: noop}}})],

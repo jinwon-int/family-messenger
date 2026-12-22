@@ -141,7 +141,8 @@ test('디자인 2차-A 문구: iOS Strings+Onboarding·Strings+Agent 와 같은 
   assert.equal(n.copyLogsShort, '기록 복사');
   assert.equal(strings.closed.title, '운영자가 이 대화방을 닫았습니다');
   assert.equal(strings.closed.body, '지난 글은 읽을 수 있습니다. 다시 열려면 운영자에게 말해 주세요.');
-  assert.equal(strings.closed.relayUnreachable, '연결이 끊겼습니다. 연결되면 이어서 보냅니다.');
+  // 웹은 보내기 대기열이 없다(#837) — 「이어서 보냅니다」가 아니라 받는 쪽만 말한다.
+  assert.equal(`${strings.closed.offlineTitle} ${strings.closed.offlineBody}`, '연결이 끊겼습니다. 연결되면 새 글을 이어서 받습니다.');
   assert.equal(strings.empty.roomsHint, '운영자가 초대하면 여기에 자리가 생겨요.');
   assert.equal(strings.empty.invitesAbove, '위의 초대를 수락하면 여기에 자리가 생겨요.');
 });
