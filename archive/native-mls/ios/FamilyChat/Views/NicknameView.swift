@@ -1,5 +1,5 @@
-// #1077 nickname v1 — 「닉네임 바꾸기」 시트(웹 ui.js `openNicknameSheet`): 입력칸 하나 · 「저장」 · 지금 릴레이 닉네임이 있으면
-// 「기본 이름으로 되돌리기」. 검사(이름 규칙·다른 참여자와 겹침)와 저장은 `AppModel.saveNickname`/`resetNickname` — 실패하면 시트 안에 이유
+// #1077 nickname v1 — 「이름 바꾸기」 시트(웹 ui.js `openNicknameSheet`): 입력칸 하나 · 「저장」 · 지금 릴레이 닉네임이 있으면
+// 「기본 이름으로」. 검사(이름 규칙·다른 참여자와 겹침)와 저장은 `AppModel.saveNickname`/`resetNickname` — 실패하면 시트 안에 이유
 // 한 줄(시트는 그대로), 성공하면 닫고 설정 화면이 토스트로 알린다(웹은 상태줄). 문구는 `Strings+Nickname.swift`(웹과 같은 문장).
 // #1077 v1.1: `bot` 을 주면 같은 시트를 봇 문구(제목 「<기본 이름>」 이름 바꾸기 · 봇 안내 · 봇 예시)로 열고, 저장·되돌리기는 주인 경로
 // (`AppModel.saveBotNickname`/`resetBotNickname`). 403 `not_owner` 는 「주인만」 문구.
@@ -9,7 +9,7 @@ import FamilyMLSCore
 struct NicknameView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
-    /// #1077 v1.1: 이름을 바꿀 봇 actor(설정 「내 봇」). nil = 내 닉네임.
+    /// #1077 v1.1: 이름을 바꿀 봇 actor(설정 「내 에이전트」). nil = 내 닉네임.
     var bot: String? = nil
     /// 성공 문구 — 설정 화면이 토스트로 띄운다.
     var done: (String) -> Void = { _ in }

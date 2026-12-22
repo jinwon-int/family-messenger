@@ -17,14 +17,14 @@ xcodebuild -project FamilyChat.xcodeproj -scheme FamilyChat \
 디자인 1차(2026-10-31, Claude Design 「한데앱 및 웹 디자인 개선 – Hande 1차」): 토큰 정본 `docs/design/hande-tokens.json` ·
 규칙 `docs/design/HANDE-DESIGN-SYSTEM.md`. `Views/Theme.swift` — `HandePalette.night/.day`(밤 기본·고정, 낮불 = e-ink·밝은 곳 고대비, 설정 「화면」,
 `UserDefaults` `hande.theme`), 뷰는 `@Environment(\.hande)` 로 받는다(정적 `Hande.*` 는 밤 별칭). 벡터 `FlameIcon`(오늘의 불 세기 1~3,
-`RoomGlance.fireLevel` = 24h 글 수)·`LogIcon`·`SeatDot`(사람 ● / 에이전트 ●·낮불 ◆), 버튼 스타일 3종. 용어: 자리·불지기·불 피우기·타닥타닥·불씨가 튀었어요.
+`RoomGlance.fireLevel` = 24h 글 수)·`LogIcon`·`SeatDot`(사람 ● / 에이전트 ●·낮불 ◆), 버튼 스타일 3종. 용어는 2026-12-22 부터 쉬운 말이다(대화방 · 에이전트 · 새 대화방 · 입력 중 · 새 메시지 — 정본은 웹 `strings.js`). 모닥불 말은 오프닝 · 빈 목록 · 온보딩에만 남는다.
 디자인 2차-B(2026-10-31): 한데 고유 UI 아이콘 14종 `HandeIcon`/`HandeIconView`(path 정본 `Views/HandeIconArt.swift` = `docs/design/icons/ui/*.svg`,
 Core `SVGPathData` 가 호 `A/a`·매끈한 3차 `S/s` 를 베지어로 읽는다) · 컴포넌트 상태표 값 `HandePalette.buttonFace`/`disabled*`/`pressedSurface`/`warnText` ·
 낮불 세부(목록 「새 글」 알약·점선 꺼진 자리, 승인 먹 체크·네모 경고, 설정 먹 세그먼트·밑줄 링크, 점선 비활성 버튼).
 
 새 기기 셀프서비스(#574 PR 3, 2026-10-29): 등록 대기 화면이 후보를 릴레이 우편함에 올리고(`AppModel.enrollment`), 같은 계정의 다른 기기가
 🔔 알림 → 「새 기기 승인」에서 지문을 비교해 승인하면(`sign_approval`, `Views/DevicesView.swift`) 그 기기가 참여한 대화방에 자동 초대된다
-(형제 기기가 보낸 로비 Welcome 은 가족 기기도 자동 수락). 설정 → 「내 기기」가 체인의 내 기기와 등록 기기(registrar) 부여/해제(`sign_roles`)를
+(형제 기기가 보낸 로비 Welcome 은 가족 기기도 자동 수락). 설정 → 「내 기기」가 체인의 내 기기와 승인 담당(registrar) 지정/해제(`sign_roles`)를
 보인다. 판정은 `FamilyMLSCore/Sync/SelfService.swift`(웹 `self-service.js` 와 동일), 와이어는 CONTRACTS.md §2.3.
 
 이름을 잘못 넣었을 때(#1031 B, 웹 #1021·#1023과 같은 설계): 「이 기기 지우기」는 이름(actor)을 남기고 새 기기 ID 만 만든다(`wipeDevice` ②).
@@ -123,8 +123,8 @@ PageUp/PageDown·Esc 를 먼저 써 버려 SwiftUI 단축키만으로는 Home �
 | Enter | 대화 읽기 | 작성창으로 |
 | Esc · End | 대화 읽기 | **선택 모드**(웹 캐럿 모드): 말풍선 하나에 점선 테두리 |
 | ↑ / ↓ | 선택 모드 | 테두리를 위·아래 말풍선으로(복사할 글이 있는 말풍선만) |
-| Enter | 선택 모드 | 「선택해서 복사」 창 — 글에 커서가 들어가 Shift+방향키로 블록을 잡고 ⌘C 로 복사(「복사했어요」), Esc 로 닫기(선택 모드 유지). 키보드로 연 창의 글 칸은 「편집 가능하지만 바뀌지 않는」 UITextView(`KeyboardSelectableTextView`) — iOS 는 편집 불가 칸에서 하드웨어 키보드 커서·블록 선택을 하지 않는다(오너 실기기 0.1.0 (77)) |
-| ⌘C | 선택 모드 | 말풍선 글 전체 복사(「복사했어요」) |
+| Enter | 선택 모드 | 「선택해서 복사」 창 — 글에 커서가 들어가 Shift+방향키로 블록을 잡고 ⌘C 로 복사(「복사했습니다」), Esc 로 닫기(선택 모드 유지). 키보드로 연 창의 글 칸은 「편집 가능하지만 바뀌지 않는」 UITextView(`KeyboardSelectableTextView`) — iOS 는 편집 불가 칸에서 하드웨어 키보드 커서·블록 선택을 하지 않는다(오너 실기기 0.1.0 (77)) |
+| ⌘C | 선택 모드 | 말풍선 글 전체 복사(「복사했습니다」) |
 | Esc · End | 선택 모드 | 대화 읽기로 (PageUp/PageDown/Home 은 쓰지 않음 — 웹 캐럿 모드와 같음) |
 | ⌘V | 대화 읽기 · 선택 모드 | 작성창으로 가서 커서 자리에 붙여넣기(작성창 안의 ⌘V 는 입력칸 기본) |
 
@@ -134,7 +134,7 @@ PageUp/PageDown·Esc 를 먼저 써 버려 SwiftUI 단축키만으로는 Home �
 진단: 키 처리마다 진단 기록에 `key …` 한 줄(길·키·수정키·상태·판정·차단 여부·입력칸 활성·길이 — 글 내용 없음). 실기기에서 안 되면
 알림함(🔔) 「기록 복사」로 보내면 된다. 웹 캐럿 모드는 대화 내용 안에서
 글자 단위로 고르지만, iOS 말풍선은 SwiftUI 글이라 커서를 둘 수 없어 「말풍선 고르기 → 선택 창에서 글자 고르기」 두 단계로 옮겼다.
-창(초대·복사·사진·파일·알림함·참여 요청·자리 만들기)이 떠 있으면 대화방 키를 쓰지 않는다.
+창(초대·복사·사진·파일·알림함·참여 요청·새 대화방)이 떠 있으면 대화방 키를 쓰지 않는다.
 
 ## 시작 — 저장된 방·대화로 먼저 그리기 + 첫 화면 계측(#836, #766 B·I 의 iOS 판)
 

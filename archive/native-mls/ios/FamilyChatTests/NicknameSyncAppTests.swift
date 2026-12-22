@@ -1,7 +1,7 @@
 // #1077 nickname v1 — AppModel 배선: 첫 바퀴 GET 채택 + App Group 캐시 · 캐시로 오프라인 시작 · 60초 간격 · 다른 기기의 변경/지움 채택 ·
 // 404 세션 끄기 · 저장(응답 actor 즉시 반영)·되돌리기 · 보내기 전 규칙·겹침 검사 · 실패 보고 · GET·PUT 한 줄(늦은 GET 이 방금 저장한 이름을
 // 덮지 않음) · 이름 우선순위(`PersonNames`)와 NSE 알림 제목(앱이 쓴 캐시를 읽기만). 판정 자체는 Core `NicknameSyncTests`(Linux).
-// v1.1(봇 닉네임은 봇 주인이): 봇 주인 표 채택·캐시(주인 표만 바뀌어도) · 「내 봇」 · 주인 경로 저장·되돌리기·실패(not-owner·unsupported 는
+// v1.1(봇 닉네임은 봇 주인이): 봇 주인 표 채택·캐시(주인 표만 바뀌어도) · 「내 에이전트」 · 주인 경로 저장·되돌리기·실패(not-owner·unsupported 는
 // 사람 동기화를 끄지 않음) · 주인 있는 봇만 릴레이 이름(말풍선·방 이름·NSE 알림 제목).
 // Linux 스모크 복사 목록에 있다 — 화면 전용 소스(Strings+Agent·Strings+Nickname)는 쓰지 않는다. 보이지 않는 문자는 `\u{…}` 로만.
 import XCTest
@@ -337,7 +337,7 @@ final class NicknameSyncAppTests: XCTestCase {
     private let wave = "\u{1F30A}"
 
     /// GET 의 `owners` 를 채택해 화면(`personNames`)·캐시(NSE·다음 시작)에 쓴다. 주인 표에 있는 봇만 릴레이 이름 — 주인 없는 봇의 값은 무시.
-    /// 닉네임 표가 그대로여도 주인 표만 바뀌면 다시 채택하고, `owners` 없는 응답(v1 릴레이)은 빈 표(봇은 모두 고정 이름 · 「내 봇」 없음).
+    /// 닉네임 표가 그대로여도 주인 표만 바뀌면 다시 채택하고, `owners` 없는 응답(v1 릴레이)은 빈 표(봇은 모두 고정 이름 · 「내 에이전트」 없음).
     func testOwnersAreAdoptedAndCachedAndOnlyOwnedBotsUseRelayNames() async throws {
         let relay = InMemoryRelay(); relay.nicknameRoute = true
         relay.nicknameOwners = ["dungae": "owner", "card": "owner", "sanghyang": "jungin"]
@@ -396,11 +396,11 @@ final class NicknameSyncAppTests: XCTestCase {
         XCTAssertEqual(model.personNames.participant(device: "dungae-bot"), "파도\(wave)")
         await ready(model)
         XCTAssertTrue(model.nicknamesUnsupported)
-        XCTAssertEqual(model.myBots, [], "no 「내 봇」 while the relay has no nickname route")
+        XCTAssertEqual(model.myBots, [], "no 「내 에이전트」 while the relay has no nickname route")
         XCTAssertEqual(SharedStorage.readNicknameOwners(cache), ["dungae": "owner"], "404 does not wipe the cache")
     }
 
-    /// 「내 봇」 → 저장: 사람과 같은 규칙·겹침 검사(그 봇 자신의 고정 이름은 겹침 아님) 뒤 주인 경로 PUT, 응답으로 그 봇의 칸을 바로 바꾸고
+    /// 「내 에이전트」 → 저장: 사람과 같은 규칙·겹침 검사(그 봇 자신의 고정 이름은 겹침 아님) 뒤 주인 경로 PUT, 응답으로 그 봇의 칸을 바로 바꾸고
     /// 캐시에 쓴다(GET 을 더 하지 않는다). 되돌리기는 "" → 그 봇의 고정 이름.
     func testOwnerRenamesAndResetsABot() async throws {
         let relay = InMemoryRelay(); relay.nicknameRoute = true

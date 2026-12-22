@@ -76,7 +76,7 @@ internal fun ErrorCard(text: String) {
     HandeCard(stroke = colors.warn, lineWidth = 1.5.dp) { Text(text, color = colors.ink, fontSize = 14.sp, lineHeight = 20.sp) }
 }
 
-/** 작은 표지(이 기기 · 등록 기기 · 폐기). */
+/** 작은 표지(이 기기 · 승인 담당 · 폐기됨). */
 @Composable
 internal fun Pill(text: String, color: Color, fill: Color) {
     Text(text, Modifier.clip(CircleShape).background(fill).padding(horizontal = 8.dp, vertical = 3.dp), color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)

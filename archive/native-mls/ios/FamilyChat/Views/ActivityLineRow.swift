@@ -1,5 +1,5 @@
 // 활동 줄(리디자인 4차 1a · #954 ⑥): 타임라인 맨 아래, 보낸이마다 한 줄 — 점 · 이름 · 상태 · 내용(고정폭, 말줄임). 말풍선 상자 없이
-// 점선 위 선만. status-v1(#560) 임시 말풍선과 방 머리글 「타닥타닥…」을 이 줄로 모았다(웹 ui.js activityRow · typingRow · activityRows).
+// 점선 위 선만. status-v1(#560) 임시 말풍선과 방 머리글의 입력 중 표시를 이 줄로 모았다(웹 ui.js activityRow · typingRow · activityRows).
 // 사람 「쩡이 입력 중」, 에이전트 「생각하는 중 → 작업 중 · Bash: … → 대기 중 · PR …」. 저장하지 않는다(`AppModel.agentStatuses` ·
 // `AppModel.typing`) — 안 읽음 · 새 메시지 · 복사 · 알림에 들어가지 않는다. 답이 오면 사라진다.
 import SwiftUI

@@ -3,9 +3,9 @@ import Foundation
 import FamilyMLSCore
 extension Strings {
     // 에이전트·사람 닉네임 표(agentNames·peopleNames)는 Strings+Names.swift — NSE 와 공유.
-    /// AI 에이전트 = 불지기(모닥불 용어, 오너 승인). 설정 설명문에는 「불지기(AI 에이전트)」 병기.
-    static let agentBadge = "불지기"
-    static let agentBadgePlain = "불지기(AI 에이전트)"
+    /// 말풍선 위에는 이름만 보이고(종류는 점 모양과 색이 말한다), 이 말은 화면 낭독기와 명단 표지에 쓴다(웹 strings.chat.agentSpoken).
+    static let agentBadge = "에이전트"
+    static let agentBadgePlain = "AI 에이전트"
     /// #834 답 아래 스킬 칩 줄(접근성 이름).
     static let skillsLabel = "사용한 스킬"
     /// #913 에이전트 「직접 답변」 줄(선택지 없는 필수 질문) 앞 라벨 — 웹 strings.chat.directAnswerLabel · Android Strings.directAnswerLabel 과 같은 말.
@@ -19,7 +19,7 @@ extension Strings {
     /// 카드 머리: 「보고서 · 오후 3:58」 — 시각을 숨기는 행이면 「보고서」만.
     static func reportHead(_ time: Date?) -> String { time.map { "\(reportLabel) · \(messageTime($0))" } ?? reportLabel }
     static func approvalTitle(_ name: String) -> String { "\(name)\(subjectParticle(name)) 허락을 구합니다" }
-    // subjectParticle 은 Strings.swift(타닥타닥 라벨과 공용).
+    // subjectParticle 은 Strings.swift.
     /// 허락 카드 본문 줄 머리(디자인 1차: 대상·내용·영향 3줄 고정). 봇이 방 명령에 3줄을 보낸다(#619) — 그 밖의 요청은 「내용」 한 줄.
     static let approvalTargetLabel = "대상"
     static let approvalSummaryLabel = "내용"
@@ -33,12 +33,12 @@ extension Strings {
     /// 버튼이 대신 보내는 글 — 봇이 알아듣는 형식(native-mls-bot `parse_approval_reply`).
     static func approvalReply(_ number: Int, allow: Bool) -> String { allow ? "승인 \(number)" : "거절 \(number)" }
     static let lastSentLabel = "내 마지막 말"
-    static func lastSentReplies(_ count: Int) -> String { count == 0 ? "아직 답 없음" : "답 \(count)개" }
+    static func lastSentReplies(_ count: Int) -> String { count == 0 ? "아직 답 없음" : "답장 \(count)" }
     /// 펼침·접기(오너 2026-11-01 「누르면 과거에 쓴 말 10개 이상」, 웹 last-sent 바와 같은 말).
     static let lastSentExpand = "내 마지막 말 펼치기"
     static let lastSentCollapse = "내 마지막 말 접기"
-    static let lastSentJumpHint = "누르면 그 메시지로 이동"
-    static let lastSentEarlierRegion = "이전에 내가 한 말 — 누르면 그 메시지로 이동"
+    static let lastSentJumpHint = "누르면 그 글로 이동"
+    static let lastSentEarlierRegion = "이전에 내가 한 말, 누르면 그 글로 이동"
     /// 우측 상단 버튼(오너 2026-11-19 — 바는 누를 때만 내려온다).
     static let lastSentShow = "내 마지막 말 보기"
     static let lastSentHide = "내 마지막 말 닫기"
@@ -93,7 +93,7 @@ extension Strings {
     static let choiceA11yHint = "눌러서 체크하거나 해제하세요. 여러 개 고른 뒤 보내기를 누르세요"
     /// #671 PR B(규격 §5.1): 「하나만」 카드 행 = 라디오 — 상태는 값으로, 바꿔 고르기를 힌트로 말한다(SwiftUI 에 radio 역할이 없다).
     static func choiceRadioA11yValue(_ selected: Bool) -> String { selected ? "선택됨, 하나만 고를 수 있음" : "선택 안 됨, 하나만 고를 수 있음" }
-    static let choiceRadioA11yHint = "하나만 고를 수 있어요. 누르면 이 항목으로 바꿉니다. 고른 뒤 보내기를 누르세요"
+    static let choiceRadioA11yHint = "하나만 고를 수 있습니다. 누르면 이 항목으로 바꿉니다. 고른 뒤 보내기를 누르세요"
     /// §3.1(#629): 하드웨어 키보드가 연결돼 있을 때 열린 카드 아래 작은 안내.
     static let choiceKeyHint = "⌥1~9 체크 · ⌥Enter 보내기"
     /// iPad ⌘ 길게 누르기 단축키 목록에 보이는 이름.
@@ -140,7 +140,7 @@ extension Strings {
     // turnTitle · turnHint · kindLabel · halted · closed 와 같은 말.
     static let roomWorking = "작업 중"
     static let roomWaiting = "대기 중"
-    static let roomTurnTitle = "내 차례 — 답을 기다리는 방"
+    static let roomTurnTitle = "내 차례, 답을 기다리는 방"
     static let roomTurnHint = "답을 기다리는 방"
     static let roomStateHalted = "정지"
     static let roomStateClosed = "닫힘"
@@ -148,7 +148,7 @@ extension Strings {
         switch kind {
         case .agent: return "에이전트 방"
         case .person: return "대화방"
-        case .service: return "알림 봇 방"
+        case .service: return "알림만 오는 방"
         }
     }
 
@@ -170,13 +170,15 @@ extension Strings {
 
 // #405 P2 모닥불 테마 문구.
 extension Strings {
-    static let campfireSubtitle = "오늘 밤, 모닥불에 한데 모여"
     /// 영문 이름(뒤로 가기·내비게이션 제목). 오프닝·목록 머리 워드마크는 같은 글자를 윤곽으로 그린다(HandeWordmarkArt).
     static let wordmark = "hande"
     static let campfireEmpty = "아직 피운 모닥불이 없습니다"
-    static let roomClosedPreview = "불이 꺼진 자리"
+    /// 이 기기에서 멈춘 방(운영자가 닫은 방이 아닌 정지) — 방 행 보조 글자.
+    static let roomClosedPreview = "멈춘 방"
     /// 운영자가 닫은 방(`SyncHaltReason.roomClosed`) — 방 행 보조 글자.
-    static let roomClosedByOperator = "불이 꺼진 자리 · 운영자가 닫음"
+    static let roomClosedByOperator = "닫힌 방 · 운영자가 닫음"
+    /// 정지된 방의 보조 글자 — 목록 줄과 순서 바꾸기 줄이 같이 쓴다.
+    static func roomOutNote(_ reason: String?) -> String { reason == SyncHaltReason.roomClosed ? roomClosedByOperator : roomClosedPreview }
     static let roomNoMessages = "아직 아무도 말하지 않았어요"
     /// 오늘의 불 세기(방 행 아이콘 불꽃 1~3단, 숫자 없음) — VoiceOver 만 말로.
     static func fireLevelLabel(_ level: Int) -> String {
@@ -186,15 +188,15 @@ extension Strings {
         default: return "오늘의 불 세기 활발"
         }
     }
-    /// 대화방 제목 아래 자리 요약: ●●● 가족 3 · ● 불지기 공명
+    /// 대화방 제목 아래 사람 요약: ●●● 가족 3 · ● 에이전트 공명
     static func seatPeople(_ count: Int) -> String { "가족 \(count)" }
     static func seatAgents(_ names: [String]) -> String { "\(agentBadge) \(names.joined(separator: ", "))" }
     /// 설정 「화면」 — 테마(밤 고정이 기본, 낮불은 e-ink·밝은 곳용 고대비).
     static let themeSection = "화면"
     static let themeLabel = "테마"
     static let themeNight = "밤 (기본)"
-    static let themeDay = "낮불 — e-ink·밝은 곳"
-    static let themeHint = "낮불은 e-ink 태블릿과 밝은 곳에서 읽기 쉬운 고대비 화면입니다. 사람은 ●, 불지기(AI 에이전트)는 ◆ 로 구별합니다."
+    static let themeDay = "낮불 (e-ink·밝은 곳)"
+    static let themeHint = "낮불은 e-ink 태블릿과 밝은 곳에서 읽기 쉬운 고대비 화면입니다. 사람은 ●, 에이전트는 ◆ 로 구별합니다."
     /// 기기 종류(기기 ID 둘째 마디) → 표시. 없으면 표시하지 않는다.
     static let deviceKinds: [String: String] = [
         "iphone": "아이폰", "ipad": "아이패드", "pc": "PC", "web": "웹", "android": "안드로이드", "mac": "맥",
@@ -225,9 +227,9 @@ enum DeviceKindName {
 extension Strings {
     static let unreadLabel = "안 읽은 글"
     static let shortcutReadTimeline = "대화 읽기"
-    static let shortcutPreviousRoom = "이전 자리"
-    static let shortcutNextRoom = "다음 자리"
-    static let shortcutRoomList = "자리 목록"
+    static let shortcutPreviousRoom = "이전 대화방"
+    static let shortcutNextRoom = "다음 대화방"
+    static let shortcutRoomList = "대화방 목록"
 }
 
 // #405 메시지 시간 표시.
@@ -302,7 +304,7 @@ extension Strings {
 extension Strings {
     static let openingKorean = "한데"
     static let openingTagline = "모닥불가에 한데 모여 이야기를 나눠요"
-    static let openingAccessibility = "한데 — 모닥불가에 한데 모여 이야기를 나눠요. 준비 중"
+    static let openingAccessibility = "한데. 모닥불가에 한데 모여 이야기를 나눠요. 불을 피우는 중"
 }
 
 // 디자인 2차-A(2026-10-31) 2c~2f 화면 문구 — 화면 전용(AppModel 이 쓰는 문구는 Strings.swift).
@@ -310,18 +312,18 @@ extension Strings {
     // 2c 대화 목록 빈 상태 · 순서 편집
     static let emptyRoomsHint = "운영자가 초대하면 여기에 자리가 생겨요."
     /// 초대가 있을 때 빈 상태 아래 안내 카드 — 건수 숫자 대신 「있어요」.
-    static let invitesInBellPlain = "받은 초대가 있어요 — 오른쪽 위 알림에서 수락하세요"
-    static let orderModeTitle = "자리 순서"
-    /// 순서 모드 첫 행의 보조 글자(고정 핀이 켜진 자리).
+    static let invitesInBellPlain = "받은 초대가 있어요. 오른쪽 위 알림에서 수락하세요."
+    static let orderModeTitle = "순서 바꾸기"
+    /// 순서 모드 첫 행의 보조 글자(고정 핀이 켜진 방).
     static let orderPinnedNote = "맨 위 고정"
 
     // 2d 대화방 상태
-    static let relayUnreachableBanner = "릴레이에 닿지 않아요 — 연결되면 보낼게요"
+    static let relayUnreachableBanner = "연결이 끊겼습니다. 연결되면 이어서 보냅니다."
     /// #654 방 목록 머리 아래: 릴레이에 닿지 않는 동안(`AppModel.reconnecting`) — 등록 화면 대신 목록을 보이며 연결을 기다린다.
-    static let roomsReconnectingBanner = "연결 중입니다… 연결되면 새 이야기를 불러올게요"
-    /// 운영자가 닫은 자리(`SyncHaltReason.roomClosed`) — 입력창 자리의 안내 상자.
-    static let roomClosedTitle = "운영자가 이 자리를 닫았어요"
-    static let roomClosedBody = "지난 이야기는 읽을 수 있지만 더 쓸 수는 없어요. 다시 열려면 운영자에게 말해 주세요."
+    static let roomsReconnectingBanner = "연결 중입니다. 연결되면 새 글을 불러옵니다."
+    /// 운영자가 닫은 방(`SyncHaltReason.roomClosed`) — 입력창 자리의 안내 상자.
+    static let roomClosedTitle = "운영자가 이 대화방을 닫았습니다"
+    static let roomClosedBody = "지난 글은 읽을 수 있습니다. 다시 열려면 운영자에게 말해 주세요."
 
     // 2e 설정
     static let settingsThisDevice = "이 기기"
@@ -334,7 +336,7 @@ extension Strings {
     static let themeChipDay = "낮불"
     static let themeChipSun = "볕"
     static let themeChipAuto = "시스템"
-    static let themeSunHint = "밝은 곳의 일반 화면이에요. 부드러운 종이 색에 불 색은 밤과 같아요."
+    static let themeSunHint = "밝은 곳의 일반 화면입니다. 부드러운 종이 색에 불 색은 밤과 같습니다."
     static let themeAutoHint = "iPhone이 라이트 모드면 볕, 아니면 밤으로 바뀝니다."
     /// 테마 타일 이름(테마 리디자인 5차).
     static func themeModeName(_ mode: HandeThemeMode) -> String {
@@ -354,7 +356,7 @@ extension Strings {
         case .auto: return themeAutoHint
         }
     }
-    static let themeNightHint = "밤이 기본이에요. 시스템 다크/라이트를 따르지 않습니다."
+    static let themeNightHint = "밤이 기본입니다. 시스템 다크/라이트를 따르지 않습니다."
     static let themeDayHint = "e-ink·강한 햇빛용. 종이 바탕에 먹 글자, 고대비에 움직임이 꺼집니다."
     /// 설정 「화면」 — 하드웨어 키보드로 대화를 읽을 때 ↑/↓ 한 번의 이동(`HardwareKeys.ArrowScrollStep`).
     static let arrowStepLabel = "↑/↓ 키 이동"
@@ -368,10 +370,10 @@ extension Strings {
     }
     static func arrowStepHint(_ step: HardwareKeys.ArrowScrollStep) -> String {
         switch step {
-        case .small: return "키보드 ↑/↓ 한 번에 화면의 1/6씩 움직여요."
-        case .medium: return "키보드 ↑/↓ 한 번에 화면의 1/3씩 움직여요. 기본값이에요."
-        case .large: return "키보드 ↑/↓ 한 번에 화면의 2/3씩 움직여요."
-        case .bubble: return "키보드 ↑/↓ 한 번에 말풍선 하나씩 움직여요(예전 방식)."
+        case .small: return "키보드 ↑/↓ 한 번에 화면의 1/6씩 움직입니다."
+        case .medium: return "키보드 ↑/↓ 한 번에 화면의 1/3씩 움직입니다. 기본값입니다."
+        case .large: return "키보드 ↑/↓ 한 번에 화면의 2/3씩 움직입니다."
+        case .bubble: return "키보드 ↑/↓ 한 번에 말풍선 하나씩 움직입니다(예전 방식)."
         }
     }
     static let pushLabel = "새 메시지 알림"
@@ -385,31 +387,31 @@ extension Strings {
         case .always: return "항상"
         }
     }
-    static let lockPreviewWarningBodyShort = "「잠금 해제 시」로 바꾸면 잠금화면엔 「새 메시지」만 보여요."
+    static let lockPreviewWarningBodyShort = "「잠금 해제 시」로 바꾸면 잠금화면에는 「새 메시지」만 보입니다."
     static let copyAction = "복사"
     static let operatorInfo = "운영자용 정보"
-    static let relayLabel = "릴레이"
-    static let lobbyHintPlain = "로비 키는 이 기기의 공개 키 묶음이에요. 앱을 열 때마다 채웁니다."
-    static let logoutHintPlain = "세션만 지워요. 다시 로그인하면 같은 기기로 이어집니다."
-    static let wipeDangerBody = "이 기기의 키와 대화가 모두 지워집니다. 되돌릴 수 없어요."
+    static let relayLabel = "서버"
+    static let lobbyHintPlain = "로비 키는 이 기기의 공개 키 묶음입니다. 앱을 열 때마다 채웁니다."
+    static let logoutHintPlain = "세션만 지웁니다. 다시 로그인하면 같은 기기로 이어집니다."
+    static let wipeDangerBody = "이 기기의 키와 대화가 모두 지워집니다. 되돌릴 수 없습니다."
     /// 정보 칸의 링크 이름(목적지는 `PolicyLinks.deleteAccount` 그대로).
     static let deleteDataGuide = "데이터 삭제 안내"
     static let versionShort = "버전"
 
     // 2e 알림함
     static let notifyCopyLogsShort = "기록 복사"
-    static let notifyEmptyBody = "받은 초대와 수락 상태가 여기 모입니다."
-    static let inviteKicker = "새 자리 초대"
-    /// 카드 머리: 「새 자리 초대 · 방금」 — 시각을 모르면 「새 자리 초대」만.
+    static let notifyEmptyBody = "받은 초대와 새 기기 승인이 여기 모입니다."
+    static let inviteKicker = "새 대화방 초대"
+    /// 카드 머리: 「새 대화방 초대 · 방금」 — 시각을 모르면 「새 대화방 초대」만.
     static func inviteKickerLine(_ when: String?) -> String {
         guard let when, !when.isEmpty else { return inviteKicker }
         return "\(inviteKicker) · \(when)"
     }
-    static func inviteCardBody(_ room: String) -> String { "운영자가 「\(room)」 자리에 이 기기를 초대했어요." }
-    static func inviteFailedTitle(_ room: String) -> String { "「\(room)」 자리에 들어가지 못했어요." }
+    static func inviteCardBody(_ room: String) -> String { "「\(room)」에 초대받았습니다. 운영자가 이 기기를 초대했습니다." }
+    static func inviteFailedTitle(_ room: String) -> String { "「\(room)」에 들어가지 못했습니다" }
     /// 실패 횟수를 사람 말로(한·두·세 번, 넷부터는 숫자). 기술 사유는 진단 기록으로.
     static func inviteAutoFailedPlain(_ tries: Int) -> String {
-        "자동 수락이 \(countWord(tries)) 안 됐어요 — 키는 그대로라 다시 시도할 수 있어요."
+        "자동 수락이 \(countWord(tries)) 안 됐습니다. 다시 해도 괜찮습니다."
     }
     static func countWord(_ n: Int) -> String {
         switch n {
@@ -421,6 +423,6 @@ extension Strings {
     }
 
     // 2f 정지된 기기
-    static let haltedDeviceTitle = "이 기기의 대화가\n멈췄어요"
-    static let haltedDeviceHint = "운영자에게 알려 주세요. 아래 기록을 붙여 보내면 원인을 찾을 수 있어요."
+    static let haltedDeviceTitle = "이 기기의 대화가\n멈췄습니다"
+    static let haltedDeviceHint = "운영자에게 알려 주세요. 아래 기록을 붙여 보내면 원인을 찾을 수 있습니다."
 }

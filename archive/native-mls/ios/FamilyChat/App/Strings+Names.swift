@@ -66,7 +66,7 @@ struct PersonNames: Equatable {
     static let fixedNames: [String] =
         Strings.agentNames.sorted { $0.key < $1.key }.map(\.value) + Strings.serviceNames.sorted { $0.key < $1.key }.map(\.value)
 
-    /// 봇의 기본 이름(고정 표, 웹 `botDefaultName`): 에이전트 → 알림 봇 → actor. 「내 봇」 시트 제목·되돌린 뒤 문구가 쓴다.
+    /// 봇의 기본 이름(고정 표, 웹 `botDefaultName`): 에이전트 → 알림 봇 → actor. 「내 에이전트」 시트 제목·되돌린 뒤 문구가 쓴다.
     static func botDefaultName(_ actor: String) -> String {
         Strings.agentNames[actor] ?? Strings.serviceNames[actor] ?? actor
     }
@@ -112,7 +112,7 @@ struct PersonNames: Equatable {
                          people: Strings.peopleNames)
     }
 
-    /// #1077 v1.1 설정 「내 봇」: `owner` 가 주인인 봇 actor(actor 순, 웹 `ownedBots`).
+    /// #1077 v1.1 설정 「내 에이전트」: `owner` 가 주인인 봇 actor(actor 순, 웹 `ownedBots`).
     func ownedBots(of owner: String?) -> [String] {
         Nickname.ownedBots(owners, owner: owner)
     }

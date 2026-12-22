@@ -1,6 +1,6 @@
 // §9-5 설정: 지문·기기 ID·알림 상태(§12-D)·로그아웃(MLS 상태는 유지, 푸시 등록은 해제)·서버(#584: 현재 서버·「서버 바꾸기」).
 // 디자인 2차 2e(2026-10-31): Form 대신 모닥불 배경 위 카드 — 순서 = 자주 → 드물게 → 위험.
-//   내 이름(#1077 닉네임) → 내 봇(#1077 v1.1, 내가 주인인 봇이 있을 때만) → 서버 → 화면(밤/낮불) → 알림(「항상」일 때만 경고 상자) → 이 기기(기기 ID + 운영자용 정보 접힘) → 기기 관리 → 계정
+//   이름(#1077 가족에게 보이는 이름) → 내 에이전트(#1077 v1.1, 내가 주인인 에이전트가 있을 때만) → 서버 → 화면(밤/낮불) → 알림(「항상」일 때만 경고 상자) → 이 기기(기기 ID + 운영자용 정보 접힘) → 기기 관리 → 계정
 //   → 위험 구역 → 정보.
 import SwiftUI
 import UIKit
@@ -19,9 +19,9 @@ struct SettingsView: View {
     @State private var lockWarningLater = false
     /// 「복사」 뒤 토스트.
     @State private var toast: String?
-    /// #1077 「닉네임 바꾸기」 시트.
+    /// #1077 「이름 바꾸기」 시트.
     @State private var editNickname = false
-    /// #1077 v1.1 「내 봇」 → 그 봇의 이름 바꾸기 시트(같은 `NicknameView`, 봇 문구).
+    /// #1077 v1.1 「내 에이전트」 → 그 봇의 이름 바꾸기 시트(같은 `NicknameView`, 봇 문구).
     @State private var editBot: BotSheet?
     /// 디자인 1차: 테마 모드(RootView 가 같은 키를 읽어 팔레트·컬러 스킴을 바꾼다).
     @AppStorage(HandeThemeMode.storageKey) private var themeRaw = HandeThemeMode.night.rawValue
@@ -60,7 +60,7 @@ struct SettingsView: View {
         .sheet(item: $editBot) { sheet in
             NicknameView(bot: sheet.id) { toast = $0 }.environmentObject(model)
         }
-        .confirmationDialog(Strings.wipeTitle, isPresented: $confirmWipe, titleVisibility: .visible) {
+        .confirmationDialog(Strings.wipeConfirmTitle, isPresented: $confirmWipe, titleVisibility: .visible) {
             Button(Strings.wipeConfirmButton, role: .destructive) { Task { await wipe() } }
             Button(Strings.close, role: .cancel) {}
         } message: {
@@ -74,7 +74,7 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: 내 이름 — #1077 닉네임(가족 모두의 한데에 보이는 이름) + 「바꾸기」(웹 ui.js `nicknameSection`). 릴레이가 닉네임을 모르면(404)
+    // MARK: 이름 — #1077 닉네임(가족 모두에게 보이는 이름) + 「바꾸기」(웹 ui.js `nicknameSection`). 릴레이가 닉네임을 모르면(404)
     // 버튼 대신 안내 한 줄. 이름을 아직 고르지 않았으면(actor 없음) 칸이 없다.
     @ViewBuilder private var nameSection: some View {
         if let name = model.myName {
@@ -106,7 +106,7 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: 내 봇 — #1077 v1.1(웹 ui.js `botsSection`): 내가 주인인 봇(릴레이 owners)마다 지금 이름 + 「바꾸기」. 없으면(주인인 봇이 없거나
+    // MARK: 내 에이전트 — #1077 v1.1(웹 ui.js `botsSection`): 내가 주인인 봇(릴레이 owners)마다 지금 이름 + 「바꾸기」. 없으면(주인인 봇이 없거나
     // owners 없는 v1 릴레이·닉네임 404) 칸이 없다.
     @ViewBuilder private var botsSection: some View {
         let bots = model.myBots
@@ -356,7 +356,7 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: 기기 관리 — #574 「내 기기」: 체인의 내 기기 목록·등록 기기 지정/해제·승인 대기 새 기기(DevicesView).
+    // MARK: 기기 관리 — #574 「내 기기」: 체인의 내 기기 목록·승인 담당 지정/해제·승인 대기 새 기기(DevicesView).
     private var devicesSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             SectionHeader(Strings.settingsDeviceManage)
@@ -557,7 +557,7 @@ struct HaltedBanner: View {
     }
 }
 
-/// #1077 v1.1 「내 봇」 시트 대상(`sheet(item:)` 용) — id = 봇 actor.
+/// #1077 v1.1 「내 에이전트」 시트 대상(`sheet(item:)` 용) — id = 봇 actor.
 private struct BotSheet: Identifiable {
     let id: String
 }

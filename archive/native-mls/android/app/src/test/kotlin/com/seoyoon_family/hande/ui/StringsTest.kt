@@ -28,9 +28,9 @@ class StringsTest {
     }
 
     @Test fun candidateTimesShowOnlyWhatIsKnown() {
-        assertEquals("요청 21:10 · 21:40에 만료", Strings.candidateTimes("21:10", "21:40"))
-        assertEquals("21:40에 만료", Strings.candidateTimes(null, "21:40"), "요청 시각을 모르면 만료만")
-        assertEquals("요청 21:10", Strings.candidateTimes("21:10", null))
+        assertEquals("21:10에 요청했고 21:40에 끝납니다.", Strings.candidateTimes("21:10", "21:40"))
+        assertEquals("21:40에 끝납니다.", Strings.candidateTimes(null, "21:40"), "요청 시각을 모르면 끝나는 시각만")
+        assertEquals("21:10에 요청했습니다.", Strings.candidateTimes("21:10", null))
         assertNull(Strings.candidateTimes(null, null))
     }
 
@@ -41,7 +41,7 @@ class StringsTest {
         assertEquals("한 사람이 쓸 수 있는 기기 수(최대 6대)가 다 차서 승인하지 못했습니다. 쓰지 않는 기기를 폐기해 달라고 운영자에게 요청하세요.",
             Strings.candidateLimit("active_per_actor", 6))
         assertEquals("기기 기록 수가 한도(최대 96건)에 닿아 승인하지 못했습니다. 운영자에게 알려 주세요.", Strings.candidateLimit("device_records", 96))
-        assertEquals("릴레이의 기기 한도(policy_bytes, 최대 65536)에 닿아 승인하지 못했습니다. 운영자에게 알려 주세요.",
+        assertEquals("서버의 기기 한도(policy_bytes, 최대 65536)에 닿아 승인하지 못했습니다. 운영자에게 알려 주세요.",
             Strings.candidateLimit("policy_bytes", 65536))
     }
 
@@ -50,7 +50,7 @@ class StringsTest {
         assertEquals("3번, 1a2b 3c4d, 맞춤 표시 됨", Strings.fingerprintRowLabel(3, "1a2b 3c4d", ticked = true))
         assertEquals("1번, 1a2b 3c4d", Strings.fingerprintRowLabel(1, "1a2b 3c4d", ticked = null), "표시가 없는 등록 화면")
         assertEquals("8줄을 모두 맞춰 보세요", Strings.approveDisabled(8))
-        assertEquals("같으면 눌러 표시하세요 · 3 / 8", Strings.approveProgress(3, 8))
+        assertEquals("3 / 8", Strings.approveProgress(3, 8))
         assertEquals("다른 기기의 승인을 기다리는 중 · 21:40까지", Strings.enrollWaitingSiblingUntil("21:40"))
         assertEquals("4단계 중 2단계", Strings.onboardingStep(2, Strings.onboardingSteps))
     }
@@ -66,39 +66,40 @@ class StringsTest {
         assertEquals("직접 답변", Strings.directAnswerLabel)
     }
 
-    /** #1077 닉네임 — 웹 strings.js `nickname` · `settings2.myName…` 과 같은 말, 저장 실패 갈래는 웹 app.js `failure` 와 같다. */
+    /** #1077 이름 바꾸기 — 웹 strings.js `nickname` · `settings2.myName…` 과 같은 말, 저장 실패 갈래는 웹 app.js `failure` 와 같다. */
     @Test fun nicknameLines() {
-        assertEquals("내 이름", Strings.settingsMyName)
-        assertEquals("닉네임 바꾸기", Strings.nicknameTitle)
-        assertEquals("닉네임을 「엄마」 이름으로 바꿨어요.", Strings.nicknameSaved("엄마"))
-        assertEquals("기본 이름 「진원」 이름으로 되돌렸어요.", Strings.nicknameResetDone("진원"))
-        assertEquals("「진원」은(는) 다른 참여자의 이름이에요 — 헷갈리지 않게 다른 이름을 골라 주세요.", Strings.nicknameTaken("진원"))
-        assertEquals("닉네임을 입력하세요.", Strings.nicknameProblem(Nicknames.Problem.EMPTY))
-        assertEquals("닉네임은 20자까지 쓸 수 있어요.", Strings.nicknameProblem(Nicknames.Problem.LONG))
-        assertEquals("보이는 글자가 하나는 있어야 해요.", Strings.nicknameProblem(Nicknames.Problem.INVISIBLE))
+        assertEquals("이름", Strings.settingsMyName)
+        assertEquals("가족에게 보이는 이름", Strings.nicknameLabel)
+        assertEquals("이름 바꾸기", Strings.nicknameTitle)
+        assertEquals("이름을 바꿨습니다: 엄마", Strings.nicknameSaved("엄마"))
+        assertEquals("기본 이름으로 되돌렸습니다: 진원", Strings.nicknameResetDone("진원"))
+        assertEquals("「진원」은(는) 다른 참여자의 이름입니다. 헷갈리지 않게 다른 이름을 골라 주세요.", Strings.nicknameTaken("진원"))
+        assertEquals("이름을 입력하세요.", Strings.nicknameProblem(Nicknames.Problem.EMPTY))
+        assertEquals("이름은 20자까지 쓸 수 있습니다.", Strings.nicknameProblem(Nicknames.Problem.LONG))
+        assertEquals("보이는 글자가 하나는 있어야 합니다.", Strings.nicknameProblem(Nicknames.Problem.INVISIBLE))
         assertNull(Strings.nicknameFailure(NicknameSync.SaveResult.Saved("mom", "엄마")))
-        assertEquals("이 서버는 아직 닉네임 바꾸기를 지원하지 않아요. 운영자에게 릴레이 업데이트를 요청하세요.",
+        assertEquals("이 서버는 아직 이름 바꾸기를 지원하지 않습니다. 운영자에게 서버 업데이트를 요청하세요.",
             Strings.nicknameFailure(NicknameSync.SaveResult.Unsupported))
-        assertEquals("서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.", Strings.nicknameFailure(NicknameSync.SaveResult.Network))
-        assertEquals("서버가 닉네임 형식을 받지 않았어요: forbidden character U+202E.",
+        assertEquals("서버에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.", Strings.nicknameFailure(NicknameSync.SaveResult.Network))
+        assertEquals("서버가 이 이름을 받지 않았습니다: forbidden character U+202E.",
             Strings.nicknameFailure(NicknameSync.SaveResult.Invalid("forbidden character U+202E")))
-        assertEquals("서버가 닉네임 형식을 받지 않았어요.", Strings.nicknameFailure(NicknameSync.SaveResult.Invalid("")))
-        assertEquals("서버가 닉네임을 저장하지 않았어요: 403 device_subject_mismatch.",
+        assertEquals("서버가 이 이름을 받지 않았습니다.", Strings.nicknameFailure(NicknameSync.SaveResult.Invalid("")))
+        assertEquals("서버가 이름을 저장하지 않았습니다: 403 device_subject_mismatch.",
             Strings.nicknameFailure(NicknameSync.SaveResult.Rejected("403 device_subject_mismatch")))
     }
 
-    /** #1077 v1.1 「내 봇」 — 웹 strings.js `settings2.myBots…` · `nickname.botTitle`·`botHint`·`botPlaceholder`·`botSaved`·`notOwner` 와 같은 말. */
+    /** #1077 v1.1 「내 에이전트」 — 웹 strings.js `settings2.myBots…` · `nickname.botTitle`·`botHint`·`botPlaceholder`·`botSaved`·`notOwner` 와 같은 말. */
     @Test fun botNicknameLines() {
-        assertEquals("내 봇", Strings.settingsMyBots)
-        assertEquals("내가 주인인 봇이에요. 바꾼 이름은 가족 모두의 한데에 보여요.", Strings.myBotsHint)
+        assertEquals("내 에이전트", Strings.settingsMyBots)
+        assertEquals("내가 주인인 에이전트입니다. 가족 모두에게 이 이름으로 보입니다.", Strings.myBotsHint)
         assertEquals("「알림봇」 이름 바꾸기", Strings.botNicknameTitle("알림봇"))
         assertEquals(
-            "가족 모두의 한데에 이 봇이 이 이름으로 보여요. 1~20자, 한글·영문·이모지를 쓸 수 있어요. 봇의 영문 이름(actor)은 바뀌지 않습니다.",
+            "1~20자. 한글, 영문, 이모지를 쓸 수 있습니다. 가족 모두에게 이 이름으로 보이고, 에이전트의 영문 이름은 바뀌지 않습니다.",
             Strings.botNicknameHint,
         )
-        assertEquals("봇 이름을 「바다봇」 이름으로 바꿨어요.", Strings.botNicknameSaved("바다봇"))
-        assertEquals("이 봇의 주인만 이름을 바꿀 수 있어요.", Strings.nicknameNotOwner)
-        assertEquals("이 봇의 주인만 이름을 바꿀 수 있어요.",
+        assertEquals("에이전트 이름을 바꿨습니다: 바다봇", Strings.botNicknameSaved("바다봇"))
+        assertEquals("이 에이전트의 주인만 이름을 바꿀 수 있습니다.", Strings.nicknameNotOwner)
+        assertEquals("이 에이전트의 주인만 이름을 바꿀 수 있습니다.",
             Strings.nicknameFailure(NicknameSync.SaveResult.NotOwner("actor mom is not the owner of dungae")))
         assertNull(Strings.nicknameFailure(NicknameSync.SaveResult.Saved("dungae", "바다봇")))
     }
@@ -108,9 +109,9 @@ class StringsTest {
         assertEquals("zz-room 위로", Strings.orderUp("zz-room"), "모르는 방은 ID 그대로")
         assertEquals("zz-room 아래로", Strings.orderDown("zz-room"))
         assertEquals("맨 위로 고정", Strings.orderPinTop)
-        assertEquals("자리 순서 편집", Strings.orderEditLabel)
-        assertEquals("▲▼로 순서를 바꾸세요. 이 기기에만 저장돼요.", Strings.orderHint(synced = false))
-        assertEquals("▲▼로 순서를 바꾸세요. 내 다른 기기에도 같은 순서로 맞춰져요.", Strings.orderHint(synced = true))
+        assertEquals("순서 바꾸기", Strings.orderEditLabel)
+        assertEquals("위아래 단추로 옮기세요. 이 기기에만 저장됩니다.", Strings.orderHint(synced = false))
+        assertEquals("위아래 단추로 옮기세요. 내 다른 기기에도 같은 순서로 보입니다.", Strings.orderHint(synced = true))
     }
 
     @Test fun agentChoiceLabels() {
@@ -128,7 +129,7 @@ class StringsTest {
     @Test fun arrowStepLabels() {
         assertEquals("↑/↓ 키 이동", Strings.arrowStepLabel)
         assertEquals(listOf("작게", "보통", "크게", "말풍선"), HardwareKeys.ArrowScrollStep.entries.map { Strings.arrowStepChip(it) })
-        assertEquals("키보드 ↑/↓ 한 번에 화면의 1/3씩 움직여요. 기본값이에요.", Strings.arrowStepHint(HardwareKeys.ArrowScrollStep.MEDIUM))
+        assertEquals("키보드 ↑/↓ 한 번에 화면의 1/3씩 움직입니다. 기본값입니다.", Strings.arrowStepHint(HardwareKeys.ArrowScrollStep.MEDIUM))
         assertEquals("선택해서 복사", Strings.messageSelectCopy)
     }
 
@@ -197,13 +198,39 @@ class StringsTest {
     @Test fun roomBoardLabels() {
         assertEquals("작업 중", Strings.roomWorking)
         assertEquals("대기 중", Strings.roomWaiting)
-        assertEquals("내 차례 — 답을 기다리는 방", Strings.turnTitle)
+        assertEquals("내 차례, 답을 기다리는 방", Strings.turnTitle)
         assertEquals("답을 기다리는 방", Strings.turnHint)
         assertEquals(
-            listOf("에이전트 방", "대화방", "알림 봇 방"),
+            listOf("에이전트 방", "대화방", "알림만 오는 방"),
             listOf(RoomBoard.RoomKind.AGENT, RoomBoard.RoomKind.PERSON, RoomBoard.RoomKind.SERVICE).map { Strings.roomKindLabel(it) },
         )
         assertEquals(listOf("초대 대기", "정지", "닫힘"), listOf(Strings.roomStatePending, Strings.roomStateHalted, Strings.roomStateClosed))
+    }
+
+    /**
+     * 쉬운 말(새 디자인 「A 둘레」, 오너 2026-12-22): 웹 `wording.test.mjs` · iOS `testPlainTerminology` 와 같은 말.
+     * 모닥불 말은 빈 목록과 온보딩에만 남는다.
+     */
+    @Test fun plainTerminology() {
+        assertEquals("대화방", Strings.roomsTitle)
+        assertEquals("에이전트", Strings.agentBadge)
+        assertEquals("메시지 입력", Strings.composerPlaceholder)
+        assertEquals("보내지 못함", Strings.outgoingFailed)
+        assertEquals("기기 이름", Strings.deviceIdLabel)
+        assertEquals("승인 담당", Strings.registrarPill)
+        assertEquals("운영자가 이 대화방을 닫았습니다", Strings.roomClosedTitle)
+        assertEquals("보내기", Strings.sendButton)
+        assertEquals("아직 피운 모닥불이 없습니다", Strings.campfireEmpty, "빈 목록에는 모닥불 말을 남긴다")
+        assertEquals("불을 피우는 중…", Strings.starting, "온보딩에는 모닥불 말을 남긴다")
+    }
+
+    /** 정지된 방의 글자: 운영자가 닫은 방과 이 기기에서 멈춘 방을 다른 말로 쓴다(목록 줄 · 순서 바꾸기 줄 · 방 머리). iOS `roomOutNote` 와 같은 말. */
+    @Test fun roomOutTellsClosedFromHalted() {
+        assertEquals("닫힌 방 · 운영자가 닫음", Strings.roomOutNote("room_closed"))
+        assertEquals("멈춘 방", Strings.roomOutNote("removed_from_room"), "사유 코드는 목록에 쓰지 않는다(방 안의 안내 상자가 보인다)")
+        assertEquals("멈춘 방", Strings.roomOutNote(null))
+        assertEquals("닫힌 방", Strings.roomOutState("room_closed"))
+        assertEquals("멈춘 방", Strings.roomOutState("removed_from_room"))
     }
 
     /** 4차 1a(#954 ⑥): 활동 줄 — 웹 strings.chat.activity 와 같은 말(입력 중 · 생각하는 중 · 작업 중 · 대기 중). */
@@ -231,7 +258,7 @@ class StringsTest {
         assertEquals("이름 다시 입력", Strings.rechooseButton)
         assertEquals(
             "지금 이름(mother)을 지우고 이름 입력 화면으로 돌아갑니다.\n• 이 기기는 아직 등록되지 않아 잃는 대화가 없습니다.\n" +
-                "• 기기 ID 와 지문이 새로 만들어집니다. 운영자에게 등록 정보를 이미 보냈다면 새 등록 정보를 다시 전달하세요.\n계속할까요?",
+                "• 기기 이름과 지문이 새로 만들어집니다. 운영자에게 등록 정보를 이미 보냈다면 새 등록 정보를 다시 보내세요.\n계속할까요?",
             Strings.rechooseDialogBody("mother"),
         )
         assertFalse(Strings.rechooseUnavailable.contains("\n"))

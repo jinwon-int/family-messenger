@@ -4,13 +4,15 @@ import FamilyMLSCore
 
 enum Strings {
     static let appName = "한데"
-    static let starting = "준비 중…"
+    static let starting = "불을 피우는 중…"
     static let fatalTitle = "앱을 시작할 수 없습니다"
     static let decryptFormatMismatch = "암호화 모듈 버전이 맞지 않습니다(decrypt format). 앱을 업데이트해 주세요."
     static let identityRoom = "_identity"
-    static let relayNotConfigured = "릴레이 주소가 설정되지 않았습니다. 설정에서 서버를 다시 선택해 주세요."
+    static let relayNotConfigured = "서버 주소가 설정되지 않았습니다. 설정에서 서버를 다시 선택해 주세요."
     static let sessionExpired = "로그인 세션이 만료되었습니다. 다시 로그인해 주세요."
-    static func storageUnavailable(_ detail: String) -> String { "기기 저장소를 열 수 없습니다: \(detail)" }
+    static func storageUnavailable(_ detail: String) -> String {
+        "이 기기에 저장된 대화를 열지 못했습니다. 앱을 완전히 종료했다가 다시 열어도 같으면 아래 내용을 운영자에게 보내 주세요.\n\n원인: \(detail)"
+    }
 
     // 서버 선택(#584 PR 2) — AppModel 이 쓰는 탐색 실패 문구는 여기(NSE·Linux 스모크 공유 파일), 화면 문구는 Strings+Server.swift
     static func serverDiscoveryFailure(_ failure: ServerDiscoveryFailure) -> String {
@@ -22,7 +24,7 @@ enum Strings {
         case .notFound(let host):
             return "\(host) 에서 한데 서버를 찾지 못했습니다. 주소를 확인하거나 운영자에게 서버 주소를 물어보세요."
         case .healthFailed(let baseURL, let detail):
-            return "서버 정보는 찾았지만 릴레이 \(baseURL.absoluteString) 가 응답하지 않습니다(\(detail)). 잠시 뒤 다시 시도해 주세요."
+            return "서버 정보는 찾았지만 \(baseURL.absoluteString) 서버가 응답하지 않습니다(\(detail)). 잠시 뒤 다시 시도해 주세요."
         case .tooOld(let minimum, let current):
             return "이 서버는 앱 \(minimum) 이상이 필요합니다(지금 \(current)). 앱을 업데이트해 주세요."
         case .network:
@@ -33,9 +35,9 @@ enum Strings {
     // 사용자 이름(actor) — 첫 실행 1회
     static let actorTitle = "이 기기 사용자"
     static let actorField = "이름(영문 소문자)"
-    static let actorHint = "한데는 가족 운영자가 구성원을 등록하는 비공개 메신저라 이름도 운영자가 정해 줍니다. 운영자가 정해 준 영문 이름을 입력하세요(예: mom, dad, jiyu). 소문자로 시작하는 영문 소문자·숫자 2~16자. 이 기기의 ID가 이 이름으로 만들어지며, 한 번 정하면 바꿀 수 없습니다(바꾸려면 앱을 지우고 새 기기로 다시 등록)."
+    static let actorHint = "한데는 가족 운영자가 구성원을 등록하는 비공개 메신저라 이름도 운영자가 정해 줍니다. 운영자가 정해 준 영문 이름을 입력하세요(예: mom, dad, jiyu). 소문자로 시작하는 영문 소문자·숫자 2~16자입니다. 기기 이름은 이 영문 이름으로 시작하며, 한 번 정하면 바꿀 수 없습니다(바꾸려면 앱을 지우고 새 기기로 다시 등록)."
     static let actorButton = "확인"
-    static let actorInvalid = "이름 형식이 맞지 않습니다 — 소문자로 시작하는 영문 소문자·숫자 2~16자(하이픈·공백 불가)."
+    static let actorInvalid = "이름이 맞지 않습니다. 영문 소문자로 시작해 소문자와 숫자로 2~16자까지 적습니다(하이픈·공백 불가)."
 
     // 로그인(§12-C A, LoginView · AppLogin.swift)
     static let loginTitle = "가족 로그인"
@@ -49,7 +51,7 @@ enum Strings {
 
     // 등록
     static let enrollTitle = "이 기기 등록"
-    static let enrollBody = "아래 지문과 등록 정보를 가족 운영자에게 전달하면 운영자가 기기를 체인에 올립니다. 다른 기기가 이미 있으면 그 기기에서 '신뢰 기기' 화면으로 지문을 비교해 승인합니다."
+    static let enrollBody = "아래 지문과 등록 정보를 가족 운영자에게 보내면 운영자가 이 기기를 등록합니다. 이미 쓰는 기기가 있으면 그 기기의 「새 기기 승인」에서 지문을 맞춰 보고 승인합니다."
     static let fingerprintLabel = "이 기기의 지문"
     static let shareRegistration = "등록 정보 공유"
     static let enrolledButton = "등록 확인"
@@ -62,7 +64,7 @@ enum Strings {
     static func siblingInvited(_ device: String, _ room: String) -> String { "\(device) 기기를 「\(roomLabel(room))」에 초대했습니다." }
     /// 🔔 알림: 진행 없이 하루(`SelfService.siblingInviteTTL`) 동안 새 기기의 로비 키가 없어 초대를 포기했다.
     static func siblingGaveUp(_ device: String, _ rooms: [String]) -> String {
-        "\(device) 기기를 \(rooms.map(roomLabel).joined(separator: ", ")) 대화방에 초대하지 못했습니다(하루 동안 그 기기의 로비 키가 없음). 그 기기에서 앱을 열어 두고 이 기기에서 방의 「초대」로 다시 초대하세요."
+        "\(device) 기기를 \(rooms.map(roomLabel).joined(separator: ", ")) 대화방에 초대하지 못했습니다(하루 동안 그 기기의 초대용 키가 없음). 그 기기에서 앱을 연 뒤 「초대」로 직접 초대하세요."
     }
     /// #616 🔔: 빠진 방 재탐색으로 내 다른 기기를 다시 넣었다.
     static func siblingRescanned(devices: Int, rooms: Int) -> String { "내 다른 기기 \(devices)대를 대화방 \(rooms)개에 다시 넣었습니다." }
@@ -75,35 +77,35 @@ enum Strings {
     }
 
     // 방
-    // 모닥불 용어(디자인 1차 용어 적용표, 오너 「전부 적용」): 채팅방=자리 · 방 만들기=불 피우기 · 입력 중=타닥타닥 · 새 메시지=불씨가 튀었어요.
-    // 은유는 제목·버튼에, 일반어는 첫 노출 보조 설명(1회)과 시스템 영역(알림 설정·권한·오류)에. 동작어(보내기·사진·설정)는 그대로.
-    static let roomsTitle = "자리"
-    static let noRooms = "자리(대화방)는 운영자가 초대하면 여기 나타납니다. 오른쪽 위 + 로 참여를 요청하거나 새 자리를 만드세요."
-    static let composerPlaceholder = "이야기 나누기…"
+    // 용어(2026-12-05 · 12-22 오너): 대화방 · 새 대화방 · 입력 중 · 새 메시지. 모닥불 말은 오프닝, 빈 목록, 온보딩(「불을 피우는 중…」)에만 남긴다.
+    // 안내와 오류는 「합니다」, 단추는 누르면 일어나는 일. 웹 strings.js · Android Strings.kt 와 같은 말을 쓴다.
+    static let roomsTitle = "대화방"
+    static let noRooms = "아직 대화방이 없습니다. 오른쪽 위 + 로 참여를 요청하고, 운영자가 초대하면 여기 나타납니다."
+    static let composerPlaceholder = "메시지 입력"
     static let sendButton = "보내기"
-    static let undecryptable = "🔒 복호화하지 못한 메시지"
+    static let undecryptable = "이 글은 이 기기에서 읽을 수 없습니다"
     static func sendRejected(_ reason: String) -> String { "보내지 못했습니다(\(reason)). 동기화 뒤 다시 시도해 주세요." }
     /// #813·#942: 이 방이 릴레이와 어긋났다(`AppModel.relayDiverged`) — 방 위 경고 안내. 웹 strings.js `room.relayDiverged` 와 같은 글자.
     /// (#1006: 송신 실패 사유에도 쓰여 `AppModel` 과 같은 파일 묶음에 둔다 — Linux 스모크는 `Strings+Agent.swift` 를 복사하지 않는다.)
-    static let relayDiverged = "이 방은 릴레이와 어긋났습니다. 운영자에게 알려 주세요"
+    static let relayDiverged = "이 방은 서버와 어긋났습니다. 운영자에게 알려 주세요."
     /// #1006: 409 `cas_mismatch` 가 재동기화 · 재암호화 뒤에도 났다(`SyncError.casRetryExhausted`). 어긋난 방이면 방 위 안내와 같은
     /// 글(`relayDiverged` — 「동기화 뒤 다시 시도」로는 풀리지 않는다), 아니면 웹 `sendFailed("409 cas_mismatch")` 와 같은 글.
     static func sendCasExhausted(diverged: Bool) -> String { diverged ? relayDiverged : sendRejected("409 cas_mismatch") }
     /// 방 화면 제목 아래: 릴레이에 닿지 않는 동안(`AppModel.reconnecting`).
     static let connecting = "연결 중입니다…"
     /// #562 방 화면 제목 옆: 다른 사람이 글을 쓰는 중(1:1 방 — 이름 없이). AppModel 과 같은 Linux 스모크 복사 파일에 둔다.
-    static let typing = "타닥타닥…"
-    /// 여럿이 있는 방: 「정인이 타닥타닥…」 · 「쩡이🍎가 타닥타닥…」. 이름이 없으면 `typing` 만. 조사는 웹 한데 `subjectParticle` 과 같은 규칙 —
-    /// 꼬리의 이모지·기호를 건너뛰고 마지막 한글 음절의 받침으로, 한글이 없으면(영문 ID) 「이」.
+    static let typing = "입력 중"
+    /// 여럿이 있는 방: 「정인 입력 중」 · 「쩡이🍎, 진원 입력 중」. 이름이 없으면 `typing` 만(웹 strings.chat.typing 과 같은 말).
     static func typingLabel(_ names: [String]) -> String {
-        guard let last = names.last else { return typing }
-        return names.joined(separator: ", ") + typingParticle(last) + " " + typing
+        names.isEmpty ? typing : names.joined(separator: ", ") + " " + typing
     }
+    /// 이름 뒤 주격 조사 — 웹 한데 `subjectParticle` 과 같은 규칙: 꼬리의 이모지·기호를 건너뛰고 마지막 한글 음절의 받침으로,
+    /// 한글이 없으면(영문 ID) 「이」. 질문 카드(`turnChooseWho` 등)가 쓴다.
     static func typingParticle(_ name: String) -> String {
         guard let syllable = name.unicodeScalars.last(where: { (0xAC00...0xD7A3).contains($0.value) }) else { return "이" }
         return (syllable.value - 0xAC00) % 28 == 0 ? "가" : "이"
     }
-    /// 받침 있으면 "이", 없으면 "가"(공명이 · 루나가). 한글 음절이 아니면 "이(가)". (허락 카드 제목·타닥타닥 공용 — NSE·Linux 스모크 공유 파일.)
+    /// 받침 있으면 "이", 없으면 "가"(공명이 · 루나가). 한글 음절이 아니면 "이(가)". (허락 카드 제목 — NSE·Linux 스모크 공유 파일.)
     static func subjectParticle(_ name: String) -> String {
         guard let last = name.unicodeScalars.last, (0xAC00...0xD7A3).contains(last.value) else { return "이(가)" }
         return (last.value - 0xAC00) % 28 == 0 ? "가" : "이"
@@ -111,14 +113,14 @@ enum Strings {
     /// 보내는 글(오너 요청 build 31: 누르는 즉시 목록에 올리고, 상태는 말풍선 아래에).
     static let outgoingSending = "보내는 중…"
     static let outgoingQueued = "연결되면 보냅니다"
-    static let outgoingFailed = "전송 안 됨"
+    static let outgoingFailed = "보내지 못함"
     static let outgoingRetry = "다시 보내기"
-    /// 아직 나가지 않은 내 글(연결되면 보냅니다·전송 안 됨)을 버린다(오너 요청 2026-12-07).
+    /// 아직 나가지 않은 내 글(연결되면 보냅니다·보내지 못함)을 버린다(오너 요청 2026-12-07).
     static let outgoingDiscard = "삭제"
     static let outgoingAttachment = "사진·파일 보내는 중"
     /// #497: 위로 읽는 동안 아래에 새 글이 왔다(누르면 최하단).
     static let newMessagesBelow = "새 메시지"
-    static let sendQueued = "릴레이에 닿지 않아 보관했습니다. 연결되면 같은 내용 그대로 다시 보냅니다."
+    static let sendQueued = "서버에 닿지 않아 보관했습니다. 연결되면 같은 내용 그대로 다시 보냅니다."
     static let notReady = "아직 준비되지 않았습니다. 잠시 뒤 다시 보내 주세요."
     static let notJoined = "아직 이 대화방에 참여하지 않았습니다. 초대를 기다려 주세요."
     /// 단축어 「에이전트에게 보내기」(SendToAgentIntent) 결과 — AppModel.sendFromShortcut 이 쓰므로 여기(Linux 스모크 복사 파일)에 둔다.
@@ -140,34 +142,37 @@ enum Strings {
         return limit <= AttachmentFormat.maxBytes ? head + " 사진은 자동으로 줄이지만 파일은 줄일 수 없습니다." : head
     }
 
-    // 참여 요청(JoinRequestView, §12-E) — 기본 대화방 ID 는 빌드 설정 FC_DEFAULT_ROOM(AppModel.defaultRoom)
-    static let joinTitle = "대화방 참여 요청"
-    static let joinField = "대화방 ID"
+    // 참여 요청(JoinRequestView, §12-E) — 기본 대화방 영문 이름은 빌드 설정 FC_DEFAULT_ROOM(AppModel.defaultRoom)
+    static let joinTitle = "참여 요청"
+    static let joinField = "대화방 영문 이름"
     static let joinButton = "참여 요청"
-    static let joinHint = "운영자가 알려준 대화방 ID를 그대로 입력하세요(가족 대화방은 보통 family). 이 기기의 키 패키지(공개 정보)를 그 대화방에 게시합니다. 운영자가 다른 기기의 '초대'로 받아들이면 대화가 시작됩니다. 메시지나 비밀키는 보내지 않습니다."
+    static let joinHint = "운영자가 알려 준 영문을 그대로 적으세요. 가족 대화방은 보통 family입니다. 이 기기를 알아볼 공개 정보만 갑니다. 메시지나 비밀키는 보내지 않습니다. 운영자가 다른 기기에서 초대하면 대화가 시작됩니다."
     static let joinRequested = "참여를 요청했습니다. 운영자의 초대를 기다려 주세요."
     static func joinFailed(_ reason: String) -> String { "참여 요청에 실패했습니다: \(reason)" }
     static let close = "닫기"
-    static let roomActions = "자리"
+    static let roomActions = "대화방"
 
-    // #549 대화 목록 고정 순서(웹 한데 strings.js `orderEdit`/`orderDone`/`orderHint` 와 같은 뜻 — 이 기기에만 저장)
+    // #549 대화 목록 고정 순서(웹 한데 strings.js `orderEdit`/`orderDone`/`orderHint` 와 같은 뜻)
     static let orderEdit = "순서"
-    static let orderEditLabel = "자리 순서 편집"
+    static let orderEditLabel = "순서 바꾸기"
     static let orderDone = "완료"
-    static let orderDoneLabel = "자리 순서 편집 완료"
-    /// 디자인 2차 2c: 순서 모드 머리 아래 한 줄(목록은 최근 대화순으로 움직이지 않는다 — 이 기기에만 저장).
-    static let orderHint = "끌어서 순서를 바꾸세요. 이 기기에만 저장돼요."
+    static let orderDoneLabel = "순서 바꾸기 완료"
+    /// 순서 모드 머리 아래 한 줄(목록은 최근 대화순으로 움직이지 않는다). synced: 순서를 사람 단위로 서버에 맞추고 있는가(#715) —
+    /// 서버가 모르면(404, `RoomOrderSync.unsupported`) 이 기기에만 남는다.
+    static func orderHint(synced: Bool) -> String {
+        "끌거나 위아래 단추로 옮기세요. " + (synced ? "내 다른 기기에도 같은 순서로 보입니다." : "이 기기에만 저장됩니다.")
+    }
     static func orderUp(_ room: String) -> String { "\(roomLabel(room)) 위로" }
     static func orderDown(_ room: String) -> String { "\(roomLabel(room)) 아래로" }
     static let orderPinTop = "맨 위로 고정"
 
     // 방 만들기(CreateRoomView, §12-E)
-    static let createTitle = "불 피우기"
-    static let createSheetTitle = "새 자리 — 불 피우기"
-    static let createHint = "이 기기에서 새 자리(대화방)를 만듭니다(영문 소문자·숫자·하이픈, 최대 48자). 릴레이에는 첫 초대 때 생깁니다 — 만든 뒤 자리에 들어가 '초대'로 다른 기기를 들이세요."
-    static let createButton = "불 피우기"
-    static let createDone = "불을 피웠습니다. 자리에 들어가 '초대'로 다른 기기를 들이세요."
-    static let roomIdInvalid = "대화방 ID 형식이 맞지 않습니다 — 영문 소문자·숫자로 시작, 소문자·숫자·하이픈 최대 48자."
+    static let createTitle = "새 대화방"
+    static let createSheetTitle = "새 대화방"
+    static let createHint = "영문 소문자, 숫자, 하이픈으로 48자까지 적습니다. 만든 뒤 방에 들어가 다른 기기를 초대하세요. 다른 기기에는 초대한 뒤부터 보입니다."
+    static let createButton = "만들기"
+    static let createDone = "대화방을 만들었습니다. 방에 들어가 다른 기기를 초대하세요."
+    static let roomIdInvalid = "대화방 영문 이름이 맞지 않습니다. 영문 소문자나 숫자로 시작해, 소문자·숫자·하이픈으로 48자까지 적습니다."
 
     // 방별 알림 설정(server/mute.go, 웹 strings.chat.muteButton 과 같은 문구): 방 화면 🔔/🔕 · 목록 카드 🔕.
     static let muteButton = "이 방 알림 끄기"
@@ -176,39 +181,39 @@ enum Strings {
     static let muteFailed = "알림 설정을 바꾸지 못했습니다. 잠시 뒤 다시 시도해 주세요."
 
     // 초대(InviteView, §12-E)
-    /// 오너 2026-11-19: 「기기 초대」 → 「사람 초대」. 입력은 기기 ID 지만, 한 사람의 기기 하나가 들어오면 그 기기가 같은 사람의
+    /// 오너 2026-11-19: 「기기 초대」 → 「사람 초대」. 입력은 기기 이름이지만, 한 사람의 기기 하나가 들어오면 그 기기가 같은 사람의
     /// 다른 기기를 이 방에 불러온다(#616 「빠진 방 다시 찾기」, 기본 켜짐) — 사용자에게는 사람을 초대하는 일이다.
     static let inviteTitle = "사람 초대"
-    static let inviteField = "초대할 사람의 기기 ID"
-    /// 초대 창 맨 위 「이 자리에 있는 사람」(오너 2026-11-19).
-    static func membersSection(_ count: Int) -> String { "이 자리에 있는 사람 \(count)명" }
+    static let inviteField = "초대할 사람의 기기 이름"
+    /// 초대 창 맨 위 「이 대화방에 있는 사람」(오너 2026-11-19).
+    static func membersSection(_ count: Int) -> String { "이 대화방에 있는 사람 \(count)명" }
     static let membersInviteSection = "새로 초대하기"
     static let memberMe = "나"
-    static let memberAgent = "불지기"
+    static let memberAgent = "에이전트"
     static func memberDeviceCount(_ count: Int) -> String { "기기 \(count)대" }
-    static let membersUnavailable = "명단을 아직 읽지 못했어요. 대화가 동기화되면 보입니다."
-    static let inviteHint = "상대 기기의 '설정 → 기기 ID'(예: mom-iphone-1a2b3c)를 입력하세요. 상대가 먼저 이 대화방에 '참여 요청'을 해 두었거나, 상대 앱이 로비 키를 올려 두었어야 합니다(앱을 한 번 열면 됩니다). 초대하면 이 방의 암호화 키가 바뀌고(새 epoch) 상대가 대화에 들어옵니다."
+    static let membersUnavailable = "명단을 아직 읽지 못했습니다. 대화가 동기화되면 보입니다."
+    static let inviteHint = "상대 기기의 설정에 있는 기기 이름(예: mom-iphone-1a2b3c)을 적으세요. 상대가 그 기기에서 한데를 최근에 열었어야 초대할 수 있습니다."
     static let inviteButton = "초대"
     static func inviteDone(_ device: String) -> String { "\(device) 기기를 초대했습니다. 상대 앱에서 목록을 새로고침하면 대화가 열립니다." }
     static let inviteSelf = "자기 자신은 초대할 수 없습니다."
-    static let deviceIdInvalid = "기기 ID 형식이 맞지 않습니다(영문·숫자·하이픈·밑줄, 최대 64자)."
+    static let deviceIdInvalid = "기기 이름이 맞지 않습니다. 영문·숫자·하이픈·밑줄로 64자까지 적습니다."
 
     // 정지
     // 디자인 2차 2f: ⛔ 이모지 없이 사람 말로. 정지 화면의 큰 제목은 줄바꿈 판(Strings+Agent `haltedDeviceTitle`).
-    static let haltedTitle = "이 기기의 대화가 멈췄어요"
+    static let haltedTitle = "이 기기의 대화가 멈췄습니다"
 
     // 설정
     static let settingsTitle = "설정"
-    static let deviceIdLabel = "기기 ID"
+    static let deviceIdLabel = "기기 이름"
     static let notifications = "알림"
-    static let notificationsHint = "새 메시지 알림은 이 기기가 등록된 뒤 켜집니다. 알림에는 릴레이가 내용을 싣지 않고, 기기가 받아서 직접 복호화합니다. 잠금 상태에서는 「새 메시지」만 보이고 본문은 잠금을 푼 뒤에 보입니다(미리보기 「잠금 해제 시」 기준)."
+    static let notificationsHint = "새 메시지 알림은 이 기기가 등록된 뒤 켜집니다. 알림에는 서버가 내용을 싣지 않고, 기기가 받아서 직접 복호화합니다. 잠금 상태에서는 「새 메시지」만 보이고 본문은 잠금을 푼 뒤에 보입니다(미리보기 「잠금 해제 시」 기준)."
     static let pushOff = "꺼짐"
     static let pushWaiting = "알림 토큰 대기 중"
     static let pushRegistered = "켜짐"
     static let pushNoTopic = "이 빌드에는 푸시 설정(FC_PUSH_TOPIC)이 없습니다"
     static let pushDenied = "알림 권한이 꺼져 있습니다(설정 앱에서 켤 수 있습니다)"
-    static let pushNetwork = "릴레이에 닿지 않음"
-    static func pushFailed(_ reason: String) -> String { "등록 실패: \(reason) — 잠시 뒤 다시 시도합니다" }
+    static let pushNetwork = "서버에 닿지 않음"
+    static func pushFailed(_ reason: String) -> String { "등록 실패: \(reason). 잠시 뒤 다시 시도합니다." }
     static let logout = "로그아웃"
     static let logoutHint = "세션만 지웁니다. 이 기기의 암호화 상태는 유지되어 다시 로그인하면 같은 기기로 이어집니다."
 
@@ -229,32 +234,32 @@ enum Strings {
     static func notifyButton(_ count: Int) -> String { count > 0 ? "알림 \(count)건" : "알림" }
     // 디자인 2차 2e: 빈 상태 제목(본문은 Strings+Agent `notifyEmptyBody`) · 기술어(Welcome) 없는 안내 한 줄.
     static let notifyEmpty = "새 알림이 없어요"
-    static let notifyHint = "수락이 안 되면 「기록 복사」로 운영자에게 보내 주세요. 비밀값은 들어가지 않아요."
+    static let notifyHint = "수락이 안 되면 「기록 복사」로 운영자에게 보내 주세요. 비밀값은 들어가지 않습니다."
     static let inviteAccepting = "수락하는 중…"
     static func inviteAutoFailed(_ tries: Int, _ reason: String?) -> String {
-        let detail = reason.flatMap { $0.isEmpty ? nil : " — \($0)" } ?? ""
+        let detail = reason.flatMap { $0.isEmpty ? nil : ": \($0)" } ?? ""
         return "자동 수락 실패 \(tries)회\(detail)"
     }
     static let retryInvite = "다시 시도"
     // 「진단 기록 복사」(#535 iOS 판, 웹 `strings.notify.copyLogs` 와 동일) — 최근 기록·방/초대 상태를 클립보드로. 비밀값 없음.
     static let notifyCopyLogs = "진단 기록 복사"
     static let notifyCopyLogsHint = "기기·방·초대 상태와 최근 기록을 클립보드로 복사합니다(비밀값 없음). 수락이 안 될 때 운영자에게 붙여넣어 보내 주세요."
-    static let notifyCopied = "복사했어요"
+    static let notifyCopied = "복사했습니다"
 
     // 알림 확장(NSE, §12-D) — 대체 문구는 앱 번들 `ko.lproj/Localizable.strings` 의 `NEW_MESSAGE` 와 같아야 한다
     // (NSE 가 죽거나 시간을 넘기면 iOS 가 원래 alert 의 loc-key 를 그 파일로 푼다).
     static let pushFallbackBody = "새 메시지가 도착했습니다"
     /// #520: 미리보기를 숨길 때(잠금 상태 · 설정 「잠금 해제 시」) 잠금화면에 보이는 일반 문구. 제목(보낸 사람)도 함께 숨는다.
-    static let pushHiddenPreviewPlaceholder = "불씨가 튀었어요"
+    static let pushHiddenPreviewPlaceholder = "새 메시지"
     // #1143 A: 알림에서 바로 결정하는 버튼 — 이름에는 질문 내용이 없다(잠금 화면에 선택지 글이 새지 않게). 누르면 Face ID 부터.
     static let notificationActionAllow = "허락"
     static let notificationActionDeny = "거절"
     static func notificationActionPick(_ number: Int) -> String { "\(number)번" }
     static let notificationActionDismiss = "답변 안 함"
     /// 버튼으로 보내지 못했을 때의 로컬 알림(자동으로 다시 보내지 않는다 — 탭하면 그 방이 열린다).
-    static let notificationActionNoticeTitle = "보내지 못했어요"
-    static let notificationActionFailed = "연결이 안 돼 보내지 않았어요. 앱에서 다시 보내 주세요."
-    static let notificationActionClosed = "이미 답했거나 닫힌 질문이라 보내지 않았어요. 앱에서 확인해 주세요."
+    static let notificationActionNoticeTitle = "보내지 못했습니다"
+    static let notificationActionFailed = "연결이 안 돼 보내지 않았습니다. 앱에서 다시 보내 주세요."
+    static let notificationActionClosed = "이미 답했거나 닫힌 질문이라 보내지 않았습니다. 앱에서 확인해 주세요."
 
     // 잠금화면 미리보기(#520) — 설정 화면 값·경고 배너
     static let lockPreviewLabel = "잠금화면 미리보기"
@@ -264,7 +269,7 @@ enum Strings {
         case .off: return "잠금화면 알림 꺼짐"
         case .whenUnlocked: return "잠금 해제 시(본문 숨김)"
         case .never: return "안 함(본문 숨김)"
-        case .always: return "항상 — 잠금화면에 본문이 보입니다"
+        case .always: return "항상(잠금화면에 본문이 보입니다)"
         }
     }
     static let lockPreviewWarningTitle = "잠금화면에 메시지 본문이 보입니다"

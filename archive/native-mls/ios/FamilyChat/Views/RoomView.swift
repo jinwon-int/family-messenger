@@ -108,7 +108,7 @@ struct RoomView: View {
     @AppStorage(HardwareKeys.ArrowScrollStep.storageKey) private var arrowStepRaw = HardwareKeys.ArrowScrollStep.standard.rawValue
     /// 선택 모드(웹 캐럿 모드의 iOS 판): `keyCursor` 말풍선에 점선 테두리. Esc(대화 읽기)로 켜고 Esc 로 끈다.
     @State private var selectingByKey = false
-    /// 「복사했어요」(선택 모드 ⌘C).
+    /// 「복사했습니다」(선택 모드 ⌘C).
     @State private var toast: String?
     /// 「내 마지막 말」 패널이 내려와 있다(우측 상단 버튼으로 여닫음, 오너 2026-11-19). 방을 나가면 닫는다.
     @State private var showLastSent = false
@@ -406,7 +406,7 @@ struct RoomView: View {
         .toolbar {
             // 오너 2026-11-19: 바 가운데에는 방 이름 한 줄만(자리 요약 줄 「●●● 가족 · ● 불지기」는 없앴다 — 대화 칸을 위까지).
             // 제목 칸이 길면 UIKit 이 칸을 옆으로 밀어 방 이름이 화면 가운데에서 벗어난다. 꺼진 자리·연결 중은 작성창 자리 안내·경고 배너가 알린다.
-            // 입력 중(#562 「타닥타닥…」)은 리디자인 4차 1a(#954 ⑥)부터 머리글이 아니라 타임라인 맨 아래 활동 줄(「쩡이 입력 중」)에 있다.
+            // 입력 중(#562)은 리디자인 4차 1a(#954 ⑥)부터 머리글이 아니라 타임라인 맨 아래 활동 줄(「쩡이 입력 중」)에 있다.
             ToolbarItem(placement: .principal) {
                 Text(model.personNames.roomLabel(room)).font(.headline).foregroundStyle(p.ink).lineLimit(1)
             }
@@ -579,7 +579,7 @@ struct RoomView: View {
             }
                 .accessibilityLabel(Strings.attachMenu)
                 .disabled(!isReady || attachBusy)
-            // #405 P2 → 디자인 1차 1c: 둥근 입력칸(면 + 선, 반경 23) + 44pt 불빛 원형 전송 버튼. 「이야기 나누기…」.
+            // #405 P2 → 디자인 1차 1c: 둥근 입력칸(면 + 선, 반경 23) + 44pt 불빛 원형 전송 버튼. 「메시지 입력」.
             // 하드웨어 Return 을 입력칸이 스스로 처리하는 UITextView(Return = 보내기 · Shift+Return = 커서 자리 줄바꿈, 커서 유지).
             // SwiftUI TextField 는 하드웨어 Return 에 커서를 놓았다(오너 실기기 70·73·75) — ComposerTextView.swift 머리말.
             ComposerTextView(text: $draft, isFocused: $composerFocused, textColor: UIColor(p.ink),
@@ -1126,7 +1126,7 @@ struct RoomView: View {
             return ReplyQuote.compose(name: target.name, seq: target.seq, original: target.original, reply: text)
         } ?? text
         replying = nil
-        // 글은 누르는 즉시 목록에 오른다(`AppModel.outgoing`); 실패하면 말풍선 아래 「전송 안 됨 · 다시 보내기」 — 작성창에 되돌리지 않는다.
+        // 글은 누르는 즉시 목록에 오른다(`AppModel.outgoing`); 실패하면 말풍선 아래 「보내지 못함 · 다시 보내기」 — 작성창에 되돌리지 않는다.
         Task { _ = await model.send(room: room, text: body) }
     }
 
@@ -1434,7 +1434,7 @@ struct MessageRow: View {
     var loadLinkPreview: (URL) async -> LinkPreviewStore.Card? = { _ in nil }
     /// 보내는 글이 실패했을 때 「다시 보내기」.
     var retry: () -> Void = {}
-    /// 아직 나가지 않은 글(연결되면 보냅니다·전송 안 됨)의 「삭제」 — 다시 보내지 않고 버린다.
+    /// 아직 나가지 않은 글(연결되면 보냅니다·보내지 못함)의 「삭제」 — 다시 보내지 않고 버린다.
     var discard: () -> Void = {}
     /// 꾹 누르기 메뉴 「선택해서 복사」 — 방 화면이 창을 띄운다.
     var selectText: (String) -> Void = { _ in }
@@ -1442,7 +1442,7 @@ struct MessageRow: View {
     var reply: (() -> Void)? = nil
     /// 인용 상자를 누르면 그 seq 글로(방 화면이 스크롤).
     var openReplyTarget: (Int64) -> Void = { _ in }
-    /// #954: 보고서 카드 접힘(방이 글 seq 별로 들고 있다) · 카드 「복사」 뒤 방의 「복사했어요」.
+    /// #954: 보고서 카드 접힘(방이 글 seq 별로 들고 있다) · 카드 「복사」 뒤 방의 「복사했습니다」.
     var reportCollapsed: Binding<Bool> = .constant(false)
     var copied: () -> Void = {}
     /// 리디자인 4차 1b(#954 ④): answered·dismissed 카드의 답(또는 「답변 안 함」)을 이 기기가 아닌 곳(내 다른 기기)에서 보냈다 — 접힌 줄 「다른 기기에서 보냄」.
@@ -1564,7 +1564,7 @@ struct MessageRow: View {
         }
     }
 
-    /// 보내는 글의 상태(말풍선 아래): 보내는 중 · 연결되면 보냅니다 + 삭제 · 전송 안 됨 + 다시 보내기 + 삭제.
+    /// 보내는 글의 상태(말풍선 아래): 보내는 중 · 연결되면 보냅니다 + 삭제 · 보내지 못함 + 다시 보내기 + 삭제.
     @ViewBuilder private var outgoingStatus: some View {
         switch item.outgoing {
         case .sending?:
@@ -1578,7 +1578,7 @@ struct MessageRow: View {
             }
             .font(.caption2)
         case .failed(let reason)?:
-            // 주의/실패 = 붉은 잉걸 + 글자(디자인 2차 2d: 「전송 안 됨 · 다시 보내기」, 링크 600) — 색만이 아니라 글자로 남긴다.
+            // 주의/실패 = 붉은 잉걸 + 글자(디자인 2차 2d: 「보내지 못함 · 다시 보내기」, 링크 600) — 색만이 아니라 글자로 남긴다.
             // 2차-B B3: 글자 600, 밤은 #F08A70(붉은 잉걸 위 가독).
             HStack(spacing: 4) {
                 Text("\(Strings.outgoingFailed) ·").foregroundStyle(p.warnText)
@@ -1615,7 +1615,7 @@ struct MessageRow: View {
     private var isPendingAttachment: Bool { message.kind.isFile && item.outgoing != nil }
 
     /// 내 말풍선 = 불(낮불은 먹 — 주황은 허락·보내기 버튼만), 남의 말풍선 = 면 + 선. 디자인 1차 1c/1d.
-    /// 전송 안 됨(디자인 2차 2d) = 밤 면 주황 22% + 선 1.5 붉은 잉걸 + 크림 글자 / 낮불 흰 면 + 2px 붉은 잉걸 + 먹 글자(2차-B).
+    /// 보내지 못함(디자인 2차 2d) = 밤 면 주황 22% + 선 1.5 붉은 잉걸 + 크림 글자 / 낮불 흰 면 + 2px 붉은 잉걸 + 먹 글자(2차-B).
     private var bubbleFill: Color {
         if isPendingAttachment { return .clear }
         if mine && failed { return p.isDay ? p.surface : p.ember.opacity(0.22) }
@@ -1636,7 +1636,7 @@ struct MessageRow: View {
         return queuedDay ? 1.5 : p.lineWidth
     }
     private var bubbleDash: [CGFloat] { queuedDay ? p.disabledDash : [] }
-    /// 연결되면 보냅니다·보내는 중 = 밤 75% 흐림(시계 아이콘과 함께). 전송 안 됨은 흐리지 않는다 — 색·선·글자로 말한다. 낮불은 투명도 0.
+    /// 연결되면 보냅니다·보내는 중 = 밤 75% 흐림(시계 아이콘과 함께). 보내지 못함은 흐리지 않는다 — 색·선·글자로 말한다. 낮불은 투명도 0.
     private var bubbleOpacity: Double { item.outgoing == nil || failed || p.isDay ? 1 : 0.75 }
     private var contentInset: CGFloat { isMedia ? Self.mediaInset : (isPendingAttachment ? 0 : 14) }
     private var contentInsetV: CGFloat { isMedia ? Self.mediaInset : (isPendingAttachment ? 0 : 11) }

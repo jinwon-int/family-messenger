@@ -134,7 +134,7 @@ struct SelectableTextSheet: View {
     /// 진단 기록 한 줄(글 내용 없음 — 길이만).
     var onKeyNote: (String) -> Void = { _ in }
     @Environment(\.dismiss) private var dismiss
-    /// 「복사했어요」(⌘C 로 블록 복사).
+    /// 「복사했습니다」(⌘C 로 블록 복사).
     @State private var toast: String?
 
     var body: some View {

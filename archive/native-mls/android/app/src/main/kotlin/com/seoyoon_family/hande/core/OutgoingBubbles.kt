@@ -1,13 +1,13 @@
 // 보내는 글 말풍선(#837, iOS `AppModel.outgoing` 과 같은 결): 보내기를 누르는 즉시 「보내는 중…」 말풍선을 올리고, 허브(`DeviceHub`)가
-// 뒤에서 누른 순서대로 하나씩 보낸다. 릴레이가 받으면 그 글은 이력 행(`MessageDb`)이 되고 여기서 빠진다 · 실패하면 「전송 안 됨」 + 다시 보내기.
+// 뒤에서 누른 순서대로 하나씩 보낸다. 릴레이가 받으면 그 글은 이력 행(`MessageDb`)이 되고 여기서 빠진다 · 실패하면 「보내지 못함」 + 다시 보내기.
 // 코어가 409 cas_mismatch 로 재시도 큐에 넣은 글(`SendResult.Queued`)은 「보내는 중」으로 남는다. 코어는 다음 `poll` 의 `after_page` 에서
 // 큐를 앞에서부터 다시 보내고 항목마다 이벤트 하나를 낸다(`Replayed` · `Conflict`(다시 뒤로) · `AlreadyDelivered` · `Dropped`). 다시 보낼 때
 // client_id 가 새로 정해지므로 이벤트는 client_id 가 아니라 **큐 순서**로 맞춘다 — 글 항목만 따로 같은 순서의 큐로 들고 있고, file-v2 첨부
-// (`file-v2-` client_id)의 이벤트는 건너뛴다. `after_page` 가 도중에 오류로 끝나면 남은 항목은 코어에서 사라지므로 「전송 안 됨」으로 바꾼다.
+// (`file-v2-` client_id)의 이벤트는 건너뛴다. `after_page` 가 도중에 오류로 끝나면 남은 항목은 코어에서 사라지므로 「보내지 못함」으로 바꾼다.
 // 메모리에만 있다(코어의 재시도 큐도 메모리) — 앱을 다시 시작하면 둘 다 없으니 「보내는 중」 유령이 남지 않는다. android.* 없음(JVM 단위 테스트).
 package com.seoyoon_family.hande.core
 
-/** 화면에 보일 아직 확정되지 않은 내 글. `failed` 면 「전송 안 됨」 + 다시 보내기, 아니면 「보내는 중…」(코어 재시도 큐에 있는 글 포함). */
+/** 화면에 보일 아직 확정되지 않은 내 글. `failed` 면 「보내지 못함」 + 다시 보내기, 아니면 「보내는 중…」(코어 재시도 큐에 있는 글 포함). */
 data class OutgoingUi(val id: Long, val text: String, val failed: Boolean = false)
 
 class OutgoingBubbles {
@@ -57,12 +57,12 @@ class OutgoingBubbles {
         }
     }
 
-    /** 보내지 못했다 — 「전송 안 됨」. */
+    /** 보내지 못했다 — 「보내지 못함」. */
     fun failed(id: Long) {
         synchronized(lock) { items.firstOrNull { it.id == id }?.state = State.FAILED }
     }
 
-    /** 보내는 도중 끝났는데(취소·예상 밖 오류) 아직 「보내는 중」이면 「전송 안 됨」으로. 바꿨으면 참. */
+    /** 보내는 도중 끝났는데(취소·예상 밖 오류) 아직 「보내는 중」이면 「보내지 못함」으로. 바꿨으면 참. */
     fun failIfSending(id: Long): Boolean {
         synchronized(lock) {
             val item = items.firstOrNull { it.id == id && it.state == State.SENDING } ?: return false
@@ -123,7 +123,7 @@ class OutgoingBubbles {
     }
 
     /**
-     * `Dropped`(재시도 한도 초과·전송 오류, client_id 없음): 맨 앞 글의 평문 길이와 같으면 그 글을 「전송 안 됨」으로.
+     * `Dropped`(재시도 한도 초과·전송 오류, client_id 없음): 맨 앞 글의 평문 길이와 같으면 그 글을 「보내지 못함」으로.
      * 길이가 다르면 첨부(file-v2 설명자) 항목이다 — 글 큐는 그대로.
      */
     fun dropped(room: String, bytes: Long) {
@@ -141,7 +141,7 @@ class OutgoingBubbles {
 
     /**
      * 방 `poll` 직후. 실패했고 이 poll 에서 재시도 이벤트가 하나라도 있었다면(= `after_page` 가 큐를 돌다 오류로 끝났다) 아직 이벤트를
-     * 받지 못한 글은 코어 큐에서 사라졌다 — 「전송 안 됨」으로 바꾼다. 이벤트가 없었으면 코어가 큐를 건드리지 않았다(다음 poll 이 보낸다).
+     * 받지 못한 글은 코어 큐에서 사라졌다 — 「보내지 못함」으로 바꾼다. 이벤트가 없었으면 코어가 큐를 건드리지 않았다(다음 poll 이 보낸다).
      */
     fun endPoll(room: String, failed: Boolean) {
         synchronized(lock) {

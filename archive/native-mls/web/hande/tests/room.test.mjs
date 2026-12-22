@@ -251,7 +251,7 @@ test('close: a refused close leaves the room open and says why', async () => {
   storage.setItem('hande:room:family:owner-web-aaaaaa:family-mls-synthetic-hande-family', JSON.stringify({joined: true, relaySeq: 5, epoch: 2, roster: ['owner-pc', 'owner-web-aaaaaa']}));
   const {s} = session({worker: bridge, relay, storage});
   await s.open(); await s.activate();
-  await assert.rejects(() => s.close(), /방을 닫지 못했습니다 — 403 not_a_member/);
+  await assert.rejects(() => s.close(), /방을 닫지 못했습니다: 403 not_a_member/);
   assert.equal(s.state.halted, null);
 });
 

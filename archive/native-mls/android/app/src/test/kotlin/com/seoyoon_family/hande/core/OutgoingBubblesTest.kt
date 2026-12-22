@@ -1,4 +1,4 @@
-// `OutgoingBubbles` 고정(#837): 보내는 즉시 「보내는 중」 말풍선 · 누른 순서대로 하나씩 · 받으면 빠짐 · 실패 → 「전송 안 됨」 + 다시 보내기 ·
+// `OutgoingBubbles` 고정(#837): 보내는 즉시 「보내는 중」 말풍선 · 누른 순서대로 하나씩 · 받으면 빠짐 · 실패 → 「보내지 못함」 + 다시 보내기 ·
 // 코어 재시도 큐(409 Queued)에 들어간 글은 「보내는 중」으로 남고 poll 의 재시도 이벤트를 큐 순서로 맞춘다. 허브(`DeviceHub`)가 부르는 순서 그대로.
 // android.* 없이 JVM 에서 돈다(CI `:app:testDebugUnitTest`). 데이터는 합성.
 package com.seoyoon_family.hande.core
@@ -138,7 +138,7 @@ class OutgoingBubblesTest {
         assertEquals(listOf("버려질 글" to false), shown(o))
         o.dropped(room, "버려질 글".toByteArray(Charsets.UTF_8).size.toLong())
         o.endPoll(room, failed = false)
-        assertEquals(listOf("버려질 글" to true), shown(o), "한도 초과로 버려지면 「전송 안 됨」")
+        assertEquals(listOf("버려질 글" to true), shown(o), "한도 초과로 버려지면 「보내지 못함」")
     }
 
     @Test fun aReplayRoundThatEndsInErrorFailsTheTextsItNeverReached() {

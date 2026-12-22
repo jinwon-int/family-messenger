@@ -18,7 +18,7 @@ extension Strings {
 
     // MARK: ① 서버 찾기
     static let serverStepTitle = "가족 서버를\n찾아 주세요"
-    static let serverDeclaration = "한데에는 회원가입이 없습니다 — 가족 운영자가 등록합니다."
+    static let serverDeclaration = "한데에는 회원가입이 없습니다. 가족 운영자가 등록해 줍니다."
     static let serverAddressLabel = "서버 주소"
     static let serverAddressPlaceholder = "example.com"
     static let serverAddressHint = "운영자에게 받은 주소를 입력하세요."
@@ -33,16 +33,16 @@ extension Strings {
     static let actorStepPlaceholder = "영문 이름"
     static let actorStepHint = "한 번 정하면 바꿀 수 없어요."
     /// #1031 B: 웹 `onboarding.actorDetail`(#1023)과 같은 뜻 — iOS 는 이름 다음이 로그인이라 「다음 화면」 대신 「등록 화면」.
-    static let actorStepDetail = "영문 소문자로 시작, 소문자·숫자 2~16자(예: mom, dad, jiyu). 이 기기 ID가 이 이름으로 만들어집니다. 잘못 넣었으면 등록되기 전까지는 등록 화면의 「이름 다시 입력」으로 고칠 수 있습니다. 등록된 뒤에는 바꿀 수 없습니다(「이 기기 지우기」를 해도 이름은 그대로입니다)."
+    static let actorStepDetail = "이 이름은 기기를 구별하는 데 씁니다. 가족에게 보이는 이름은 설정에서 언제든 바꿀 수 있습니다. 영문 소문자로 시작해 소문자와 숫자로 2~16자까지 적습니다(예: mom, dad, jiyu). 잘못 넣었으면 등록되기 전까지는 등록 화면의 「이름 다시 입력」으로 고칠 수 있습니다. 등록된 뒤에는 바꿀 수 없습니다(「이 기기 지우기」를 해도 이름은 그대로입니다)."
     /// 형식 오류 — 모델 값은 `Strings.actorInvalid` 그대로, 화면에는 이 한 줄.
-    static let actorStepInvalid = "영문 소문자·숫자 2~16자로 써 주세요"
+    static let actorStepInvalid = "영문 소문자와 숫자 2~16자로 써 주세요"
 
     // MARK: ③ Google 로그인
     static let loginStepLine = "운영자가 허용해 둔 Google 계정으로 들어갑니다."
     static let loginStepDetail = "로그인 창은 Safari가 열고, 비밀번호는 앱에 전달되지 않습니다. 끝나면 자동으로 돌아옵니다."
 
     // MARK: ④ 이 기기 등록
-    static let enrollStepLine = "이미 쓰는 내 기기나 운영자가 이 지문을 보고 승인합니다."
+    static let enrollStepLine = "이미 쓰는 내 기기나 운영자가 지문 여덟 줄을 맞춰 보고 승인합니다."
     static let enrollWaitingOperator = "운영자 승인을 기다리는 중"
     static let enrollWaitingSibling = "다른 기기의 승인을 기다리는 중"
     static func enrollWaitingSiblingUntil(_ at: Date) -> String { "\(enrollWaitingSibling) · \(clockLabel(at))까지" }
@@ -56,34 +56,34 @@ extension Strings {
         """
         지금 이름(\(actor))을 지우고 이름 입력 화면으로 돌아갑니다.
         • 이 기기는 아직 등록되지 않아 잃는 대화가 없습니다.
-        • 기기 ID 와 지문이 새로 만들어집니다. 운영자에게 등록 정보를 이미 보냈다면 새 등록 정보를 다시 전달하세요.
+        • 기기 이름과 지문이 새로 만들어집니다. 운영자에게 등록 정보를 이미 보냈다면 새 등록 정보를 다시 보내세요.
         계속할까요?
         """
     }
     static let rechooseConfirm = "지우고 이름 다시 입력"
-    static let rechooseUnavailable = "지금은 이름을 다시 입력할 수 없습니다 — 이 기기가 이미 등록됐거나 등록 여부를 확인하지 못했습니다. 잠시 뒤 다시 시도하세요."
+    static let rechooseUnavailable = "지금은 이름을 다시 입력할 수 없습니다. 이 기기가 이미 등록됐거나 등록 여부를 확인하지 못했습니다. 잠시 뒤 다시 시도하세요."
     /// 키 생성 중(용어표: 키 생성 중 = 불을 피우는 중…).
     static let kindlingTitle = "불을 피우는 중…"
     static let kindlingBody = "암호 키를 만들고 있어요"
 
     // MARK: 새 기기 승인(2a) — 후보 카드 · CandidateApprovalView
     static let candidateIncoming = "새 기기가 들어오려고 합니다"
-    /// 「요청 21:10 · 21:40에 만료」 — 시각만, 카운트다운 없음.
-    static func candidateTimes(created: Date, expires: Date) -> String { "요청 \(clockLabel(created)) · \(clockLabel(expires))에 만료" }
-    static let approveCompareTitle = "새 기기 화면과 하나씩 맞춰 보세요"
-    static func approveProgress(_ ticked: Int, of total: Int) -> String { "같으면 눌러 표시하세요 · \(ticked) / \(total)" }
-    static let approveAllMatched = "모두 맞췄어요"
-    static let approveWarning = "지문이 다르면 승인하지 말고 운영자에게 알려 주세요."
+    /// 「21:10에 요청했고 21:40에 끝납니다.」 — 시각만, 카운트다운 없음.
+    static func candidateTimes(created: Date, expires: Date) -> String { "\(clockLabel(created))에 요청했고 \(clockLabel(expires))에 끝납니다." }
+    static let approveCompareTitle = "새 기기 화면과 한 줄씩 맞춰 보고, 같은 줄을 누르세요."
+    static func approveProgress(_ ticked: Int, of total: Int) -> String { "\(ticked) / \(total)" }
+    static let approveAllMatched = "모두 맞췄습니다"
+    static let approveWarning = "한 줄이라도 다르면 승인하지 말고 운영자에게 알려 주세요."
     static let approveButton = "승인"
     static func approveDisabled(_ total: Int) -> String { "\(total)줄을 모두 맞춰 보세요" }
     static func approveDisabledAccessibility(_ total: Int) -> String { "\(total)줄을 모두 맞춘 뒤 승인할 수 있습니다" }
     static let approveMismatchButton = "다릅니다"
     static let approveLaterButton = "나중에"
-    static func approvedTitle(_ device: String) -> String { "\(device)를 승인했어요" }
-    static let approvedBody = "이 기기가 있는 자리에 자동으로 초대합니다."
+    static func approvedTitle(_ device: String) -> String { "\(device) 기기를 승인했습니다" }
+    static let approvedBody = "이 기기가 있는 대화방에 자동으로 초대합니다."
     static let approveConfirmButton = "확인"
-    static let rejectedTitle = "승인하지 않았어요"
-    static func rejectedBody(_ device: String) -> String { "\(device)는 들어오지 못합니다. 운영자에게 지문이 달랐다고 알려 주세요." }
+    static let rejectedTitle = "승인하지 않았습니다"
+    static func rejectedBody(_ device: String) -> String { "\(device) 기기는 들어오지 못합니다. 운영자에게 지문이 달랐다고 알려 주세요." }
     static let copyDiagnosticsButton = "진단 기록 복사"
 
     /// 한국 24시간 「HH:mm」.

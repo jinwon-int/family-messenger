@@ -77,7 +77,7 @@ data class RoomUi(
     val statuses: List<StatusUi> = emptyList(),
     /** 대화 목록 미리보기 자리에 보일 최신 「⏳ Working …」 줄(오너 2026-10-30). 없으면 null. */
     val working: String? = null,
-    /** #837: 아직 확정되지 않은 내 글(누른 순서) — 「보내는 중…」 · 「전송 안 됨」 말풍선, 대화 글 뒤에. 메모리에만(`OutgoingBubbles`). */
+    /** #837: 아직 확정되지 않은 내 글(누른 순서) — 「보내는 중…」 · 「보내지 못함」 말풍선, 대화 글 뒤에. 메모리에만(`OutgoingBubbles`). */
     val outgoing: List<OutgoingUi> = emptyList(),
     /** #942 2번 · #813 2단계: 코어가 판정한 릴레이 어긋남 사유(`MlsRoom.relayDiverged()`), 맞으면 null. 대화 위 안내는 `RoomNotice`. */
     val diverged: String? = null,
@@ -87,7 +87,7 @@ data class RoomUi(
     val senders: List<String> = emptyList(),
 )
 
-/** 우편함의 새 기기 승인 요청 카드(#574). `expiresAt`·`createdAt` ms(릴레이가 안 주면 null — 디자인 2차-A 카드의 「요청 HH:mm · HH:mm에 만료」). `message` 는 마지막 실패 사유. */
+/** 우편함의 새 기기 승인 요청 카드(#574). `expiresAt`·`createdAt` ms(릴레이가 안 주면 null — 디자인 2차-A 카드의 「HH:mm에 요청했고 HH:mm에 끝납니다.」). `message` 는 마지막 실패 사유. */
 data class CandidateUi(
     val deviceId: String, val actor: String, val fingerprint: String, val expiresAt: Long?, val busy: Boolean, val message: String?,
     val createdAt: Long? = null,
@@ -124,7 +124,7 @@ data class HubUi(
     val nicknameSupported: Boolean = true,
     /**
      * 봇 주인 표(#1077 v1.1 — 봇 actor → 주인 actor, `NicknameSync.owners`). 여기 있는 봇만 릴레이 닉네임으로 그린다(`AgentActors.botName`),
-     * 설정 「내 봇」은 내가 주인인 봇(`Nicknames.ownedBots`). v1 릴레이면 빈 표. 같은 표가 `AgentActors.nicknameOwners` 에도 있다(알림 제목).
+     * 설정 「내 에이전트」는 내가 주인인 에이전트(`Nicknames.ownedBots`). v1 릴레이면 빈 표. 같은 표가 `AgentActors.nicknameOwners` 에도 있다(알림 제목).
      */
     val nicknameOwners: Map<String, String> = emptyMap(),
     /**
@@ -286,7 +286,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
                         Log.w(TAG, "$name: pending welcome for ${e.targets} dropped (commit seq ${e.commitSeq}) → re-queued")
                         for (t in e.targets) requeueSiblingInvite(t, name)
                     }
-                    // #837: 409 로 코어 재시도 큐에 들어갔던 내 글 — 다시 나가면 이력 행으로(말풍선은 빠진다), 버려지면 「전송 안 됨」.
+                    // #837: 409 로 코어 재시도 큐에 들어갔던 내 글 — 다시 나가면 이력 행으로(말풍선은 빠진다), 버려지면 「보내지 못함」.
                     is RoomEvent.Replayed -> {
                         val text = outgoing.replayed(name, e.clientId)
                         val me = settings.deviceId
@@ -634,7 +634,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
     }
 
     /**
-     * 설정 「닉네임 바꾸기」 저장(웹 app.js `openNickname` 의 onSave 와 같은 순서): 앞뒤 공백 걷기 → 규칙(`Nicknames.problem`) →
+     * 설정 「이름 바꾸기」 저장(웹 app.js `openNickname` 의 onSave 와 같은 순서): 앞뒤 공백 걷기 → 규칙(`Nicknames.problem`) →
      * 겹침(`Nicknames.takenBy` — 에이전트·알림 봇·다른 사람 이름) → PUT. 실패면 시트 안에 보일 문구, 저장했으면 null(결과 문구는 알림 줄).
      */
     suspend fun changeNickname(input: String): String? {
@@ -647,7 +647,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
         return null
     }
 
-    /** 「기본 이름으로 되돌리기」: `""` 를 보낸다(릴레이가 행을 지운다 → 기본 표 → actor). 실패면 시트 안에 보일 문구, 되돌렸으면 null. */
+    /** 「기본 이름으로」: `""` 를 보낸다(릴레이가 행을 지운다 → 기본 표 → actor). 실패면 시트 안에 보일 문구, 되돌렸으면 null. */
     suspend fun resetNickname(): String? {
         val actor = settings.actor ?: return Strings.nicknameNetwork
         Strings.nicknameFailure(saveNickname(""))?.let { return it }
@@ -666,7 +666,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
     // ---- 봇 이름(#1077 v1.1 봇 닉네임은 봇 주인이) ----
 
     /**
-     * 설정 「내 봇」 → 「바꾸기」 저장(웹 app.js `openBotNickname` 의 onSave 와 같은 순서): 앞뒤 공백 걷기 → 규칙(`Nicknames.problem`) →
+     * 설정 「내 에이전트」 → 「바꾸기」 저장(웹 app.js `openBotNickname` 의 onSave 와 같은 순서): 앞뒤 공백 걷기 → 규칙(`Nicknames.problem`) →
      * 겹침(`Nicknames.takenBy` — 「자기」는 그 봇이라 그 봇의 고정 이름은 겹침이 아니다) → `PUT /v2/actors/{actor}/nickname`.
      * 실패면 대화상자 안에 보일 문구(403 `not_owner` 는 「주인만」), 저장했으면 null(결과 문구는 알림 줄). 주인 판정은 릴레이가 한다.
      */
@@ -905,7 +905,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
     }
 
     /**
-     * 「지문 비교 후 승인」(웹 `approveViaRelay`): 사람이 새 기기 화면의 지문과 카드의 지문을 견준 뒤 누른다. 코어 `MlsLobby.approve` 가
+     * 승인 화면의 「승인」(웹 `approveViaRelay`): 사람이 새 기기 화면의 지문과 카드의 지문을 견준 뒤 누른다. 코어 `MlsLobby.approve` 가
      * 후보 공개키로 지문을 다시 계산해 다르면 거부하고, `sign_approval` → `POST /v2/devices/approvals`. 409 stale_revision 이면 릴레이가 준
      * revision 으로 한 번 다시 서명. 403 은 `detail` 을 카드에. 201 이면 `/v2/me` 를 새로 읽고 내가 있는 방마다 초대를 대기열에 넣는다.
      */
@@ -1214,7 +1214,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
     /**
      * 글 보내기(#837): 누르는 즉시 「보내는 중…」 말풍선을 올린다 — 허브 잠금(동기화 바퀴)을 기다리지 않는다. 보내기 자체(암호화 → POST,
      * 코어 `send` 그대로)는 뒤에서 누른 순서대로 하나씩. 받으면 이력 행이 되고 말풍선은 빠진다 · 409(Queued)면 「보내는 중」으로 남아 다음 poll 이
-     * 다시 보낸다 · 실패하면 「전송 안 됨」 + 다시 보내기(`retrySend`). 세션 확인 전(#766 B)에는 예전처럼 말풍선 없이 안내만 한다.
+     * 다시 보낸다 · 실패하면 「보내지 못함」 + 다시 보내기(`retrySend`). 세션 확인 전(#766 B)에는 예전처럼 말풍선 없이 안내만 한다.
      */
     fun send(room: String, text: String) {
         if (!live()) { notice(Strings.connecting); return }
@@ -1269,7 +1269,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
                 }
             } catch (e: RoomException) {
                 outgoing.failed(id)
-                notice(if (e is RoomException.Relay && e.transient) "연결 중입니다…" else (e.message ?: "전송 안 됨"))
+                notice(if (e is RoomException.Relay && e.transient) "연결 중입니다…" else (e.message ?: "보내지 못했습니다"))
             }
         } finally {
             // 취소·예상 밖 오류로 끝났어도 「보내는 중」에 멈추지 않는다.

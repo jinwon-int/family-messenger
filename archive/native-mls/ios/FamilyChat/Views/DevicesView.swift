@@ -1,4 +1,4 @@
-// 「내 기기」(#574 E5, 웹 `openDevicesSheet`): 체인의 내 subject 기기 전부(폐기 포함) + 등록 기기(registrar) 지정/해제, 승인 대기 새 기기.
+// 「내 기기」(#574 E5, 웹 `openDevicesSheet`): 체인의 내 subject 기기 전부(폐기 포함) + 승인 담당(registrar) 지정/해제, 승인 대기 새 기기.
 // 새 기기 승인(#574 E2, 웹 `openApproveSheet` relay 모드): 후보 카드 → 지문 비교 시트(지문은 **이 기기에서** `policy_fingerprint` 로 다시 계산해
 // 릴레이 값과 같을 때만 보인다) → 8행을 하나씩 눌러 맞춘 뒤 「승인」 → `sign_approval` → `POST /v2/devices/approvals`. 결정은 모두 `AppModel`/`SelfService`.
 // 디자인 2차-A(§A1): 「대충 승인」을 막는 세 겹 — 등록 화면과 같은 1열·같은 번호, 행마다 직접 표시(전부 표시 전엔 「승인」 꺼짐),
@@ -152,7 +152,7 @@ struct DeviceRowView: View {
     }
 }
 
-/// 작은 표지(등록 기기 · 이 기기 · 폐기됨). `fill` 을 주지 않으면 글자색 18%(옛 호출부 호환).
+/// 작은 표지(승인 담당 · 이 기기 · 폐기됨). `fill` 을 주지 않으면 글자색 18%(옛 호출부 호환).
 struct Pill: View {
     let text: String
     let color: Color
@@ -163,7 +163,7 @@ struct Pill: View {
     }
 }
 
-/// 승인 대기 새 기기 카드(🔔 알림·내 기기): 「새 기기가 들어오려고 합니다」 + ID 모노 18 + 요청·만료 시각 → 「지문 비교」(주) / 「무시」(보조).
+/// 승인 대기 새 기기 카드(🔔 알림·내 기기): 「새 기기가 들어오려고 합니다」 + ID 모노 18 + 요청·만료 시각 → 「지문 맞춰 보기」(주) / 「무시」(보조).
 struct CandidateRow: View {
     @EnvironmentObject private var model: AppModel
     let candidate: DeviceCandidate

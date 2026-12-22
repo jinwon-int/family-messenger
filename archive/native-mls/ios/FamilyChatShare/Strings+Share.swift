@@ -1,5 +1,5 @@
 // 한데 공유 확장(#643) 화면 문구. 확장은 앱의 `Strings.swift`(NSE·Linux 스모크 공용, 다른 앱 타입에 의존)를 링크하지 않고
-// 방 표시 이름(`Strings+Names.swift` 의 `roomLabel`)만 함께 컴파일한다 — 그래서 `Strings` 자리를 여기서 연다(확장 타깃 전용 파일).
+// 방 표시 이름(`Strings+Names.swift` 의 `roomLabel`)만 함께 컴파일한다 — 그래서 `Strings` 를 여기서 연다(확장 타깃 전용 파일).
 // 앱 쪽 전달 문구(`shareRoomGone`·`shareFileUnreadable`)는 AppModel 이 쓰므로 앱의 Strings.swift 에 있다.
 import Foundation
 import FamilyMLSCore
@@ -33,7 +33,7 @@ extension Strings {
     static func shareTooMany(_ count: Int, _ limit: Int) -> String { "한 번에 \(limit)개까지 보낼 수 있습니다(지금 \(count)개)." }
     static func shareTooLarge(_ name: String, _ bytes: Int, _ limit: Int) -> String {
         bytes == 0 ? "빈 파일은 보낼 수 없습니다: \(name)"
-            : "「\(name)」이(가) 너무 큽니다(\(megabytes(bytes)) — 파일 하나는 \(megabytes(limit))까지)."
+            : "「\(name)」이(가) 너무 큽니다(\(megabytes(bytes))). 파일 하나는 \(megabytes(limit))까지 보낼 수 있습니다."
     }
     static func shareUnreadable(_ name: String) -> String { "「\(name)」을(를) 읽지 못했습니다." }
     static func shareSaveFailed(_ detail: String) -> String { "맡기지 못했습니다: \(detail)" }

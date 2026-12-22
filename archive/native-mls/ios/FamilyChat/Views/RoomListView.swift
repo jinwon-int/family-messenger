@@ -50,8 +50,8 @@ struct RoomListView: View {
 
     private var listBody: some View {
         List {
-            // 오너 요청: 목록 머리 = 오프닝과 같은 hande 워드마크 + 「오늘 밤, 모닥불에 한데 모여」(내비게이션 큰 제목 대신).
-            // 디자인 2차 2c: 순서 모드에서는 머리를 「자리 순서」 + 주황 「완료」 + 안내 한 줄로 바꿔 모드가 바뀐 것이 분명하게.
+            // 오너 요청: 목록 머리 = 오프닝과 같은 hande 워드마크(내비게이션 큰 제목 대신). 그 아래 글줄은 뺐다(오너 2026-12-22 — 오프닝에만 둔다).
+            // 디자인 2차 2c: 순서 모드에서는 머리를 「순서 바꾸기」 + 주황 「완료」 + 안내 한 줄로 바꿔 모드가 바뀐 것이 분명하게.
             Section {
                 if orderEditing {
                     VStack(alignment: .leading, spacing: 10) {
@@ -72,7 +72,7 @@ struct RoomListView: View {
                             .accessibilityLabel(Strings.orderDoneLabel)
                             .accessibilityIdentifier("rooms-order-done")
                         }
-                        Text(Strings.orderHint).font(.system(size: 14)).foregroundStyle(p.inkDim)
+                        Text(Strings.orderHint(synced: !model.roomOrderSync.unsupported)).font(.system(size: 14)).foregroundStyle(p.inkDim)
                     }
                     .padding(.top, 4)
                     .listRowBackground(Color.clear)
@@ -80,22 +80,19 @@ struct RoomListView: View {
                     .moveDisabled(true)
                 } else {
                     // 2차-B 낮불: 머리 아래 1.5 먹 가는 선(밤은 없음).
-                    VStack(alignment: .leading, spacing: 6) {
-                        HandeWordmark(size: 34)
-                        Text(Strings.campfireSubtitle).font(.subheadline).foregroundStyle(p.inkDim)
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 8)
-                    .padding(.bottom, p.isDay ? 12 : 0)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(alignment: .bottom) {
-                        if p.isDay { Rectangle().fill(p.stroke).frame(height: 1.5) }
-                    }
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(.isHeader)
+                    HandeWordmark(size: 34)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 8)
+                        .padding(.bottom, p.isDay ? 12 : 0)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .overlay(alignment: .bottom) {
+                            if p.isDay { Rectangle().fill(p.stroke).frame(height: 1.5) }
+                        }
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isHeader)
                 }
             }
             // #654: 릴레이에 닿지 않는 동안 목록 머리 아래 「연결 중」 한 줄(방 화면 배너와 같은 모양) — 첫 확인이 실패해도 등록 화면 대신
@@ -252,7 +249,7 @@ struct RoomListView: View {
             ToolbarItem(placement: .primaryAction) {
                 HStack(spacing: Hande.toolbarIconSpacing) {
                     // #549: 웹 한데의 「↕ 순서」 — 시스템 `편집` 대신. 자리가 0~1개면 숨김(디자인 2차 2c).
-                    // 「완료」는 순서 모드의 머리(「자리 순서」 옆 주황 알약)에만 — 바에 또 두지 않는다.
+                    // 「완료」는 순서 모드의 머리(「순서 바꾸기」 옆 주황 알약)에만 — 바에 또 두지 않는다.
                     if orderedRooms.count > 1 && !orderEditing {
                         Button { setOrderEditing(true) } label: { Image(systemName: "arrow.up.arrow.down").handeToolbarIcon() }
                             .accessibilityLabel(Strings.orderEditLabel)
@@ -446,7 +443,7 @@ struct CampfireCard: View {
                 Image(systemName: "bell.slash").font(.caption).foregroundStyle(p.inkDim)
                     .accessibilityLabel(Strings.mutedLabel)
             }
-            // 「불지기」 배지는 넣지 않는다(오너 2026-10-31 #613 — 웹 #540 과 같다; 디자인 1차 1b 의 배지보다 이 결정이 우선).
+            // 「에이전트」 배지는 넣지 않는다(오너 2026-10-31 #613 — 웹 #540 과 같다; 디자인 1차 1b 의 배지보다 이 결정이 우선).
             // 자리 점(사람 크림 ● · 에이전트 파랑)은 이름 줄의 🔕 옆에(오너 2026-10-31: 맨 아래 줄을 점만 차지해 공간 낭비).
             // 이름이 길면 이름이 줄고(…) 점은 줄지 않는다.
             if !out && (!glance.people.isEmpty || glance.hasAgent) {
@@ -476,7 +473,7 @@ struct CampfireCard: View {
     }
 
     private var preview: String {
-        if out { return room.haltedReason == SyncHaltReason.roomClosed ? Strings.roomClosedByOperator : Strings.roomClosedPreview }
+        if out { return Strings.roomOutNote(room.haltedReason) }
         guard let last = glance.last else { return Strings.roomNoMessages }
         // 답장 글은 인용 머리(원문 요약)를 빼고 내 글만(ReplyQuote, 2026-11-09).
         // #834: 에이전트 답 끝의 스킬 줄(`📘 …`)은 미리보기에서 뺀다(말풍선에서도 칩이다).
@@ -487,7 +484,7 @@ struct CampfireCard: View {
 }
 
 /// 방 행 왼쪽 표지(리디자인 4차 1a · #954 ⑤ — 「누구 방인지만」): 40pt, 이름 첫 글자. 에이전트 1:1 방 = 파랑 원(낮불 점선) · 사람 방 = 크림 원 ·
-/// 서비스 봇 방 = 둥근 네모. 꺼진 자리는 점선 + 면 없음. 글자는 장식, 종류는 보조기기만 말로(「에이전트 방」 · 「대화방」 · 「알림 봇 방」).
+/// 서비스 봇 방 = 둥근 네모. 닫히거나 멈춘 방은 점선 + 면 없음. 글자는 장식, 종류는 보조기기만 말로(「에이전트 방」 · 「대화방」 · 「알림만 오는 방」).
 struct RoomMark: View {
     let kind: RoomBoard.Kind
     let initial: String
@@ -712,7 +709,7 @@ struct OrderStepButtons: View {
     }
 }
 
-/// 디자인 2차 2c: 순서 모드의 행 — 카드(면 + 선) 안에 이름 17/600 + 보조 13(「맨 위 고정」 / 「불이 꺼진 자리 · 운영자가 닫음」) +
+/// 디자인 2차 2c: 순서 모드의 행 — 카드(면 + 선) 안에 이름 17/600 + 보조 13(「맨 위 고정」 / 「닫힌 방 · 운영자가 닫음」 / 「멈춘 방」) +
 /// 고정 핀 40pt(켜짐 = 주황 16% 면 + 주황 핀, 꺼짐 = 면 없이 보조색) + ▲▼. 불 세기·미리보기·안 읽음은 보이지 않는다.
 /// 끌기 손잡이 ≡ 는 List 편집 모드의 시스템 손잡이(오른쪽)를 그대로 쓴다 — 같은 손잡이를 둘 그리지 않는다.
 struct OrderRow: View {
@@ -726,7 +723,7 @@ struct OrderRow: View {
 
     private var out: Bool { room.haltedReason != nil }
     private var note: String? {
-        if out { return Strings.roomClosedByOperator }
+        if out { return Strings.roomOutNote(room.haltedReason) }
         return isFirst ? Strings.orderPinnedNote : nil
     }
 

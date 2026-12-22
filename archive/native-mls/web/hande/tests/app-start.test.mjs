@@ -699,7 +699,7 @@ test('#1021 등록 화면(ui.js renderEnroll): 「이름 다시 입력」 버튼
   assert.equal(body.match(/liveProps\.set\((existing|card), \{ onCopy, onCheck, onOpenApprove, onWipe, onRechoose \}\)/g)?.length, 2, '폴링 재렌더에도 최신 콜백');
 });
 
-test('#868 예전 기기 저장소를 열 수 없으면(legacy_unlock) 전용 문구와 「한데 저장소 지우고 새 기기로 시작」 — app.dev 없이 지운다', async t => {
+test('#868 예전 기기 저장소를 열 수 없으면(legacy_unlock) 전용 문구와 「한데 저장소 지우고 새로 시작」 — app.dev 없이 지운다', async t => {
   const dev = device([family()]);
   const base = fakeWorker(dev.stores);
   let stopped = 0;
@@ -714,7 +714,7 @@ test('#868 예전 기기 저장소를 열 수 없으면(legacy_unlock) 전용 �
   assert.doesNotMatch(fatal.detail, /PC 크롬에서 열어 주세요/, '브라우저 기능 안내가 아니다');
   assert.match(fatal.detail, /\[init_multi 거부: legacy_unlock\]/);
   assert.equal(typeof fatal.onWipe, 'function', 'app.dev 가 없어도 지우기 버튼');
-  assert.equal(fatal.wipeLabel, '이 브라우저의 한데 저장소 지우고 새 기기로 시작');
+  assert.equal(fatal.wipeLabel, '한데 저장소 지우고 새로 시작');
   assert.ok(stopped >= 1, '지우기 전에 워커를 멈춘다(스토어를 쥔 채면 deleteDatabase 가 막힘)');
   const before = JSON.parse(dev.storage.getItem('hande:identity')).device;
   fatal.onWipe();

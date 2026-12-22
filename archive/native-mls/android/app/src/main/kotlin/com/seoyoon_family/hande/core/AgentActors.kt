@@ -1,4 +1,4 @@
-// 누가 에이전트(불지기)인가 — 웹 `hande/strings.js` 의 `AGENT_ACTORS`·`agentNames`·`actorOf`·`isAgentDevice` 를 그대로 옮긴 순수 판정(한데 디자인 1차).
+// 누가 에이전트인가 — 웹 `hande/strings.js` 의 `AGENT_ACTORS`·`agentNames`·`actorOf`·`isAgentDevice` 를 그대로 옮긴 순수 판정(한데 디자인 1차).
 // 명시 목록이 정본이고 ID 모양으로 추측하지 않는다(iOS `FC_AGENT_ACTORS`·웹 `participants.js` 와 같은 원칙). android.* 없이 JVM 에서 돈다.
 package com.seoyoon_family.hande.core
 
@@ -89,7 +89,7 @@ object AgentActors {
         return device.substringAfter('-', "").substringBefore('-')
     }
 
-    /** 봇의 기본 이름(고정 표 — 웹 `botDefaultName`): 에이전트 → 알림 봇 → actor. 「내 봇」 대화상자 제목·되돌리기 안내가 쓴다. */
+    /** 봇의 기본 이름(고정 표 — 웹 `botDefaultName`): 에이전트 → 알림 봇 → actor. 「내 에이전트」 대화상자 제목·되돌리기 안내가 쓴다. */
     fun botDefaultName(actor: String): String = NAMES[actor] ?: SERVICE_NAMES[actor] ?: actor
 
     /**
@@ -108,13 +108,13 @@ object AgentActors {
 
     /**
      * 보낸 이 라벨(기기 종류 없이 — 웹 `participantName`): 에이전트는 [botName](주인이 정한 릴레이 닉네임 → 노드 닉네임 → 노드 이름, 노드도
-     * 모르면 「봇」). 그 밖은 [personName](알림 봇 [botName] · 사람 닉네임 → 기본 표 → actor). 빈 기기 ID 는 "".
+     * 모르면 「에이전트」). 그 밖은 [personName](알림 봇 [botName] · 사람 닉네임 → 기본 표 → actor). 빈 기기 ID 는 "".
      */
     fun displayName(device: String, table: Map<String, String> = nicknames, owners: Map<String, String> = nicknameOwners): String {
         if (device.isEmpty()) return ""
         if (isAgentDevice(device)) {
             val node = agentNode(device)
-            return if (node.isEmpty()) "봇" else botName(node, table, owners)
+            return if (node.isEmpty()) "에이전트" else botName(node, table, owners)
         }
         return personName(actorOf(device), table, owners)
     }

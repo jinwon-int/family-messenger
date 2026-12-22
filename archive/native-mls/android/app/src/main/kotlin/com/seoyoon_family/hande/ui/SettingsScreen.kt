@@ -1,7 +1,7 @@
 // 설정 화면(#1047 B-2 1단계 — `Screens.kt` 에서 그대로 옮김, 동작 무변경). 앱바·알림 조각은 `ScreenChrome.kt`.
 //   「이 기기 지우기」 확인(`WipeConfirmDialog`)·정책 링크 열기(`openPolicy`)는 등록 대기·처음 설정도 같이 써서 `Screens.kt` 에 남는다(`internal`).
-// #1077 nickname v1: 맨 위 「내 이름」 칸 + 「닉네임 바꾸기」 대화상자(웹 설정 시트 「내 이름」 · `openNicknameSheet` 와 같은 말·같은 순서).
-// #1077 v1.1: 그 아래 「내 봇」 칸(내가 주인인 봇만 — 릴레이 `owners`) → 같은 대화상자를 봇 문구로(웹 `botsSection` · `openBotNickname`).
+// #1077 nickname v1: 맨 위 「이름」 칸 + 「이름 바꾸기」 대화상자(웹 설정 시트 「이름」 · `openNicknameSheet` 와 같은 말·같은 순서).
+// #1077 v1.1: 그 아래 「내 에이전트」 칸(내가 주인인 에이전트만 — 릴레이 `owners`) → 같은 대화상자를 에이전트 문구로(웹 `botsSection` · `openBotNickname`).
 package com.seoyoon_family.hande.ui
 
 import androidx.compose.foundation.background
@@ -84,20 +84,20 @@ import kotlinx.coroutines.launch
 // ---- 설정(2차-A §A5: 순서 = 자주 → 드물게 → 위험) ----
 
 /**
- * 설정 「내 이름」(#1077): `name` = 지금 보이는 내 이름(`AgentActors.personName` — 릴레이 닉네임 → 기본 표 → actor) ·
- * `custom` = 릴레이에 내 닉네임이 있다(「기본 이름으로 되돌리기」를 보인다) · `supported` = 릴레이가 닉네임을 안다(404 전).
+ * 설정 「이름」(#1077): `name` = 지금 보이는 내 이름(`AgentActors.personName` — 릴레이 닉네임 → 기본 표 → actor) ·
+ * `custom` = 릴레이에 내 닉네임이 있다(「기본 이름으로」를 보인다) · `supported` = 릴레이가 닉네임을 안다(404 전).
  */
 data class MyNameUi(val name: String, val custom: Boolean, val supported: Boolean)
 
 /**
- * 설정 「내 봇」(#1077 v1.1) 한 줄 — 내가 주인인 봇(릴레이 `owners`, `Nicknames.ownedBots`). `name` = 지금 보이는 이름(`AgentActors.botName`) ·
- * `defaultName` = 고정 이름(대화상자 제목) · `custom` = 주인이 정한 릴레이 닉네임이 있다(「기본 이름으로 되돌리기」를 보인다).
+ * 설정 「내 에이전트」(#1077 v1.1) 한 줄 — 내가 주인인 에이전트(릴레이 `owners`, `Nicknames.ownedBots`). `name` = 지금 보이는 이름(`AgentActors.botName`) ·
+ * `defaultName` = 고정 이름(대화상자 제목) · `custom` = 주인이 정한 릴레이 닉네임이 있다(「기본 이름으로」를 보인다).
  */
 data class BotNameUi(val actor: String, val name: String, val defaultName: String, val custom: Boolean)
 
 /**
- * 설정(#584 Play 출시 → 2차-A 재배치): (#1077 내 이름 — 닉네임 + 「바꾸기」) → 서버(이름 · 모노 호스트; 「바꾸기」는 Android 에 서버 변경 동작이 없어 표시만) → 화면(밤/낮불 칩 + 힌트) →
- * 이 기기(기기 ID + 「복사」 · 「운영자용 정보」 접힘: 지문·로비 키·키 보관·릴레이) → 기기 관리(「내 기기」, Ready 일 때만) → 위험 구역(「이 기기 지우기」 하나만, 확인 대화상자 →
+ * 설정(#584 Play 출시 → 2차-A 재배치): (#1077 이름 — 가족에게 보이는 이름 + 「바꾸기」) → 서버(이름 · 모노 호스트; 「바꾸기」는 Android 에 서버 변경 동작이 없어 표시만) → 화면(밤/낮불 칩 + 힌트) →
+ * 이 기기(기기 이름 + 「복사」 · 「운영자용 정보」 접힘: 지문·로비 키·키 보관·서버) → 기기 관리(「내 기기」, Ready 일 때만) → 위험 구역(「이 기기 지우기」 하나만, 확인 대화상자 →
  * `DeviceHub.wipeDevice`) → 정보(개인정보처리방침 · 데이터 삭제 안내 — `BuildConfig` 링크 · 버전 모노). 계정(로그아웃)·알림은 Android 에 없어 두지 않는다.
  * 계정 = CF Access 신원 + 릴레이 체인의 기기 기록이라 서버 쪽 폐기는 웹 안내로 요청한다(「자세히」에 정직하게 적는다).
  */
@@ -111,10 +111,10 @@ fun SettingsScreen(
     arrowStep: HardwareKeys.ArrowScrollStep = HardwareKeys.ArrowScrollStep.STANDARD, onArrowStep: (HardwareKeys.ArrowScrollStep) -> Unit = {},
     /** #1077 「내 이름」 — 이름(actor)이 없는 기기는 null(칸 없음). */
     myName: MyNameUi? = null,
-    /** 「닉네임 바꾸기」 저장·되돌리기: 실패면 대화상자 안에 보일 문구, 됐으면 null. null 이면(세션 확인 전) 「바꾸기」 없음. */
+    /** 「이름 바꾸기」 저장·되돌리기: 실패면 대화상자 안에 보일 문구, 됐으면 null. null 이면(세션 확인 전) 「바꾸기」 없음. */
     onSaveNickname: (suspend (String) -> String?)? = null,
     onResetNickname: (suspend () -> String?)? = null,
-    /** #1077 v1.1 「내 봇」 — 내가 주인인 봇(비면 칸 없음). */
+    /** #1077 v1.1 「내 에이전트」 — 내가 주인인 에이전트(비면 칸 없음). */
     myBots: List<BotNameUi> = emptyList(),
     /** 봇 이름 저장(봇 actor, 값)·되돌리기(봇 actor): 실패면 대화상자 안에 보일 문구, 됐으면 null. null 이면(세션 확인 전) 「바꾸기」 없음. */
     onSaveBotNickname: (suspend (String, String) -> String?)? = null,
@@ -139,7 +139,7 @@ fun SettingsScreen(
             Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
-            // #1077 내 이름(웹 설정 시트 맨 위): 지금 보이는 내 이름 + 「바꾸기」. 릴레이가 닉네임을 모르면(404) 버튼 대신 안내 한 줄.
+            // #1077 이름(웹 설정 시트 맨 위): 지금 보이는 내 이름 + 「바꾸기」. 릴레이가 닉네임을 모르면(404) 버튼 대신 안내 한 줄.
             if (myName != null) {
                 val editable = myName.supported && onSaveNickname != null
                 Column {
@@ -159,7 +159,7 @@ fun SettingsScreen(
                     )
                 }
             }
-            // #1077 v1.1 내 봇(웹 설정 시트 「내 봇」): 내가 주인인 봇마다 지금 이름 + 「바꾸기」. 없으면(v1 릴레이·주인 아님) 칸이 없다.
+            // #1077 v1.1 내 에이전트(웹 설정 시트 「내 에이전트」): 내가 주인인 에이전트마다 지금 이름 + 「바꾸기」. 없으면(v1 릴레이·주인 아님) 칸이 없다.
             if (myBots.isNotEmpty()) {
                 Column {
                     SectionHeader(Strings.settingsMyBots)
@@ -272,7 +272,7 @@ fun SettingsScreen(
                     }
                 }
             }
-            // 위험 구역 — 「이 기기의 키와 대화가 모두 지워집니다」 + 「이 기기 지우기」 하나만. 서버 기록·새 ID 이야기는 「자세히」. 낮불은 흰 면 + 2px #A8321C(2차-B).
+            // 위험 구역 — 「이 기기의 키와 대화가 모두 지워집니다」 + 「이 기기 지우기」 하나만. 서버 기록·새 이름 이야기는 「자세히」. 낮불은 흰 면 + 2px #A8321C(2차-B).
             Column {
                 SectionHeader(Strings.settingsDanger, color = colors.warnText)
                 val shape = RoundedCornerShape(16.dp)
@@ -333,10 +333,10 @@ fun SettingsScreen(
 private enum class NicknameBusy { SAVE, RESET }
 
 /**
- * 「닉네임 바꾸기」(#1077, 웹 `openNicknameSheet`): 안내 + 입력 칸(지금 릴레이 닉네임이 있으면 그 값, 없으면 빈 칸) + 「기본 이름으로 되돌리기」(`custom` 일 때만)
+ * 「이름 바꾸기」(#1077, 웹 `openNicknameSheet`): 안내 + 입력 칸(지금 릴레이 닉네임이 있으면 그 값, 없으면 빈 칸) + 「기본 이름으로」(`custom` 일 때만)
  * + 「저장」/「취소」. 3차-A 관용구대로 바텀시트 대신 M3 `AlertDialog`(반경 28). 검사·저장은 허브(`DeviceHub.changeNickname`) — 실패하면 그 문구를
  * 입력 칸 아래 오류로 보이고 대화상자는 남는다. 성공하면 닫고 결과 문구는 허브 알림 줄(Snackbar)이 띄운다. 도는 동안은 닫지 않는다.
- * [title]·[hint]·[placeholder] 를 주면 그 문구로(v1.1 봇 이름 바꾸기 — 같은 대화상자, 저장은 `DeviceHub.changeBotNickname`), 안 주면 사람 닉네임 문구.
+ * [title]·[hint]·[placeholder] 를 주면 그 문구로(v1.1 에이전트 이름 바꾸기 — 같은 대화상자, 저장은 `DeviceHub.changeBotNickname`), 안 주면 사람 닉네임 문구.
  */
 @Composable
 private fun NicknameDialog(

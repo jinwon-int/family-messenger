@@ -43,7 +43,7 @@ extension Strings {
     static let libraryPickerItemHint = "눌러서 고르기. 옆으로 끌면 여러 장을 한꺼번에 고릅니다."
     /// 분리 첨부 file-v2(#499)를 받거나 열지 못했다(만료·권한·변조·네트워크) — 웹 `fileV2Failed` 와 같은 뜻.
     static func fileV2Failed(_ bytes: Int) -> String {
-        "📎 첨부를 열 수 없음 · \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)) — 눌러서 다시 받기"
+        "📎 첨부를 열 수 없음 · \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)) · 눌러서 다시 받기"
     }
     /// 파일 말풍선(#851). 보낸 쪽 이름이 있으면 웹과 같은 「📎 이름 · 크기」, 없으면 「📎 파일 · 크기 · 종류」(종류는 내용으로 정한 것).
     static func attachmentFile(_ bytes: Int, _ mime: String, name: String? = nil) -> String {
@@ -62,7 +62,7 @@ extension Strings {
     static let attachmentPDFLoading = "불러오는 중"
     static let attachmentPDFOpen = "PDF 보기"
     /// alert-refs-v1: 플릿 알림의 `#번호` 를 눌렀는데 원래 알림이 지금 불러온 화면에 없다.
-    static let alertRefMissing = "원래 알림이 이 화면에 없어요"
+    static let alertRefMissing = "원래 알림이 이 화면에 없습니다"
     /// 전체 화면 사진 보기(사진 탭). 닫기는 한 번 탭(VoiceOver 접근성 동작 이름으로도 쓴다).
     static let attachmentViewerClose = "닫기"
     static let attachmentViewerHint = "한 번 탭하거나 위나 아래로 밀면 닫기 · 왼쪽·오른쪽으로 밀면 다음·이전 사진 · 두 손가락으로 확대 · 두 번 탭"
@@ -71,6 +71,6 @@ extension Strings {
     static let attachmentViewerPrevious = "이전 사진"
     static func attachmentLoading(_ bytes: Int) -> String { "📎 불러오는 중 · \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))" }
     static let attachHint = FileV2Format.sendDefault
-        ? "첨부는 50 MiB 까지입니다. 사진은 원본 그대로 보냅니다(HEIC 사진은 JPEG 로 바꿔 보냅니다). 파일 이름은 보내지 않습니다(받는 쪽에는 종류와 크기만 보입니다)."
-        : "첨부는 5 MiB 까지입니다. 사진은 자동으로 줄여서 보냅니다. 파일 이름은 보내지 않습니다(받는 쪽에는 종류와 크기만 보입니다)."
+        ? "사진과 파일을 보냅니다. 50 MiB까지 됩니다."
+        : "사진과 파일을 보냅니다. 5 MiB까지 됩니다. 사진은 자동으로 줄여서 보냅니다."
 }

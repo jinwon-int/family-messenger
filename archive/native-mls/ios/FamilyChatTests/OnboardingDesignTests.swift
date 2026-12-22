@@ -45,11 +45,11 @@ final class OnboardingDesignTests: XCTestCase {
     /// 첫 화면 선언·설명은 1줄 + 「자세히」(2차-A 규칙), 옛 문구는 그대로 남는다.
     func testServerAndActorCopy() {
         XCTAssertTrue(Strings.serverDeclaration.contains("회원가입이 없습니다"))
-        XCTAssertTrue(Strings.serverDeclaration.contains("가족 운영자가 등록합니다"))
+        XCTAssertTrue(Strings.serverDeclaration.contains("가족 운영자가 등록해 줍니다"))
         XCTAssertFalse(Strings.serverAddressHint.contains("\n"), "안내는 1줄")
         XCTAssertTrue(Strings.serverAddressDetail.contains("http 주소는 쓸 수 없습니다"))
         XCTAssertEqual(Strings.onboardingMore, "자세히")
-        XCTAssertEqual(Strings.actorStepInvalid, "영문 소문자·숫자 2~16자로 써 주세요")
+        XCTAssertEqual(Strings.actorStepInvalid, "영문 소문자와 숫자 2~16자로 써 주세요")
         XCTAssertFalse(Strings.actorStepHint.contains("\n"))
         XCTAssertTrue(Strings.actorStepDetail.contains("2~16자"))
         XCTAssertFalse(Strings.actorInvalid.isEmpty, "모델이 쓰는 옛 문구는 유지")
@@ -64,7 +64,7 @@ final class OnboardingDesignTests: XCTestCase {
         let warning = Strings.rechooseWarning("mother")
         XCTAssertTrue(warning.contains("지금 이름(mother)"))
         XCTAssertTrue(warning.contains("잃는 대화가 없습니다"))
-        XCTAssertTrue(warning.contains("새 등록 정보를 다시 전달"))
+        XCTAssertTrue(warning.contains("새 등록 정보를 다시 보내세요"))
         XCTAssertFalse(Strings.rechooseUnavailable.contains("\n"))
     }
 
@@ -81,7 +81,7 @@ final class OnboardingDesignTests: XCTestCase {
         XCTAssertEqual(Strings.clockLabel(at), "21:40")
         XCTAssertEqual(Strings.enrollWaitingSiblingUntil(at), "다른 기기의 승인을 기다리는 중 · 21:40까지")
         let created = cal.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 21, minute: 10))!
-        XCTAssertEqual(Strings.candidateTimes(created: created, expires: at), "요청 21:10 · 21:40에 만료")
+        XCTAssertEqual(Strings.candidateTimes(created: created, expires: at), "21:10에 요청했고 21:40에 끝납니다.")
         XCTAssertEqual(Strings.kindlingTitle, "불을 피우는 중…")
         XCTAssertEqual(Strings.kindlingBody, "암호 키를 만들고 있어요")
     }
@@ -90,13 +90,13 @@ final class OnboardingDesignTests: XCTestCase {
     func testApprovalGateCopy() {
         XCTAssertEqual(Strings.approveDisabled(8), "8줄을 모두 맞춰 보세요")
         XCTAssertEqual(Strings.approveDisabledAccessibility(8), "8줄을 모두 맞춘 뒤 승인할 수 있습니다")
-        XCTAssertEqual(Strings.approveProgress(3, of: 8), "같으면 눌러 표시하세요 · 3 / 8")
-        XCTAssertEqual(Strings.approveAllMatched, "모두 맞췄어요")
+        XCTAssertEqual(Strings.approveProgress(3, of: 8), "3 / 8")
+        XCTAssertEqual(Strings.approveAllMatched, "모두 맞췄습니다")
         XCTAssertEqual(Strings.approveButton, "승인")
         XCTAssertEqual(Strings.approveMismatchButton, "다릅니다")
         XCTAssertEqual(Strings.approveLaterButton, "나중에")
-        XCTAssertEqual(Strings.approvedTitle("jiyu-ipad"), "jiyu-ipad를 승인했어요")
-        XCTAssertEqual(Strings.rejectedBody("jiyu-ipad"), "jiyu-ipad는 들어오지 못합니다. 운영자에게 지문이 달랐다고 알려 주세요.")
+        XCTAssertEqual(Strings.approvedTitle("jiyu-ipad"), "jiyu-ipad 기기를 승인했습니다")
+        XCTAssertEqual(Strings.rejectedBody("jiyu-ipad"), "jiyu-ipad 기기는 들어오지 못합니다. 운영자에게 지문이 달랐다고 알려 주세요.")
         XCTAssertEqual(Strings.fingerprintRowLabel(3, "0123 4567", ticked: false), "3번, 0123 4567, 맞춤 표시 안 됨")
         XCTAssertEqual(Strings.fingerprintRowLabel(3, "0123 4567", ticked: true), "3번, 0123 4567, 맞춤 표시 됨")
         XCTAssertEqual(Strings.fingerprintRowLabel(1, "0123 4567", ticked: nil), "1번, 0123 4567")
