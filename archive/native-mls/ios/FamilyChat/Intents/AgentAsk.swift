@@ -6,7 +6,8 @@
 //   2) 머리글 — Siri 에서 온 글은 `[Siri·질문]` / `[Siri·기록]` 으로 시작한다. 에이전트 쪽이 이 머리글이 붙은 글을
 //      읽기·덧붙이기로만 다루게 하는 규칙은 에이전트 쪽 별도 변경이다(이 앱은 머리글만 붙인다).
 // 이 파일은 Linux 스모크(scripts/linux-smoke.sh) 복사 대상이 아니다 — macOS(ios-build) 시험이 돈다.
-// #1142: Siri 가 소리 내어 읽는 답은 에이전트가 첫 줄에 쓴 `[음성] …` 한 줄이다(ccc-node #3253). 그 줄이 없으면 답을 평문으로 걷어 앞부분을 읽는다.
+// #1142: Siri 가 소리 내어 읽는 답은 에이전트가 쓴 `[음성] …` 한 줄이다(ccc-node #3253). 기다리는 동안에는 그 줄이 든 글만 답으로 본다 —
+// 질문 뒤 첫 글은 중간 안내(「먼저 찾아보겠습니다」)나 방 봇의 대기 안내일 수 있다(2026-12-22 실기기에서 Siri 가 그것을 읽었다).
 import Foundation
 import FamilyMLSCore
 
@@ -117,16 +118,23 @@ enum AgentAsk {
         "\(kind.header) \(text.trimmingCharacters(in: .whitespacesAndNewlines))"
     }
 
-    /// #1142: Siri 가 소리 내어 읽을 답. 첫 줄(빈 줄은 건너뜀)이 `[음성] …` 이면 그 줄만(머리글을 떼고). 없거나 비었으면 답 전체를
+    /// #1142: `[음성]` 로 시작하는 첫 줄에서 머리글을 뗀 평문(빈 글일 수 있다). 굵게 · 인용으로 감싼 머리글도 받는다.
+    /// nil = 그런 줄이 없다 — 중간 안내나 앞선 요청의 답일 수 있다.
+    static func voiceLine(_ reply: String) -> String? {
+        for line in reply.components(separatedBy: .newlines) {
+            let bare = line.trimmingCharacters(in: CharacterSet(charactersIn: " \t*_>"))
+            if bare.hasPrefix(voiceHeader) { return plain(String(bare.dropFirst(voiceHeader.count))) }
+        }
+        return nil
+    }
+
+    /// #1142: 기다리는 동안 답으로 볼 글 — `[음성]` 줄이 든 글만. 브리지(ccc-node #3314)도 같은 줄로 답을 가린다.
+    static func isAnswer(_ body: String) -> Bool { voiceLine(body) != nil }
+
+    /// #1142: Siri 가 소리 내어 읽을 답. `[음성] …` 줄이 있으면 그 줄만(머리글을 떼고). 없거나 비었으면 답 전체를
     /// 평문으로 걷어(`plain`) 앞부분을 쓴다. 둘 다 `snippetLimit` 자를 넘으면 자르고 「전체는 한데에서」.
     static func spoken(_ reply: String) -> String {
-        if let first = reply.components(separatedBy: .newlines).first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) {
-            let bare = first.trimmingCharacters(in: CharacterSet(charactersIn: " \t*_>"))
-            if bare.hasPrefix(voiceHeader) {
-                let said = plain(String(bare.dropFirst(voiceHeader.count)))
-                if !said.isEmpty { return clip(said) }
-            }
-        }
+        if let said = voiceLine(reply), !said.isEmpty { return clip(said) }
         return clip(plain(reply))
     }
 
@@ -224,19 +232,28 @@ enum AgentAsk {
         case noQuestion
         /// 마지막 질문의 답이 아직 없다.
         case pending
-        /// 마지막 `[Siri·질문]` 뒤의 첫 에이전트 답(전문).
+        /// 마지막 `[Siri·질문]` 의 답(전문).
         case answered(String)
     }
 
-    /// 시간순 글 목록에서 마지막 `[Siri·질문]` 내 글 뒤의 첫 에이전트 답(빈 글 제외). 읽기만 한다.
+    /// 방 봇이 답 대신 올리는 안내의 첫 글자(bot `queue_line` · `turn_age_text`).
+    static let queueMark: Unicode.Scalar = "\u{23F3}"   // ⏳ 이 메시지는 대기 순번 N번에 저장되었으며 …
+    static let ageMark: Unicode.Scalar = "\u{23F1}"     // ⏱ 요청(#N)을 처리한 지 N분이 지났습니다 …
+
+    /// 시간순 글 목록에서 마지막 `[Siri·질문]` 내 글의 답(빈 글 제외). 읽기만 한다.
+    /// 1) `[음성]` 줄이 든 첫 에이전트 글. 2) 없으면 그 줄을 빠뜨린 답으로 보고 첫 에이전트 글(진행 안내는 건너뜀). 단, 대기 순번
+    /// 안내가 있으면 그 뒤에 오는 글은 앞선 요청의 답이므로 읽지 않고 「아직 없음」으로 둔다.
     static func latestAnswer(_ records: [MessageRecord], mine: (MessageRecord) -> Bool,
                              isAgent: (MessageRecord) -> Bool) -> Latest {
         func text(_ r: MessageRecord) -> String { r.body.trimmingCharacters(in: .whitespacesAndNewlines) }
         guard let asked = records.lastIndex(where: { $0.kind == .text && mine($0) && text($0).hasPrefix(Kind.question.header) }) else {
             return .noQuestion
         }
-        let reply = records[records.index(after: asked)...].first { $0.kind == .text && isAgent($0) && !text($0).isEmpty }
-        return reply.map { .answered($0.body) } ?? .pending
+        let replies = records[records.index(after: asked)...].filter { $0.kind == .text && isAgent($0) && !text($0).isEmpty }
+        if let said = replies.first(where: { isAnswer($0.body) }) { return .answered(said.body) }
+        func mark(_ r: MessageRecord) -> Unicode.Scalar? { text(r).unicodeScalars.first }
+        if replies.contains(where: { mark($0) == queueMark }) { return .pending }
+        return replies.first { mark($0) != ageMark }.map { .answered($0.body) } ?? .pending
     }
 
     static func dialog(_ latest: Latest, room: String) -> String {
@@ -254,7 +271,7 @@ enum AgentAsk {
 }
 
 extension AppModel {
-    /// #1142 2단계: 이 방의 마지막 `[Siri·질문]`(내 글) 뒤 첫 에이전트 답. 한 바퀴 동기화해 막 온 답도 본다 — 저장소를 읽기만 하고
+    /// #1142 2단계: 이 방의 마지막 `[Siri·질문]`(내 글)의 답. 한 바퀴 동기화해 막 온 답도 본다 — 저장소를 읽기만 하고
     /// 아무것도 보내지 않는다.
     func latestSiriAnswer(room: RoomID) async -> AgentAsk.Latest {
         await bootstrap()

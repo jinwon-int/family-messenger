@@ -91,13 +91,23 @@ final class AskAgentTests: XCTestCase {
         XCTAssertEqual(AgentAsk.spoken("   \n "), "")
     }
 
-    /// #1142: 첫 줄(빈 줄 건너뜀)이 `[음성] …` 이면 그 줄만 읽는다 — 굵게 감싼 머리글도 받는다. 그 아래 자세한 내용은 읽지 않는다.
+    /// #1142: `[음성] …` 줄이 있으면 그 줄만 읽는다 — 굵게 감싼 머리글도 받는다. 앞뒤의 다른 내용은 읽지 않는다.
     func testSpokenPrefersTheVoiceLine() {
         XCTAssertEqual(AgentAsk.spoken("[음성] 플릿은 정상이에요. 확인할 것 1개.\n\n## 자세히\n| a | b |\n- 항목"),
                        "플릿은 정상이에요. 확인할 것 1개.")
         XCTAssertEqual(AgentAsk.spoken("\n  **[음성]** 결론입니다.\n본문"), "결론입니다.")
         XCTAssertEqual(AgentAsk.spoken("[음성]\n둘째 줄"), "둘째 줄", "an empty voice line falls back to the cleaned reply")
-        XCTAssertEqual(AgentAsk.spoken("본문 먼저\n[음성] 늦은 줄"), "본문 먼저 늦은 줄", "only the first line is the voice line")
+        XCTAssertEqual(AgentAsk.spoken("찾아봤어요.\n\n[음성] 늦은 줄\n본문"), "늦은 줄", "the voice line is read wherever it stands")
+    }
+
+    /// #1142: 기다리는 동안 답으로 보는 글 — `[음성]` 줄이 든 글만. 중간 안내와 방 봇의 안내는 답이 아니다.
+    func testOnlyATextWithTheVoiceLineIsAnAnswer() {
+        for answer in ["[음성] 결론", "\n  **[음성]** 결론\n본문", "찾아봤어요.\n\n[음성] 결론", "[음성]\n둘째 줄"] {
+            XCTAssertTrue(AgentAsk.isAnswer(answer), answer)
+        }
+        for other in ["「콜렉」이 무엇인지 먼저 찾아보겠습니다.", Self.queued, Self.aged, "본문에 [음성] 이라는 말", ""] {
+            XCTAssertFalse(AgentAsk.isAnswer(other), other)
+        }
     }
 
     /// #1142: `[음성]` 줄이 없는 답은 마크다운을 걷어 읽는다 — 표 · 코드 · 제목 · 목록 기호 · 강조 · 링크 주소 없이.
@@ -108,6 +118,10 @@ final class AskAgentTests: XCTestCase {
     }
 
     // MARK: - #1142 2단계: 늦은 답 다시 듣기
+
+    /// 방 봇의 안내(bot `queue_line` · `turn_age_text`) — 답이 아니다.
+    private static let queued = "⏳ 이 메시지는 대기 순번 1번에 저장되었으며 도착 순서대로 처리됩니다."
+    private static let aged = "⏱ 요청(#3)을 처리한 지 10분이 지났습니다. 이 알림만으로 진행 중이라고 확정할 수는 없습니다."
 
     private func record(_ seq: Int64, _ device: String, _ body: String, kind: MessageRecord.Kind = .text) -> MessageRecord {
         MessageRecord(room: "family-acc", seq: seq, senderDevice: device, clientId: "c\(seq)", kind: kind, body: body,
@@ -134,6 +148,24 @@ final class AskAgentTests: XCTestCase {
         XCTAssertEqual(latest, .answered("[음성] 둘째 답\n자세히"))
         XCTAssertEqual(AgentAsk.dialog(latest, room: "family-acc"), Strings.siriAnswered("family-acc", "둘째 답"))
         XCTAssertEqual(AgentAsk.value(latest), "[음성] 둘째 답\n자세히", "the shortcut value is the full answer")
+    }
+
+    /// #1142: 질문 뒤 첫 글이 답이 아닐 수 있다 — 중간 안내(2026-12-22 실기기) · 대기 순번 뒤의 앞선 요청 답 · 오래 걸림 안내.
+    func testLatestAnswerSkipsProgressQueueAndAgeNotices() {
+        let mine: (MessageRecord) -> Bool = { $0.isMine(device: "owner-iphone-abc123") }
+        let agent: (MessageRecord) -> Bool = { $0.senderActor == "gongmyoung" }
+        let asked = record(1, "owner-iphone-abc123", "[Siri·질문] 콜렉 괜찮아")
+        func latest(_ bodies: String...) -> AgentAsk.Latest {
+            let replies = bodies.enumerated().map { record(Int64($0.offset) + 2, "gongmyoung-bot", $0.element) }
+            return AgentAsk.latestAnswer([asked] + replies, mine: mine, isAgent: agent)
+        }
+        let answer = "[음성] 플릿은 정상이에요.\n자세히"
+        XCTAssertEqual(latest("「콜렉」이 무엇인지 먼저 찾아보겠습니다.", answer), .answered(answer), "progress text is not the answer")
+        XCTAssertEqual(latest(Self.queued), .pending)
+        XCTAssertEqual(latest(Self.queued, "앞선 요청의 답"), .pending, "queued: the next text answers the request before mine")
+        XCTAssertEqual(latest(Self.queued, "앞선 요청의 답", answer), .answered(answer))
+        XCTAssertEqual(latest(Self.aged), .pending)
+        XCTAssertEqual(latest(Self.aged, "줄을 빠뜨린 답"), .answered("줄을 빠뜨린 답"), "an answer without the voice line is still read")
     }
 
     // MARK: - 흐름(가짜 송신·수신)

@@ -2252,13 +2252,14 @@ final class AppModel: ObservableObject {
     /// 답 기다리기의 확인 간격(초). 앱이 전경이라 `runForeground`(watch)가 글을 저장소에 넣는다 — 여기서는 저장소만 본다(네트워크 없음).
     static let replyPollStep: TimeInterval = 0.5
 
-    /// 방 `room` 에서 seq `after` 뒤에 온 **첫 에이전트 글**(text, 빈 글 제외). 없으면 nil. 저장소만 읽는다.
-    func agentReply(room: RoomID, after seq: Int64) -> String? {
+    /// 방 `room` 에서 seq `after` 뒤에 온 글 가운데 `accept` 가 받는 **첫 에이전트 글**(text, 빈 글 제외). 없으면 nil. 저장소만 읽는다.
+    /// #1142: Siri 질문은 `[음성]` 줄이 든 글만 받는다(`AgentAsk.isAnswer` — 이 파일은 Linux 스모크에 복사되고 `AgentAsk` 는 아니라서 주입받는다).
+    func agentReply(room: RoomID, after seq: Int64, accept: (String) -> Bool = { _ in true }) -> String? {
         guard !suspended else { return nil }   // #701: 백그라운드에서는 DB 를 열지 않는다
         let records = (try? deps.messageStore.messages(room: room, after: seq, limit: Self.replyScanLimit)) ?? []
         return records.first { record in
             record.kind == .text && deps.agentRoster.isAgent(record)
-                && !record.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && !record.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && accept(record.body)
         }?.body
     }
 
@@ -2277,10 +2278,11 @@ final class AppModel: ObservableObject {
     }
 
     /// 내 글(seq `after`) 뒤의 에이전트 답을 최대 `timeout` 초 기다린다. 시간 안에 오지 않으면 nil — 다시 보내지 않는다(중복 질문 방지).
-    func awaitAgentReply(room: RoomID, after seq: Int64, timeout: TimeInterval) async -> String? {
+    func awaitAgentReply(room: RoomID, after seq: Int64, timeout: TimeInterval,
+                         accept: (String) -> Bool = { _ in true }) async -> String? {
         await Self.waitForReply(timeout: timeout, step: Self.replyPollStep, now: deps.uptime,
                                 sleep: { seconds in _ = try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) },
-                                poll: { self.agentReply(room: room, after: seq) })
+                                poll: { self.agentReply(room: room, after: seq, accept: accept) })
     }
 
     /// 기다리기 순수 루프(시계·잠자기·확인을 주입 — 시험은 가짜 시계로 시간 초과 경로를 바로 돈다). 먼저 한 번 보고, 마감 전까지

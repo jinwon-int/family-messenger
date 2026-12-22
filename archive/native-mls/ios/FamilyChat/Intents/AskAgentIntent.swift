@@ -31,7 +31,7 @@ struct AskAgentIntent: AppIntent {
         let model = AppModelHost.shared
         let outcome = await AgentAsk.run(.question, text: question,
                                          send: { await model.shortcutSend(room: room, text: $0) },
-                                         awaitReply: { await model.awaitAgentReply(room: room, after: $0, timeout: $1) })
+                                         awaitReply: { await model.awaitAgentReply(room: room, after: $0, timeout: $1, accept: AgentAsk.isAnswer) })
         if let reason = AgentAsk.failure(outcome) { throw SendToAgentFailure(reason: reason) }
         return .result(value: AgentAsk.value(outcome), dialog: IntentDialog(stringLiteral: AgentAsk.dialog(outcome, room: room)))
     }
