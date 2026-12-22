@@ -501,7 +501,7 @@ struct SettingsView: View {
     }
 }
 
-/// #520 전역 배너(RootView 오버레이): 미리보기 「항상」 경고 + 설정 열기 / 나중에. 위험 면 + 아래 위험 선.
+/// #520 전역 배너(RootView 맨 위): 미리보기 「항상」 경고 + 설정 열기 / 나중에. 위험 면 + 아래 위험 선.
 struct LockPreviewWarningBanner: View {
     let onDismiss: () -> Void
     @Environment(\.hande) private var p
@@ -530,7 +530,7 @@ struct LockPreviewWarningBanner: View {
     }
 }
 
-/// 전역 배너(RootView 오버레이): 사유 한 줄 + "자세히" → 정지된 방 목록(HaltedRoomsView: 안내·보고·다시 참여 준비). 위험 면 + 아래 위험 선.
+/// 전역 배너(RootView 맨 위): 사유 한 줄 + "자세히" → 정지된 방 목록(HaltedRoomsView: 안내·보고·다시 참여 준비). 위험 면 + 아래 위험 선.
 struct HaltedBanner: View {
     let reason: String
     @State private var showDetails = false

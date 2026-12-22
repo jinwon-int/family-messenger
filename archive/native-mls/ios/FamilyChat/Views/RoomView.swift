@@ -614,7 +614,7 @@ struct RoomView: View {
                 .padding(.vertical, 11)
                 .foregroundStyle(p.text)
                 .background(RoundedRectangle(cornerRadius: 23).fill(p.surface))
-                .overlay(RoundedRectangle(cornerRadius: 23).stroke(composerFocused ? p.focus : p.lineStrong, lineWidth: p.lineWidth))
+                .overlay(RoundedRectangle(cornerRadius: 23).stroke(composerFocused ? p.focus : p.lineStrong, lineWidth: composerFocused ? 2 : p.lineWidth))
             Button {
                 sendText(draft)
             } label: {

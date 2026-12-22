@@ -133,8 +133,22 @@ enum ShotScenes {
             return ShotScreen(view: AnyView(RootView().environmentObject(model)), then: { window in
                 model.requestOpen(room: room.id)
                 try await ShotCamera.wait(1.6)   // 들어온 뒤 바닥으로 맞추는 동안
+                try await filesReady(room)
                 try after?(window)
             })
+        }
+    }
+
+    /// 사진 · 파일의 미리보기가 만들어질 때까지(길어도 10초) — PDF 첫 장은 시스템 서비스가 그려서 늦을 때가 있다.
+    private static func filesReady(_ room: ShotRoom) async throws {
+        var waiting: [Int64] = []
+        for (offset, line) in room.lines.enumerated() {
+            if case .file = line.content { waiting.append(ShotRoom.firstSeq + Int64(offset)) }
+        }
+        for _ in 0..<40 {
+            waiting.removeAll { AttachmentPreviewCache.shared.preview(room: room.id, seq: $0) != nil }
+            if waiting.isEmpty { return }
+            try await ShotCamera.wait(0.25)
         }
     }
 

@@ -42,6 +42,16 @@ final class OnboardingDesignTests: XCTestCase {
         XCTAssertEqual(StepBar(step: 3, of: 5).total, 5)
     }
 
+    /// 지난 칸과 남은 칸은 색이 아니어도 구별된다 — 낮불에서는 강조색과 진한 선이 같은 먹이다.
+    func testStepBarTellsDoneFromTodoByThickness() {
+        XCTAssertEqual(HandePalette.day.accent, HandePalette.day.lineStrong)
+        for palette in [HandePalette.night, .day, .sun] {
+            let done = StepBar.thickness(done: true, palette), todo = StepBar.thickness(done: false, palette)
+            XCTAssertGreaterThanOrEqual(done, todo * 2)
+            XCTAssertGreaterThanOrEqual(todo, palette.lineWidth)
+        }
+    }
+
     /// 첫 화면 선언·설명은 1줄 + 「자세히」(2차-A 규칙), 옛 문구는 그대로 남는다.
     func testServerAndActorCopy() {
         XCTAssertTrue(Strings.serverDeclaration.contains("회원가입이 없습니다"))

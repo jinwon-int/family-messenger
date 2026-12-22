@@ -26,7 +26,7 @@ enum FingerprintRows {
     }
 }
 
-/// 상단 진행 막대: 4칸 · 3pt · 반경 2 · 켜짐 = 불, 꺼짐 = #FFBF78 18%.
+/// 상단 진행 막대: 4칸. 지난 칸은 굵기 4 · 강조색, 남은 칸은 2(낮불 1.5) · 진한 선 — 낮불은 두 색이 같은 먹이라 굵기로 구별한다.
 struct StepBar: View {
     let step: Int
     let total: Int
@@ -38,15 +38,21 @@ struct StepBar: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(alignment: .top, spacing: 6) {
             ForEach(0..<max(total, 0), id: \.self) { index in
-                RoundedRectangle(cornerRadius: 2)
+                Capsule()
                     .fill(index < step ? p.accent : p.lineStrong)
-                    .frame(height: 3)
+                    .frame(height: Self.thickness(done: index < step, p))
             }
         }
+        .frame(height: Self.thickness(done: true, p), alignment: .top)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Strings.onboardingStep(step, of: total))
+    }
+
+    static func thickness(done: Bool, _ p: HandePalette) -> CGFloat {
+        if done { return 4 }
+        return p.isDay ? 1.5 : 2
     }
 }
 
