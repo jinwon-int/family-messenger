@@ -570,9 +570,17 @@ function questionOf(e) {
 
 const trimSpaces = (s) => s.replace(/^[ \t]+|[ \t]+$/g, '');
 
+// 답장 인용(§10.3)에서 줄바꿈으로 보는 글자 일곱: LF · CR · VT · FF · NEL · LS · PS — iOS `Character.isNewline` · Android `ReplyQuote.LINE_BREAKS` · 봇 `is_newline` 과 같다.
+// 머리는 한 줄이어야 해서, 이 가운데 하나라도 머리에 남으면 받는 쪽이 답장으로 읽지 못한다. 머리 양끝과 빈 본문의 공백은 탭 + 유니코드 Zs.
+const LINE_BREAKS = '\\n\\r\\v\\f\\u0085\\u2028\\u2029';
+const LINE_BREAK = new RegExp(`[${LINE_BREAKS}]`);
+const HEAD_EDGES = /^[\t\p{Zs}]+|[\t\p{Zs}]+$/gu;
+const BLANK_REPLY = new RegExp(`^[\\t\\p{Zs}${LINE_BREAKS}]*$`, 'u');
+const ASK_GAPS = new RegExp(`[ \\t${LINE_BREAKS}]+`, 'g');
+
 /**
- * 답이 가리키는 질문(§10.3, 공유 벡터 `quoteRef`): 답장 인용 v2(#728 — iOS·Android `ReplyQuote.parse`, 봇 `reply_quote::parse` 와 같은 판정) 머리의 `#seq`,
- * 그리고 글 앞의 인용 줄·공백뿐인 줄을 뗀 본문. 번호가 없으면 seq null.
+ * 답이 가리키는 질문(§10.3, 공유 벡터 `quoteRef` · `reply-quote-vectors.json`): 답장 인용 v2(#728 — iOS·Android `ReplyQuote.parse`, 봇 `reply_quote::parse` 와 같은 판정)
+ * 머리의 `#seq`, 그리고 글 앞의 인용 줄·공백뿐인 줄을 뗀 본문. 번호가 없으면 seq null.
  * @returns {{seq: number|null, body: string}}
  */
 export function quoteRef(text) {
@@ -583,8 +591,8 @@ export function quoteRef(text) {
     const gap = rest.indexOf('\n\n');
     if (gap >= 0) {
       const head = rest.slice(0, gap);
-      const quote = trimSpaces(head);
-      if (!/[\r\n]/.test(head) && quote !== '' && rest.slice(gap + 2).trim() !== '') {
+      const quote = head.replace(HEAD_EDGES, '');
+      if (!LINE_BREAK.test(head) && quote !== '' && !BLANK_REPLY.test(rest.slice(gap + 2))) {
         const colon = quote.indexOf(': ');
         const label = colon >= 0 ? quote.slice(0, colon) : '';
         const hash = label.lastIndexOf('#');
@@ -611,7 +619,7 @@ export function composeQuoted({name, seq, question, body}) {
   if (!(Number.isSafeInteger(seq) && seq > 0)) return text.trim() === DISMISS_TEXT ? composeDismiss(question) : text;
   let summary;
   if (question?.kind === 'ask') {
-    let ask = String(question.ask ?? '').replace(/[ \t\r\n]+/g, ' ').replace(/^ | $/g, '');
+    let ask = String(question.ask ?? '').replace(ASK_GAPS, ' ').replace(/^ | $/g, '');
     const chars = [...ask];
     if (chars.length > QUOTE_SNIPPET_LIMIT) ask = `${trimSpaces(chars.slice(0, QUOTE_SNIPPET_LIMIT).join(''))}…`;
     summary = `[직접 답변] ${ask}`;
@@ -619,7 +627,7 @@ export function composeQuoted({name, seq, question, body}) {
     summary = `[답변 필요] ${question?.mode === 'many' ? '여러 개 선택' : '하나만 선택'} · ${question?.count}개`;
   }
   const n = typeof name === 'string' ? trimSpaces(name) : '';
-  const label = n !== '' && !n.includes(': ') && !/[\r\n]/.test(n) ? `${n} #${seq}` : `#${seq}`;
+  const label = n !== '' && !n.includes(': ') && !LINE_BREAK.test(n) ? `${n} #${seq}` : `#${seq}`;
   return `> ${label}: ${summary}\n\n${text}`;
 }
 

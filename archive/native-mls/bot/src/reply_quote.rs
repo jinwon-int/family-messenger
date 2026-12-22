@@ -192,6 +192,41 @@ pub fn expand(text: &str, recent: &Recent, budget: usize) -> Expansion {
 mod tests {
     use super::*;
 
+    fn shared_vectors() -> serde_json::Value {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/fixtures/reply-quote-vectors.json");
+        serde_json::from_str(&std::fs::read_to_string(path).expect("vectors")).expect("vectors json")
+    }
+
+    /// #1047 B-6: the vectors iOS, Android and the web run too. The bot does not
+    /// keep the quote text, so it checks name, seq and reply body.
+    #[test]
+    fn shared_parse_vectors() {
+        let doc = shared_vectors();
+        let cases = doc["parse"].as_array().expect("parse");
+        assert!(cases.len() >= 49);
+        for case in cases {
+            let want = &case["expected"];
+            let want = (!want.is_null()).then(|| Parsed { name: want["name"].as_str(), seq: want["seq"].as_i64(), text: want["text"].as_str().expect("text") });
+            assert_eq!(parse(case["body"].as_str().expect("body")), want, "{}", case["name"]);
+        }
+        let breaks: Vec<char> = doc["line_breaks"].as_array().expect("line_breaks").iter().flat_map(|v| v.as_str().expect("char").chars()).collect();
+        let ours: Vec<char> = ('\0'..='\u{FFFF}').filter(|&c| is_newline(c)).collect();
+        assert_eq!(breaks.iter().collect::<std::collections::BTreeSet<_>>(), ours.iter().collect(), "line breaks");
+    }
+
+    /// What the apps send reads back as the same seq and the same reply.
+    #[test]
+    fn shared_compose_vectors_read_back() {
+        let doc = shared_vectors();
+        let cases = doc["compose"].as_array().expect("compose");
+        assert!(cases.len() >= 10);
+        for case in cases {
+            let got = parse(case["expected"].as_str().expect("expected")).unwrap_or_else(|| panic!("not a reply: {}", case["name"]));
+            assert_eq!(got.seq, case["seq"].as_i64().filter(|&n| n > 0), "{}", case["name"]);
+            assert_eq!(got.text, case["reply"].as_str().expect("reply"), "{}", case["name"]);
+        }
+    }
+
     #[test]
     fn parses_v2_heads_like_swift() {
         let p = parse("> 엄마 #1234: 내일 몇 시에 와?\n\n7시쯤!").unwrap();

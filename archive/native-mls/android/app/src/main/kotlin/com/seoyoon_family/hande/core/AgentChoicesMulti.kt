@@ -48,11 +48,11 @@ object AgentChoicesMulti {
         data class Ask(val ask: String) : QuotedQuestion()
     }
 
-    private val ASK_GAPS = Regex("[ \\t\\r\\n]+")
+    private val ASK_GAPS = Regex("[ \\t${String(ReplyQuote.LINE_BREAKS)}]+")
 
     /**
      * `> 이름 #seq: 요약` + 빈 줄 + 본문(§10.3). 요약 = 선택 카드 `[답변 필요] 하나만 선택 · 3개`(many 는 「여러 개 선택」) · 직접 답변 `[직접 답변] <질문 한 줄>`
-     * (연속 공백 한 칸, 200 코드 포인트를 넘으면 자르고 `…`). 이름은 양끝 스페이스·탭을 떼고, 비었거나 `: `·줄바꿈이 들어 있으면 `#seq` 만.
+     * (연속 공백·줄바꿈 한 칸, 200 코드 포인트를 넘으면 자르고 `…`). 이름은 양끝 스페이스·탭을 떼고, 비었거나 `: `·줄바꿈([ReplyQuote.LINE_BREAKS])이 들어 있으면 `#seq` 만.
      * seq 를 모르면(null·0 이하) 지금 글 그대로 — 답은 본문만, 「답변 안 함」은 §9.2 옛 꼴(`AgentChoices.composeDismiss`·`composeDismissAsk`).
      */
     fun composeQuoted(name: String, seq: Long?, question: QuotedQuestion, body: String): String {
@@ -69,12 +69,12 @@ object AgentChoicesMulti {
             is QuotedQuestion.Ask -> "[직접 답변] ${askSnippet(question.ask)}"
         }
         val trimmed = name.trim { spaceOrTab(it) }
-        val usable = trimmed.isNotEmpty() && ": " !in trimmed && trimmed.none { it == '\n' || it == '\r' }
+        val usable = trimmed.isNotEmpty() && ": " !in trimmed && trimmed.indexOfAny(ReplyQuote.LINE_BREAKS) < 0
         val label = if (usable) "$trimmed #$seq" else "#$seq"
         return "> $label: $summary\n\n$body"
     }
 
-    /** 직접 답변 질문 한 줄: 연속 공백(스페이스·탭·`\r`·`\n`) → 한 칸, 양끝 공백 제거, [QUOTE_SNIPPET_LIMIT] 코드 포인트를 넘으면 자르고(끝 공백 제거) `…`. */
+    /** 직접 답변 질문 한 줄: 연속 공백(스페이스·탭·[ReplyQuote.LINE_BREAKS]) → 한 칸, 양끝 공백 제거, [QUOTE_SNIPPET_LIMIT] 코드 포인트를 넘으면 자르고(끝 공백 제거) `…`. */
     private fun askSnippet(ask: String): String {
         val line = ask.replace(ASK_GAPS, " ").trim { it == ' ' }
         if (line.codePointCount(0, line.length) <= QUOTE_SNIPPET_LIMIT) return line
