@@ -33,6 +33,10 @@ extension Strings {
     static let forgetRoomTitle = "목록에서 지우기"
     static let forgetRoomConfirm = "이 대화방을 이 기기에서 지웁니다. 이 기기에 저장된 메시지도 함께 사라집니다. 다른 기기와 서버에는 영향이 없고, 다시 초대받으면 새로 시작합니다. 계속할까요?"
     static func forgetRoomFailed(_ reason: String) -> String { "지우지 못했습니다: \(reason)" }
+    /// 참여 요청만 했던 방(#1180) — 지울 글이 없으므로 `forgetRoomConfirm` 과 따로 쓴다.
+    static func forgetRequestConfirm(_ name: String) -> String {
+        "「\(name)」에는 참여한 적이 없습니다. 이 기기의 목록에서만 지웁니다. 다른 기기와 서버에는 영향이 없고, 초대받으면 다시 생깁니다."
+    }
     static let haltedUnsupportedRecovery = "이 빌드의 저장소는 다시 참여 준비를 지원하지 않습니다. 설정에서 '이 기기 지우기'를 쓰세요."
 
     static func haltGuidance(_ reason: String) -> HaltGuidance {

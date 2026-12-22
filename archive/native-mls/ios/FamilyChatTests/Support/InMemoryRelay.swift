@@ -380,6 +380,9 @@ final class InMemoryRelay: RelayTransport, RelayControl {
         lock.withLock { rooms[room]?.closed = true }
     }
 
+    /// 방별 key package 의 TTL(7일)이 지난 뒤처럼 그 기기의 참여 요청을 없앤다(#1180).
+    func expireKeyPackages(room: RoomID, device: DeviceID) { lock.withLock { rooms[room]?.keyPackages[device] = nil } }
+
     // file-v2 blob 저장소(#499, server/blobs.go) — 테스트가 `putBlob` 으로 넣는다. 구성원 검사는 하지 않는다(릴레이 쪽은 Go 테스트).
     private var blobs: [String: Data] = [:]
     private(set) var blobReads: [(room: RoomID, device: DeviceID, id: String)] = []
