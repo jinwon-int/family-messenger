@@ -572,7 +572,7 @@ fun HandeBanner(text: String, warn: Boolean = false, modifier: Modifier = Modifi
     }
 }
 
-/** 토스트 한 줄(「복사했어요」 등): 면 surfaceContainerHigh #1C2136 + 따뜻한 선 30% · 반경 20(2차-B). 낮불 = 먹 면 + 종이 글자, 선 없음. 사라짐은 호출처가(`NoticeHost`). */
+/** 토스트 한 줄(「복사했습니다」 등): 면 surfaceContainerHigh #1C2136 + 따뜻한 선 30% · 반경 20(2차-B). 낮불 = 먹 면 + 종이 글자, 선 없음. 사라짐은 호출처가(`NoticeHost`). */
 @Composable
 fun HandeToast(text: String, modifier: Modifier = Modifier) {
     val c = LocalHandeColors.current

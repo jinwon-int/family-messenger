@@ -4,17 +4,17 @@
 // #584 Play 출시: 「설정」(정보 · 개인정보처리방침 · 계정 및 데이터 삭제 링크 · 「이 기기 지우기」) — 등록 대기·로그인·목록·오류 화면 어디서나 연다(Play 정책: 앱 안 링크 + 앱 내 삭제 경로).
 //   Android 16(targetSdk 36)은 edge-to-edge 강제(adjustResize 무효) → 입력 화면은 `imePadding`/`safeDrawingPadding`, 뒤로가기는 `BackHandler`(predictive back 기본 켜짐).
 // 한데 디자인 1차(2026-10-31, docs/design/HANDE-DESIGN-SYSTEM.md): 토큰은 `ui/theme/HandeTheme.kt`(`LocalHandeColors`), 모닥불 배경 위에 투명 Scaffold/앱바 ·
-//   목록 = 「자리」(불 세기 불꽃 · 좌석 점 · 안 읽음 주황 점; 「불지기」 배지는 오너 결정 #613/#540 으로 없음) · 대화 = 말풍선(면/불/파랑) + 알약 입력창 · 설정 「화면」(밤/낮불).
+//   목록 = 「대화방」(불 세기 불꽃 · 좌석 점 · 안 읽음 주황 점; 「에이전트」 배지는 오너 결정 #613/#540 으로 없음) · 대화 = 말풍선(면/불/파랑) + 알약 입력창 · 설정 「화면」(밤/낮불).
 // 한데 디자인 2차-A(§A1~A6, iOS 전 화면의 M3 판 — 조각은 `ui/theme/HandeKit.kt`): 온보딩 4단계(진행 막대 · ① 서버 찾기 → ② 이름 → ③ 가족 로그인 → ④ 이 기기 등록) ·
 //   새 기기 승인 전체 화면(`ApproveScreen`: 8행을 모두 눌러 표시해야 「승인」) · 목록 빈 상태 그림 · 꺼진 자리 안내 상자 · 설정 재배치(자주 → 드물게 → 위험).
-//   Android 에 데이터가 없는 것(알림함·오프닝·로그아웃·서버 바꾸기·전송 상태·타닥타닥·폐기)은 그리지 않는다. 허브 호출·단계 매핑은 그대로.
-// #715 · #549: 대화 목록 순서 편집(머리의 순서 아이콘 → 「자리 순서」 모드: 행마다 「맨 위로 고정」·▲▼, 방은 열리지 않음) — 순서는 릴레이에 actor 단위로 동기화(`RoomOrderSync`).
+//   Android 에 데이터가 없는 것(알림함·오프닝·로그아웃·서버 바꾸기·전송 상태·입력 중·폐기)은 그리지 않는다. 허브 호출·단계 매핑은 그대로.
+// #715 · #549: 대화 목록 순서 편집(머리의 순서 아이콘 → 「순서 바꾸기」 모드: 행마다 「맨 위로 고정」·▲▼, 방은 열리지 않음) — 순서는 릴레이에 actor 단위로 동기화(`RoomOrderSync`).
 // 한데 디자인 3차-A(Android Material 3 관용구): 투명 TopAppBar(64dp, 제목 왼쪽, 아이콘 버튼) · M3 OutlinedTextField(떠 있는 라벨 · isError + supportingText) · M3 Button/OutlinedButton/TextButton(알약) ·
 //   목록 머리 = 큰 워드마크 + 설정 아이콘(떠 있던 「참여 요청」 버튼은 #1137 에서 없앴다 — 로비 키는 허브가 늘 보충한다) · 설정 「화면」 = SingleChoiceSegmentedButtonRow ·
-//   「이 기기 지우기」 확인 = AlertDialog(반경 28, surfaceContainerHigh) — 바텀시트 없음 · 등록되면 목록 + Snackbar 「등록됐어요 — 불 곁으로 오세요」 · 「등록 정보 공유」 = OutlinedButton + share ·
+//   「이 기기 지우기」 확인 = AlertDialog(반경 28, surfaceContainerHigh) — 바텀시트 없음 · 등록되면 목록 + Snackbar 「등록됐어요. 불 곁으로 오세요」 · 「등록 정보 공유」 = OutlinedButton + share ·
 //   정책 링크 행은 open_in_new. 아이콘은 `ui/theme/HandeIcons.kt`(2차-B 아이콘 세트 + Material Symbols 짝 글리프, 라이브러리 의존 없음).
 // 2차-B 낮불 세부: 꺼진 자리 = 흐림 대신 점선 1.5 회색 테두리 + 회색 글자 · 안 읽음 = 먹 알약 「새 글」 + 이름 800 · 승인 표시 = 먹 채움 + 종이 ✓ · 위험 구역 2px · 토스트 먹 면.
-//   전송 상태 말풍선(#837): 보내는 즉시 「보내는 중…」, 실패하면 「전송 안 됨 · 다시 보내기」(`RoomUi.outgoing` → `OutgoingRow`). 「연결되면」은 없다(대기열 글도 보내는 중).
+//   전송 상태 말풍선(#837): 보내는 즉시 「보내는 중…」, 실패하면 「보내지 못함 · 다시 보내기」(`RoomUi.outgoing` → `OutgoingRow`). 「연결되면」은 없다(대기열 글도 보내는 중).
 // #833 하드웨어 키보드 단축키(iOS 규칙 전체, End = Esc): 대화방(작성창 · 대화 읽기 · 선택 모드 + 「선택해서 복사」 창) · 목록(PageUp/Down 표시 · Enter 열기) ·
 //   선택지 Alt+숫자 — 판정은 `core/HardwareKeys`·`AgentChoiceKeys`, 키 읽기는 `ui/HardwareKeyInput.kt`. 방별 초안은 `SaveableStateHolder`.
 package com.seoyoon_family.hande.ui
@@ -294,7 +294,7 @@ private fun roomTitle(room: String): String = AgentActors.roomLabel(room, LocalN
 /**
  * 뿌리: 모닥불 배경(`CampfireBackground`) 위에 화면 하나. `themeMode`/`onThemeMode` 는 설정의 「화면」(밤/낮불) —
  * `MainActivity` 가 `HandeTheme` 모드를 바꾸고 `Settings.theme` 에 적는다(기본값은 다른 호출처가 그대로 컴파일되게 둔 것).
- * `approveId`(2차-A): 목록 카드의 「지문 비교」가 고른 후보 — 전체 화면 `ApproveScreen` 으로 연다(Ready 단계에서만).
+ * `approveId`(2차-A): 목록 카드의 「지문 맞춰 보기」가 고른 후보 — 전체 화면 `ApproveScreen` 으로 연다(Ready 단계에서만).
  */
 @Composable
 fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, onThemeMode: (HandeThemeMode) -> Unit = {}) {
@@ -340,7 +340,7 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
             val myName = myActor?.let { MyNameUi(AgentActors.personName(it, ui.nicknames, ui.nicknameOwners), custom = it in ui.nicknames, supported = ui.nicknameSupported) }
             val onSaveNickname: (suspend (String) -> String?)? = if (ui.phase is Phase.Ready) hub::changeNickname else null
             val onResetNickname: (suspend () -> String?)? = if (ui.phase is Phase.Ready) hub::resetNickname else null
-            // #1077 v1.1 「내 봇」: 내가 주인인 봇(릴레이 owners)만. 릴레이가 닉네임을 모르면(404) 칸 없음(웹과 같다). 저장은 Ready 에서만.
+            // #1077 v1.1 「내 에이전트」: 내가 주인인 에이전트(릴레이 owners)만. 릴레이가 닉네임을 모르면(404) 칸 없음(웹과 같다). 저장은 Ready 에서만.
             val myBots: List<BotNameUi> = if (myActor != null && ui.nicknameSupported) {
                 Nicknames.ownedBots(ui.nicknameOwners, myActor).map { actor ->
                     BotNameUi(
@@ -734,10 +734,10 @@ fun LoginScreen(settings: Settings, ui: HubUi, onGoogle: () -> Unit, onSaved: ()
 }
 
 /**
- * 이 기기 등록(#574 → 2차-A ④): 1줄 + 「자세히」(모드별 긴 안내) + 지문 1열 8행(승인 화면과 같은 행·번호) + 기기 ID 모노 +
+ * 이 기기 등록(#574 → 2차-A ④): 1줄 + 「자세히」(모드별 긴 안내) + 지문 1열 8행(승인 화면과 같은 행·번호) + 기기 이름 모노 +
  * 「운영자 승인을 기다리는 중」/「다른 기기의 승인을 기다리는 중 · HH:mm까지」(점 3개 고정, 만료는 시각만) + 「등록 정보 공유」(시스템 공유; 못 열면 클립보드) + 「등록 확인」.
  * 운영자 JSON 은 「운영자 등록 정보 보기」로 접어 둔다(복사 버튼 포함). 옛 문구의 기술값 「(403 device_subject_mismatch)」는 화면에서 뺐다.
- * ID_TAKEN(409 `device_exists`, #574 후속)에는 「이 기기 지우기 / 새 ID로 다시 시작」 — 설정 화면의 「이 기기 지우기」와 같은 확인 대화상자·같은 동작(`onWipe`).
+ * ID_TAKEN(409 `device_exists`, #574 후속)에는 「지우고 새로 시작」 — 설정 화면의 「이 기기 지우기」와 같은 확인 대화상자·같은 동작(`onWipe`).
  */
 @Composable
 fun EnrollScreen(ui: HubUi, phase: Phase.WaitingEnrollment, onSettings: () -> Unit, onWipe: () -> Unit, onRechoose: () -> Unit, onRetry: () -> Unit) {
@@ -810,7 +810,7 @@ fun EnrollScreen(ui: HubUi, phase: Phase.WaitingEnrollment, onSettings: () -> Un
 
 // ---- 새 기기 승인(2차-A §A1) ----
 
-/** 후보 기기 정보(목록 카드·승인 화면 공용): 15 보조 + ID 모노 18 + 「요청 HH:mm · HH:mm에 만료」 14(아는 시각만). */
+/** 후보 기기 정보(목록 카드·승인 화면 공용): 15 보조 + 기기 이름 모노 18 + 「HH:mm에 요청했고 HH:mm에 끝납니다.」 14(아는 시각만). */
 @Composable
 private fun CandidateInfo(c: CandidateUi) {
     val colors = LocalHandeColors.current
@@ -821,7 +821,7 @@ private fun CandidateInfo(c: CandidateUi) {
     }
 }
 
-/** 목록 위의 새 기기 승인 카드(#574 → 2차-A): 정보 + 「지문 비교」(주, 전체 화면으로) / 「무시」(보조 — 프로세스가 다시 떠도 숨김, 후보 TTL 뒤 만료). 실패 사유는 카드 안에. */
+/** 목록 위의 새 기기 승인 카드(#574 → 2차-A): 정보 + 「지문 맞춰 보기」(주, 전체 화면으로) / 「무시」(보조 — 프로세스가 다시 떠도 숨김, 후보 TTL 뒤 만료). 실패 사유는 카드 안에. */
 @Composable
 private fun CandidateCard(c: CandidateUi, onCompare: () -> Unit, onIgnore: () -> Unit) {
     val colors = LocalHandeColors.current
@@ -836,10 +836,10 @@ private fun CandidateCard(c: CandidateUi, onCompare: () -> Unit, onIgnore: () ->
 }
 
 /**
- * 지문 비교 → 승인, 전체 화면(iOS CandidateApprovalView · 웹 approve 시트 relay 모드). 「대충 승인」을 막는 세 겹(§A1):
- * 등록 화면과 같은 1열·같은 번호, 행마다 직접 눌러 표시(8행 전부 표시 전엔 「승인」 꺼짐 — 「8줄을 모두 맞춰 보세요」), 「지문이 다르면…」 경고 + 같은 높이의 「다릅니다」.
+ * 지문 맞춰 보기 → 승인, 전체 화면(iOS CandidateApprovalView · 웹 approve 시트 relay 모드). 「대충 승인」을 막는 세 겹(§A1):
+ * 등록 화면과 같은 1열·같은 번호, 행마다 직접 눌러 표시(8행 전부 표시 전엔 「승인」 꺼짐 — 「8줄을 모두 맞춰 보세요」), 「한 줄이라도 다르면…」 경고 + 같은 높이의 「다릅니다」.
  * 승인은 기존 `DeviceHub.approve`(코어가 지문을 다시 계산해 다르면 거부). 결과 판정: 누른 뒤 후보가 목록에서 사라지면 승인됨(허브가 승인 뒤 제거),
- * 바쁨이 끝났는데 남아 있으면 실패(사유는 `message`). 「다릅니다」 = 후보를 무시(`dismissCandidate`) + 「승인하지 않았어요」 + 진단 기록 복사.
+ * 바쁨이 끝났는데 남아 있으면 실패(사유는 `message`). 「다릅니다」 = 후보를 무시(`dismissCandidate`) + 「승인하지 않았습니다」 + 진단 기록 복사.
  * 표시 상태는 회전하면 비워진다(`remember`) — 다시 맞춰 보게 하는 쪽이 안전하다.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -938,7 +938,7 @@ fun ApproveScreen(ui: HubUi, deviceId: String, onApprove: (String) -> Unit, onIg
     }
 }
 
-/** 결과 화면 틀(승인했어요 / 승인하지 않았어요): 가운데 글자(성공 표시는 글자로만, 체크 배지 없음) + 아래 버튼. */
+/** 결과 화면 틀(승인했습니다 / 승인하지 않았습니다): 가운데 글자(성공 표시는 글자로만, 체크 배지 없음) + 아래 버튼. */
 @Composable
 private fun ResultColumn(pad: PaddingValues, footer: @Composable ColumnScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.padding(pad).fillMaxSize()) {
@@ -951,7 +951,7 @@ private fun ResultColumn(pad: PaddingValues, footer: @Composable ColumnScope.() 
     }
 }
 
-/** 「내 기기」(#574 E5): 체인의 내 기기 전부(이 기기 먼저) — 상태·등록 기기 표시·지문, 허용될 때만 부여/해제 링크. 폐기(revoke)는 Android 에 API 가 없어 없다. */
+/** 「내 기기」(#574 E5): 체인의 내 기기 전부(이 기기 먼저) — 「승인 담당」 · 「폐기됨」 알약·지문, 허용될 때만 지정/해제 링크. 폐기(revoke)는 Android 에 API 가 없어 없다. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DevicesScreen(ui: HubUi, onBack: () -> Unit, onGrant: (String) -> Unit, onRelease: (String) -> Unit, onNoticeShown: () -> Unit) {
@@ -975,10 +975,6 @@ fun DevicesScreen(ui: HubUi, onBack: () -> Unit, onGrant: (String) -> Unit, onRe
                             if (d.registrar) Pill(Strings.registrarPill, colors.ember, colors.ember.copy(alpha = 0.16f))
                             if (!active) Pill(Strings.statusRevoked, colors.inkDim, colors.ash.copy(alpha = 0.35f))
                         }
-                        Text(
-                            if (active) Strings.statusActive else "${Strings.statusRevoked} · ${d.status}",
-                            Modifier.padding(top = 4.dp), color = if (active) colors.inkDim else colors.warn, fontSize = 13.sp,
-                        )
                         Text(SelfService.groupedFingerprint(d.fingerprint), Modifier.padding(top = 4.dp), color = colors.inkDim, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
                         when {
                             d.grant -> LinkButton(Strings.grantButton) { onGrant(d.deviceId) }
@@ -996,14 +992,14 @@ fun DevicesScreen(ui: HubUi, onBack: () -> Unit, onGrant: (String) -> Unit, onRe
 // ---- 대화 목록 · 대화방 ----
 
 /**
- * 대화 목록 = 「자리」(3차-A A2): 머리는 TopAppBar 대신 큰 워드마크(34) + 「오늘 밤, 모닥불에 한데 모여」 + 서버 이름(#584), 오른쪽 위는 순서 편집(자리 2개 이상) + 설정 아이콘
+ * 대화 목록(3차-A A2): 머리는 TopAppBar 대신 큰 워드마크(34, 연결 중이면 그 아래 한 줄), 오른쪽 위는 순서 편집(방 2개 이상) + 설정 아이콘
  * (초대 벨은 Android 에 그 데이터가 없다; 「내 기기」는 설정 → 기기 관리). 낮불은 머리 아래 먹 선 1.5(2차-B). 방 행 카드(`RoomRow`).
- * 순서 편집(#549 · #715, iOS 「↕ 순서」 모드와 같은 결): 머리가 「자리 순서」 + 주황 「완료」 + 안내 한 줄로 바뀌고, 행은 `OrderRow`(이름 + 「맨 위로 고정」 + ▲▼, 끝에서는 비활성).
- * 행을 눌러도 방이 열리지 않는다. 뒤로 가기 = 편집 끝. 자리가 1개 이하가 되면 조용히 끈다. 옮기면 허브가 로컬에 바로 저장하고 릴레이에 올린다(`DeviceHub.moveRoom`).
+ * 순서 편집(#549 · #715, iOS 「↕ 순서」 모드와 같은 결): 머리가 「순서 바꾸기」 + 주황 「완료」 + 안내 한 줄로 바뀌고, 행은 `OrderRow`(이름 + 「맨 위로 고정」 + ▲▼, 끝에서는 비활성).
+ * 행을 눌러도 방이 열리지 않는다. 뒤로 가기 = 편집 끝. 방이 1개 이하가 되면 조용히 끈다. 옮기면 허브가 로컬에 바로 저장하고 릴레이에 올린다(`DeviceHub.moveRoom`).
  * 떠 있는 「참여 요청」 버튼은 없다(#1137, 오너 2026-12-20) — 로비 키 게시는 허브가 주기적으로(`REPLENISH_EVERY`) · 방 참여 뒤에 스스로 한다.
  * 빈 상태(2차-A §A3): 꺼진 장작 그림(불 그림은 여기만) + 「아직 피운 모닥불이 없습니다」 + 1줄.
- * 등록 직후(허브가 WaitingEnrollment → Ready 전환에 `enrolledNow` 알림을 싣는다)는 토스트 대신 M3 Snackbar 「등록됐어요 — 불 곁으로 오세요」.
- * 기기 ID·로비 키·키 보관은 설정 → 이 기기 → 운영자용 정보로 옮겼다(목록 아래 줄 없음).
+ * 등록 직후(허브가 WaitingEnrollment → Ready 전환에 `enrolledNow` 알림을 싣는다)는 토스트 대신 M3 Snackbar 「등록됐어요. 불 곁으로 오세요」.
+ * 기기 이름·로비 키·키 보관은 설정 → 이 기기 → 운영자용 정보로 옮겼다(목록 아래 줄 없음).
  */
 @Composable
 fun RoomListScreen(
@@ -1080,11 +1076,11 @@ fun RoomListScreen(
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         HandeWordmark(size = 34.sp)
-                        // 연결 중이면 부제 자리에 그 사실을.
-                        Text(if (ui.connecting) Strings.connecting else Strings.campfireSubtitle, color = colors.inkDim, fontSize = 15.sp)
-                        // 서버 이름(#584)은 여기 두지 않는다 — 웹·iOS 목록 머리와 같게 워드마크 + 부제만. 어느 서버인지는 설정 화면 「서버」 줄에 있다.
+                        // 워드마크 아래 글줄은 연결 중일 때만 — 「오늘 밤, 모닥불에 한데 모여」는 뺐다(오너 2026-12-22, 오프닝에만 둔다).
+                        if (ui.connecting) Text(Strings.connecting, color = colors.inkDim, fontSize = 15.sp)
+                        // 서버 이름(#584)은 여기 두지 않는다 — 웹·iOS 목록 머리와 같게 워드마크만. 어느 서버인지는 설정 화면 「서버」 줄에 있다.
                     }
-                    // #549 · #715: 순서 편집 진입(iOS 「↕ 순서」·웹 reorder 아이콘). 자리가 0~1개면 숨김. 「완료」는 편집 머리에만.
+                    // #549 · #715: 순서 편집 진입(iOS 「↕ 순서」·웹 reorder 아이콘). 방이 0~1개면 숨김. 「완료」는 편집 머리에만.
                     if (canReorder) {
                         IconButton(onClick = { editing = true }) { Icon(HandeIcons.reorder(colors), contentDescription = Strings.orderEditLabel, tint = Color.Unspecified) }
                     }
@@ -1092,7 +1088,7 @@ fun RoomListScreen(
                 }
             }
             if (colors.isDay) HorizontalDivider(thickness = 1.5.dp, color = colors.ink)
-            // 새 기기 승인 요청(#574): 등록 기기(또는 registrar 없는 actor 의 활성 기기)에게만 보인다. 「지문 비교」→ 전체 화면 `ApproveScreen`.
+            // 새 기기 승인 요청(#574): 승인 담당 기기(또는 registrar 없는 actor 의 활성 기기)에게만 보인다. 「지문 맞춰 보기」→ 전체 화면 `ApproveScreen`.
             if (ui.candidates.isNotEmpty() && !ordering) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(Strings.candidatesTitle, style = MaterialTheme.typography.titleMedium)
@@ -1133,7 +1129,7 @@ fun RoomListScreen(
     }
 }
 
-/** 순서 편집 머리(iOS 디자인 2차 2c): 「자리 순서」 22/600 + 오른쪽 주황 알약 「완료」 + 안내 한 줄. */
+/** 순서 편집 머리(iOS 디자인 2차 2c): 「순서 바꾸기」 22/600 + 오른쪽 주황 알약 「완료」 + 안내 한 줄. */
 @Composable
 private fun OrderHeader(hint: String, onDone: () -> Unit) {
     val colors = LocalHandeColors.current
@@ -1168,7 +1164,7 @@ private fun OrderHeader(hint: String, onDone: () -> Unit) {
 }
 
 /**
- * 순서 편집 행(iOS `OrderRow` 와 같은 결): 카드 안에 이름 17/600 + 보조 13(맨 앞 = 「맨 위 고정」 · 꺼진 자리 = 「불이 꺼진 자리 · 운영자가 닫음」) +
+ * 순서 편집 행(iOS `OrderRow` 와 같은 결): 카드 안에 이름 17/600 + 보조 13(맨 앞 = 「맨 위 고정」 · 꺼진 자리 = 「닫힌 방 · 운영자가 닫음」 / 「멈춘 방」) +
  * 「맨 위로 고정」(맨 앞·꺼진 자리는 비활성) + ▲▼(끝에서는 비활성, 웹 한데 ▲▼). 불 세기·미리보기·안 읽음은 숨긴다. 눌러도 방은 열리지 않는다.
  */
 @Composable
@@ -1195,7 +1191,7 @@ private fun OrderRow(r: RoomUi, isFirst: Boolean, canUp: Boolean, canDown: Boole
                 fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             val note = when {
-                halted -> if (r.halted == "room_closed") Strings.roomClosedPreview else "${Strings.halted} · ${r.halted}"
+                halted -> Strings.roomOutNote(r.halted)
                 isFirst -> Strings.orderPinnedNote
                 else -> null
             }
@@ -1232,8 +1228,8 @@ private fun OrderStepButton(symbol: String, label: String, enabled: Boolean, onC
 
 /**
  * 방 행 카드(리디자인 4차 1a · #954 ⑤ 목록 관제판): 왼쪽 표지(누구 방인지만 — `RoomMark`) · 이름 · 좌석 점 · 미리보기 · 오른쪽 상태 열 한 칸(`RoomStatusCell`).
- * 「오늘의 불 세기」는 목록 행에서 뺐다(1e). 「불지기」 배지는 목록에 넣지 않는다(오너 2026-10-31 iOS #613 · 웹 #540). 에이전트는 좌석 점의 파란 점으로 보인다.
- * 꺼진 자리 = 60% 흐림 + 점선 표지 + 「불이 꺼진 자리 · 운영자가 닫음」(`room_closed` 일 때만 — 다른 정지 사유는 토큰을 그대로 적는다).
+ * 「오늘의 불 세기」는 목록 행에서 뺐다(1e). 「에이전트」 배지는 목록에 넣지 않는다(오너 2026-10-31 iOS #613 · 웹 #540). 에이전트는 좌석 점의 파란 점으로 보인다.
+ * 꺼진 자리 = 60% 흐림 + 점선 표지 + 「닫힌 방 · 운영자가 닫음」(`room_closed` 일 때만 — 다른 정지는 「멈춘 방」, 사유 코드는 방 안의 `HaltedBox` 가 보인다).
  * 낮불(2차-B): 흐림(투명도) 금지 → 점선 1.5 회색 #8A8178 테두리 + 회색 글자 · 안 읽음은 주황 점 대신 먹 알약 「새 글」 + 이름 800(작은 점은 e-ink 잔상에 묻힌다).
  * 테마 리디자인 2단계: 밤 · 볕은 카드가 아니라 평평한 줄(면 · 선 없음), 낮불만 흰 카드 + 선.
  */
@@ -1308,7 +1304,7 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
             // 미리보기 자리: 꺼진 자리·참여 전 > 답변 필요(#870) > status 줄의 내용(4차 1a: `Bash: ls` · `PR #963 CI` — 상태는 상태 열이 말한다) > 마지막 글.
             val lastText = r.messages.lastOrNull()?.text?.let { ReplyQuote.visibleText(it) } ?: ""
             val preview = when (slot) {
-                RoomListSlot.Kind.HALTED -> if (r.halted == "room_closed") Strings.roomClosedPreview else "${Strings.halted} · ${r.halted}"
+                RoomListSlot.Kind.HALTED -> Strings.roomOutNote(r.halted)
                 RoomListSlot.Kind.NOT_JOINED -> Strings.notJoined
                 RoomListSlot.Kind.ANSWER -> when {
                     approval != null -> Strings.approvalNeededPreview(approval.number, approval.label)
@@ -1346,7 +1342,7 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
 
 /**
  * 행 왼쪽 표지(4차 1a · #954 ⑤, 웹 `roomMark`): 40 원 안 이름 첫 글자 — 에이전트 1:1 방 파랑 ● · 사람 방 크림 ● · 서비스 봇 방 둥근 네모.
- * 꺼진 자리는 점선 + 빈 면 + 흐린 글자. 글자는 장식이라 보조기기에는 종류(「에이전트 방」·「대화방」·「알림 봇 방」)만 읽힌다.
+ * 꺼진 자리는 점선 + 빈 면 + 흐린 글자. 글자는 장식이라 보조기기에는 종류(「에이전트 방」·「대화방」·「알림만 오는 방」)만 읽힌다.
  */
 @Composable
 private fun RoomMark(kind: RoomBoard.RoomKind, name: String, out: Boolean) {
@@ -1545,7 +1541,7 @@ private fun SeatDots(senders: List<String>) {
 
 /**
  * 대화방(한데 디자인 1차): 말풍선(`MessageRow`) · 맨 아래 활동 줄(`ActivityRow`, 4차 1a) · 알약 입력창 + 주황 보내기 원(`Composer`).
- * 꺼진 자리(2차-A §A6): 제목 아래 「불이 꺼진 자리」, 지난 말풍선 60%, 입력창 자리를 안내 상자(`HaltedBox`)로 교체 — 「덮어 두기」(보관)는 Android 에 없어 두지 않는다.
+ * 꺼진 자리(2차-A §A6): 제목 아래 「닫힌 방」 / 「멈춘 방」, 지난 말풍선 60%, 입력창 자리를 안내 상자(`HaltedBox`)로 교체 — 「덮어 두기」(보관)는 Android 에 없어 두지 않는다.
  * 하드웨어 키보드(#833): 판정은 `core/HardwareKeys`·`AgentChoiceKeys`, 모드 = 작성창 포커스(작성창) · 타임라인 포커스(대화 읽기) · 키로 고른 말풍선(선택 모드).
  */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -1557,7 +1553,7 @@ fun RoomScreen(
     onAttachmentPreview: (suspend (Long) -> ThumbnailSizing.Preview?)? = null,
     /** 세션이 확인됐나(#766 B, `Phase.Ready`). 아니면 저장된 대화만 보이는 중 — 보내기·첨부·선택지 답을 꺼 둔다. */
     live: Boolean = true,
-    /** #837: 「전송 안 됨」 말풍선의 「다시 보내기」(보내는 글 id). */
+    /** #837: 「보내지 못함」 말풍선의 「다시 보내기」(보내는 글 id). */
     onRetrySend: ((Long) -> Unit)? = null,
     /** #1024: 대화 맨 위의 「이전 글 더 보기」 — 보관된 앞의 글을 한 쪽 더 읽어 온다(`room.hasOlder` 일 때만 보인다). */
     onLoadOlder: (() -> Unit)? = null,
@@ -2066,7 +2062,7 @@ fun RoomScreen(
                 title = {
                     Column {
                         Text(if (ui.connecting) Strings.connecting else roomTitle(room.room), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (halted != null) Text(Strings.halted, color = colors.inkDim, fontSize = 12.sp)
+                        if (halted != null) Text(Strings.roomOutState(halted), color = colors.inkDim, fontSize = 12.sp)
                     }
                 },
                 navigationIcon = { if (showBack) BackButton(onBack) },
@@ -2222,8 +2218,8 @@ fun RoomScreen(
 }
 
 /**
- * 꺼진 자리 안내 상자(입력창 자리): 장작 28 + 「운영자가 이 자리를 닫았어요」 16/600 + 1줄(`room_closed`).
- * 다른 정지 사유는 「이 기기의 대화가 멈췄어요」 + 사유 토큰 모노(정직하게 적는다) + 운영자 안내 1줄.
+ * 꺼진 자리 안내 상자(입력창 자리): 장작 28 + 「운영자가 이 대화방을 닫았습니다」 16/600 + 1줄(`room_closed`).
+ * 다른 정지 사유는 「이 기기의 대화가 멈췄습니다」 + 사유 토큰 모노(정직하게 적는다) + 운영자 안내 1줄.
  */
 @Composable
 private fun HaltedBox(reason: String) {
@@ -2442,7 +2438,7 @@ private fun ReplyQuoteBox(parsed: ReplyQuote.Parsed, tint: Color, onOpen: (() ->
 
 /**
  * 말풍선: 남 = 면+선(꼬리 왼쪽 아래 6) · 나 = 불(꼬리 오른쪽 아래 6) · 에이전트 = 파랑 fill 10% + stroke 35%(낮불: 흰 면 + 파랑 점선 1.5).
- * 보낸 이 라벨 = 좌석 점 + 이름(에이전트는 「공명 · 불지기」 파랑). 너비는 82% 까지(에이전트의 서식 글은 88%). 첨부는 본문의 자리 표시 글 그대로(C 단계).
+ * 보낸 이 라벨 = 좌석 점 + 이름(에이전트는 파랑). 너비는 82% 까지(에이전트의 서식 글은 88%). 첨부는 본문의 자리 표시 글 그대로(C 단계).
  */
 @Composable
 private fun MessageRow(
@@ -2514,7 +2510,11 @@ private fun MessageRow(
             Row(Modifier.padding(start = 4.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 SeatDot(agent, 7.dp)
                 Spacer(Modifier.width(4.dp))
-                Text(if (agent) "$name · ${Strings.agentBadge}" else name, style = MaterialTheme.typography.bodySmall, color = if (agent) colors.agentText else colors.inkDim)
+                // 이름만 보인다(종류는 방이 말한다 — 오너 2026-12-22). 점의 색을 못 보는 TalkBack 에는 「이름, 에이전트」로 읽어 준다.
+                Text(
+                    name, if (agent) Modifier.semantics { contentDescription = "$name, ${Strings.agentBadge}" } else Modifier,
+                    style = MaterialTheme.typography.bodySmall, color = if (agent) colors.agentText else colors.inkDim,
+                )
             }
         }
         val shape = if (m.mine) RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp) else RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp)
@@ -2654,7 +2654,7 @@ private fun DayDivider(text: String) {
 
 /**
  * 보내는 글 말풍선(#837, iOS 보내는 글 줄과 같은 말): 내 말풍선 모양 그대로 「보내는 중…」(밤 75% — 낮불은 불투명), 실패하면 면+주의 선 +
- * 「전송 안 됨」과 「다시 보내기」. 첨부의 진행 표시는 이 이슈 밖이다.
+ * 「보내지 못함」과 「다시 보내기」. 첨부의 진행 표시는 이 이슈 밖이다.
  */
 @Composable
 private fun OutgoingRow(o: OutgoingUi, onRetrySend: ((Long) -> Unit)?) {
@@ -2878,7 +2878,7 @@ private val PhotoSettle = spring<Float>(dampingRatio = 0.85f, stiffness = Spring
 
 /**
  * 「선택해서 복사」 창(#833, iOS `SelectableTextSheet` 의 Android 판): 선택 모드 Enter 로 연다. 글 칸은 읽기 전용 입력칸이라 하드웨어 키보드로
- * 커서를 옮기고 Shift+방향키로 블록을 잡을 수 있다(글은 바뀌지 않는다) — Ctrl+C = 잡은 블록 복사(「복사했어요」) · 「전체 복사」 = 글 전체 복사 후 닫기 ·
+ * 커서를 옮기고 Shift+방향키로 블록을 잡을 수 있다(글은 바뀌지 않는다) — Ctrl+C = 잡은 블록 복사(「복사했습니다」) · 「전체 복사」 = 글 전체 복사 후 닫기 ·
  * Esc(시스템 「뒤로」)·「닫기」 = 닫기(대화방 선택 모드는 그대로). 받은 글은 링크로 만들지 않는다.
  */
 @Composable

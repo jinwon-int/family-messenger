@@ -8,7 +8,7 @@ import kotlin.test.assertNull
 
 class RoomNoticeTest {
     /** 웹 `archive/native-mls/web/hande/strings.js` `relayDiverged` 와 글자 하나까지 같다. */
-    private val web = "이 방은 릴레이와 어긋났습니다. 운영자에게 알려 주세요"
+    private val web = "이 방은 서버와 어긋났습니다. 운영자에게 알려 주세요."
 
     @Test fun divergedReasonsShowTheWebNotice() {
         for (reason in listOf("epoch_regressed", "not_a_member", "undecryptable_run")) {

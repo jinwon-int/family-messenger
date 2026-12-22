@@ -1,4 +1,4 @@
-// 에이전트(불지기) 판정 고정(한데 디자인 1차) — 웹 `strings.test.mjs` 의 actorOf/isAgentDevice/participantName 과 같은 경우들. android.* 없이 JVM 에서 돈다.
+// 에이전트 판정 고정(한데 디자인 1차) — 웹 `strings.test.mjs` 의 actorOf/isAgentDevice/participantName 과 같은 경우들. android.* 없이 JVM 에서 돈다.
 package com.seoyoon_family.hande.core
 
 import java.io.File
@@ -57,7 +57,7 @@ class AgentActorsTest {
         assertEquals("공명✴️", AgentActors.displayName("gongmyoung-a1b2c3"))
         assertEquals("서서✴️", AgentActors.displayName("seoseo-iphone"))
         assertEquals("등애🎭", AgentActors.displayName("bot-dungae"), "옛 bot-<node> 는 둘째 마디가 노드")
-        assertEquals("봇", AgentActors.displayName("bot"), "노드를 모르는 봇")
+        assertEquals("에이전트", AgentActors.displayName("bot"), "노드를 모르는 에이전트")
         assertEquals("진원", AgentActors.displayName("owner-android-bbbbbb"))
         assertEquals("mom", AgentActors.displayName("mom-iphone-aaaaaa"), "모르는 사람은 actor 그대로")
         assertEquals("", AgentActors.displayName(""))
