@@ -2,7 +2,6 @@
 // `archive/native-mls/tests/fixtures/agent-approval-vectors.json`(판정은 iOS FamilyMLSCore AgentApproval 과 같다).
 package com.seoyoon_family.hande.core
 
-import com.seoyoon_family.hande.ui.Strings
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals

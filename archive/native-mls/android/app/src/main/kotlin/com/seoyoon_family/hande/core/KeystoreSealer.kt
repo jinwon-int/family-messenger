@@ -39,7 +39,7 @@ class KeystoreSealer(private val alias: String = "hande-mls-state") : Kek {
     /** 키 보관 위치 설명(화면·로그용, 비밀 아님). */
     override fun describe(): String {
         val store = KeyStore.getInstance(PROVIDER).apply { load(null) }
-        if (!store.containsAlias(alias)) return "키 없음(첫 저장 때 생성)"
+        if (!store.containsAlias(alias)) return Strings.keyCustodyNone
         return if (strongBox) "Android Keystore · StrongBox" else "Android Keystore · TEE"
     }
 

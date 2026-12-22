@@ -1,7 +1,7 @@
 // 첨부 열기·보내기의 Android 쪽 입출력(#366 C · #338 C 단계): 선택한 파일 읽기 · 임시 공유 파일(FileProvider) · 이미지 디코딩.
 // PDF 는 앱 안 뷰어(`PdfViewer`, #698 C3)로 열고, 「다른 앱으로 열기」(`openWith`)는 뷰어 메뉴에서 누를 때만.
 // 복호화한 첨부 바이트는 이력(`messages.db`)에 저장하지 않는다(FILE-V2 §4-2) — 열 때마다 다시 받고, 공유를 위해 앱 cache 의
-// `attachments/` 에만 잠깐 둔다. 그 디렉터리는 허브가 시작할 때 비운다(`clearShared`). 규칙(이름·확장자·크기)은 `core/AttachmentFiles`.
+// `attachments/` 에만 잠깐 둔다. 그 디렉터리는 허브가 시작할 때 비운다(`core/AttachmentTemp`). 규칙(이름·확장자·크기)은 `core/AttachmentFiles`.
 package com.seoyoon_family.hande.ui
 
 import android.content.ActivityNotFoundException
@@ -17,15 +17,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.FileProvider
 import com.seoyoon_family.hande.core.AttachmentFiles
 import com.seoyoon_family.hande.core.AttachmentFiles.Opened
+import com.seoyoon_family.hande.core.AttachmentTemp
 import java.io.File
 import java.io.IOException
 
 object AttachmentIo {
     private const val TAG = "hande.attach"
-    private const val SHARED_DIR = "attachments"
-    /** #947 「사진 찍기」 임시 파일(cache `camera/`). 시작 때 통째로 지우지 않는다 — 카메라 앱에 가 있는 사이 프로세스가 죽었다 살아나면 찍은 사진이 여기 있다. */
-    private const val CAMERA_DIR = "camera"
-    private const val CAMERA_STALE_MS = 24L * 60 * 60 * 1000
     /** 뷰어 이미지의 긴 변(px) — 큰 사진도 메모리를 넘지 않게 줄여 디코딩한다(원본은 공유로). */
     private const val MAX_VIEW_SIDE = 2048
 
@@ -37,16 +34,9 @@ object AttachmentIo {
         data object Unreadable : Picked
     }
 
-    /** 허브가 시작할 때(프로세스 하나에 한 번): 지난 실행이 남긴 임시 공유 파일을 지운다. */
-    fun clearShared(context: Context) {
-        File(context.cacheDir, SHARED_DIR).deleteRecursively()
-        clearPdfOpenDir(context) // #698 C3: 앱 안 PDF 뷰어가 남긴 `hande-open/`
-        clearStaleCamera(context)
-    }
-
     /** #947: 시스템 카메라 앱이 찍은 사진을 써 넣을 빈 임시 파일의 content:// URI(`<패키지>.files` FileProvider, cache `camera/`). */
     fun newCameraUri(context: Context): Uri {
-        val dir = File(context.cacheDir, CAMERA_DIR).apply { mkdirs() }
+        val dir = File(context.cacheDir, AttachmentTemp.CAMERA_DIR).apply { mkdirs() }
         val file = File(dir, "photo-${System.currentTimeMillis()}.jpg")
         return FileProvider.getUriForFile(context, "${context.packageName}.files", file)
     }
@@ -58,12 +48,6 @@ object AttachmentIo {
         } catch (e: RuntimeException) {
             Log.w(TAG, "camera temp file not deleted: ${e.javaClass.simpleName}")
         }
-    }
-
-    /** #947: 하루 넘은 카메라 임시 파일만 지운다(보내기 전에 앱이 끝난 경우의 찌꺼기). */
-    private fun clearStaleCamera(context: Context) {
-        val cutoff = System.currentTimeMillis() - CAMERA_STALE_MS
-        File(context.cacheDir, CAMERA_DIR).listFiles()?.forEach { if (it.lastModified() < cutoff) it.delete() }
     }
 
     /** `OpenDocument` 로 고른 파일을 읽는다(크기 상한 50 MiB — 넘으면 읽지 않는다). IO 스레드에서 부른다. */
@@ -141,7 +125,7 @@ object AttachmentIo {
 
     /** 임시 공유 파일 → content:// URI(`<패키지>.files` FileProvider, cache `attachments/`). 호출마다 새 하위 디렉터리(이름 충돌 없음). */
     private fun sharedUri(context: Context, opened: Opened): Uri {
-        val dir = File(context.cacheDir, "$SHARED_DIR/${System.nanoTime()}").apply { mkdirs() }
+        val dir = File(context.cacheDir, "${AttachmentTemp.SHARED_DIR}/${System.nanoTime()}").apply { mkdirs() }
         val file = File(dir, opened.name).apply { writeBytes(opened.bytes) }
         return FileProvider.getUriForFile(context, "${context.packageName}.files", file)
     }

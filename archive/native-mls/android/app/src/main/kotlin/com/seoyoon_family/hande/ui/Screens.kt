@@ -201,6 +201,7 @@ import com.seoyoon_family.hande.core.RoomBoard
 import com.seoyoon_family.hande.core.RoomListSlot
 import com.seoyoon_family.hande.core.RoomNotice
 import com.seoyoon_family.hande.core.AppLogin
+import com.seoyoon_family.hande.core.AttachmentThumbs
 import com.seoyoon_family.hande.core.BottomFollow
 import com.seoyoon_family.hande.core.CandidateUi
 import com.seoyoon_family.hande.core.DeviceHub
@@ -209,6 +210,7 @@ import com.seoyoon_family.hande.core.HardwareKeys
 import com.seoyoon_family.hande.core.HardwareKeys.RoomAction
 import com.seoyoon_family.hande.core.HardwareKeys.RoomMode
 import com.seoyoon_family.hande.core.HandeThemeMode
+import com.seoyoon_family.hande.core.HubNotice
 import com.seoyoon_family.hande.core.HubUi
 import com.seoyoon_family.hande.core.LinkPreviews
 import com.seoyoon_family.hande.core.PreviewSites
@@ -226,7 +228,9 @@ import com.seoyoon_family.hande.core.RoomUi
 import com.seoyoon_family.hande.core.SelfService
 import com.seoyoon_family.hande.core.ServerDiscovery
 import com.seoyoon_family.hande.core.Settings
+import com.seoyoon_family.hande.core.Strings
 import com.seoyoon_family.hande.core.TextLinks
+import com.seoyoon_family.hande.core.ThumbSource
 import com.seoyoon_family.hande.core.ThumbnailSizing
 import com.seoyoon_family.hande.core.TimelineStamps
 import com.seoyoon_family.hande.core.TwoPane
@@ -372,7 +376,7 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
                 val context = LocalContext.current
                 LoginScreen(hub.settings, ui, onGoogle = { hub.beginLogin(context) }, onSaved = { hub.reconfigure() }, onSettings = { showSettings = true }, onNoticeShown = hub::clearNotice)
             }
-            is Phase.Fatal -> MessageScreen("앱을 시작할 수 없습니다", phase.message, action = { TextButton(onClick = { showSettings = true }) { Text(Strings.settingsButton) } })
+            is Phase.Fatal -> MessageScreen(Strings.fatalTitle, phase.message, action = { TextButton(onClick = { showSettings = true }) { Text(Strings.settingsButton) } })
             Phase.Starting -> MessageScreen(Strings.appName, Strings.starting)
             // #766 B: `Stored`(저장된 방·대화 먼저 — 세션 확인 전)와 `Ready` 는 같은 가지다 — `Ready` 로 넘어가도 열린 방·스크롤·작성 중인 글이 그대로다.
             // `Stored` 에서는 세션이 필요한 것(보내기·첨부·선택지 답·링크 미리보기·내 기기)을 꺼 둔다. 「연결 중입니다…」는 `ui.connecting` 이 보인다.
@@ -706,7 +710,7 @@ fun LoginScreen(settings: Settings, ui: HubUi, onGoogle: () -> Unit, onSaved: ()
     }
     OnboardingFrame(
         step = 3, title = Strings.loginTitle, topEnd = { LinkButton(Strings.settingsButton, onClick = onSettings) },
-        notice = ui.notice, onNoticeShown = onNoticeShown,
+        notice = ui.notice?.text, onNoticeShown = onNoticeShown,
         footer = {
             HandeCard(padding = 0.dp) {
                 SectionRow(divider = false, onClick = { manualExpanded = !manualExpanded }) {
@@ -882,7 +886,7 @@ fun ApproveScreen(ui: HubUi, deviceId: String, onApprove: (String) -> Unit, onIg
         topBar = {
             HandeTopBar(title = { Text(Strings.candidatesTitle) }, navigationIcon = { CloseButton(onClose) })
         },
-        snackbarHost = { NoticeHost(ui.notice ?: toast) { toast = null; onNoticeShown() } },
+        snackbarHost = { NoticeHost(ui.notice?.text ?: toast) { toast = null; onNoticeShown() } },
     ) { pad ->
         when (outcome) {
             "approved" -> ResultColumn(pad, footer = { PrimaryButton(Strings.approveConfirmButton, onClick = onClose) }) {
@@ -954,7 +958,7 @@ fun DevicesScreen(ui: HubUi, onBack: () -> Unit, onGrant: (String) -> Unit, onRe
     Scaffold(
         containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = { HandeTopBar(title = { Text(Strings.devicesTitle) }, navigationIcon = { BackButton(onBack) }) },
-        snackbarHost = { NoticeHost(ui.notice, onNoticeShown) },
+        snackbarHost = { NoticeHost(ui.notice?.text, onNoticeShown) },
     ) { pad ->
         val view = ui.devices
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -993,7 +997,7 @@ fun DevicesScreen(ui: HubUi, onBack: () -> Unit, onGrant: (String) -> Unit, onRe
  * 행을 눌러도 방이 열리지 않는다. 뒤로 가기 = 편집 끝. 방이 1개 이하가 되면 조용히 끈다. 옮기면 허브가 로컬에 바로 저장하고 릴레이에 올린다(`DeviceHub.moveRoom`).
  * 떠 있는 「참여 요청」 버튼은 없다(#1137, 오너 2026-12-20) — 로비 키 게시는 허브가 주기적으로(`REPLENISH_EVERY`) · 방 참여 뒤에 스스로 한다.
  * 빈 상태(2차-A §A3): 꺼진 장작 그림(불 그림은 여기만) + 「아직 피운 모닥불이 없습니다」 + 1줄.
- * 등록 직후(허브가 WaitingEnrollment → Ready 전환에 `enrolledNow` 알림을 싣는다)는 토스트 대신 M3 Snackbar 「등록됐어요. 불 곁으로 오세요」.
+ * 등록 직후(허브가 WaitingEnrollment → Ready 전환에 `HubNotice.Enrolled` 를 싣는다)는 토스트 대신 M3 Snackbar 「등록됐어요. 불 곁으로 오세요」.
  * 기기 이름·로비 키·키 보관은 설정 → 이 기기 → 운영자용 정보로 옮겼다(목록 아래 줄 없음).
  */
 @Composable
@@ -1042,7 +1046,7 @@ fun RoomListScreen(
     }
     LaunchedEffect(canReorder) { if (!canReorder) editing = false }
     BackHandler(enabled = ordering) { editing = false }
-    val enrolled = ui.notice == Strings.enrolledNow
+    val enrolled = ui.notice == HubNotice.Enrolled
     LaunchedEffect(enrolled) {
         if (enrolled) {
             snackbar.showSnackbar(Strings.enrolledSnackbar, duration = SnackbarDuration.Short)
@@ -1053,7 +1057,7 @@ fun RoomListScreen(
         containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground,
         snackbarHost = {
             Column {
-                NoticeHost(if (enrolled) null else ui.notice, onNoticeShown)
+                NoticeHost(if (enrolled) null else ui.notice?.text, onNoticeShown)
                 SnackbarHost(snackbar) { data ->
                     Snackbar(
                         data, shape = RoundedCornerShape(20.dp),
@@ -1925,7 +1929,7 @@ fun RoomScreen(
                 navigationIcon = { if (showBack) BackButton(onBack) },
             )
         },
-        snackbarHost = { NoticeHost(ui.notice, onNoticeShown) },
+        snackbarHost = { NoticeHost(ui.notice?.text, onNoticeShown) },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().imePadding().onPreInterceptKeyBeforeSoftKeyboard(onRoomKeyBeforeIme).onPreviewKeyEvent(onRoomKeyAfterIme)) {
             // #942 2번 · #813 2단계: 릴레이와 어긋난 방 — 대화 위 주의 띠(웹 방 위 warn 안내와 같은 글). 토스트(`NoticeHost`)가 아니라 어긋난 동안 계속 보인다.

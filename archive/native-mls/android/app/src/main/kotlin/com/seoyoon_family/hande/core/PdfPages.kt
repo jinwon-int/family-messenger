@@ -1,4 +1,4 @@
-// 받은 PDF 를 앱 안에서 보기(#698 C3)의 순수 규칙 — 앱 안 뷰어로 열 첨부인가 · 페이지를 그릴 비트맵 크기 · 쪽 표시.
+// 받은 PDF 를 앱 안에서 보기(#698 C3)의 순수 규칙 — 앱 안 뷰어로 열 첨부인가 · 페이지를 그릴 비트맵 크기.
 // `PdfRenderer`·비트맵·임시 파일은 `ui/PdfViewer.kt`. android.* 없이 JVM 에서 돈다(`PdfPagesTest`).
 package com.seoyoon_family.hande.core
 
@@ -49,9 +49,6 @@ object PdfPages {
     /** 화면에서 페이지가 차지할 세로:가로 비(높이 ÷ 폭). 페이지 크기가 잘못이면 A4 세로(√2). */
     fun aspect(pageWidth: Int, pageHeight: Int): Float =
         if (pageWidth > 0 && pageHeight > 0) pageHeight.toFloat() / pageWidth else 1.4142135f
-
-    /** 화면 낭독·표시용 쪽 번호 — 「3 / 12쪽」. [index] 는 0부터. */
-    fun pageLabel(index: Int, count: Int): String = "${index + 1} / ${count}쪽"
 
     /** 확대 배율을 [MIN_ZOOM]..[MAX_ZOOM] 안으로. */
     fun clampZoom(zoom: Float): Float = zoom.coerceIn(MIN_ZOOM, MAX_ZOOM)

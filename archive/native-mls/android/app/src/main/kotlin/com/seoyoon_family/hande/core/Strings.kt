@@ -1,15 +1,7 @@
 // 화면 문구 — iOS `FamilyChat/App/Strings.swift` 와 같은 말을 쓴다(가족이 두 플랫폼에서 같은 안내를 본다).
-package com.seoyoon_family.hande.ui
+// 화면(`ui`)뿐 아니라 허브의 알림 · 시스템 알림 · 첨부 자리 표시도 이 문구를 쓰므로 `core` 에 둔다(`core` 는 `ui` 를 모른다 — `LayeringTest`). android.* 없음.
+package com.seoyoon_family.hande.core
 
-import com.seoyoon_family.hande.core.ActivityLine
-import com.seoyoon_family.hande.core.AgentActors
-import com.seoyoon_family.hande.core.AgentChoices
-import com.seoyoon_family.hande.core.AppLogin
-import com.seoyoon_family.hande.core.HandeThemeMode
-import com.seoyoon_family.hande.core.HardwareKeys
-import com.seoyoon_family.hande.core.NicknameSync
-import com.seoyoon_family.hande.core.Nicknames
-import com.seoyoon_family.hande.core.RoomBoard
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -26,40 +18,28 @@ object Strings {
     const val appName = "한데"
     const val starting = "불을 피우는 중…"
     const val connecting = "연결 중입니다…"
+    /** 앱을 시작할 수 없는 화면(`Phase.Fatal`)의 제목 — iOS `Strings.fatalTitle` 과 같은 말. */
+    const val fatalTitle = "앱을 시작할 수 없습니다"
 
-    const val setupTitle = "처음 설정"
     // 서버 선택(#584 PR 3): 도메인만 적으면 `.well-known/hande` 로 릴레이를 찾는다. 릴레이 주소(https://…)를 그대로 적는 옛 길도 된다.
-    const val serverField = "서버 주소(도메인 또는 URL)"
-    const val serverHint = "가족 운영자가 알려 준 도메인(예: family.example)만 적어도 됩니다. 서버 주소(https://…)를 그대로 적어도 됩니다."
     const val findServer = "서버 찾기"
     const val findingServer = "서버 찾는 중…"
     const val serverUnnamed = "이름 없는 서버"
-    const val serverViaWellKnown = "서버 정보(.well-known/hande)로 찾았습니다."
     const val serverDirect = "서버 정보가 없어 입력한 주소를 그대로 씁니다."
     const val serverGated = "서버가 로그인 뒤에 있습니다(엣지 인증). 저장하면 가족 로그인으로 이어집니다."
     const val serverBadInput = "주소를 읽을 수 없습니다. 도메인(family.example)이나 https:// 주소를 적어 주세요(http는 localhost만)."
     fun serverTooOld(required: String, current: String) = "이 서버는 앱 $required 이상이 필요합니다(지금 $current). 앱을 업데이트해 주세요."
     fun serverUnreachable(base: String, detail: String) = "$base 서버가 응답하지 않습니다($detail). 주소를 확인해 주세요."
-    const val actorTitle = "이 기기 사용자"
-    const val actorField = "이름(영문 소문자)"
-    const val actorHint = "가족 운영자가 정해 준 영문 이름을 입력하세요(예: mom, dad, jiyu). 소문자로 시작하는 영문 소문자·숫자 2~16자입니다. 기기 이름은 이 영문 이름으로 시작하며, 한 번 정하면 바꿀 수 없습니다."
-    const val actorInvalid = "이름이 맞지 않습니다. 영문 소문자로 시작해 소문자와 숫자로 2~16자까지 적습니다(하이픈·공백 불가)."
-    const val tokenField = "세션 값(운영자용, 선택)"
-    const val tokenHint = "PC 브라우저의 세션 값(CF_Authorization)을 붙여넣는 운영자용 방법입니다."
     const val save = "확인"
 
     const val enrollTitle = "이 기기 등록"
     const val enrollBody = "아래 지문과 등록 정보를 가족 운영자에게 보내면 운영자가 이 기기를 등록합니다. 이미 쓰는 기기가 있으면 그 기기의 「새 기기 승인」에서 지문을 맞춰 보고 승인합니다."
     const val fingerprintLabel = "이 기기의 지문"
     const val copyRegistration = "등록 정보 복사"
-    const val copied = "복사했습니다"
     const val enrolledButton = "등록 확인"
-    const val waitingOperator = "운영자 등록 대기 중 (403 device_subject_mismatch)"
 
     // 기기 셀프서비스(#574, 웹 `strings.js` enroll/candidates/devices 와 같은 말)
-    const val enrollSiblingTitle = "다른 기기에서 승인해 주세요"
     const val enrollSiblingBody = "이미 쓰고 있는 한데 기기(폰·PC)를 열면 「새 기기 승인」 카드가 뜹니다. 그 화면의 지문을 아래 여덟 줄과 한 줄씩 맞춰 보고 승인하세요. 승인되면 이 화면이 저절로 넘어갑니다."
-    fun enrollSiblingExpires(at: String) = "요청은 ${at}까지 유효하며 그 전에 자동으로 다시 올립니다."
     const val enrollIdTaken = "이 기기 이름은 이미 등록되어 있습니다. 한 번 쓴 이름은 다시 쓸 수 없으니, 이 기기를 지우고 새로 시작하세요."
     /** 409 `device_exists` 뒤(#574 후속): 설정 화면의 「이 기기 지우기」와 같은 동작·같은 확인 대화상자 — 지운 뒤 처음 설정, 새 기기 이름. */
     const val wipeAndRestart = "지우고 새로 시작"
@@ -68,13 +48,11 @@ object Strings {
     const val hideOperatorInfo = "운영자 등록 정보 닫기"
     const val enrolledNow = "이 기기가 등록되었습니다."
     fun siblingWelcome(from: String, room: String) = "내 기기 ${from}에서 「$room」 대화방에 초대했습니다. 자동으로 참여합니다."
+    fun roomJoined(room: String) = "$room 대화방에 참여했습니다"
 
     const val candidatesTitle = "새 기기 승인"
-    const val candidatesHint = "새 기기 화면의 지문과 아래 지문이 같은지 눈으로 견준 뒤 승인하세요. 다르면 승인하지 마세요."
-    const val approveButton = "지문 맞춰 보기"
     const val ignoreButton = "무시"
     const val approving = "승인 중…"
-    fun candidateExpires(at: String) = "$at 까지"
     fun candidateNew(id: String) = "새 기기 승인 요청: $id"
     fun candidateApproved(id: String) = "$id 기기를 등록했습니다. 참여 중인 대화방에 자동으로 초대합니다."
     const val candidateMismatch = "서버가 전한 지문이 서명키와 맞지 않아 승인하지 않았습니다. 그 기기에서 다시 요청하게 하세요."
@@ -105,7 +83,6 @@ object Strings {
     const val siblingRescanHint = "앱을 열 때, 최소 6시간 간격으로 확인합니다. 일부러 내보낸 방은 건너뜁니다."
 
     const val devicesTitle = "내 기기"
-    const val devicesButton = "내 기기"
     const val devicesEmpty = "서버가 기기 목록을 주지 않습니다. 옛 서버이거나 로그인이 필요합니다."
     const val devicesHint = "새 기기는 승인 담당 기기에서만 들일 수 있습니다. 담당을 정하지 않았으면 쓰고 있는 기기 어디서나 됩니다."
     const val thisDevice = "이 기기"
@@ -122,7 +99,6 @@ object Strings {
     // 로그인(§12-C A, iOS LoginView · AppLogin.swift 와 같은 말)
     const val loginTitle = "가족 로그인"
     const val loginGoogle = "Google 계정으로 로그인"
-    const val loginHint = "가족 운영자가 허용한 Google 계정으로 로그인합니다. 로그인 창은 이 기기의 브라우저가 열고, 비밀번호는 앱에 전달되지 않습니다. 로그인이 끝나면 이 앱으로 자동으로 돌아옵니다."
     const val loginManualTitle = "직접 입력(운영자용)"
     const val loginManualHint = "PC 브라우저의 세션 값(CF_Authorization)을 붙여넣는 운영자용 방법입니다. 가족은 위의 로그인 버튼을 쓰세요."
     const val loginField = "세션 값"
@@ -139,7 +115,6 @@ object Strings {
 
     // 쉬운 말(새 디자인 「A 둘레」, 오너 2026-12-22) — 웹 strings.js · iOS 와 같은 말: 대화방 · 에이전트 · 닫힌 방(운영자가 닫음) · 멈춘 방(이 기기에서 멈춤).
     // 모닥불 말은 오프닝 · 빈 목록 · 온보딩에만 남긴다.
-    const val roomsTitle = "대화방"
     const val lobbyKeys = "로비 키"
     const val notJoined = "초대를 기다려 주세요"
     const val halted = "멈춘 방"
@@ -185,6 +160,9 @@ object Strings {
     /** x.com 링크 미리보기 카드(#683 2단계)의 탭 동작 접근성 문구. */
     const val linkPreviewOpen = "링크 열기"
     const val keyCustody = "키 보관"
+    /** 「키 보관」 값: 봉인 키가 아직 없음(`KeystoreSealer`) · 봉인 키로 감싼 데이터 키를 씀(`EnvelopeSealer`). */
+    const val keyCustodyNone = "키 없음(첫 저장 때 생성)"
+    fun keyCustodyEnvelope(kek: String) = "$kek · 데이터 키 봉투"
     /** 대화방 목록의 안 읽음 표시(#571 후속, 웹 N 배지와 같은 뜻 — 개수 대신 「새 글」). 1차 디자인에서는 주황 점 하나, 글자는 접근성 문구로만. */
     const val unread = "새 글"
     // #549 · #715 대화 목록 순서 편집 — iOS `Strings.orderEditLabel`/`orderModeTitle`/`orderDone`/`orderDoneLabel`/`orderPinTop`/`orderPinnedNote`/`orderUp`/`orderDown`
@@ -199,9 +177,6 @@ object Strings {
         "위아래 단추로 옮기세요. " + if (synced) "내 다른 기기에도 같은 순서로 보입니다." else "이 기기에만 저장됩니다."
     fun orderUp(room: String) = "${AgentActors.roomLabel(room)} 위로"
     fun orderDown(room: String) = "${AgentActors.roomLabel(room)} 아래로"
-
-    /** 「오늘의 불 세기」 접근성 문구(숫자·그래프 없음 — 조용함/보통/활발). */
-    fun fireLevel(level: Int) = "오늘의 불 세기 · " + when (level) { 1 -> "조용함"; 2 -> "보통"; else -> "활발" }
 
     // 첨부 자리 표시(v1·v2 같은 모양). 설명자가 잘못된 file-v2 는 웹 `fileV2Invalid` 와 같은 뜻.
     fun attachmentPlaceholder(bytes: Long) = "📎 첨부($bytes B)"
@@ -229,6 +204,10 @@ object Strings {
     const val outgoingSending = "보내는 중…"
     const val outgoingFailed = "보내지 못함"
     const val outgoingRetry = "다시 보내기"
+    /** 보내지 못한 까닭을 모를 때의 알림. */
+    const val sendFailed = "보내지 못했습니다"
+    /** 첨부가 재시도 큐에 들어갔을 때의 알림 — iOS `Strings.outgoingQueued` 와 같은 말. */
+    const val outgoingQueued = "연결되면 보냅니다"
     const val attachmentSendFailed = "첨부를 보내지 못했습니다"
     const val attachmentTooLarge = "첨부가 너무 큽니다(최대 50 MiB)"
     const val attachmentEmpty = "빈 파일은 보낼 수 없습니다"
@@ -247,6 +226,8 @@ object Strings {
     const val attachmentNoApp = "열 수 있는 앱이 없습니다"
     /** #698 C3: 앱 안 PDF 뷰어가 열지 못한 PDF(비밀번호로 보호·손상). 아래 「공유」·「다른 앱으로 열기」는 그대로 남는다. */
     const val attachmentPdfUnreadable = "이 PDF는 앱에서 열 수 없습니다(비밀번호로 보호됐거나 손상됨). 공유하거나 다른 앱으로 열 수 있습니다."
+    /** PDF 뷰어의 쪽 번호(화면 낭독 · 표시) — 「3 / 12쪽」. [index] 는 0부터. */
+    fun pdfPage(index: Int, count: Int): String = "${index + 1} / ${count}쪽"
     /** #698 C2: 말풍선 썸네일의 접근성 이름(누르면 크게 보기). */
     const val attachmentPhoto = "사진 첨부, 눌러서 크게 보기"
     const val fileV2Invalid = "⚠ 첨부 정보가 올바르지 않아 열 수 없음"
@@ -333,40 +314,27 @@ object Strings {
 
     // 화면 테마(한데 디자인 1차): 밤이 기본·고정, 낮불은 e-ink·밝은 곳용 고대비(설정에서 고른다 — `Settings.theme`).
     const val themeSection = "화면"
-    const val themeNight = "밤 (기본)"
-    const val themeDay = "낮불 (e-ink·밝은 곳)"
-    const val themeHint = "낮불은 그라데이션·반투명 없이 먹색 선으로 그립니다. 사람은 ●, 에이전트는 파랑 ◆ 로 표시합니다."
 
     // 설정·정보(#584 Play 출시): 앱 안의 개인정보처리방침·계정 삭제 링크(Play 정책 요건) · 「이 기기 지우기」(앱 내 삭제 경로, README 「계정 삭제」 참고)
     const val settingsTitle = "설정"
     const val settingsButton = "설정"
     const val aboutSection = "정보"
-    fun appVersion(name: String, code: Int) = "앱 버전 $name ($code)"
-    const val serverLabel = "서버"
-    const val policySection = "정책"
     const val privacyPolicy = "개인정보처리방침"
-    const val privacyPolicyHint = "앱과 가족 운영자의 서버가 무엇을 저장하고 저장하지 않는지(종단간 암호화)."
     const val deleteAccount = "계정 및 데이터 삭제"
-    const val deleteAccountHint = "서버에 남는 기기 기록 폐기·대화방 데이터 삭제를 요청하는 방법(웹 안내)."
     const val openLinkFailed = "링크를 열 브라우저가 없습니다."
-    const val wipeSection = "이 기기의 자료"
     const val wipeDevice = "이 기기 지우기"
     const val wipeDeviceHint = "이 기기의 암호화 키·대화 기록·설정·로그인 세션을 모두 지우고 처음 설정으로 돌아갑니다. 지운 기기 이름은 다시 쓸 수 없고 새 이름으로 다시 등록합니다. 서버의 기기 기록은 이 앱이 지울 수 없으며 「계정 및 데이터 삭제」 안내로 요청합니다."
-    const val wipeConfirmTitle = "이 기기를 지울까요"
-    const val wipeConfirmBody = "이 기기의 암호화 키·대화 기록·설정이 삭제됩니다. 다른 기기로 복구할 수 없습니다(가족의 대화는 다른 기기에 남습니다)."
-    const val wipeConfirmButton = "지우기"
     const val cancel = "취소"
     const val wipeDone = "이 기기의 자료를 지웠습니다. 새 기기로 다시 설정합니다."
 
     // ---- 한데 디자인 2차-A(2026-10-31, docs/design/HANDE-DESIGN-SYSTEM.md §A1~A6) — iOS `Strings+Onboarding.swift`·`Strings+Agent.swift` 와 같은 말.
-    // 규칙: 설명은 1줄 + 「자세히」, 성공 표시는 글자로만, 숫자 카운트다운 없음, 기술값(403 …)은 화면에서 빼고 진단 기록으로. 옛 문구는 그대로 둔다.
+    // 규칙: 설명은 1줄 + 「자세히」, 성공 표시는 글자로만, 숫자 카운트다운 없음, 기술값(403 …)은 화면에서 빼고 진단 기록으로.
 
     // 공통(HandeKit)
     const val wordmark = "hande"
     const val onboardingMore = "자세히"
     const val onboardingLess = "접기"
     const val onboardingBack = "뒤로"
-    const val onboardingSteps = 4
     fun onboardingStep(step: Int, total: Int) = "${total}단계 중 ${step}단계"
     /** 지문 행 접근성: 「3번, 1a2b 3c4d, 맞춤 표시 안 됨」(표시가 없는 목록은 번호·값만). */
     fun fingerprintRowLabel(number: Int, value: String, ticked: Boolean?): String =
@@ -545,7 +513,7 @@ object Strings {
     const val nicknameNotOwner = "이 에이전트의 주인만 이름을 바꿀 수 있습니다."
 
     // ---- 한데 디자인 3차-A(2026-10-31, Android Material 3 관용구) · 2차-B 낮불 세부
-    /** 등록되면 목록 위 M3 Snackbar 한 줄(허브의 `enrolledNow` 알림을 이 문구로 보인다). */
+    /** 등록되면 목록 위 M3 Snackbar 한 줄(허브의 `HubNotice.Enrolled` 를 이 문구로 보인다). */
     const val enrolledSnackbar = "등록됐어요. 불 곁으로 오세요"
     /** 「이 기기 지우기」 AlertDialog(반경 28) — 제목 24 · 본문 15 · TextButton 「취소」/「지우기」(error 색). */
     const val wipeDialogTitle = "이 기기를 지울까요"
@@ -582,7 +550,6 @@ object Strings {
 
     // 허락 카드(#1058, 웹 strings.js `approval.*` · iOS Strings.approval* 와 같은 문구): 에이전트 봇의 `⚠️ 승인 필요 #n` 요청.
     // 버튼은 「승인 n」/「거절 n」 글을 보낸다(`AgentApproval.compose`).
-    const val approvalRegion = "허락 요청"
     fun approvalTitle(name: String): String = if (name.isEmpty()) "허락을 구합니다" else "$name${subjectParticle(name)} 허락을 구합니다"
     fun approvalNumber(n: Long): String = "#$n"
     const val approvalTarget = "대상"
@@ -614,14 +581,13 @@ object Strings {
     const val roomStateHalted = "정지"
     const val roomStateClosed = "닫힘"
 
-    // ---- 활동 줄(리디자인 4차 1a · #954 ⑥) — 웹 strings.chat.activity · activityRegion 과 같은 말
+    // ---- 활동 줄(리디자인 4차 1a · #954 ⑥) — 웹 strings.chat.activity 와 같은 말
     fun activityLabel(kind: ActivityLine.Kind): String = when (kind) {
         ActivityLine.Kind.TYPING -> "입력 중"
         ActivityLine.Kind.THINKING -> "생각하는 중"
         ActivityLine.Kind.WORKING -> "작업 중"
         ActivityLine.Kind.WAITING -> "대기 중"
     }
-    const val activityRegion = "활동"
 
     // ---- 하드웨어 키보드(#833 — iOS `Strings+Agent.swift`·`Strings+Copy.swift` 와 같은 말)
     /** 설정 「화면」 — 하드웨어 키보드로 대화를 읽을 때 ↑/↓ 한 번의 이동(`HardwareKeys.ArrowScrollStep`). */

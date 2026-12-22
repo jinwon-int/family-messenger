@@ -85,7 +85,7 @@ class EnvelopeSealer(
         return done
     }
 
-    fun describe(): String = kek.describe() + " · 데이터 키 봉투"
+    fun describe(): String = Strings.keyCustodyEnvelope(kek.describe())
 
     /** 이 기기 지우기(#584): DEK 파일 · 메모리의 DEK · KEK 를 모두 지운다. 다음 [seal] 이 새 키를 만든다. */
     @Synchronized

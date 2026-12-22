@@ -48,12 +48,6 @@ class PdfPagesTest {
     }
 
     @Test
-    fun pageLabelIsOneBased() {
-        assertEquals("1 / 12쪽", PdfPages.pageLabel(0, 12))
-        assertEquals("12 / 12쪽", PdfPages.pageLabel(11, 12))
-    }
-
-    @Test
     fun zoomIsClamped() {
         assertEquals(1f, PdfPages.clampZoom(0.3f))
         assertEquals(2.5f, PdfPages.clampZoom(2.5f))
