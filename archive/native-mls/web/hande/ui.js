@@ -858,10 +858,10 @@ const previewSlots = new Map();
 let previewObserver = null;
 
 function linkCard(card) {
-  const image = card.image
+  const image = card.image && !linkPreviews.imageDead(card.image)
     ? el('img', { class: 'link-card-image', src: card.image, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer',
         onload: (event) => keepBottom(event.currentTarget, event.currentTarget.offsetHeight),
-        onerror: (event) => event.currentTarget.remove() })
+        onerror: (event) => { linkPreviews.imageFailed(card.image); event.currentTarget.remove(); } })
     : null;
   return el('a', { class: 'link-card', href: card.url, target: '_blank', rel: 'noopener noreferrer', 'data-testid': 'link-card' },
     card.site ? el('span', { class: 'link-card-site' }, card.site) : null,

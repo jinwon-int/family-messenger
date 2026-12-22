@@ -2,8 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { previewTarget, statusUrl, cardFrom, createLinkPreviews, IMAGE_PREFIX } from '../link-preview.js';
+import { previewTarget, statusUrl, cardFrom, createLinkPreviews, IMAGE_PREFIX, IMAGE_RETRY_MS } from '../link-preview.js';
 import { SHELL_ASSETS } from '../sw-policy.js';
+import { renderShell } from '../ui.js';
+import { installFakeDom } from './_fakes.mjs';
 
 test('previewTarget: x.com 계열 글 주소 → 정규 URL(뒤 경로·쿼리·조각은 버림)', () => {
   const cases = [
@@ -169,6 +171,53 @@ test('get: 잘못된 대상은 묻지 않고 null, 캐시는 상한을 넘으면
   assert.ok(previews.peek('https://x.com/a/status/3'));
   await previews.get('https://x.com/a/status/1');
   assert.equal(calls.length, 4, '버린 것은 다시 묻는다');
+});
+
+test('imageFailed·imageDead(#1179): 받지 못한 사진은 10분 동안만 — 다른 사진은 그대로, 상한을 넘으면 오래된 것부터 잊는다', () => {
+  let clock = 1000;
+  const previews = createLinkPreviews({ now: () => clock, maxEntries: 2 });
+  const [a, b, c] = ['a', 'b', 'c'].map((name) => `${IMAGE_PREFIX}${name}`);
+  assert.equal(previews.imageDead(a), false);
+  previews.imageFailed(a);
+  assert.equal(previews.imageDead(a), true);
+  assert.equal(previews.imageDead(b), false);
+  clock += IMAGE_RETRY_MS - 1;
+  assert.equal(previews.imageDead(a), true);
+  clock += 1;
+  assert.equal(previews.imageDead(a), false, '10분 뒤에는 다시 묻는다');
+  for (const path of [a, b, c]) previews.imageFailed(path);
+  assert.deepEqual([a, b, c].map((path) => previews.imageDead(path)), [false, true, true]);
+});
+
+test('받지 못한 사진(#1179): 화면을 다시 그려도 <img> 를 또 만들지 않는다 — 카드 글은 그대로', async (t) => {
+  // <img> 를 만들 때마다 브라우저가 사진을 요청한다(버려지는 행이어도). 만든 수를 세면 요청 수다.
+  const dom = installFakeDom();
+  const savedFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = savedFetch; dom.restore(); });
+  globalThis.fetch = async () => jsonResponse(200, { site: '뉴스', title: '제목', description: '설명', image: `${IMAGE_PREFIX}dead` });
+  const images = [];
+  const { createElement } = dom.document;
+  dom.document.createElement = (tag) => { const node = createElement(tag); if (tag === 'img') images.push(node); return node; };
+  const root = dom.document.createElement('div');
+  dom.document.body.append(root);
+  const draw = (body) => renderShell(root, {
+    list: { rooms: [], onSelect() {}, onOpenMenu() {} },
+    room: { roomId: 'r1', name: '방', joined: true, members: [], timeline: [
+      { kind: 'text', key: 'a', ts: new Date(2026, 11, 22, 9, 5).getTime(), isMe: false, isAgent: false, sender: 'owner-web-1a2b3c', body },
+    ] },
+  });
+  const link = 'https://x.com/a/status/1179';
+  draw(link);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(root.querySelectorAll('.link-card-image').length, 1);
+  assert.equal(images.length, 1);
+  for (const fn of images[0].listeners.get('error')) fn({ currentTarget: images[0] });
+  assert.equal(root.querySelectorAll('.link-card-image').length, 0, '사진 자리는 뺀다');
+  for (let i = 0; i < 3; i += 1) draw(link);   // 같은 글: 새로 만든 행은 버려진다
+  draw(`${link} 봐`);   // 글이 바뀜: 행을 새로 만든 것으로 바꾼다
+  assert.equal(root.querySelector('.link-card-title').textContent, '제목');
+  assert.equal(root.querySelectorAll('.link-card-image').length, 0);
+  assert.equal(images.length, 1, '사진은 한 번만 묻는다');
 });
 
 test('link-preview.js 가 build.sh 배포 목록과 SHELL_ASSETS 에 있다(ui.js 가 import — 빠지면 앱이 안 뜬다)', () => {
