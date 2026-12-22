@@ -303,7 +303,7 @@ test('bubble: 플릿 알림 보고서 — 노드 알림은 길이와 상관없�
 
 test('CSS: 플릿 알림 보고서 본문은 보고서 글 크기·여백, 접히면 미리보기 카드도 숨김', () => {
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
-  assert.match(css, /\.bubble\.fleet-report \.body \{ font-size: 1rem; line-height: 1\.7; padding: var\(--space-4\) var\(--space-5\); \}/);
+  assert.match(css, /\.bubble\.fleet-report \.body \{ font-size: var\(--text-m\); line-height: var\(--lh-body\); padding: var\(--space-4\) var\(--space-5\); \}/);
   assert.match(css, /\.bubble\.fleet-report\.collapsed \.link-preview \{ display: none; \}/);
 });
 
@@ -348,14 +348,15 @@ test('bubble: 내가 공유·붙여넣은 긴 보고서(isReport)는 me-report �
   assert.deepEqual(flags(at('me-fleet')), ['report', 'fleet-report']);
 });
 
-test('CSS: 내 서식 글은 본문이 말풍선 폭을 따르고(넘침 방지), 긴 보고서는 종이 면 + 불 줄, 전송 상태 규칙이 뒤에서 덮는다', () => {
+test('CSS: 내 서식 글은 본문이 말풍선 폭을 따르고(넘침 방지), 긴 보고서는 면 + 사람 색 줄, 전송 상태 규칙이 뒤에서 덮는다', () => {
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
   assert.match(css, /\.bubble\[data-me="true"\]:has\(\.body\.md\) \{ align-items: stretch; \}/);
   assert.match(css, /\.bubble\[data-me="true"\]:has\(\.body\.md\) > :not\(\.body\) \{ align-self: flex-end; \}/);
   assert.match(css, /\.bubble\[data-me="true"\] \.body\.md \{ min-width: 0; max-width: 100%; \}/);
   const meReport = css.indexOf('.bubble[data-me="true"].me-report .body {');
   assert.ok(meReport > 0);
-  assert.match(css.slice(meReport, css.indexOf('\n', meReport)), /background: var\(--surface\); color: var\(--text\);.*border-right: 4px solid var\(--accent\)/);
+  assert.match(css.slice(meReport, css.indexOf('\n', meReport)), /background: var\(--surface\); color: var\(--text\);.*border-right: 4px solid var\(--person\)/);
   // queued·failed 표시가 보고서 면에 가려지지 않게: 전송 상태 규칙이 같은 특이도로 뒤에 온다.
-  assert.ok(css.indexOf('.bubble[data-me="true"].queued .body {') > meReport);
+  assert.ok(css.indexOf('.bubble[data-me="true"].failed .body {') > meReport);
+  assert.ok(css.indexOf('.bubble[data-me="true"].queued .body, .bubble[data-me="true"].sending .body {') > meReport);
 });

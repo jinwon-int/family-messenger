@@ -21,6 +21,14 @@ Upstream의 라이선스·저작권 표시를 유지하며, 향후 해당 소스
 Matrix HTML의 텍스트 서식만 허용하는 데 사용하며, 번들에 upstream 라이선스
 고지를 유지합니다. 원본 고지는 설치 패키지의 `LICENSE`를 따릅니다.
 
+## 한데 웹 글꼴
+
+`archive/native-mls/web/hande/fonts/HandeSans-KS.woff2`는 Pretendard 1.3.9 가변 글꼴
+(https://github.com/orioncactus/pretendard, SIL Open Font License 1.1)을 KS X 1001 한글 2,350자와
+라틴 문자 · 문장 부호로 줄이고 이름을 Hande Sans로 바꾼 수정본입니다. Pretendard는 원 저작자가 예약한 이름이라
+수정본에는 쓰지 않습니다. 저작권 표시와 라이선스 전문은 같은 폴더의 `OFL.txt`에 있고, `build.sh`가
+글꼴과 함께 배포본에 넣습니다. 앱(iOS · Android)은 이 글꼴을 쓰지 않습니다.
+
 ## Native prototype
 
 `server/go.mod` and `server/go.sum` pin `github.com/mattn/go-sqlite3` v1.14.52

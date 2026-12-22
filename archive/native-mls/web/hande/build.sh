@@ -12,7 +12,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 shared="$here/../../../experiments/openmls-browser/web"
 pkg="${1:?mls-pkg dir}"; out="${2:?out dir}"
 [ -f "$pkg/family_mls_browser_experiment.js" ] || { echo "not a bundle dir: $pkg" >&2; exit 1; }
-rm -rf "$out"; mkdir -p "$out/pkg" "$out/icons"
+rm -rf "$out"; mkdir -p "$out/pkg" "$out/icons" "$out/fonts"
 for f in durable-worker.js session-store.js history-store.js commit-policy.js relay-attachments.js file-v2.js; do
   install -m 0644 "$shared/$f" "$out/$f"
 done
@@ -20,6 +20,8 @@ for f in index.html styles.css strings.js icons.js ui.js app.js main.js theme.js
   install -m 0644 "$here/$f" "$out/$f"
 done
 install -m 0644 "$here"/icons/* "$out/icons/"
+# The font travels with its licence (OFL 1.1 requires the notice to stay next to every copy).
+install -m 0644 "$here"/fonts/HandeSans-KS.woff2 "$here"/fonts/OFL.txt "$out/fonts/"
 for f in family_mls_browser_experiment.js family_mls_browser_experiment_bg.wasm custody.js; do
   install -m 0644 "$pkg/$f" "$out/pkg/$f"
 done

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>한데 — 장면</title>
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#161B28" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <!-- 촬영 때 마우스로 한 번 누르는 자리(보이지 않음). 이걸 먼저 눌러야 시트가 「마우스로 연」 모습으로 찍힌다. -->
+    <button type="button" id="pointer-seat" tabindex="-1" aria-hidden="true" style="position:fixed;left:0;top:0;width:8px;height:8px;padding:0;border:0;opacity:0"></button>
+    <div id="app"></div>
+    <script type="module" src="/__scenes__/scenes.js"></script>
+  </body>
+</html>

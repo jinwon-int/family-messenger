@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { THEME_KEY, THEMES, DEFAULT_THEME, THEME_COLORS, readTheme, writeTheme, resolveTheme, applyTheme } from '../theme.js';
 import { memStorage as fakeStorage } from './_fakes.mjs';
 
@@ -50,27 +51,29 @@ test('resolveTheme: auto 만 시스템을 본다 — 라이트면 볕(낮불은 
   assert.equal(resolveTheme('office', false), 'office');
 });
 
-test('applyTheme: html[data-theme] = 그릴 테마, data-theme-choice = 고른 값, theme-color 메타 = 그 테마의 --bg', () => {
+test('applyTheme: html[data-theme] = 그릴 테마, data-theme-choice = 고른 값, theme-color 메타 = 그 테마의 맨 위 면 색', () => {
   const doc = fakeDoc();
   assert.equal(applyTheme('day', doc), 'day');
   assert.equal(doc.documentElement.dataset.theme, 'day');
   assert.equal(doc.documentElement.dataset.themeChoice, 'day');
   assert.equal(doc.meta.attrs.content, THEME_COLORS.day);
-  assert.equal(THEME_COLORS.day, '#F7F3EA');
+  const spec = JSON.parse(readFileSync(new URL('../../../../../docs/design/hande-tokens.json', import.meta.url), 'utf8'));
+  for (const [name, row] of Object.entries(spec.themes)) assert.equal(THEME_COLORS[name], row.meta, `${name} 탭 색 = 정본`);
+  assert.equal(THEME_COLORS.day, '#FFFFFF');
   applyTheme('night', doc, true);
   assert.equal(doc.documentElement.dataset.theme, 'night');
-  assert.equal(doc.meta.attrs.content, '#0F1324');
+  assert.equal(doc.meta.attrs.content, '#161B28');
   applyTheme('auto', doc, true);
   assert.equal(doc.documentElement.dataset.theme, 'sun', '시스템 라이트 → 볕을 그린다(CSS 에 auto 블록 없음)');
   assert.equal(doc.documentElement.dataset.themeChoice, 'auto', '고른 값은 그대로 남긴다');
-  assert.equal(doc.meta.attrs.content, '#FBF7EF');
+  assert.equal(doc.meta.attrs.content, '#F6F9FC');
   applyTheme('auto', doc, false);
   assert.equal(doc.documentElement.dataset.theme, 'night');
   assert.equal(doc.documentElement.dataset.themeChoice, 'auto');
-  assert.equal(doc.meta.attrs.content, '#0F1324');
+  assert.equal(doc.meta.attrs.content, '#161B28');
   applyTheme('sun', doc, false);
   assert.equal(doc.documentElement.dataset.theme, 'sun');
-  assert.equal(doc.meta.attrs.content, '#FBF7EF', '볕 탭 색은 종이 #FBF7EF');
+  assert.equal(doc.meta.attrs.content, '#F6F9FC', '볕 탭 색');
   applyTheme('office', doc, false);
   assert.equal(doc.documentElement.dataset.theme, 'office');
   assert.equal(doc.meta.attrs.content, '#FFFFFF', 'office 탭 색은 흰 바탕');
