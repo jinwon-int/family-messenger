@@ -53,6 +53,18 @@ class PushWakeTest {
         assertEquals(PushWake.MAX_TEXT, (PushWake.decide(long, 0, target) as PushWake.Notice.Message).text.length)
     }
 
+    /** #1184: 에이전트 글에는 서식 기호와 「대체」 줄이 보이지 않고, 답장에는 인용이 겹쳐 보이지 않는다. 사람 글은 친 그대로다. */
+    @Test fun showsAgentTextWithoutMarkupAndRepliesWithoutTheQuote() {
+        fun shown(sender: String, text: String) = PushWake.decide(listOf(msg(7, sender, text)), 0, target)
+        assertEquals(
+            PushWake.Notice.Message("family", "bot-gongmyoung", "main 확인이 끝났습니다.\n[답변 필요] 하나만 선택\n1. 계속\n2. 보류", 7),
+            shown("bot-gongmyoung", "`main` 확인이 끝났습니다.\n\n대체: Q12\n\n**[답변 필요]** 하나만 선택\n1. 계속\n2. 보류"),
+        )
+        assertEquals(PushWake.Notice.Generic, shown("bot-gongmyoung", "대체: 직전"), "nothing left to show")
+        assertEquals(PushWake.Notice.Message("family", "bob-iphone-1", "**별표**와 `백틱`", 7), shown("bob-iphone-1", "**별표**와 `백틱`"))
+        assertEquals(PushWake.Notice.Message("family", "bob-iphone-1", "좋아", 7), shown("bob-iphone-1", "> mina #5: 저녁 먹을까\n\n좋아"))
+    }
+
     @Test fun staysSilentWhenThereIsNothingNewForMe() {
         // 그 seq 가 내 글(같은 사람의 다른 기기 포함)이었다.
         assertEquals(PushWake.Notice.None, PushWake.decide(listOf(msg(7, "mina-web-1", "내가 PC 에서 쓴 글", mine = true)), 0, target))

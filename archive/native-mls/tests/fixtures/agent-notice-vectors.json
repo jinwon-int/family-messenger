@@ -1,0 +1,25 @@
+{
+  "spec": "Agent message -> notification body (#1184). iOS FamilyMLSCore AgentNotice.text and Android core AgentNotice.text return the same text.",
+  "note": "Only the notification changes: the stored message, the decision buttons and the text a button sends keep the original. An empty result means the caller shows its generic text.",
+  "cases": [
+    { "name": "plain text is unchanged", "text": "안녕하세요. 끝났습니다.", "notice": "안녕하세요. 끝났습니다." },
+    { "name": "emphasis and backticks", "text": "**확정 사실**: `main`이 *통과*했고 ~~보류~~ __완료__", "notice": "확정 사실: main이 통과했고 보류 완료" },
+    { "name": "emphasis around code and a link", "text": "**[`#3314`](https://example.com/pull/3314) `main` 통과**", "notice": "#3314 main 통과" },
+    { "name": "marks inside code are letters", "text": "`rooms/*`와 `bot/*`, `__init__`, `a**b`", "notice": "rooms/*와 bot/*, __init__, a**b" },
+    { "name": "unpaired marks stay", "text": "2 * 3 * 4 = 24, a ** b, snake_case_name, 값 `", "notice": "2 * 3 * 4 = 24, a ** b, snake_case_name, 값 `" },
+    { "name": "a question keeps its numbers and drops the supersede line", "text": "두 가지입니다.\n\n대체: Q67891\n\n**[답변 필요]** 하나만 선택\n1. (권장) `3314` 머지\n2. 보류", "notice": "두 가지입니다.\n[답변 필요] 하나만 선택\n1. (권장) 3314 머지\n2. 보류" },
+    { "name": "bold supersede line", "text": "**대체: Q1, 직전**\n본문", "notice": "본문" },
+    { "name": "supersede word in a sentence stays", "text": "대체: 다른 방법\n대체 부품", "notice": "대체: 다른 방법\n대체 부품" },
+    { "name": "only a supersede line leaves nothing", "text": "대체: 직전", "notice": "" },
+    { "name": "direct answer line keeps its label", "text": "**[직접 답변]** 처리 상태를 알려 주세요.", "notice": "[직접 답변] 처리 상태를 알려 주세요." },
+    { "name": "heading, quote and list", "text": "## 요약\n> 인용한 말\n- 노드 12개 정상\n  - 하위 항목\n#947 확인", "notice": "요약\n인용한 말\n- 노드 12개 정상\n- 하위 항목\n#947 확인" },
+    { "name": "links keep their label", "text": "[#1184](https://example.com/issues/1184)와 [문서](/pages/x_(1)), ![그림](https://example.com/a.png)", "notice": "#1184와 문서, 그림" },
+    { "name": "brackets without an address stay", "text": "[음성 아님] 값 [1]", "notice": "[음성 아님] 값 [1]" },
+    { "name": "table rows without the separator", "text": "| 항목 | 값 |\n|---|:---:|\n| CI | **통과** |\n| 빈 칸 | |", "notice": "항목 · 값\nCI · 통과\n빈 칸" },
+    { "name": "code block keeps its lines", "text": "실행:\n```sh\ngit status\n\n대체: 직전\n**그대로**\n```\n끝", "notice": "실행:\ngit status\n대체: 직전\n**그대로**\n끝" },
+    { "name": "rules and blank lines", "text": "위\n\n---\n\n* * *\n아래\r\n끝\n", "notice": "위\n아래\n끝" },
+    { "name": "spoken line header", "text": "**[음성]** 화요일이에요.\n\n자세히", "notice": "화요일이에요.\n자세히" },
+    { "name": "skills line", "text": "끝났습니다.\n\n📘 gh-pr-flow · wiki-record", "notice": "끝났습니다." },
+    { "name": "blank", "text": " \n\n", "notice": "" }
+  ]
+}
