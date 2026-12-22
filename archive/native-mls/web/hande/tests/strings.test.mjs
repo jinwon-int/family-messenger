@@ -6,7 +6,8 @@ import {
   ACTOR, ROOM, DEVICE, AGENT_ACTORS, strings, allStringsFilled, peopleNames,
   formatTime, formatClock, dayLabel, dayKey, groupFingerprint, displayName, isAgentDevice, isServiceDevice, actorOf, isMine, relativeTime,
   participantOf, isOneToOne, participantCount, groupParticipants, typingNames, typingLabel, subjectParticle, objectParticle, ownedDeviceLabel,
-  humanSize, previewLine, haltGuidance, roomLabel, agentNames, fingerprintRows, countWord,
+  humanSize, previewLine, haltGuidance, roomLabel, agentNames, fingerprintRows, countWord, callableAgents,
+  setNicknames, currentNicknames, setNicknameOwners, currentNicknameOwners,
 } from '../strings.js';
 
 test('ACTOR: 소문자 시작, 영문 소문자·숫자 2~16자', () => {
@@ -34,11 +35,11 @@ test('formatTime / formatClock: 현지 시간 두 자리', () => {
   assert.equal(formatTime(NaN), '');
 });
 
-test('dayLabel / dayKey: 2026년 10월 18일 (일)', () => {
+test('dayLabel / dayKey: 2026년 10월 18일 일요일', () => {
   const sunday = new Date(2026, 9, 18, 14, 0).getTime();
-  assert.equal(dayLabel(sunday), '2026년 10월 18일 (일)');
-  assert.equal(dayLabel(new Date(2026, 9, 19).getTime()), '2026년 10월 19일 (월)');
-  assert.equal(dayLabel(new Date(2026, 0, 3).getTime()), '2026년 1월 3일 (토)');
+  assert.equal(dayLabel(sunday), '2026년 10월 18일 일요일');
+  assert.equal(dayLabel(new Date(2026, 9, 19).getTime()), '2026년 10월 19일 월요일');
+  assert.equal(dayLabel(new Date(2026, 0, 3).getTime()), '2026년 1월 3일 토요일');
   assert.equal(dayKey(sunday), '2026-10-18');
   assert.equal(dayKey(new Date(2026, 9, 18, 23, 59).getTime()), dayKey(sunday));
   assert.notEqual(dayKey(new Date(2026, 9, 19, 0, 0).getTime()), dayKey(sunday));
@@ -244,6 +245,19 @@ test('AGENT_ACTORS: 공유 벡터 tests/fixtures/agent-actors-vectors.json(봇·
   for (const device of vectors.bot_prefix_only.devices) assert.equal(isAgentDevice(device), false, device);
 });
 
+test('callableAgents: 여럿이 쓰는 방의 에이전트와 봇이 알아듣는 이름 — 개인방 · 모르는 명단은 빈 목록, 닉네임은 보이는 이름만 바꾼다', (t) => {
+  const made = { haram: '하람✴️', nuri: '누리✳️' }, before = [currentNicknames(), currentNicknameOwners()];
+  for (const [actor, name] of Object.entries(made)) { AGENT_ACTORS.add(actor); agentNames[actor] = name; }
+  t.after(() => { for (const actor of Object.keys(made)) { AGENT_ACTORS.delete(actor); delete agentNames[actor]; } setNicknames(before[0]); setNicknameOwners(before[1]); });
+  const words = { haram: ['하람', 'haram'], nuri: ['누리', 'nuri'] };
+  assert.deepEqual(callableAgents(['mom-web-1a2b3c', 'nuri-bot', 'dad-iphone-1a2b3c', 'bot-haram', 'haram-bot']), [{ name: '누리✳️', words: words.nuri }, { name: '하람✴️', words: words.haram }], '명단 순서, 옛 기기와 새 기기는 하나');
+  assert.deepEqual(callableAgents(['mom-web-1a2b3c', 'mom-iphone-1a2b3c', 'haram-bot']), [], '개인방은 부르지 않아도 답한다');
+  assert.deepEqual([callableAgents([]), callableAgents(null), callableAgents(['mom-web-1a2b3c', 'dad-web-1a2b3c', 'jiyu-web-1a2b3c'])], [[], [], []]);
+  setNicknames({ haram: '비서' });
+  setNicknameOwners({ haram: 'mom' });
+  assert.deepEqual(callableAgents(['mom-web-1a2b3c', 'dad-web-1a2b3c', 'haram-bot']), [{ name: '비서', words: words.haram }], '봇은 앱에서 바꾼 이름을 모른다');
+});
+
 test('roomLabel: Matrix 방 이름과 동일, 모르는 방은 ID', () => {
   assert.equal(roomLabel('family'), '🏠 가족');
   assert.equal(roomLabel('family-acc'), '공명✴️');
@@ -264,12 +278,11 @@ test('humanSize / previewLine', () => {
   assert.equal(previewLine('', 'hi'), 'hi');
 });
 
-test('chat.file: 이름이 있으면 「📎 이름 · 크기」, 없으면(file-v1) 「📎 파일 · 크기」 (#544 C)', () => {
-  assert.equal(strings.chat.file('1.2 MB'), '📎 파일 · 1.2 MB');
-  assert.equal(strings.chat.file('1.2 MB', null), '📎 파일 · 1.2 MB');
-  assert.equal(strings.chat.file('1.2 MB', ''), '📎 파일 · 1.2 MB');
-  assert.equal(strings.chat.file('12.3 KB', '가족사진.heic'), '📎 가족사진.heic · 12.3 KB');
-  for (const key of ['previewFailed', 'previewRetry', 'previewRetrying']) assert.ok(strings.chat[key].length > 0, key);
+test('첨부의 말: 이름이 없으면(file-v1) 「파일」 · 「PDF 파일」, 단추는 「열기」, 불러오지 못했으면 사진인 줄 알 때만 「사진」', () => {
+  const c = strings.chat;
+  assert.deepEqual([c.fileUnnamed, c.pdfUnnamed, c.fileOpen, c.fileOpenLabel('확인서.pdf')], ['파일', 'PDF 파일', '열기', '확인서.pdf 열기']);
+  assert.deepEqual([c.photoFailed, c.previewFailed, c.previewRetry], ['사진을 불러오지 못했습니다', '첨부를 불러오지 못했습니다', '다시 불러오기']);
+  assert.ok(c.previewRetrying.length > 0);
 });
 
 test('haltGuidance: 토큰별 안내, removed 우선', () => {

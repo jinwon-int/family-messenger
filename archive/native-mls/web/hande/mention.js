@@ -1,4 +1,4 @@
-// 그룹방 호출어 지목 판정(#940 · #790) — 표시 전용. DOM 없이 테스트하는 순수 로직.
+// 그룹방 호출어 지목 판정(#940 · #790) — 표시 전용(내 말풍선의 부른 이름과 「하람에게」, ui.js). DOM 없이 테스트하는 순수 로직.
 //
 // 그룹방에서는 오너가 이름을 부른 에이전트만 답한다(봇 `bot/src/mention.rs`). 화면이 "누가 불렸는가"를 말할 때
 // 봇과 다른 답을 내지 않도록 같은 규칙을 그대로 옮겼고, 같은 공용 벡터(`tests/fixtures/mention-vectors.json`)로
@@ -45,15 +45,30 @@ function boundaryAfter(hay, at) {
   return false;
 }
 
-/** `text` 가 `wakeWords`(문자열 배열) 중 하나라도 지목하는가. */
-export function isMentioned(text, wakeWords) {
+/**
+ * `text` 에서 호출어가 이름으로 쓰인 자리 — 앞에서부터, 겹치지 않게(같은 자리면 긴 호출어). 화면이 부른 이름에 표지를 붙일 때 쓴다.
+ * 위치는 원문의 문자열 인덱스라 `text.slice(start, end)` 가 부른 이름이다. 뒤에 붙은 조사는 들지 않는다.
+ * @param {string} text
+ * @param {Iterable<string>} wakeWords
+ * @returns {{start: number, end: number, word: string}[]} word 는 넘겨받은 호출어 그대로(대소문자를 접지 않은 것)
+ */
+export function mentionRanges(text, wakeWords) {
   const hay = fold(text);
-  return Array.from(wakeWords ?? []).some((word) => {
-    const needle = fold(word);
-    if (needle.length === 0 || needle.length > hay.length) return false;
-    for (let i = 0; i + needle.length <= hay.length; i += 1) {
-      if (startsWithAt(hay, i, needle) && (i === 0 || !isAlnum(hay[i - 1])) && boundaryAfter(hay, i + needle.length)) return true;
-    }
-    return false;
-  });
+  const words = Array.from(wakeWords ?? [], (word) => ({ word, needle: fold(word) }))
+    .filter(({ needle }) => needle.length > 0 && needle.length <= hay.length)
+    .sort((a, b) => b.needle.length - a.needle.length);
+  const ranges = [];
+  let start = 0;   // hay[i] 의 원문 위치 — 이모지처럼 두 칸을 쓰는 글자가 있어 i 와 다르다
+  for (let i = 0; words.length > 0 && i < hay.length;) {
+    const hit = words.find(({ needle }) => startsWithAt(hay, i, needle) && (i === 0 || !isAlnum(hay[i - 1])) && boundaryAfter(hay, i + needle.length));
+    const next = i + (hit ? hit.needle.length : 1);
+    let end = start;
+    for (; i < next; i += 1) end += hay[i].length;
+    if (hit) ranges.push({ start, end, word: hit.word });
+    start = end;
+  }
+  return ranges;
 }
+
+/** `text` 가 `wakeWords`(문자열 배열) 중 하나라도 지목하는가. */
+export const isMentioned = (text, wakeWords) => mentionRanges(text, wakeWords).length > 0;

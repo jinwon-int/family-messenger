@@ -60,10 +60,10 @@ export function downloadSpec(seq, type, fileName = null) {
 // ---- 사진 자리 크기(#647 ①) ----
 // file-v2 설명자 w/h 힌트(보낸 쪽이 잰 표시 방향 픽셀)가 있으면, 사진을 받기·디코드하기 **전에** 말풍선 자리를 최종 크기로 잡는다 —
 // 방에 들어온 뒤 사진 행 높이가 바뀌어 타임라인 위치가 어긋나지 않게(#497·#647). 상자는 styles.css 의
-// `.bubble .body.media` 의 .media-open(max-width: 400px) · img(max-width: 100%; max-height: 440px) 와 짝이다(400 · 440 을 바꾸면 둘 다).
-// 72vw 는 그리기 전에 잡는 어림값이고, 말풍선보다 넓으면 CSS 의 100% 가 줄인다 — 빈 자리와 사진이 같이 줄어 행 높이는 그대로다.
+// `.bubble .body.media` 의 .media-open(max-width: 330px) · img(max-width: 100%; max-height: 440px) 와 짝이다(330 · 440 을 바꾸면 둘 다).
+// 72vw 는 그리기 전에 잡는 어림값이고, 말풍선보다 넓거나 폰(270px)이면 CSS 의 max-width 가 줄인다 — 빈 자리와 사진이 같이 줄어 행 높이는 그대로다.
 
-export const MEDIA_MAX_WIDTH_PX = 400;
+export const MEDIA_MAX_WIDTH_PX = 330;
 export const MEDIA_MAX_WIDTH_VW = 72;
 export const MEDIA_MAX_HEIGHT_PX = 440;
 const MAX_HINT = 20000;   // file-v2.js MAX_DIMENSION(FILE-V2.md §1)
@@ -75,7 +75,7 @@ export function mediaDims(dims) {
 }
 
 /**
- * 사진 상자의 인라인 style — 너비 = min(원본 폭, 400px, 72vw, 440px × 비), 높이는 aspect-ratio 로.
+ * 사진 상자의 인라인 style — 너비 = min(원본 폭, 330px, 72vw, 440px × 비), 높이는 aspect-ratio 로.
  * CSS 의 max-width·max-height 가 원본 크기의 사진에 하는 일(비를 지켜 줄이고 키우지 않음)을 디코드 없이 같게 계산한다.
  * 같은 값을 빈 자리와 img 에 함께 쓴다 — 로딩 전후 행 높이가 같다. 힌트가 없으면 null(종전처럼 사진 고유 크기).
  */

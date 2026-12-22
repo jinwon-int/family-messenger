@@ -283,6 +283,7 @@ test('누르는 크기: 폰의 도구 단추는 44, PC 는 40 — 폭에 따라 
 test('대화 글과 입력줄은 같은 가운데 한 열(760) — 스크롤바 자리만큼 글이 안으로 들어가지 않는다', () => {
   assert.match(css, /--chat-width: 760px;/);
   assert.match(rules, /\.composer-wrap \{ padding: 14px max\(24px, var\(--chat-side\)\) /);
-  assert.match(rules, /@supports \(width: 1cqw\) \{\s*\.timeline-wrap \{ container-type: inline-size; \}\s*\.timeline > \* \{ margin-inline: calc\(max\(24px, \(100cqw - var\(--chat-width\)\) \/ 2\) - \(100cqw - 100%\) \/ 2\); \}/);
+  assert.match(rules, /@supports \(width: 1cqw\) \{\s*\.timeline-wrap \{ container-type: inline-size; \}\s*\.timeline > \* \{ --col: calc\(max\(24px, \(100cqw - var\(--chat-width\)\) \/ 2\) - \(100cqw - 100%\) \/ 2\); \}/);
+  assert.match(rules, /\.timeline > \* \{ --col: max\(0px, var\(--chat-side\)\); flex: none; margin-inline: var\(--col\); \}/);
   assert.match(rules, /\.timeline > :first-child \{ margin-top: auto; \}/, '글이 적으면 입력줄 쪽에 붙는다');
 });

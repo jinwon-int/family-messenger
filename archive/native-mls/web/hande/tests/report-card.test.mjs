@@ -223,7 +223,7 @@ test('문구: 어느 방에 보낼까요 · 안내 · 빈 상태 · 결과', () 
   assert.equal(strings.chat.reportSharedTo('가족'), '「가족」에 보고서를 보냈습니다');
 });
 
-test('bubble: 에이전트 글(서비스 봇 제외)과 플릿 알림만 보고서 카드, 시각은 머리로', () => {
+test('bubble: 에이전트 글(서비스 봇 제외)과 플릿 알림만 보고서 카드, 시각은 카드 아래', () => {
   const report = '리뷰를 마쳤습니다.\n\n## #947 카메라 촬영 — 리뷰 결과\n본문\n\n```\nconst a = 1;\nconst b = 2;\n```';
   const at = renderBubbles([
     { key: 'agent-report', isAgent: true, sender: AGENT, body: `${report}\n\n📘 code-review · tdd` },
@@ -235,20 +235,23 @@ test('bubble: 에이전트 글(서비스 봇 제외)과 플릿 알림만 보고�
     { key: 'person', sender: 'mom-web-bbbbbb', body: report },
     { key: 'fleet-alert', sender: FLEET, body: '[서서] #a1b2c3 디스크 92%' },
   ]);
-  // 에이전트 보고서: 카드 + 머리(「보고서 · 시각」) + 한 줄 요약, 본문은 보고서 블록(코드는 「코드 N줄」 접힘), 스킬 줄은 본문에서 떼어 칩으로.
+  // 에이전트 보고서: 카드 + 머리(제목으로 시작하지 않는 글은 「보고서」) + 접었을 때의 한 줄(요약 · 시각), 본문은 보고서 블록(코드는 「코드 N줄」 접힘),
+  // 스킬 줄은 본문에서 떼어 칩으로.
   const agent = at('agent-report');
   assert.deepEqual(flags(agent), ['report']);
-  assert.equal(agent.querySelector('.report-head .report-kind').textContent, `${strings.chat.reportLabel} · ${TIME}`);
+  assert.equal(agent.querySelector('.report-head .report-kind').textContent, strings.chat.reportLabel);
   assert.equal(agent.querySelector('.report-summary').textContent, '#947 카메라 촬영 — 리뷰 결과');
+  assert.equal(agent.querySelector('.report-head .report-time').textContent, TIME);
   const body = agent.querySelector('.body');
   assert.equal(body.className, 'body md report-body');
   assert.equal(body.querySelector('details[data-testid=report-code] summary').textContent, strings.chat.reportCode(2));
   assert.ok(!body.textContent.includes('📘'), '스킬 줄은 본문에 없다');
   assert.equal(agent.querySelectorAll('.skill-chips .skill-chip').length, 2);
   assert.equal(copiedText(agent), report, '「복사」는 스킬 줄을 뗀 본문');
-  // 시각은 머리로 — 꼬리 줄에는 없다(보낸 상태·재생 표시도 없으면 꼬리 줄 자체가 없다).
-  assert.equal(agent.querySelector('.foot'), null);
-  // 보고서가 아닌 말풍선: 머리·요약 없음, 시각은 꼬리 줄.
+  // 시각은 카드 아래 줄에 한 번.
+  assert.equal(agent.querySelector('.foot').textContent, TIME);
+  assert.ok(agent.querySelector('.foot').parentElement === agent, '카드 밖, 말풍선 줄의 자식');
+  // 보고서가 아닌 말풍선: 머리·요약 없음, 시각은 말풍선 옆.
   for (const key of ['agent-short', 'agent-skill-lines', 'agent-service', 'agent-undecryptable', 'person']) {
     const li = at(key);
     assert.deepEqual(flags(li), [], key);
@@ -259,7 +262,7 @@ test('bubble: 에이전트 글(서비스 봇 제외)과 플릿 알림만 보고�
   assert.equal(at('agent-skill-lines').querySelectorAll('.skill-chip').length, 1, '스킬 줄은 떼어 칩으로');
   // 플릿 알림도 보고서 카드(규칙은 아래 테스트).
   assert.deepEqual(flags(at('fleet-alert')), ['report', 'fleet-report']);
-  assert.equal(at('fleet-alert').querySelector('.foot'), null);
+  assert.equal(at('fleet-alert').querySelector('.foot').textContent, TIME);
 });
 
 test('bubble: 플릿 알림 보고서 — 노드 알림은 길이와 상관없이, 릴레이 글은 긴 것만. 본문은 평문 그대로(오너 2026-12-07)', () => {
@@ -276,15 +279,17 @@ test('bubble: 플릿 알림 보고서 — 노드 알림은 길이와 상관없�
   // 노드 알림(`[노드] #번호` 머리)은 짧아도 보고서.
   const node = at('node-alert');
   assert.deepEqual(flags(node), ['report', 'fleet-report']);
-  assert.equal(node.querySelector('.report-head .report-kind').textContent, `${strings.chat.reportLabel} · ${TIME}`);
-  // 「복사」·「공유」 글은 ok/hold 블록을 뗀 글, 접힌 한 줄은 그 첫 줄.
-  assert.equal(copiedText(node), alert);
+  // 제목은 본문의 첫 줄(.alert-title)이라 머리에 따로 적지 않는다. 접힌 한 줄은 ok/hold 블록을 뗀 글의 첫 줄이고 시각이 붙는다.
+  assert.equal(node.querySelectorAll('.report-kind').length + node.querySelectorAll('.report-title').length, 0);
   assert.equal(node.querySelector('.report-summary').textContent, alert);
-  // 본문은 서비스 봇 평문 가지 그대로 — 마크다운 블록 없이 글(선택지 블록 포함)과 `#번호` 이동 링크(자기 번호는 글 그대로)만.
+  assert.equal(node.querySelector('.report-head .report-time').textContent, TIME);
+  // 본문은 서비스 봇 평문 가지 그대로 — 마크다운 블록 없이 글(선택지 블록 포함)과 `#번호` 이동 링크(자기 번호는 글 그대로)만. 첫 줄만 제목 칸에 들어간다.
   const nodeBody = node.querySelector('.body');
   assert.equal(nodeBody.className, 'body');
   assert.equal(nodeBody.textContent, `${alert}${replyBlock}`);
-  assert.deepEqual(nodeBody.children.map((child) => [child.tagName, child.className, child.dataset.alertRef]), [['A', 'alert-ref', 'd4e5f6']]);
+  assert.deepEqual(nodeBody.children.map((child) => [child.tagName, child.className]), [['SPAN', 'alert-title']]);
+  assert.equal(nodeBody.querySelector('.alert-title').textContent.trim(), alert);
+  assert.deepEqual(nodeBody.querySelectorAll('a').map((link) => [link.className, link.dataset.alertRef]), [['alert-ref', 'd4e5f6']]);
   // 릴레이 글: 짧으면 말풍선, 긴 것(다이제스트)만 보고서.
   assert.deepEqual(flags(at('relay-short')), []);
   assert.equal(at('relay-short').querySelector('.report-head'), null);
@@ -294,23 +299,57 @@ test('bubble: 플릿 알림 보고서 — 노드 알림은 길이와 상관없�
   const relayBody = relay.querySelector('.body');
   assert.equal(relayBody.className, 'body');
   assert.equal(relayBody.textContent, digest, '「## 요약」도 글자 그대로');
-  assert.deepEqual(relayBody.children.map((child) => [child.tagName, child.className, child.getAttribute('href')]), [['A', 'service-link', 'https://x.com/hande/status/1']], '허용 링크만 링크');
+  assert.deepEqual(relayBody.children.map((child) => [child.tagName, child.className]), [['SPAN', 'alert-title'], ['A', 'service-link']]);
+  assert.deepEqual(relayBody.querySelectorAll('a').map((link) => link.getAttribute('href')), ['https://x.com/hande/status/1'], '허용 링크만 링크');
   // 다른 서비스 봇: 보고서 아님, `#번호` 이동 링크도 없다.
   const card = at('card');
   assert.deepEqual(flags(card), []);
   assert.equal(card.querySelector('a.alert-ref'), null);
 });
 
-test('CSS: 플릿 알림 보고서 본문은 보고서 글 크기·여백, 접히면 미리보기 카드도 숨김', () => {
+test('알림 카드의 머리: 공유와 ⋯ 둘뿐 — ⋯ 를 누르면 「접기」와 「복사」(ok/hold 블록을 뗀 글)가 나온다', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  // 결과까지 보려고, 끝나지 않는 가짜 대신 바로 끝나는 클립보드를 쓴다.
+  const { clipboard } = navigator, { writeText } = clipboard;
+  clipboard.writeText = async (text) => { dom.copied.push(text); };
+  t.after(() => { clipboard.writeText = writeText; });
+  const alert = '[거실] #a1b2c3 저장 공간 85%\n일주일 안에 가득 찹니다.';
+  const at = renderAttached(t, [{ key: 'alert-more', sender: FLEET, body: `${alert}\n\n[답변 필요] 비울까요?\n1. ok a1b2c3\n2. hold a1b2c3` }]);
+  const li = at('alert-more');
+  assert.deepEqual(actionButtons(li).map((button) => button.dataset.testid), ['report-toggle', 'report-share', 'report-more']);
+  assert.equal(li.querySelector('[data-testid=report-share]').textContent, strings.chat.reportShare, '그림뿐인 단추도 읽을 이름이 있다');
+  const more = li.querySelector('[data-testid=report-more]');
+  assert.equal(more.getAttribute('aria-label'), strings.chat.alertMore);
+  const item = (name) => { more.click(); return at.root.querySelector(`dialog [data-testid=${name}]`); };
+  // 복사: 시트가 닫히고 글이 클립보드에 간다. 결과는 아래 알림 줄로 말한다.
+  const before = dom.copied.length;
+  item('report-more-copy').click();
+  await new Promise((done) => setImmediate(done));
+  assert.equal(dom.copied.length, before + 1);
+  assert.equal(dom.copied.at(-1), alert);
+  assert.equal(dialogCount(at.root), 0);
+  assert.equal(at.root.querySelector('[data-testid=status]').textContent, strings.app.copied);
+  // 접기: 한 줄로 접히고, 포커스는 화면에서 사라진 ⋯ 대신 「펼치기」로 간다. 펼치면 다시 ⋯ 로.
+  item('report-more-fold').click();
+  assert.ok(li.classList.contains('collapsed'));
+  const toggle = li.querySelector('[data-testid=report-toggle]');
+  assert.equal(toggle.textContent, strings.chat.reportExpand);
+  assert.ok(dom.document.activeElement === toggle, '접으면 「펼치기」에 포커스');
+  toggle.click();
+  assert.ok(!li.classList.contains('collapsed'));
+  assert.ok(dom.document.activeElement === more, '펼치면 ⋯ 에 포커스');
+});
+
+test('CSS: 플릿 알림 보고서 본문은 한 단계 작은 글, 접히면 미리보기 카드도 숨김', () => {
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
-  assert.match(css, /\.bubble\.fleet-report \.body \{ font-size: var\(--text-m\); line-height: var\(--lh-body\); padding: var\(--space-4\) var\(--space-5\); \}/);
+  assert.match(css, /\.bubble\.fleet-report \.body \{ font-size: var\(--text-ms\); \}/);
   assert.match(css, /\.bubble\.fleet-report\.collapsed \.link-preview \{ display: none; \}/);
 });
 
-test('CSS: 보고서는 전체 폭 · 글줄 680 · 짧은 에이전트 답 520 · 접히면 본문 숨김', () => {
+test('CSS: 보고서는 대화 한 열을 다 쓰고 알림 카드는 580 까지 · 접히면 본문 숨김', () => {
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
-  assert.match(css, /\.bubble\.agent:not\(\.report\) \{ max-width: min\(78%, 520px\); \}/);
-  assert.match(css, /\.bubble\.report \.body\.md > :not\(\.md-table\) \{ max-width: 680px; \}/);
+  assert.match(css, /^\.bubble\.report \{ align-self: stretch; \}/m);
+  assert.match(css, /^\.bubble\.fleet-report \{ align-self: flex-start; width: 580px; \}/m);
   assert.match(css, /\.bubble\.report\.collapsed \.body, \.bubble\.report\.collapsed \.skill-chips \{ display: none; \}/);
 });
 
@@ -348,11 +387,11 @@ test('bubble: 내가 공유·붙여넣은 긴 보고서(isReport)는 me-report �
   assert.deepEqual(flags(at('me-fleet')), ['report', 'fleet-report']);
 });
 
-test('CSS: 내 서식 글은 본문이 말풍선 폭을 따르고(넘침 방지), 긴 보고서는 면 + 사람 색 줄, 전송 상태 규칙이 뒤에서 덮는다', () => {
+test('CSS: 말풍선은 대화 열 밖으로, 본문은 말풍선 밖으로 나가지 않는다 · 내 긴 보고서는 면 + 사람 색 줄, 전송 상태 규칙이 뒤에서 덮는다', () => {
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
-  assert.match(css, /\.bubble\[data-me="true"\]:has\(\.body\.md\) \{ align-items: stretch; \}/);
-  assert.match(css, /\.bubble\[data-me="true"\]:has\(\.body\.md\) > :not\(\.body\) \{ align-self: flex-end; \}/);
-  assert.match(css, /\.bubble\[data-me="true"\] \.body\.md \{ min-width: 0; max-width: 100%; \}/);
+  assert.match(css, /^\.bubble \{[^}]*max-width: calc\(100% - 2 \* var\(--col\)\);/m);
+  assert.match(css, /^\.bubble-line \{[^}]*max-width: 100%;/m);
+  assert.match(css, /^\.bubble \.body \{\n  min-width: 0;\n  max-width: 100%;/m, '넓은 표와 코드가 말풍선을 벌리지 않는다 — 제 칸 안에서 옆으로 밀린다');
   const meReport = css.indexOf('.bubble[data-me="true"].me-report .body {');
   assert.ok(meReport > 0);
   assert.match(css.slice(meReport, css.indexOf('\n', meReport)), /background: var\(--surface\); color: var\(--text\);.*border-right: 4px solid var\(--person\)/);

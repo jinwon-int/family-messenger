@@ -7,7 +7,7 @@
 //
 // 장면 이름은 맨 아래 SCENES. 새 화면을 만들면 여기에 장면을 하나 더한다.
 import * as ui from '/ui.js';
-import {strings, setNicknames, setNicknameOwners, AGENT_ACTORS, serviceNames, isAgentDevice, isServiceDevice, isOneToOne, ringSeats} from '/strings.js';
+import {strings, setNicknames, setNicknameOwners, AGENT_ACTORS, agentNames, serviceNames, isAgentDevice, isServiceDevice, isOneToOne, ringSeats, callableAgents} from '/strings.js';
 import {choiceStatesOf, openTurns, composeChoice, composeQuoted, DISMISS_TEXT} from '/agent-choices.js';
 import {approvalStatesOf, composeApprovalReply} from '/agent-approval.js';
 import {applyTheme} from '/theme.js';
@@ -24,6 +24,7 @@ Date.now = () => NOW;
 // 이름은 모두 지어낸 것이다. 앱의 고정 이름표에 없는 에이전트 · 알림 봇이라 여기서만 등록한다(이 페이지 안에서만 유효).
 const AGENT_NAMES = {haram: '하람✴️', nuri: '누리✳️', daon: '다온✴️', raon: '라온✳️', maru: '마루✴️', saeron: '새론✴️'};
 for (const actor of Object.keys(AGENT_NAMES)) AGENT_ACTORS.add(actor);
+Object.assign(agentNames, AGENT_NAMES);   // 부른 이름 판정은 고정 이름표를 본다(strings.js callableAgents)
 serviceNames.fleet = '🔔 서버 알림';   // 화면에 보이는 이름만 지어낸 것으로 바꾼다
 setNicknames({owner: '오너', mom: '엄마', dad: '아빠', ...AGENT_NAMES});
 setNicknameOwners(Object.fromEntries(Object.keys(AGENT_NAMES).map((actor) => [actor, 'owner'])));
@@ -75,7 +76,7 @@ function choicesFor(entries, roomId) {
 /** 방의 종류(app.js roomKind 와 같은 판정). */
 const kindOf = (members) => (members.some(isServiceDevice) ? 'service' : members.some(isAgentDevice) && isOneToOne(members) ? 'agent' : 'person');
 const roomOf = (roomId, name, timeline, {members = [ME.id, MY_PHONE.id, A.id], ...extra} = {}) => ({
-  roomId, name, timeline, kind: kindOf(members), members, seats: ringSeats(members, {device: ME.id, actor: 'owner'}), boxOpen: false, joined: true, halted: null, draft: '',
+  roomId, name, timeline, kind: kindOf(members), members, agents: callableAgents(members), seats: ringSeats(members, {device: ME.id, actor: 'owner'}), boxOpen: false, joined: true, halted: null, draft: '',
   statuses: [], typingPeople: [], muted: false, notice: null, sending: false, syncing: false, offline: false, attachmentPending: null, consentRequired: false,
   choices: choicesFor(timeline, roomId), turns: openTurns(timeline, NOW), links: OPEN_LINKS,
   shareTargets: [{roomId: 'nuri', name: '누리✳️'}, {roomId: 'family', name: '🏠 가족'}],
@@ -201,7 +202,7 @@ const news = () => [
 
 const states = () => [
   text(16, 30, MOM, '사진 잘 받았어?'),
-  attach(16, 31, MOM, {image: null, previewFailed: true, size: 2_400_000}),
+  attach(16, 31, MOM, {image: null, previewFailed: true, size: 2_400_000, dims: {w: 1200, h: 800}}),
   attach(16, 33, DAD, {image: null, fileName: '숙소-예약-확인서.pdf', pdf: {url: '#'}, size: 318_000}),
   attach(16, 34, DAD, {image: null, fileName: '짐-목록.xlsx', size: 42_000}),
   {...text(16, 36, MOM, ''), kind: 'undecryptable'},

@@ -73,11 +73,12 @@ test('mediaDims: 둘 다 1~20000 정수일 때만 힌트', () => {
   }
 });
 
-test('mediaBoxStyle: CSS 사진 상자(400 × 440px)와 같은 맞춤 — 가로·세로·정사각·극단 비·작은 사진', () => {
-  assert.equal(mediaBoxStyle({w: 4032, h: 3024}), 'width: min(4032px, 400px, 72vw, 586.667px); aspect-ratio: 4032 / 3024; height: auto;', 'landscape: width-bound');
-  assert.equal(mediaBoxStyle({w: 3024, h: 4032}), 'width: min(3024px, 400px, 72vw, 330px); aspect-ratio: 3024 / 4032; height: auto;', 'portrait: height-bound → 330 × 440');
-  assert.equal(mediaBoxStyle({w: 1000, h: 1000}), 'width: min(1000px, 400px, 72vw, 440px); aspect-ratio: 1000 / 1000; height: auto;');
-  assert.match(mediaBoxStyle({w: 100, h: 20000}), /min\(100px, 400px, 72vw, 2\.2px\)/, 'a very tall strip stays inside 440px');
+test('mediaBoxStyle: CSS 사진 상자(330 × 440px)와 같은 맞춤 — 가로·세로·정사각·극단 비·작은 사진', () => {
+  assert.equal(mediaBoxStyle({w: 4032, h: 3024}), 'width: min(4032px, 330px, 72vw, 586.667px); aspect-ratio: 4032 / 3024; height: auto;', 'landscape: width-bound');
+  assert.equal(mediaBoxStyle({w: 3024, h: 4032}), 'width: min(3024px, 330px, 72vw, 330px); aspect-ratio: 3024 / 4032; height: auto;', 'portrait: 330 × 440, both bounds meet');
+  assert.equal(mediaBoxStyle({w: 1000, h: 2000}), 'width: min(1000px, 330px, 72vw, 220px); aspect-ratio: 1000 / 2000; height: auto;', 'taller than 3:4: height-bound');
+  assert.equal(mediaBoxStyle({w: 1000, h: 1000}), 'width: min(1000px, 330px, 72vw, 440px); aspect-ratio: 1000 / 1000; height: auto;');
+  assert.match(mediaBoxStyle({w: 100, h: 20000}), /min\(100px, 330px, 72vw, 2\.2px\)/, 'a very tall strip stays inside 440px');
   assert.match(mediaBoxStyle({w: 120, h: 80}), /min\(120px, /, 'small photos are not enlarged (same as max-width/max-height)');
   assert.equal(mediaBoxStyle(null), null, 'no hint → natural size as before');
   assert.equal(mediaBoxStyle({w: 0, h: 1}), null);

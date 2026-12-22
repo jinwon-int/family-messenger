@@ -166,6 +166,23 @@ export function ringSeats(roster, { device = null, actor = null } = {}, max = 5)
   return ['p', ...shown];
 }
 
+/** 봇이 알아듣는 이름: 고정 이름표에서 앞뒤 이모지 · 계정 마커를 뗀 것(`하람✳️` → `하람`)과 노드 이름. */
+const callWords = (node) => [...new Set([
+  Object.hasOwn(agentNames, node) ? agentNames[node].replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '') : '', node])].filter(Boolean);
+
+/**
+ * 이 방에서 이름을 불러 말을 걸 수 있는 에이전트 — `[{name: 보여 줄 이름, words: 호출어}]`, 명단 순서.
+ * 개인방(1:1)은 부르지 않아도 답하므로 빈 목록이다. 앱에서 바꾼 닉네임은 호출어에 넣지 않는다: 봇은 노드에 적힌 이름만 듣고
+ * (bot/STEWARD.md 「그룹방」의 wake 파일) 닉네임은 모르니, 답하지 않을 이름에 표지를 붙이지 않는다.
+ * @param {string[]} roster 기기 명단
+ */
+export function callableAgents(roster) {
+  if (isOneToOne(roster)) return [];
+  return groupParticipants(roster).filter((group) => isAgentDevice(group.devices[0]))
+    .map((group) => ({ name: group.name, words: callWords(agentNode(group.devices[0])) }))
+    .filter((agent) => agent.words.length > 0);
+}
+
 /** 내 글인가 — 같은 사람(actor)이면 다른 기기에서 보낸 글도 내 글(iOS MessageRecord.isMine). actor 를 아직 모르면 기기 일치로. */
 export function isMine(sender, {device, actor}) {
   if (!sender) return false;
@@ -331,11 +348,11 @@ export function formatClock(ms) {
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
-/** 날짜 구분선: "2026년 10월 19일 (월)". */
+/** 날짜 구분선: "2026년 10월 19일 월요일". */
 export function dayLabel(ms) {
   if (!Number.isFinite(ms) || ms <= 0) return '';
   const d = new Date(ms);
-  return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEKDAYS[d.getDay()]})`;
+  return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 ${WEEKDAYS[d.getDay()]}요일`;
 }
 
 /** 같은 현지 날짜인가 — 구분선을 넣을지 판단. */
@@ -615,7 +632,9 @@ export const strings = {
     kindService: '알림만 오는 방',
     // 말풍선 이름 옆의 점(모양 · 색)을 못 보는 화면 낭독기에만 들리는 말.
     agentSpoken: '에이전트',
-    skillsLabel: '사용한 스킬',   // #834 답 아래 스킬 칩 줄
+    skillsLabel: '사용한 스킬',   // #834 답 끝의 스킬 칩 줄
+    // 여럿이 쓰는 방에서 내 글이 부른 에이전트(2026-12-22 「A 둘레」): 말풍선 아래 「하람✳️에게」. 여럿이면 쉼표로 이은 이름이 온다.
+    calledTo: (names) => `${names}에게`,
     // 4차-3 결정 1(#954, 방향안 1c): 에이전트의 긴 답 = 보고서 카드.
     reportLabel: '보고서',
     reportCollapse: '접기',
@@ -629,20 +648,24 @@ export const strings = {
     reportShareFailed: '보내지 못했습니다',
     reportSharedTo: (room) => `「${room}」에 보고서를 보냈습니다`,
     reportCode: (lines) => `코드 ${lines}줄`,
+    // 알림 봇 카드: 제목 줄에는 공유와 ⋯ 만 두고 접기 · 복사는 ⋯ 안에 둔다.
+    alertMore: '접기, 복사',
     image: '사진',
     viewImage: '크게 보기',
     closeImage: '저장: 사진을 길게 누르거나 우클릭 · 닫기: 아무 곳이나 누르세요',
-    // 파일 행(#544 C): 이름이 오면 「📎 이름 · 크기」, 없으면(file-v1 — 와이어에 이름이 없다) 「📎 파일 · 크기」.
-    file: (size, name = null) => `📎 ${name || '파일'} · ${size}`,
-    // PDF 줄(#697, iOS attachmentPDFSize·attachmentPDFTap 와 같은 말): 「📄 이름 · PDF · 크기 · 눌러서 보기」, 이름이 없으면 이름 칸을 뺀다.
-    pdf: (size, name = null) => `📄 ${name ? `${name} · ` : ''}PDF · ${size} · 눌러서 보기`,
+    // 파일 줄(#544 C · #697): 종이 그림 · 이름 · 크기. file-v1 은 와이어에 이름이 없어 종류만 적는다.
+    fileUnnamed: '파일',
+    pdfUnnamed: 'PDF 파일',
+    fileOpen: '열기',
+    fileOpenLabel: (name) => `${name} 열기`,
     pdfOpen: 'PDF 보기(새 탭)',
     // alert-refs-v1(ALERT-REFS-V1.md): 플릿 알림의 `#번호` 링크.
     alertRefJump: '원래 알림으로 이동',
     alertRefMissing: '원래 알림이 이 화면에 없습니다',
-    // 미리보기 실패(#544 B): 사진일 수 있는 첨부를 불러오지 못했을 때 파일 행 옆에 — 누르면 같은 load() 를 다시 부른다.
-    previewFailed: '미리보기를 불러오지 못했습니다',
-    previewRetry: '미리보기 다시 시도',
+    // 불러오기 실패(#544 B): 누르면 같은 load() 를 다시 부른다. 사진인 줄 아는 첨부만 사진이라고 적는다(내용을 받아 봐야 종류를 안다).
+    photoFailed: '사진을 불러오지 못했습니다',
+    previewFailed: '첨부를 불러오지 못했습니다',
+    previewRetry: '다시 불러오기',
     previewRetrying: '불러오는 중…',
     download: '내려받기',
     downloadLabel: (name) => `${name} 내려받기`,
