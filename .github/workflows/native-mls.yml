@@ -45,8 +45,10 @@ jobs:
           # archive/ = the track itself; server/ + requirements = inputs of the trust-gate smokes;
           # deploy/native-relay/build/ = the pinned relay build container (#243 2-d);
           # .github/actions/browser-test-tools/ = the browser tool install this job uses (#1047 A-5).
+          # docs/design/ tokens + ui icons = inputs of the hande web unit tests, which compare the web and
+          # the apps with them (#1174) — a change to the source of truth alone must run those tests too.
           # here-string, not a pipe: with pipefail, grep -q exiting early would SIGPIPE printf.
-          if grep -qE '^(archive/|server/|deploy/native-relay/build/|requirements-native-test\.txt$|\.github/workflows/native-mls\.yml$|\.github/actions/browser-test-tools/)' <<<"$changed"; then
+          if grep -qE '^(archive/|server/|deploy/native-relay/build/|docs/design/(hande-tokens\.json$|icons/ui/)|requirements-native-test\.txt$|\.github/workflows/native-mls\.yml$|\.github/actions/browser-test-tools/)' <<<"$changed"; then
             echo "run=true" >> "$GITHUB_OUTPUT"; echo "native track touched → full run"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"; echo "no native track change → skip heavy steps"
