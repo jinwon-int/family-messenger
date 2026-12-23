@@ -69,7 +69,7 @@ import com.seoyoon_family.hande.ui.theme.LocalHandeColors
 internal fun AgentMarkdownBody(
     blocks: List<AgentMarkdown.Block>,
     modifier: Modifier = Modifier,
-    textColor: Color = LocalHandeColors.current.ink,
+    textColor: Color = LocalHandeColors.current.text,
     /** 4차-3 결정 1(#954): 보고서 카드 본문 — 글자 한 단계 크고 행간·블록 간격이 넓으며, 코드 블록은 「코드 N줄」 뒤로 접힌다(웹 `.bubble.report .body.md`). */
     report: Boolean = false,
 ) {
@@ -111,11 +111,11 @@ internal fun AgentMarkdownBody(
                     remember(block, colors) { inlineText(block.text, colors) },
                     // 왼쪽 세로줄 3dp(글 높이만큼 — 높이를 따로 재지 않고 글 뒤에 그린다) + 보조 글자색.
                     Modifier.drawBehind { drawRect(colors.agent, size = Size(3.dp.toPx(), size.height)) }.padding(start = 12.dp),
-                    color = colors.inkDim, style = base,
+                    color = colors.text2, style = base,
                 )
                 // #913: 선택지 없는 필수 질문 — 라벨(에이전트 글자색 · 굵게) + 질문(굵게 + 밑줄). 웹 `.md-ask` 와 같이 한 글로 이어 그린다(질문이 여러 줄이어도 라벨 뒤에서 흐른다).
                 is AgentMarkdown.Block.Ask -> Text(remember(block, colors) { askLine(block.text, colors) }, color = textColor, style = base)
-                AgentMarkdown.Block.Rule -> Box(Modifier.fillMaxWidth().height(colors.lineWidth).background(colors.stroke))
+                AgentMarkdown.Block.Rule -> Box(Modifier.fillMaxWidth().height(colors.lineWidth).background(colors.agentInner))
                 is AgentMarkdown.Block.Code -> if (report) ReportCodeBlock(block.text, colors, textColor) else CodeBlock(block.text, colors, textColor)
                 is AgentMarkdown.Block.Table -> TableBlock(block, colors, textColor)
             }
@@ -136,14 +136,14 @@ private fun ReportCodeBlock(text: String, colors: HandeColors, textColor: Color)
     val lines = if (text.isEmpty()) 0 else text.count { it == '\n' } + 1
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         TextButton(onClick = { open = !open }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
-            Text((if (open) "▾ " else "▸ ") + Strings.reportCode(lines), color = colors.inkDim, fontSize = 15.sp)
+            Text((if (open) "▾ " else "▸ ") + Strings.reportCode(lines), color = colors.text2, fontSize = 15.sp)
         }
         if (open) CodeBlock(text, colors, textColor)
     }
 }
 
 /**
- * 코드 블록: 고정폭 · 줄바꿈 없이 그대로 · 말풍선보다 넓으면 그 안에서 가로 스크롤(면 + 선으로 구분 — 낮불도 같은 구성).
+ * 코드 블록: 고정폭 · 줄바꿈 없이 그대로 · 말풍선보다 넓으면 그 안에서 가로 스크롤(면으로 구분 — 낮불은 먹 선도).
  * 넘치지 않는 블록은 스크롤을 켜지 않는다 — 그래야 그 위에서 시작한 「밀어서 답장」(#880)이 그대로 동작한다.
  */
 @Composable
@@ -153,8 +153,8 @@ private fun CodeBlock(text: String, colors: HandeColors, textColor: Color) {
     Box(
         Modifier
             .clip(shape)
-            .background(colors.pressed)
-            .border(colors.lineWidth, colors.stroke, shape)
+            .background(colors.codeBg)
+            .border(colors.lineWidth, colors.paneEdge, shape)
             // maxValue 는 첫 배치 전에는 Int.MAX_VALUE — 재어 본 뒤 실제로 넘칠 때만 켠다.
             .horizontalScroll(scroll, enabled = scroll.maxValue in 1 until Int.MAX_VALUE)
             .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -193,10 +193,9 @@ private fun AnnotatedString.Builder.appendRuns(text: String, colors: HandeColors
                         run.del -> TextDecoration.LineThrough
                         else -> null
                     },
-                    color = if (run.del) colors.inkDim else Color.Unspecified,
+                    color = if (run.del) colors.text2 else Color.Unspecified,
                     fontFamily = if (run.code) FontFamily.Monospace else null,
-                    // 줄 안 코드는 면으로 구분(낮불 #E9E4DA 불투명 · 밤 흰 13%).
-                    background = if (run.code) colors.pressed else Color.Unspecified,
+                    background = if (run.code) colors.codeBg else Color.Unspecified,
                 ),
                 start, length,
             )
@@ -256,7 +255,7 @@ private fun TableBlock(table: AgentMarkdown.Block.Table, colors: HandeColors, te
                 layout(placeable.width, placeable.height) { placeable.place(0, 0) }
             }
             .clip(shape)
-            .border(colors.lineWidth, colors.stroke, shape)
+            .border(colors.lineWidth, colors.agentInner, shape)
             .horizontalScroll(scroll, enabled = scroll.maxValue in 1 until Int.MAX_VALUE),
     ) { measurables, _ ->
         val rows = measurables.size / columns
@@ -287,11 +286,11 @@ private val CellPadV = 6.dp
 private fun TableCell(text: AnnotatedString, header: Boolean, lastColumn: Boolean, lastRow: Boolean, colors: HandeColors, textColor: Color, style: TextStyle) {
     Box(
         Modifier
-            .then(if (header) Modifier.background(colors.pressed) else Modifier)
+            .then(if (header) Modifier.background(colors.codeBg) else Modifier)
             .drawBehind {
                 val line = colors.lineWidth.toPx()
-                if (!lastColumn) drawRect(colors.stroke, topLeft = Offset(size.width - line, 0f), size = Size(line, size.height))
-                if (!lastRow) drawRect(colors.stroke, topLeft = Offset(0f, size.height - line), size = Size(size.width, line))
+                if (!lastColumn) drawRect(colors.agentInner, topLeft = Offset(size.width - line, 0f), size = Size(line, size.height))
+                if (!lastRow) drawRect(colors.agentInner, topLeft = Offset(0f, size.height - line), size = Size(size.width, line))
             }
             .padding(horizontal = CellPadH, vertical = CellPadV),
     ) {

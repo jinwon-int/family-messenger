@@ -69,6 +69,7 @@ import com.seoyoon_family.hande.core.Strings
 import com.seoyoon_family.hande.ui.theme.Chevron
 import com.seoyoon_family.hande.ui.theme.DangerButton
 import com.seoyoon_family.hande.ui.theme.DetailDisclosure
+import com.seoyoon_family.hande.ui.theme.Hande
 import com.seoyoon_family.hande.ui.theme.HandeColors
 import com.seoyoon_family.hande.ui.theme.HandeIcons
 import com.seoyoon_family.hande.ui.theme.HandeOutlinedField
@@ -132,7 +133,7 @@ fun SettingsScreen(
     // 「바꾸기」를 누른 봇 actor(#1077 v1.1) — 대화상자가 열려 있는 동안만.
     var editingBot by rememberSaveable { mutableStateOf<String?>(null) }
     Scaffold(
-        containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground,
+        containerColor = colors.surfaceRaised, contentColor = colors.text,
         topBar = { HandeTopBar(title = { Text(Strings.settingsTitle) }, navigationIcon = { BackButton(onBack) }) },
         snackbarHost = { NoticeHost(ui.notice?.text ?: linkError ?: toast) { linkError = null; toast = null; onNoticeShown() } },
     ) { pad ->
@@ -148,15 +149,15 @@ fun SettingsScreen(
                     SectionCard {
                         SectionRow(divider = false) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(Strings.nicknameLabel, color = colors.inkDim, fontSize = 13.sp)
-                                Text(myName.name, color = colors.ink, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(Strings.nicknameLabel, color = colors.text2, fontSize = 13.sp)
+                                Text(myName.name, color = colors.text, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             if (editable) LinkButton(Strings.nicknameEdit, onClick = { editingName = true })
                         }
                     }
                     Text(
                         if (myName.supported) Strings.nicknameRowHint else Strings.nicknameRowUnsupported,
-                        Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp), color = colors.inkDim, fontSize = 13.sp, lineHeight = 19.sp,
+                        Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp), color = colors.text2, fontSize = 13.sp, lineHeight = 19.sp,
                     )
                 }
             }
@@ -167,14 +168,14 @@ fun SettingsScreen(
                     SectionCard {
                         myBots.forEachIndexed { i, bot ->
                             SectionRow(divider = i > 0) {
-                                Text(bot.name, Modifier.weight(1f), color = colors.ink, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(bot.name, Modifier.weight(1f), color = colors.text, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (onSaveBotNickname != null) LinkButton(Strings.nicknameEdit, onClick = { editingBot = bot.actor })
                             }
                         }
                     }
                     Text(
                         Strings.myBotsHint,
-                        Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp), color = colors.inkDim, fontSize = 13.sp, lineHeight = 19.sp,
+                        Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp), color = colors.text2, fontSize = 13.sp, lineHeight = 19.sp,
                     )
                 }
             }
@@ -184,27 +185,26 @@ fun SettingsScreen(
                 SectionCard {
                     SectionRow(divider = false) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(ui.server ?: "-", color = colors.ink, fontSize = 17.sp)
+                            Text(ui.server ?: "-", color = colors.text, fontSize = 17.sp)
                             if (relayHost != null && relayHost != ui.server) {
-                                Text(relayHost, color = colors.inkDim, fontSize = 13.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(relayHost, color = colors.text2, fontSize = 13.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
                 }
             }
             // 화면(한데 디자인 1차): 밤이 기본·고정(시스템 라이트 모드를 따르지 않는다), 낮불은 e-ink·밝은 곳용. 고르면 바로 바뀌고 `Settings.theme` 에 남는다.
-            // 3차-A: SingleChoiceSegmentedButtonRow(40dp, 선택 = ✓ + 불 22% / 낮불 먹 면 + 종이 글자) — 카드 없이 칸 머리 아래 바로.
             Column {
                 SectionHeader(Strings.themeSection)
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     // 테마 리디자인 5차: 밤 · 낮불 · 볕 · 시스템 — 칩 대신 미리보기 + 라디오 목록(M3). office 는 웹 전용이라 없다.
                     ThemeModeList(themeMode, onThemeMode)
-                    Text(Strings.themeModeHint(themeMode), Modifier.padding(horizontal = 4.dp), color = colors.inkDim, fontSize = 13.sp, lineHeight = 19.sp)
+                    Text(Strings.themeModeHint(themeMode), Modifier.padding(horizontal = 4.dp), color = colors.text2, fontSize = 13.sp, lineHeight = 19.sp)
                     // #833 · iOS #768: 하드웨어 키보드로 대화를 읽을 때 ↑/↓ 한 번의 이동(기본 보통 = 보이는 칸의 1/3, 말풍선 = 예전 방식).
-                    Text(Strings.arrowStepLabel, Modifier.padding(start = 4.dp, top = 8.dp), color = colors.ink, fontSize = 17.sp)
+                    Text(Strings.arrowStepLabel, Modifier.padding(start = 4.dp, top = 8.dp), color = colors.text, fontSize = 17.sp)
                     val steps = HardwareKeys.ArrowScrollStep.entries
                     HandeSegmented(steps.map { Strings.arrowStepChip(it) }, selected = steps.indexOf(arrowStep)) { i -> onArrowStep(steps[i]) }
-                    Text(Strings.arrowStepHint(arrowStep), Modifier.padding(horizontal = 4.dp), color = colors.inkDim, fontSize = 13.sp, lineHeight = 19.sp)
+                    Text(Strings.arrowStepHint(arrowStep), Modifier.padding(horizontal = 4.dp), color = colors.text2, fontSize = 13.sp, lineHeight = 19.sp)
                 }
             }
             // 이 기기
@@ -213,16 +213,16 @@ fun SettingsScreen(
                 SectionCard {
                     SectionRow(divider = false) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(Strings.deviceIdLabel, color = colors.inkDim, fontSize = 13.sp)
-                            Text(ui.deviceId ?: "-", color = colors.ink, fontSize = 15.sp, fontFamily = FontFamily.Monospace)
+                            Text(Strings.deviceIdLabel, color = colors.text2, fontSize = 13.sp)
+                            Text(ui.deviceId ?: "-", color = colors.text, fontSize = 15.sp, fontFamily = FontFamily.Monospace)
                         }
                         // content_copy 글리프(3차-A) — 접근성 이름은 「복사」.
                         IconButton(onClick = { ui.deviceId?.let { clipboard.setText(AnnotatedString(it)); toast = Strings.copiedToast } }, enabled = ui.deviceId != null) {
-                            Icon(HandeIcons.copy(if (colors.isDay) colors.ink else colors.ember), contentDescription = Strings.copyAction, tint = Color.Unspecified)
+                            Icon(HandeIcons.copy(colors.agentText), contentDescription = Strings.copyAction, tint = Color.Unspecified)
                         }
                     }
                     SectionRow(onClick = { opsOpen = !opsOpen }) {
-                        Text(Strings.operatorInfo, Modifier.weight(1f), color = colors.inkDim, fontSize = 15.sp)
+                        Text(Strings.operatorInfo, Modifier.weight(1f), color = colors.text2, fontSize = 15.sp)
                         Chevron(down = opsOpen)
                     }
                     if (opsOpen) {
@@ -237,11 +237,11 @@ fun SettingsScreen(
                         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
                                 block,
-                                Modifier.fillMaxWidth().clip(shape).background(if (colors.isLight) colors.surface else Color.Black.copy(alpha = 0.25f))
-                                    .border(colors.lineWidth, colors.stroke, shape).padding(horizontal = 12.dp, vertical = 10.dp),
-                                color = colors.ink, fontSize = 13.sp, lineHeight = 22.sp, fontFamily = FontFamily.Monospace,
+                                Modifier.fillMaxWidth().clip(shape).background(colors.codeBg)
+                                    .border(colors.lineWidth, colors.paneEdge, shape).padding(horizontal = 12.dp, vertical = 10.dp),
+                                color = colors.text, fontSize = 13.sp, lineHeight = 22.sp, fontFamily = FontFamily.Monospace,
                             )
-                            Text(Strings.lobbyHintPlain, color = colors.inkDim, fontSize = 13.sp, lineHeight = 19.sp)
+                            Text(Strings.lobbyHintPlain, color = colors.text2, fontSize = 13.sp, lineHeight = 19.sp)
                         }
                     }
                 }
@@ -252,20 +252,20 @@ fun SettingsScreen(
                     SectionHeader(Strings.settingsDeviceManage)
                     SectionCard {
                         SectionRow(divider = false, onClick = onDevices) {
-                            Text(Strings.devicesTitle, Modifier.weight(1f), color = colors.ink, fontSize = 17.sp)
-                            if (ui.candidates.isNotEmpty()) Box(Modifier.size(8.dp).clip(CircleShape).background(colors.ember).semantics { contentDescription = Strings.candidatesTitle })
+                            Text(Strings.devicesTitle, Modifier.weight(1f), color = colors.text, fontSize = 17.sp)
+                            if (ui.candidates.isNotEmpty()) Box(Modifier.size(8.dp).clip(CircleShape).background(colors.accentText).semantics { contentDescription = Strings.candidatesTitle })
                             Chevron()
                         }
                         // #616 「빠진 방 다시 찾기」(기본 켜짐): 내 다른 기기가 빠진 방을 최소 6시간마다 다시 찾아 초대한다(일부러 내보낸 방은 건너뜀).
                         if (onSiblingRescan != null) {
                             SectionRow(onClick = { onSiblingRescan(!ui.siblingRescan) }) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(Strings.siblingRescanTitle, color = colors.ink, fontSize = 17.sp)
-                                    Text(Strings.siblingRescanHint, color = colors.inkDim, fontSize = 13.sp, lineHeight = 19.sp)
+                                    Text(Strings.siblingRescanTitle, color = colors.text, fontSize = 17.sp)
+                                    Text(Strings.siblingRescanHint, color = colors.text2, fontSize = 13.sp, lineHeight = 19.sp)
                                 }
                                 Switch(
                                     checked = ui.siblingRescan, onCheckedChange = onSiblingRescan,
-                                    colors = SwitchDefaults.colors(checkedTrackColor = colors.ember),
+                                    colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = colors.onAccent),
                                     modifier = Modifier.semantics { contentDescription = Strings.siblingRescanTitle },
                                 )
                             }
@@ -273,16 +273,17 @@ fun SettingsScreen(
                     }
                 }
             }
-            // 위험 구역 — 「이 기기의 키와 대화가 모두 지워집니다」 + 「이 기기 지우기」 하나만. 서버 기록·새 이름 이야기는 「자세히」. 낮불은 흰 면 + 2px #A8321C(2차-B).
+            // 위험 구역 — 「이 기기의 키와 대화가 모두 지워집니다」 + 「이 기기 지우기」 하나만. 서버 기록·새 이름 이야기는 「자세히」.
             Column {
                 SectionHeader(Strings.settingsDanger, color = colors.warnText)
-                val shape = RoundedCornerShape(16.dp)
+                val shape = RoundedCornerShape(Hande.radius)
                 Column(
                     Modifier
                         .padding(horizontal = 16.dp)
                         .fillMaxWidth()
                         .clip(shape)
-                        .then(if (colors.isDay) Modifier.background(colors.surface).border(2.dp, colors.warn, shape) else Modifier.border(1.5.dp, colors.warn.copy(alpha = 0.5f), shape))
+                        .background(colors.group)
+                        .border(colors.warnLineWidth, colors.warn, shape)
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -295,16 +296,16 @@ fun SettingsScreen(
                 SectionHeader(Strings.aboutSection)
                 SectionCard {
                     SectionRow(divider = false, onClick = { openPolicy(context, BuildConfig.PRIVACY_URL) { linkError = Strings.openLinkFailed } }) {
-                        Text(Strings.privacyPolicy, Modifier.weight(1f), color = colors.ink, fontSize = 17.sp)
+                        Text(Strings.privacyPolicy, Modifier.weight(1f), color = colors.text, fontSize = 17.sp)
                         OpenInNewGlyph()
                     }
                     SectionRow(onClick = { openPolicy(context, BuildConfig.DELETE_ACCOUNT_URL) { linkError = Strings.openLinkFailed } }) {
-                        Text(Strings.deleteDataGuide, Modifier.weight(1f), color = colors.ink, fontSize = 17.sp)
+                        Text(Strings.deleteDataGuide, Modifier.weight(1f), color = colors.text, fontSize = 17.sp)
                         OpenInNewGlyph()
                     }
                     SectionRow {
-                        Text(Strings.versionShort, Modifier.weight(1f), color = colors.ink, fontSize = 17.sp)
-                        Text(Strings.versionLine(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE), color = colors.inkDim, fontSize = 14.sp, fontFamily = FontFamily.Monospace)
+                        Text(Strings.versionShort, Modifier.weight(1f), color = colors.text, fontSize = 17.sp)
+                        Text(Strings.versionLine(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE), color = colors.text2, fontSize = 14.sp, fontFamily = FontFamily.Monospace)
                     }
                 }
             }
@@ -335,7 +336,7 @@ private enum class NicknameBusy { SAVE, RESET }
 
 /**
  * 「이름 바꾸기」(#1077, 웹 `openNicknameSheet`): 안내 + 입력 칸(지금 릴레이 닉네임이 있으면 그 값, 없으면 빈 칸) + 「기본 이름으로」(`custom` 일 때만)
- * + 「저장」/「취소」. 3차-A 관용구대로 바텀시트 대신 M3 `AlertDialog`(반경 28). 검사·저장은 허브(`DeviceHub.changeNickname`) — 실패하면 그 문구를
+ * + 「저장」/「취소」. 3차-A 관용구대로 바텀시트 대신 M3 `AlertDialog`. 검사·저장은 허브(`DeviceHub.changeNickname`) — 실패하면 그 문구를
  * 입력 칸 아래 오류로 보이고 대화상자는 남는다. 성공하면 닫고 결과 문구는 허브 알림 줄(Snackbar)이 띄운다. 도는 동안은 닫지 않는다.
  * [title]·[hint]·[placeholder] 를 주면 그 문구로(v1.1 에이전트 이름 바꾸기 — 같은 대화상자, 저장은 `DeviceHub.changeBotNickname`), 안 주면 사람 닉네임 문구.
  */
@@ -361,13 +362,13 @@ private fun NicknameDialog(
         }
     }
     val submit: () -> Unit = { perform(NicknameBusy.SAVE) { onSave(value) } }
-    val accent = ButtonDefaults.textButtonColors(contentColor = if (colors.isDay) colors.ink else colors.ember)
+    val accent = ButtonDefaults.textButtonColors(contentColor = colors.agentText, disabledContentColor = colors.disabledFg)
     AlertDialog(
         onDismissRequest = { if (busy == null) onDismiss() },
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        titleContentColor = colors.ink,
-        textContentColor = colors.inkDim,
+        containerColor = colors.surfaceRaised,
+        titleContentColor = colors.text,
+        textContentColor = colors.text2,
         title = { Text(title, fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -396,7 +397,7 @@ private fun NicknameDialog(
 @Composable
 private fun OpenInNewGlyph() {
     val colors = LocalHandeColors.current
-    Icon(HandeIcons.openInNew(colors.inkDim), contentDescription = null, Modifier.size(18.dp), tint = Color.Unspecified)
+    Icon(HandeIcons.openInNew(colors.text2), contentDescription = null, Modifier.size(18.dp), tint = Color.Unspecified)
 }
 
 /**
@@ -406,12 +407,12 @@ private fun OpenInNewGlyph() {
 @Composable
 private fun ThemeModeList(selected: HandeThemeMode, onSelect: (HandeThemeMode) -> Unit) {
     val colors = LocalHandeColors.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(Hande.radius)
     Column(
-        Modifier.fillMaxWidth().clip(shape).border(colors.lineWidth, colors.stroke, shape).background(colors.surface).selectableGroup(),
+        Modifier.fillMaxWidth().clip(shape).border(colors.lineWidth, colors.paneEdge, shape).background(colors.group).selectableGroup(),
     ) {
         HandeThemeMode.entries.forEachIndexed { i, mode ->
-            if (i > 0) HorizontalDivider(thickness = colors.lineWidth, color = colors.stroke)
+            if (i > 0) HorizontalDivider(thickness = colors.lineWidth, color = colors.sheetLine)
             val on = mode == selected
             Row(
                 Modifier.fillMaxWidth()
@@ -423,12 +424,12 @@ private fun ThemeModeList(selected: HandeThemeMode, onSelect: (HandeThemeMode) -
             ) {
                 ThemeModePreview(mode, Modifier.size(width = 64.dp, height = 64.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(Strings.themeModeName(mode), color = colors.ink, fontSize = 17.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
-                    Text(Strings.themeModeDesc(mode), color = colors.inkDim, fontSize = 13.sp, lineHeight = 18.sp)
+                    Text(Strings.themeModeName(mode), color = colors.text, fontSize = 17.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
+                    Text(Strings.themeModeDesc(mode), color = colors.text2, fontSize = 13.sp, lineHeight = 18.sp)
                 }
                 RadioButton(
                     selected = on, onClick = null,
-                    colors = RadioButtonDefaults.colors(selectedColor = if (colors.isDay) colors.ink else colors.ember, unselectedColor = colors.inkDim),
+                    colors = RadioButtonDefaults.colors(selectedColor = colors.accent, unselectedColor = colors.lineStrong),
                 )
             }
         }
@@ -439,7 +440,7 @@ private fun ThemeModeList(selected: HandeThemeMode, onSelect: (HandeThemeMode) -
 @Composable
 private fun ThemeModePreview(mode: HandeThemeMode, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(10.dp)
-    Row(modifier.clip(shape).border(1.dp, LocalHandeColors.current.stroke, shape)) {
+    Row(modifier.clip(shape).border(1.dp, LocalHandeColors.current.lineStrong, shape)) {
         if (mode == HandeThemeMode.AUTO) {
             ThemePreviewPane(HandeColors.Night, Modifier.weight(1f).fillMaxSize())
             ThemePreviewPane(HandeColors.Sun, Modifier.weight(1f).fillMaxSize())
@@ -449,22 +450,22 @@ private fun ThemeModePreview(mode: HandeThemeMode, modifier: Modifier = Modifier
     }
 }
 
-/** 축소판 한 칸: 머리(에이전트 표지 + 제목 막대) · 남의 말풍선 · 에이전트 말풍선 · 내 말풍선(낮불 먹 · 밤 · 볕 불). */
+/** 축소판 한 칸: 머리(에이전트 표지 + 제목 막대) · 남의 말풍선 · 에이전트 말풍선 · 내 말풍선. */
 @Composable
 private fun ThemePreviewPane(c: HandeColors, modifier: Modifier) {
     val bubble = RoundedCornerShape(4.dp)
-    Column(modifier.background(c.bgTop).padding(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier.background(c.bg).padding(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             PreviewAgentMark(c, 5.dp)
-            Box(Modifier.width(18.dp).height(3.dp).clip(bubble).background(c.inkDim.copy(alpha = 0.6f)))
+            Box(Modifier.width(18.dp).height(3.dp).clip(bubble).background(c.text2))
         }
-        Box(Modifier.fillMaxWidth().height(7.dp).clip(bubble).background(c.surface).border(1.dp, c.stroke, bubble))
+        Box(Modifier.fillMaxWidth().height(7.dp).clip(bubble).background(c.you).border(1.dp, c.youLine, bubble))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             PreviewAgentMark(c, 4.dp)
             Box(Modifier.weight(1f).height(7.dp).clip(bubble).background(c.agentSoft).border(1.dp, c.agentLine, bubble))
         }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-            Box(Modifier.width(22.dp).height(7.dp).clip(bubble).background(if (c.isDay) c.ink else c.ember))
+            Box(Modifier.width(22.dp).height(7.dp).clip(bubble).background(c.me))
         }
     }
 }

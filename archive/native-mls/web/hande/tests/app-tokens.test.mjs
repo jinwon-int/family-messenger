@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { LINE_ICON_IDS, lineIconSpec } from '../icons.js';
 
-// 앱의 색과 모양 = 정본(「A 둘레」 #1174 2단계). 웹은 토큰 구간을 정본에서 만들어 내지만 앱은 값을 손으로 옮겨 적는다.
+// 앱의 색과 모양 = 정본(「A 둘레」 #1174 2 · 3단계). 웹은 토큰 구간을 정본에서 만들어 내지만 앱은 값을 손으로 옮겨 적는다.
 // 앱 CI 는 필수 검사가 아니므로, 늘 도는 이 웹 시험이 앱 소스를 글로 읽어 하나씩 대조한다 — 정본만 고쳐도, 앱만 고쳐도 여기서 걸린다.
-// office 는 웹 전용이라 앱에 없다. Android(HandeTheme.kt)는 3단계에서 여기에 더한다.
+// office 는 웹 전용이라 앱에 없다. 앞쪽이 iOS(Theme.swift), 뒤쪽이 Android(HandeTheme.kt)다.
 const repo = (path) => new URL(`../../../../../${path}`, import.meta.url);
 const spec = JSON.parse(readFileSync(repo('docs/design/hande-tokens.json'), 'utf8'));
 const THEMES = ['night', 'day', 'sun'];
@@ -16,24 +16,24 @@ const swift = readFileSync(new URL('Views/Theme.swift', APP), 'utf8').replace(/\
 const camel = (name) => name.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase());
 
 /** 여는 괄호로 끝나는 머리부터 짝이 맞는 닫는 괄호까지의 안쪽 글. */
-function inside(head) {
-  const found = head.exec(swift);
-  assert.ok(found, `Theme.swift 에서 ${head} 를 찾지 못했다`);
+function inside(head, source = swift) {
+  const found = head.exec(source);
+  assert.ok(found, `${head} 를 찾지 못했다`);
   const open = found[0].at(-1);
   const close = open === '(' ? ')' : '}';
   const start = found.index + found[0].length;
-  for (let i = start, depth = 1; i < swift.length; i++) {
-    if (swift[i] === open) depth++;
-    else if (swift[i] === close && --depth === 0) return swift.slice(start, i);
+  for (let i = start, depth = 1; i < source.length; i++) {
+    if (source[i] === open) depth++;
+    else if (source[i] === close && --depth === 0) return source.slice(start, i);
   }
-  return assert.fail(`Theme.swift 의 ${head} 가 닫히지 않는다`);
+  return assert.fail(`${head} 가 닫히지 않는다`);
 }
 
-/** 앱의 색 → 정본에 적는 꼴. */
+/** 앱의 색(Swift · Kotlin) → 정본에 적는 꼴. */
 function token(expr) {
-  if (expr === '.clear') return 'transparent';
-  if (expr === 'nil') return 'none';
-  const [, hex, alpha] = expr.match(/^Color\(hande: 0x([0-9A-F]{6})\)(?:\.opacity\(0?(\.\d+)\))?$/) ?? assert.fail(`읽을 수 없는 색: ${expr}`);
+  if (expr === '.clear' || expr === 'Color.Transparent') return 'transparent';
+  if (expr === 'nil' || expr === 'null') return 'none';
+  const [, hex, alpha] = expr.match(/^Color\((?:hande: 0x|0xFF)([0-9A-F]{6})\)(?:\.(?:opacity\(|copy\(alpha = )0?(\.\d+)f?\))?$/) ?? assert.fail(`읽을 수 없는 색: ${expr}`);
   if (!alpha) return `#${hex}`;
   return `rgba(${[0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')}, ${alpha})`;
 }
@@ -118,4 +118,58 @@ test('iOS: 화면 코드는 색 값을 직접 적지 않고 Theme.swift 의 역�
   const files = readdirSync(APP, { recursive: true }).filter((file) => file.endsWith('.swift'));
   const direct = files.filter((file) => /Color\(hande:/.test(readFileSync(new URL(file, APP), 'utf8')));
   assert.deepEqual(direct, ['Views/Theme.swift']);
+});
+
+// ---- Android(HandeTheme.kt) ----
+
+const DROID = repo('archive/native-mls/android/app/src/main/');
+const THEME_KT = 'com/seoyoon_family/hande/ui/theme/HandeTheme.kt';
+const kotlin = readFileSync(new URL(`kotlin/${THEME_KT}`, DROID), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+
+/** 색 한 벌의 인자: 이름 → 글. */
+const droidPalette = (theme) => Object.fromEntries(inside(new RegExp(`val ${theme[0].toUpperCase()}${theme.slice(1)} = HandeColors\\(`), kotlin).split(',')
+  .map((arg) => arg.trim()).filter(Boolean).map((arg) => { const at = arg.indexOf('='); return [arg.slice(0, at).trim(), arg.slice(at + 1).trim()]; }));
+
+for (const theme of THEMES) {
+  test(`Android ${theme}: 색 55개의 이름과 값이 정본과 같다`, () => {
+    const { glow, isDay, ...colors } = droidPalette(theme);
+    assert.deepEqual(
+      Object.fromEntries(Object.entries(colors).map(([name, expr]) => [name, token(expr)])),
+      Object.fromEntries(Object.entries(spec.role.color).map(([name, row]) => [camel(name), row[theme]])),
+    );
+    assert.equal(isDay, String(spec.role.shape['agent-mark'][theme] === '1'), '에이전트 표지 ◆');
+    assert.equal(isDay, String(spec.role.shape.motion[theme] === '0'), '움직임 끔');
+  });
+}
+
+test('Android: 선 굵기, 위험 선, 묶음 테두리, 주 단추 눌림, 반지름이 정본과 같다', () => {
+  const body = inside(/data class HandeColors\([^)]*\) \{/, kotlin);
+  for (const theme of THEMES) {
+    /** `val 이름: 형 get() = if (isDay) 낮불 else 나머지` 에서 이 테마의 쪽. */
+    const drawn = (name) => {
+      const [, day, rest] = body.match(new RegExp(`val ${name}: \\w+ get\\(\\) = if \\(isDay\\) (\\S+) else (\\S+)`)) ?? assert.fail(`HandeColors.${name}`);
+      return droidPalette(theme).isDay === 'true' ? day : rest;
+    };
+    const dp = (name) => { assert.match(drawn(name), /^[\d.]+\.dp$/); return parseFloat(drawn(name)); };
+    assert.equal(dp('lineWidth'), shape(theme, 'line-w'), `${theme} line-w`);
+    assert.equal(dp('cardLineWidth'), shape(theme, 'card-line-w'), `${theme} card-line-w`);
+    assert.equal(dp('warnLineWidth'), width(theme, 'warn-w'), `${theme} warn-w`);
+    assert.equal(drawn('paneEdge'), width(theme, 'pane-edge-w') > 0 ? 'line' : 'Color.Transparent', `${theme} pane-edge-w`);
+    assert.equal(drawn('accentPress'), camel(target(alias(theme, 'accent-press'))), `${theme} accent-press`);
+    for (const [name, role] of Object.entries({ radiusS: 'radius-s', radiusM: 'radius-m', radius: 'radius', radiusL: 'radius-l' })) {
+      const value = inside(/object Hande \{/, kotlin).match(new RegExp(`val ${name}: Dp = ([\\d.]+)\\.dp`))?.[1];
+      assert.equal(`${value}px`, spec.role.shape[role][theme], `${theme} ${name}`);
+    }
+  }
+});
+
+test('Android: 화면 코드는 색 값을 직접 적지 않고, 앱이 뜨기 전의 창 바탕은 밤의 바탕이다', () => {
+  const root = new URL('kotlin/', DROID);
+  const files = readdirSync(root, { recursive: true }).filter((file) => file.endsWith('.kt'));
+  assert.deepEqual(files.filter((file) => /Color\(0x/.test(readFileSync(new URL(file, root), 'utf8'))), [THEME_KT]);
+  for (const [folder, count] of [['values', 1], ['values-v31', 2]]) {
+    const xml = readFileSync(new URL(`res/${folder}/styles.xml`, DROID), 'utf8');
+    const windows = [...xml.matchAll(/<item name="android:window\w*Background">([^<]+)</g)].map(([, color]) => color);
+    assert.deepEqual(windows, Array(count).fill(spec.role.color.bg.night), folder);
+  }
 });

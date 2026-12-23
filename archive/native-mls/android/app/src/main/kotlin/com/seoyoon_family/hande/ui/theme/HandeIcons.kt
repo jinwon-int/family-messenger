@@ -1,6 +1,6 @@
 // 한데 고유 UI 아이콘(2차-B B2) 의 Compose 판 — `core/IconPaths` 의 SVG `d` 문자열을 `ImageVector.Builder` 로 그린다(24 뷰박스 · 선 1.6 · 둥근 끝/모서리).
-// 역할색 채움(`data-role`)은 현재 `HandeColors` 로 칠한다: 밤 = ember #F59E42 · ember-deep #E8833A · person 크림 · agent 파랑 / 낮불 = agent 만 파랑, 나머지 먹.
-// 불꽃은 켜진 갈래 = 채움(낮불은 먹 채움 + 먹 선), 꺼진 갈래 = 선만(밤 먹 35% / 낮불 먹). 낮불 `seat` 의 에이전트 점은 ◆. 색이 들어 있으므로
+// 역할색 채움(`data-role`)은 현재 `HandeColors` 로 칠한다: 불 `flame` · 깊은 불 `accentPress` · 사람 · 에이전트 · 글자(낮불은 에이전트만 파랑이고 나머지는 먹이다).
+// 불꽃은 켜진 갈래 = 채움(낮불은 먹 채움 + 먹 선), 꺼진 갈래 = 선만(밤 글자색 35% / 낮불 먹). 낮불 `seat` 의 에이전트 점은 ◆. 색이 들어 있으므로
 // `Icon(imageVector, contentDescription, tint = Color.Unspecified)` 로 그린다(tint 를 주면 역할색이 덮인다). VectorDrawable 리소스·아이콘 라이브러리 의존 없음.
 // 아래 「글리프」(뒤로·닫기·설정·더하기·보내기·공유·복사·열기·펼침)는 Material Symbols 짝의 선 그림 — 역할색 없이 한 가지 색(선 1.8~2.4).
 package com.seoyoon_family.hande.ui.theme
@@ -36,13 +36,13 @@ object HandeIcons {
             strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
         )
 
-    /** `data-role` 채움색: 밤은 토큰 그대로, 낮불은 agent 만 파랑(나머지 먹 — 색 없이 채움·기호로 읽힌다). */
+    /** `data-role` 채움색. */
     private fun roleColor(role: String, c: HandeColors): Color = when (role) {
         IconPaths.ROLE_AGENT -> c.agent
         IconPaths.ROLE_PERSON -> c.person
-        IconPaths.ROLE_EMBER -> if (c.isDay) c.ink else c.ember
-        IconPaths.ROLE_EMBER_DEEP -> if (c.isDay) c.ink else c.emberDeep
-        else -> c.ink
+        IconPaths.ROLE_EMBER -> c.flame
+        IconPaths.ROLE_EMBER_DEEP -> c.accentPress
+        else -> c.text
     }
 
     /** 선(currentColor)은 `line`, 역할색은 토큰으로. */
@@ -56,39 +56,39 @@ object HandeIcons {
     }
 
     /**
-     * 불 세기 1~3단 불꽃: 켜진 갈래 = 채움(밤 ember/ember-deep · 낮불 먹 채움 + 먹 선), 꺼진 갈래 = 선만(밤 먹 35% · 낮불 먹 선).
-     * `dim`(꺼진 자리)이면 켜진 갈래도 `ash`.
+     * 불 세기 1~3단 불꽃: 켜진 갈래 = 채움(낮불은 먹 채움 + 먹 선), 꺼진 갈래 = 선만(밤 글자색 35% · 낮불 먹 선).
+     * `dim`(꺼진 자리)이면 켜진 갈래도 `disabledFg`.
      */
     fun flame(level: Int, c: HandeColors, dim: Boolean = false): ImageVector {
         val b = builder("hande.flame-${level.coerceIn(1, 3)}")
         for (p in IconPaths.flame(level)) {
             val role = p.role
             if (role == IconPaths.ROLE_UNLIT || role == null) {
-                if (c.isDay) b.strokePath(p.d, c.ink) else b.strokePath(p.d, c.ink, alpha = 0.35f)
+                if (c.isDay) b.strokePath(p.d, c.text) else b.strokePath(p.d, c.text, alpha = 0.35f)
             } else {
-                val fill = if (dim) c.ash else roleColor(role, c)
-                b.fillPath(p.d, fill, outline = if (c.isDay) (if (dim) c.ash else c.ink) else null)
+                val fill = if (dim) c.disabledFg else roleColor(role, c)
+                b.fillPath(p.d, fill, outline = if (c.isDay) (if (dim) c.disabledFg else c.text) else null)
             }
         }
         return b.build()
     }
 
-    /** 꺼진 자리 — 장작(기본 `ash`). */
-    fun embersOut(c: HandeColors, line: Color = c.ash): ImageVector = lineIcon("hande.embers-out", IconPaths.embersOut, c, line)
+    /** 꺼진 자리 — 장작(기본 `disabledFg`). */
+    fun embersOut(c: HandeColors, line: Color = c.disabledFg): ImageVector = lineIcon("hande.embers-out", IconPaths.embersOut, c, line)
 
     /** 불지기(사람 실루엣 + ◆ agent). */
-    fun keeper(c: HandeColors, line: Color = c.ink): ImageVector = lineIcon("hande.keeper", IconPaths.keeper, c, line)
+    fun keeper(c: HandeColors, line: Color = c.text): ImageVector = lineIcon("hande.keeper", IconPaths.keeper, c, line)
 
     /** 지문(대조). */
-    fun fingerprintRows(c: HandeColors, line: Color = c.ink): ImageVector = lineIcon("hande.fingerprint-rows", IconPaths.fingerprintRows, c, line)
+    fun fingerprintRows(c: HandeColors, line: Color = c.text): ImageVector = lineIcon("hande.fingerprint-rows", IconPaths.fingerprintRows, c, line)
 
-    fun deviceIphone(c: HandeColors, line: Color = c.ink): ImageVector = lineIcon("hande.device-iphone", IconPaths.deviceIphone, c, line)
-    fun deviceAndroid(c: HandeColors, line: Color = c.ink): ImageVector = lineIcon("hande.device-android", IconPaths.deviceAndroid, c, line)
-    fun devicePc(c: HandeColors, line: Color = c.ink): ImageVector = lineIcon("hande.device-pc", IconPaths.devicePc, c, line)
-    fun deviceWeb(c: HandeColors, line: Color = c.ink): ImageVector = lineIcon("hande.device-web", IconPaths.deviceWeb, c, line)
+    fun deviceIphone(c: HandeColors, line: Color = c.text): ImageVector = lineIcon("hande.device-iphone", IconPaths.deviceIphone, c, line)
+    fun deviceAndroid(c: HandeColors, line: Color = c.text): ImageVector = lineIcon("hande.device-android", IconPaths.deviceAndroid, c, line)
+    fun devicePc(c: HandeColors, line: Color = c.text): ImageVector = lineIcon("hande.device-pc", IconPaths.devicePc, c, line)
+    fun deviceWeb(c: HandeColors, line: Color = c.text): ImageVector = lineIcon("hande.device-web", IconPaths.deviceWeb, c, line)
 
     /** 자리(둘러앉음): 사람 ● / 에이전트 — 밤 ● 파랑, 낮불 ◆ 파랑. */
-    fun seat(c: HandeColors, line: Color = c.ink): ImageVector {
+    fun seat(c: HandeColors, line: Color = c.text): ImageVector {
         val b = builder("hande.seat")
         var agentIndex = 0
         for (p in IconPaths.seat) {
@@ -106,9 +106,9 @@ object HandeIcons {
         return b.build()
     }
 
-    fun inviteBell(c: HandeColors, line: Color = c.ink): ImageVector = lineIcon("hande.invite-bell", IconPaths.inviteBell, c, line)
-    fun reorder(c: HandeColors, line: Color = c.ink): ImageVector = lineIcon("hande.reorder", IconPaths.reorder, c, line)
-    fun cover(c: HandeColors, line: Color = c.ink): ImageVector = lineIcon("hande.cover", IconPaths.cover, c, line)
+    fun inviteBell(c: HandeColors, line: Color = c.text): ImageVector = lineIcon("hande.invite-bell", IconPaths.inviteBell, c, line)
+    fun reorder(c: HandeColors, line: Color = c.text): ImageVector = lineIcon("hande.reorder", IconPaths.reorder, c, line)
+    fun cover(c: HandeColors, line: Color = c.text): ImageVector = lineIcon("hande.cover", IconPaths.cover, c, line)
 
     // ---- 글리프(Material Symbols 짝 — arrow_back · close · settings · add · arrow_upward · share · content_copy · reply · 선택 · open_in_new · expand_more). 디자인 3차-A 원문의 선 그림.
 

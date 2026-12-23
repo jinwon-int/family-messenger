@@ -89,6 +89,8 @@ android {
         buildConfigField("String", "FCM_APP_ID", "\"${fcmValue("HANDE_FCM_APP_ID")}\"")
         buildConfigField("String", "FCM_API_KEY", "\"${fcmValue("HANDE_FCM_API_KEY")}\"")
         buildConfigField("String", "FCM_SENDER_ID", "\"${fcmValue("HANDE_FCM_SENDER_ID")}\"")
+        // 화면을 장면마다 찍는 실행기(src/androidTest — 기본 Instrumentation 만 써서 새 의존성이 없다). 앱 · 번들에는 들어가지 않는다. 부르는 곳: scripts/shoot-scenes.sh
+        testInstrumentationRunner = "com.seoyoon_family.hande.scenes.ShotRunner"
     }
 
     // 디버그 서명키 고정(B1.4): AGP 기본은 러너마다 새 `~/.android/debug.keystore` 를 만들어 CI APK 서명이 매번 달라진다 →

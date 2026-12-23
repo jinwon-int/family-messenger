@@ -10,6 +10,8 @@
 - 색과 치수의 정본: [`hande-tokens.json`](hande-tokens.json) v3. 여기에는 색 값을 다시 적지 않는다. 아래의 `--이름`은 그 파일의 이름이다.
 - 화면 확인: `archive/native-mls/web/hande/tools/shoot.mjs`. 지어낸 대화로 장면 40개를 테마 넷과 크기 둘로 찍고, 대비 · 넘침 · 누르는 크기를 잰다. iOS는 `archive/native-mls/ios/FamilyChatTests/SceneShotsTests.swift`가 장면 43개를 테마 셋으로, 그중 14개를 큰 글자로도 찍는다. CI 산출물 `hande-ios-scenes`로 받는다.
 
+Android 화면은 `archive/native-mls/android/app/src/androidTest`의 `ShotScenes`가 장면 48개를 에뮬레이터에서 찍는다. 폰 크기 42개와 긴 화면 4개를 테마 셋으로, 그중 18개를 큰 글자로, 5개를 태블릿 크기로 찍는다. CI 산출물 `hande-android-scenes`로 받는다.
+
 ## A-1. 바꾸지 않은 것
 
 - 이름 hande, 앱 아이콘, 모닥불이라는 출발점, 사람 ●와 에이전트 ◆(밤 · 볕은 ●)의 구별.
@@ -164,9 +166,9 @@ iOS의 전역 배너(멈춤 · 잠금화면 미리보기 경고)는 화면에 �
 1. [`hande-tokens.json`](hande-tokens.json)을 고친다. 층은 셋이다: 공통(`common`), 테마 역할(`role`, 네 테마가 빠짐없이 가진다), 부품 별칭(`alias`).
 2. `node archive/native-mls/web/hande/tools/tokens.mjs`를 돌린다. `styles.css`의 「토큰 시작」 「토큰 끝」 사이가 다시 만들어진다. 그 사이는 손으로 고치지 않는다.
 3. `tests/theme-tokens.test.mjs`가 정본과 같은지, 빠진 테마가 없는지, 실제로 겹치는 색의 대비가 기준을 넘는지 본다.
-4. 앱은 값을 손으로 옮겨 적는다. iOS는 `Views/Theme.swift`의 `HandePalette`(밤 · 낮불 · 볕)와 선 굵기, `Hande`의 반지름이다. `tests/app-tokens.test.mjs`가 이름과 값을 정본과 하나씩 대조하므로, 한쪽만 고치면 웹 시험이 실패한다. 화면 코드에는 색 값을 직접 적지 않는다.
+4. 앱은 값을 손으로 옮겨 적는다. iOS는 `Views/Theme.swift`의 `HandePalette`(밤 · 낮불 · 볕)와 선 굵기, `Hande`의 반지름이다. Android는 `ui/theme/HandeTheme.kt`의 `HandeColors`와 `Hande`가 같은 값을 가진다. 앱이 뜨기 전에 잠깐 보이는 창 바탕(`res/values/styles.xml`)은 밤의 `bg`다. `tests/app-tokens.test.mjs`가 이름과 값을 정본과 하나씩 대조하므로, 한쪽만 고치면 웹 시험이 실패한다. 화면 코드에는 색 값을 직접 적지 않는다.
 
-옛 이름은 `legacy`에 지금 이름과 짝지어 두었다. Android `HandeColors`는 아직 옛 값을 쓴다. Android 차례에 옮기고 4의 시험에 더한다.
+옛 이름은 `legacy`에 지금 이름과 짝지어 두었다.
 
 ## A-10. 시안과 다르게 한 것
 

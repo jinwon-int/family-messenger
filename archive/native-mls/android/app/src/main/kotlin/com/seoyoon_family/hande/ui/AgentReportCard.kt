@@ -35,7 +35,7 @@ import com.seoyoon_family.hande.ui.theme.LocalHandeColors
  * 보고서 카드 한 장. [text] = 스킬 줄을 뗀 본문(요약·복사의 기준). [blocks] = 그 본문의 블록 — null 이면(판정 상한 [AgentMarkdown.MAX_SOURCE] 초과)
  * [plain](링크만 입힌 평문)을 그린다(웹 `reportBody` 의 평문 길과 같다). [collapsed]·[onToggle] 은 호출 쪽이 글마다 기억한다(스킬 칩도 함께 숨기려고).
  * [summarySource] = 접힌 한 줄을 뽑을 글 — 기본은 [text](에이전트 보고서: 첫 제목, 없으면 첫 글줄). 플릿 알림은 글의 첫 줄만 넘긴다.
- * [modifier] 는 카드 모양(면·선·안쪽 여백·꾹 누르기) — 에이전트 말풍선과 같은 짝(밤 = 파랑 10% 면 + 35% 선 · 낮불 = 흰 면 + 파랑 점선).
+ * [modifier] 는 카드 모양(면·선·안쪽 여백·꾹 누르기) — 에이전트 말풍선과 같은 면(`agentSoft`), 낮불은 굵은 실선.
  * [time] = 머리에 붙일 글 시각(「오후 3:05」, #1128) — null 이면 「보고서」만.
  */
 @Composable
@@ -56,7 +56,7 @@ internal fun AgentReportCard(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // 머리: 「보고서」(시각을 알면 「보고서 · 오후 3:05」, 보조 글자) · 오른쪽에 접기/펼치기 · 복사 · 공유. 단추는 글자만(TextButton) — 낮불에서도 면 없이 에이전트 글자색.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(Strings.reportHead(time), Modifier.weight(1f), color = colors.inkDim, style = MaterialTheme.typography.bodySmall)
+            Text(Strings.reportHead(time), Modifier.weight(1f), color = colors.text2, style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = onToggle, contentPadding = ReportHeadPadding) {
                 Text(if (collapsed) Strings.reportExpand else Strings.reportCollapse, color = colors.agentText)
             }

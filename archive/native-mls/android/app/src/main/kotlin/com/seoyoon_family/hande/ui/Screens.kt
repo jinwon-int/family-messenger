@@ -234,16 +234,14 @@ import com.seoyoon_family.hande.core.ThumbSource
 import com.seoyoon_family.hande.core.ThumbnailSizing
 import com.seoyoon_family.hande.core.TimelineStamps
 import com.seoyoon_family.hande.core.TwoPane
-import com.seoyoon_family.hande.ui.theme.CampfireBackground
 import com.seoyoon_family.hande.ui.theme.Chevron
-import com.seoyoon_family.hande.ui.theme.CreamButton
 import com.seoyoon_family.hande.ui.theme.DangerButton
-import com.seoyoon_family.hande.ui.theme.DayTickedRow
 import com.seoyoon_family.hande.ui.theme.DetailDisclosure
 import com.seoyoon_family.hande.ui.theme.DotsRow
 import com.seoyoon_family.hande.ui.theme.EmptyCampfireArt
 import com.seoyoon_family.hande.ui.theme.FieldLabel
 import com.seoyoon_family.hande.ui.theme.FingerprintList
+import com.seoyoon_family.hande.ui.theme.Hande
 import com.seoyoon_family.hande.ui.theme.HandeBanner
 import com.seoyoon_family.hande.ui.theme.HandeCard
 import com.seoyoon_family.hande.ui.theme.HandeColors
@@ -260,6 +258,9 @@ import com.seoyoon_family.hande.ui.theme.SecondaryButton
 import com.seoyoon_family.hande.ui.theme.SectionRow
 import com.seoyoon_family.hande.ui.theme.StepBar
 import com.seoyoon_family.hande.ui.theme.WarnBox
+import com.seoyoon_family.hande.ui.theme.campfireBackground
+import com.seoyoon_family.hande.ui.theme.dashedBorder
+import com.seoyoon_family.hande.ui.theme.disabledOutline
 import com.seoyoon_family.hande.ui.theme.fixedSp
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
@@ -291,7 +292,7 @@ val LocalNicknameOwners = compositionLocalOf<Map<String, String>> { AgentActors.
 private fun roomTitle(room: String): String = AgentActors.roomLabel(room, LocalNicknames.current, LocalNicknameOwners.current)
 
 /**
- * 뿌리: 모닥불 배경(`CampfireBackground`) 위에 화면 하나. `themeMode`/`onThemeMode` 는 설정의 「화면」(밤/낮불) —
+ * 뿌리: 바탕(`bg`) 위에 화면 하나 — 대화 목록은 제 배경(`campfireBackground`), 설정 · 승인 · 내 기기는 시트의 면(`surfaceRaised`)을 스스로 깐다. `themeMode`/`onThemeMode` 는 설정의 「화면」(밤/낮불) —
  * `MainActivity` 가 `HandeTheme` 모드를 바꾸고 `Settings.theme` 에 적는다(기본값은 다른 호출처가 그대로 컴파일되게 둔 것).
  * `approveId`(2차-A): 목록 카드의 「지문 맞춰 보기」가 고른 후보 — 전체 화면 `ApproveScreen` 으로 연다(Ready 단계에서만).
  */
@@ -331,7 +332,7 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
 
     // #1077: 닉네임 표를 화면 전체에 — 보낸 이 이름이 표가 바뀌면 다시 그려진다(`LocalNicknames`). v1.1: 봇 주인 표도(`LocalNicknameOwners`).
     CompositionLocalProvider(LocalNicknames provides ui.nicknames, LocalNicknameOwners provides ui.nicknameOwners) {
-    CampfireBackground {
+    Box(Modifier.fillMaxSize().background(LocalHandeColors.current.bg)) {
         if (settingsOpen) {
             val onDevices: (() -> Unit)? = if (ui.phase is Phase.Ready) ({ showSettings = false; openRoom = null; showDevices = true }) else null
             // #1077 「내 이름」: 이름(actor)이 정해진 기기만. 저장·되돌리기는 세션이 확인된 뒤(Ready)에만 — 그 전에는 「바꾸기」 없음.
@@ -360,14 +361,14 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
                 myName = myName, onSaveNickname = onSaveNickname, onResetNickname = onResetNickname,
                 myBots = myBots, onSaveBotNickname = onSaveBotNickname, onResetBotNickname = onResetBotNickname,
             )
-            return@CampfireBackground
+            return@Box
         }
         if (approveOpen && approveTarget != null) {
             ApproveScreen(
                 ui, deviceId = approveTarget, onApprove = { hub.approve(it) }, onIgnore = { hub.dismissCandidate(it) },
                 onClose = { approveId = null }, onNoticeShown = hub::clearNotice,
             )
-            return@CampfireBackground
+            return@Box
         }
         when (val phase = ui.phase) {
             Phase.Setup -> SetupScreen(hub.settings, hub::discover) { hub.start() }
@@ -376,7 +377,7 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
                 val context = LocalContext.current
                 LoginScreen(hub.settings, ui, onGoogle = { hub.beginLogin(context) }, onSaved = { hub.reconfigure() }, onSettings = { showSettings = true }, onNoticeShown = hub::clearNotice)
             }
-            is Phase.Fatal -> MessageScreen(Strings.fatalTitle, phase.message, action = { TextButton(onClick = { showSettings = true }) { Text(Strings.settingsButton) } })
+            is Phase.Fatal -> MessageScreen(Strings.fatalTitle, phase.message, action = { LinkButton(Strings.settingsButton) { showSettings = true } })
             Phase.Starting -> MessageScreen(Strings.appName, Strings.starting)
             // #766 B: `Stored`(저장된 방·대화 먼저 — 세션 확인 전)와 `Ready` 는 같은 가지다 — `Ready` 로 넘어가도 열린 방·스크롤·작성 중인 글이 그대로다.
             // `Stored` 에서는 세션이 필요한 것(보내기·첨부·선택지 답·링크 미리보기·내 기기)을 꺼 둔다. 「연결 중입니다…」는 `ui.connecting` 이 보인다.
@@ -441,13 +442,13 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
  * 두 단이 각자 Scaffold 라서, 왼쪽 단은 오른쪽 가장자리 인셋을·오른쪽 단은 왼쪽 가장자리 인셋(노치·내비게이션 바)을 소비해 두 번 비켜 서지 않게 한다.
  */
 @Composable
-private fun TwoPaneLayout(list: @Composable () -> Unit, detail: @Composable () -> Unit) {
+internal fun TwoPaneLayout(list: @Composable () -> Unit, detail: @Composable () -> Unit) {
     val colors = LocalHandeColors.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val listWidth = TwoPane.listWidthDp(maxWidth.value.toInt()).dp
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.width(listWidth).fillMaxHeight().consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End))) { list() }
-            VerticalDivider(color = colors.stroke)
+            VerticalDivider(thickness = colors.lineWidth, color = colors.line)
             Box(Modifier.weight(1f).fillMaxHeight().consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))) { detail() }
         }
     }
@@ -455,10 +456,10 @@ private fun TwoPaneLayout(list: @Composable () -> Unit, detail: @Composable () -
 
 /** 2단에서 아직 고른 방이 없을 때 오른쪽 자리. */
 @Composable
-private fun PickRoomPlaceholder() {
+internal fun PickRoomPlaceholder() {
     val colors = LocalHandeColors.current
     Box(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), contentAlignment = Alignment.Center) {
-        Text(Strings.pickRoom, color = colors.inkDim, fontSize = 16.sp, textAlign = TextAlign.Center)
+        Text(Strings.pickRoom, color = colors.text2, fontSize = 16.sp, textAlign = TextAlign.Center)
     }
 }
 
@@ -469,7 +470,7 @@ private fun clock(ms: Long): String = SimpleDateFormat("HH:mm", Locale.getDefaul
 private fun hostOf(url: String): String = url.substringAfter("://").substringBefore('/')
 
 @Composable
-private fun MessageScreen(title: String, body: String, action: (@Composable () -> Unit)? = null) {
+internal fun MessageScreen(title: String, body: String, action: (@Composable () -> Unit)? = null) {
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text(title, style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(12.dp))
@@ -502,7 +503,7 @@ private fun shareText(context: Context, text: String, onFailed: () -> Unit) {
 
 /**
  * 「이 기기 지우기」 확인 — 설정 화면과 등록 대기(ID 사용 불가)에서 같은 문구·같은 동작(#574 후속). 3차-A: 바텀시트 대신 M3 `AlertDialog`(안정 API) —
- * 반경 28(`shapes.extraLarge`) · 면 surfaceContainerHigh #1C2136(낮불 흰 면) · 제목 24/500 · 본문 15 · TextButton 「취소」/「지우기」(위험 쪽은 주의 글자색). 「지우기」가 기본 포커스를 받지 않는다.
+ * 시트의 면(`surfaceRaised`) · 제목 24/500 · 본문 15 · TextButton 「취소」/「지우기」(위험 글자색). 「지우기」가 기본 포커스를 받지 않는다.
  */
 @Composable
 internal fun WipeConfirmDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) =
@@ -513,23 +514,23 @@ internal fun WipeConfirmDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) =
 internal fun RechooseConfirmDialog(actor: String, onConfirm: () -> Unit, onDismiss: () -> Unit) =
     DangerConfirmDialog(Strings.rechooseDialogTitle, Strings.rechooseDialogBody(actor), Strings.rechooseDialogConfirm, onConfirm, onDismiss)
 
-/** 되돌릴 수 없는 일의 확인(3차-A: M3 `AlertDialog` 반경 28 · `surfaceContainerHigh` · TextButton 「취소」/위험 색 확인). */
+/** 되돌릴 수 없는 일의 확인(3차-A: M3 `AlertDialog` · TextButton 「취소」/위험 색 확인). */
 @Composable
 private fun DangerConfirmDialog(title: String, body: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val colors = LocalHandeColors.current
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        titleContentColor = colors.ink,
-        textContentColor = colors.inkDim,
+        containerColor = colors.surfaceRaised,
+        titleContentColor = colors.text,
+        textContentColor = colors.text2,
         title = { Text(title, fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium) },
         text = { Text(body, fontSize = 15.sp, lineHeight = 23.sp) },
         confirmButton = {
             TextButton(onClick = onConfirm, colors = ButtonDefaults.textButtonColors(contentColor = colors.warnText)) { Text(confirm) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = if (colors.isDay) colors.ink else colors.ember)) { Text(Strings.cancel) }
+            TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = colors.agentText)) { Text(Strings.cancel) }
         },
     )
 }
@@ -642,8 +643,8 @@ fun SetupScreen(settings: Settings, onDiscover: suspend (String) -> ServerDiscov
             },
         ) {
             // #584 PR 4(가이드라인 4.2 대비): 서버 주소가 없어도 앱이 무엇인지 알 수 있는 선언 — 첫 화면 맨 위 카드.
-            HandeCard(fill = colors.ember.copy(alpha = 0.08f), stroke = colors.ember.copy(alpha = 0.35f)) {
-                Text(Strings.serverDeclaration, color = colors.ink, fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium)
+            HandeCard {
+                Text(Strings.serverDeclaration, color = colors.text, fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium)
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // 3차-A: M3 OutlinedTextField — 라벨이 선 위에 뜨고, 찾기 실패는 isError + supportingText(오류 카드 대신).
@@ -665,13 +666,13 @@ fun SetupScreen(settings: Settings, onDiscover: suspend (String) -> ServerDiscov
                             SeatDot(agent = false); SeatDot(agent = false); SeatDot(agent = true)
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(f.name ?: Strings.serverUnnamed, color = colors.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                            Text(hostOf(f.baseUrl), color = colors.inkDim, fontSize = 13.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(f.name ?: Strings.serverUnnamed, color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                            Text(hostOf(f.baseUrl), color = colors.text2, fontSize = 13.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Text(Strings.serverFound, color = colors.inkDim, fontSize = 13.sp)
+                        Text(Strings.serverFound, color = colors.text2, fontSize = 13.sp)
                     }
-                    if (f.wellKnown == null) Text(Strings.serverDirect, Modifier.padding(top = 8.dp), color = colors.inkDim, fontSize = 13.sp)
-                    if (!f.healthOk) Text(Strings.serverGated, Modifier.padding(top = 4.dp), color = colors.inkDim, fontSize = 13.sp)
+                    if (f.wellKnown == null) Text(Strings.serverDirect, Modifier.padding(top = 8.dp), color = colors.text2, fontSize = 13.sp)
+                    if (!f.healthOk) Text(Strings.serverGated, Modifier.padding(top = 4.dp), color = colors.text2, fontSize = 13.sp)
                 }
             }
         }
@@ -694,7 +695,7 @@ fun SetupScreen(settings: Settings, onDiscover: suspend (String) -> ServerDiscov
 }
 
 /**
- * 가족 로그인(B2 → 2차-A ③, iOS LoginView 와 같은 구성): 1줄 + 「자세히」 + 크림 면 「Google 계정으로 로그인」(화면의 할 일이 하나).
+ * 가족 로그인(B2 → 2차-A ③, iOS LoginView 와 같은 구성): 1줄 + 「자세히」 + 주 단추 「Google 계정으로 로그인」(화면의 할 일이 하나).
  * 운영자용 세션 값 붙여넣기는 맨 아래 접힌 행 「직접 입력(운영자용)」 — 숨기지 않되 가족 눈에 덜 띄게. 저장은 그대로 `Settings.accessToken` → `onSaved`.
  */
 @Composable
@@ -714,21 +715,21 @@ fun LoginScreen(settings: Settings, ui: HubUi, onGoogle: () -> Unit, onSaved: ()
         footer = {
             HandeCard(padding = 0.dp) {
                 SectionRow(divider = false, onClick = { manualExpanded = !manualExpanded }) {
-                    Text(Strings.loginManualTitle, Modifier.weight(1f), color = colors.inkDim, fontSize = 15.sp)
+                    Text(Strings.loginManualTitle, Modifier.weight(1f), color = colors.text2, fontSize = 15.sp)
                     Chevron(down = manualExpanded)
                 }
                 if (manualExpanded) {
                     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         HandeOutlinedField(token, { token = it }, label = Strings.loginField, mono = true, secure = true, onDone = { connect() })
                         SecondaryButton(Strings.loginButton, enabled = token.isNotBlank()) { connect() }
-                        Text(Strings.loginManualHint, color = colors.inkDim, fontSize = 13.sp, lineHeight = 18.sp)
+                        Text(Strings.loginManualHint, color = colors.text2, fontSize = 13.sp, lineHeight = 18.sp)
                     }
                 }
             }
         },
     ) {
         DetailDisclosure(hint = Strings.loginStepLine, detail = Strings.loginStepDetail, hintSize = 16.sp)
-        CreamButton(Strings.loginGoogle, Modifier.padding(top = 8.dp), enabled = settings.relayUrl != null) { onGoogle() }
+        PrimaryButton(Strings.loginGoogle, Modifier.padding(top = 8.dp), enabled = settings.relayUrl != null, height = 52.dp) { onGoogle() }
     }
 }
 
@@ -769,7 +770,7 @@ fun EnrollScreen(ui: HubUi, phase: Phase.WaitingEnrollment, onSettings: () -> Un
                 // 3차-A: OutlinedButton + share 아이콘 → 시스템 공유 시트.
                 SecondaryButton(
                     Strings.shareRegistration,
-                    icon = { Icon(HandeIcons.share(colors.ink), contentDescription = null, Modifier.size(20.dp), tint = Color.Unspecified) },
+                    icon = { Icon(HandeIcons.share(colors.text), contentDescription = null, Modifier.size(20.dp), tint = Color.Unspecified) },
                 ) { shareText(context, json) { copyJson() } }
             }
             LinkButton(Strings.enrolledButton, Modifier.align(Alignment.CenterHorizontally), onClick = onRetry)
@@ -790,14 +791,14 @@ fun EnrollScreen(ui: HubUi, phase: Phase.WaitingEnrollment, onSettings: () -> Un
             }
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 DotsRow(colors.person)
-                Text(status, color = colors.ink, fontSize = 15.sp)
+                Text(status, color = colors.text, fontSize = 15.sp)
             }
         }
-        Text("${Strings.deviceIdLabel} ${ui.deviceId ?: ""}", Modifier.padding(horizontal = 4.dp), color = colors.inkDim, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+        Text("${Strings.deviceIdLabel} ${ui.deviceId ?: ""}", Modifier.padding(horizontal = 4.dp), color = colors.text2, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
         // 운영자 CLI(`-add-device`)에 줄 등록 JSON — 접어 두되 숨기지 않는다.
         LinkButton(if (operatorShown) Strings.hideOperatorInfo else Strings.showOperatorInfo) { operatorShown = !operatorShown }
         if (operatorShown) {
-            HandeCard(padding = 12.dp) { Text(json, color = colors.ink, fontSize = 12.sp, lineHeight = 17.sp, fontFamily = FontFamily.Monospace) }
+            HandeCard(padding = 12.dp) { Text(json, color = colors.text, fontSize = 12.sp, lineHeight = 17.sp, fontFamily = FontFamily.Monospace) }
             SecondaryButton(Strings.copyRegistration, height = 44.dp) { copyJson() }
         }
     }
@@ -814,9 +815,9 @@ fun EnrollScreen(ui: HubUi, phase: Phase.WaitingEnrollment, onSettings: () -> Un
 private fun CandidateInfo(c: CandidateUi) {
     val colors = LocalHandeColors.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(Strings.candidateIncoming, color = colors.inkDim, fontSize = 15.sp)
-        Text(c.deviceId, color = colors.ink, fontSize = 18.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Strings.candidateTimes(c.createdAt?.let(::clock), c.expiresAt?.let(::clock))?.let { Text(it, color = colors.inkDim, fontSize = 14.sp) }
+        Text(Strings.candidateIncoming, color = colors.text2, fontSize = 15.sp)
+        Text(c.deviceId, color = colors.text, fontSize = 18.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Strings.candidateTimes(c.createdAt?.let(::clock), c.expiresAt?.let(::clock))?.let { Text(it, color = colors.text2, fontSize = 14.sp) }
     }
 }
 
@@ -826,7 +827,7 @@ private fun CandidateCard(c: CandidateUi, onCompare: () -> Unit, onIgnore: () ->
     val colors = LocalHandeColors.current
     HandeCard {
         CandidateInfo(c)
-        c.message?.let { Text(it, Modifier.padding(top = 6.dp), color = colors.warn, fontSize = 14.sp) }
+        c.message?.let { Text(it, Modifier.padding(top = 6.dp), color = colors.warnText, fontSize = 14.sp) }
         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PrimaryButton(Strings.candidateCompareButton, Modifier.weight(1f), enabled = !c.busy, height = 44.dp, disabledText = Strings.approving, onClick = onCompare)
             SecondaryButton(Strings.ignoreButton, Modifier.weight(1f), enabled = !c.busy, height = 44.dp, onClick = onIgnore)
@@ -882,7 +883,7 @@ fun ApproveScreen(ui: HubUi, deviceId: String, onApprove: (String) -> Unit, onIg
     }
 
     Scaffold(
-        containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground,
+        containerColor = colors.surfaceRaised, contentColor = colors.text,
         topBar = {
             HandeTopBar(title = { Text(Strings.candidatesTitle) }, navigationIcon = { CloseButton(onClose) })
         },
@@ -891,33 +892,33 @@ fun ApproveScreen(ui: HubUi, deviceId: String, onApprove: (String) -> Unit, onIg
         when (outcome) {
             "approved" -> ResultColumn(pad, footer = { PrimaryButton(Strings.approveConfirmButton, onClick = onClose) }) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { SeatDot(agent = false, size = 12.dp); SeatDot(agent = false, size = 12.dp); SeatDot(agent = false, size = 12.dp) }
-                Text(Strings.approvedTitle(deviceId), color = colors.ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                Text(Strings.approvedBody, color = colors.inkDim, fontSize = 16.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
+                Text(Strings.approvedTitle(deviceId), color = colors.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                Text(Strings.approvedBody, color = colors.text2, fontSize = 16.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
             }
             "rejected" -> ResultColumn(pad, footer = {
                 SecondaryButton(Strings.copyDiagnosticsButton) { clipboard.setText(AnnotatedString(diagnostics())); toast = Strings.copiedToast }
                 PrimaryButton(Strings.close, onClick = onClose)
             }) {
-                Box(Modifier.size(12.dp).clip(CircleShape).background(colors.ash))
-                Text(Strings.rejectedTitle, color = colors.ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                Text(Strings.rejectedBody(deviceId), color = colors.inkDim, fontSize = 16.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
+                Box(Modifier.size(12.dp).clip(CircleShape).background(colors.disabledFg))
+                Text(Strings.rejectedTitle, color = colors.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                Text(Strings.rejectedBody(deviceId), color = colors.text2, fontSize = 16.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
             }
             else -> Column(Modifier.padding(pad).fillMaxSize()) {
                 Column(
                     Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    if (info != null) HandeCard { CandidateInfo(info) }
+                    if (info != null) HandeCard(fill = colors.group) { CandidateInfo(info) }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(Strings.approveCompareTitle, Modifier.padding(horizontal = 4.dp), color = colors.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(Strings.approveCompareTitle, Modifier.padding(horizontal = 4.dp), color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         FingerprintList(rows, ticked = ticked, enabled = !busy) { i -> ticked = if (i in ticked) ticked - i else ticked + i }
                         Text(
                             if (allTicked) Strings.approveAllMatched else Strings.approveProgress(ticked.size, rows.size),
-                            Modifier.padding(horizontal = 4.dp), color = colors.inkDim, fontSize = 14.sp,
+                            Modifier.padding(horizontal = 4.dp), color = colors.text2, fontSize = 14.sp,
                         )
                     }
                     WarnBox(Strings.approveWarning)
-                    candidate?.message?.let { Text(it, Modifier.padding(horizontal = 4.dp), color = colors.warn, fontSize = 14.sp) }
+                    candidate?.message?.let { Text(it, Modifier.padding(horizontal = 4.dp), color = colors.warnText, fontSize = 14.sp) }
                 }
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     val gateLabel = Strings.approveDisabledAccessibility(rows.size)
@@ -956,34 +957,34 @@ private fun ResultColumn(pad: PaddingValues, footer: @Composable ColumnScope.() 
 fun DevicesScreen(ui: HubUi, onBack: () -> Unit, onGrant: (String) -> Unit, onRelease: (String) -> Unit, onNoticeShown: () -> Unit) {
     val colors = LocalHandeColors.current
     Scaffold(
-        containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground,
+        containerColor = colors.surfaceRaised, contentColor = colors.text,
         topBar = { HandeTopBar(title = { Text(Strings.devicesTitle) }, navigationIcon = { BackButton(onBack) }) },
         snackbarHost = { NoticeHost(ui.notice?.text, onNoticeShown) },
     ) { pad ->
         val view = ui.devices
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (view == null || view.devices.isEmpty()) {
-                HandeCard { Text(Strings.devicesEmpty, color = colors.inkDim, fontSize = 14.sp) }
+                HandeCard(fill = colors.group) { Text(Strings.devicesEmpty, color = colors.text2, fontSize = 14.sp) }
             } else {
                 for (d in view.devices) {
                     val active = d.status == SelfService.STATUS_ACTIVE
-                    HandeCard(Modifier.alpha(if (active) 1f else 0.55f)) {
+                    HandeCard(fill = colors.group) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(d.deviceId, Modifier.weight(1f, fill = false), color = colors.ink, fontSize = 15.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (d.isSelf) Pill(Strings.thisDevice, colors.inkDim, colors.surface)
-                            if (d.registrar) Pill(Strings.registrarPill, colors.ember, colors.ember.copy(alpha = 0.16f))
-                            if (!active) Pill(Strings.statusRevoked, colors.inkDim, colors.ash.copy(alpha = 0.35f))
+                            Text(d.deviceId, Modifier.weight(1f, fill = false), color = if (active) colors.text else colors.text2, fontSize = 15.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (d.isSelf) Pill(Strings.thisDevice, colors.text2, stroke = colors.lineStrong)
+                            if (d.registrar) Pill(Strings.registrarPill, colors.surfaceRaised, fill = colors.text)
+                            if (!active) Pill(Strings.statusRevoked, colors.text2, stroke = colors.lineStrong)
                         }
-                        Text(SelfService.groupedFingerprint(d.fingerprint), Modifier.padding(top = 4.dp), color = colors.inkDim, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                        Text(SelfService.groupedFingerprint(d.fingerprint), Modifier.padding(top = 4.dp), color = colors.text2, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
                         when {
                             d.grant -> LinkButton(Strings.grantButton) { onGrant(d.deviceId) }
                             d.release -> LinkButton(Strings.releaseButton) { onRelease(d.deviceId) }
-                            d.lastRegistrar -> Text(Strings.lastRegistrarNote, Modifier.padding(top = 6.dp), color = colors.inkDim, fontSize = 13.sp)
+                            d.lastRegistrar -> Text(Strings.lastRegistrarNote, Modifier.padding(top = 6.dp), color = colors.text2, fontSize = 13.sp)
                         }
                     }
                 }
             }
-            Text(Strings.devicesHint, Modifier.padding(horizontal = 4.dp), color = colors.inkDim, fontSize = 13.sp, lineHeight = 18.sp)
+            Text(Strings.devicesHint, Modifier.padding(horizontal = 4.dp), color = colors.text2, fontSize = 13.sp, lineHeight = 18.sp)
         }
     }
 }
@@ -992,8 +993,8 @@ fun DevicesScreen(ui: HubUi, onBack: () -> Unit, onGrant: (String) -> Unit, onRe
 
 /**
  * 대화 목록(3차-A A2): 머리는 TopAppBar 대신 큰 워드마크(34, 연결 중이면 그 아래 한 줄), 오른쪽 위는 순서 편집(방 2개 이상) + 설정 아이콘
- * (초대 벨은 Android 에 그 데이터가 없다; 「내 기기」는 설정 → 기기 관리). 낮불은 머리 아래 먹 선 1.5(2차-B). 방 행 카드(`RoomRow`).
- * 순서 편집(#549 · #715, iOS 「↕ 순서」 모드와 같은 결): 머리가 「순서 바꾸기」 + 주황 「완료」 + 안내 한 줄로 바뀌고, 행은 `OrderRow`(이름 + 「맨 위로 고정」 + ▲▼, 끝에서는 비활성).
+ * (초대 벨은 Android 에 그 데이터가 없다; 「내 기기」는 설정 → 기기 관리). 낮불은 머리 아래 선(2차-B). 방 행(`RoomRow`).
+ * 순서 편집(#549 · #715, iOS 「↕ 순서」 모드와 같은 결): 머리가 「순서 바꾸기」 + 강조색 「완료」 + 안내 한 줄로 바뀌고, 행은 `OrderRow`(이름 + 「맨 위로 고정」 + ▲▼, 끝에서는 비활성).
  * 행을 눌러도 방이 열리지 않는다. 뒤로 가기 = 편집 끝. 방이 1개 이하가 되면 조용히 끈다. 옮기면 허브가 로컬에 바로 저장하고 릴레이에 올린다(`DeviceHub.moveRoom`).
  * 떠 있는 「참여 요청」 버튼은 없다(#1137, 오너 2026-12-20) — 로비 키 게시는 허브가 주기적으로(`REPLENISH_EVERY`) · 방 참여 뒤에 스스로 한다.
  * 빈 상태(2차-A §A3): 꺼진 장작 그림(불 그림은 여기만) + 「아직 피운 모닥불이 없습니다」 + 1줄.
@@ -1054,16 +1055,12 @@ fun RoomListScreen(
         }
     }
     Scaffold(
-        containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground,
+        Modifier.campfireBackground(colors), containerColor = Color.Transparent, contentColor = colors.text,
         snackbarHost = {
             Column {
                 NoticeHost(if (enrolled) null else ui.notice?.text, onNoticeShown)
                 SnackbarHost(snackbar) { data ->
-                    Snackbar(
-                        data, shape = RoundedCornerShape(20.dp),
-                        containerColor = if (colors.isLight) colors.ink else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = if (colors.isLight) colors.bgTop else colors.ink,
-                    )
+                    Snackbar(data, shape = RoundedCornerShape(Hande.radiusL), containerColor = colors.toastBg, contentColor = colors.toastFg)
                 }
             }
         },
@@ -1076,24 +1073,24 @@ fun RoomListScreen(
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         HandeWordmark(size = 34.sp)
                         // 워드마크 아래 글줄은 연결 중일 때만 — 「오늘 밤, 모닥불에 한데 모여」는 뺐다(오너 2026-12-22, 오프닝에만 둔다).
-                        if (ui.connecting) Text(Strings.connecting, color = colors.inkDim, fontSize = 15.sp)
+                        if (ui.connecting) Text(Strings.connecting, color = colors.text2, fontSize = 15.sp)
                         // 서버 이름(#584)은 여기 두지 않는다 — 웹·iOS 목록 머리와 같게 워드마크만. 어느 서버인지는 설정 화면 「서버」 줄에 있다.
                     }
                     // #549 · #715: 순서 편집 진입(iOS 「↕ 순서」·웹 reorder 아이콘). 방이 0~1개면 숨김. 「완료」는 편집 머리에만.
                     if (canReorder) {
                         IconButton(onClick = { editing = true }) { Icon(HandeIcons.reorder(colors), contentDescription = Strings.orderEditLabel, tint = Color.Unspecified) }
                     }
-                    IconButton(onClick = onSettings) { Icon(HandeIcons.settings(colors.ink), contentDescription = Strings.settingsButton, tint = Color.Unspecified) }
+                    IconButton(onClick = onSettings) { Icon(HandeIcons.settings(colors.text), contentDescription = Strings.settingsButton, tint = Color.Unspecified) }
                 }
             }
-            if (colors.isDay) HorizontalDivider(thickness = 1.5.dp, color = colors.ink)
+            if (colors.isDay) HorizontalDivider(thickness = colors.lineWidth, color = colors.line)
             // 새 기기 승인 요청(#574): 승인 담당 기기(또는 registrar 없는 actor 의 활성 기기)에게만 보인다. 「지문 맞춰 보기」→ 전체 화면 `ApproveScreen`.
             if (ui.candidates.isNotEmpty() && !ordering) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(Strings.candidatesTitle, style = MaterialTheme.typography.titleMedium)
                     for (c in ui.candidates) CandidateCard(c, onCompare = { onCompare(c.deviceId) }, onIgnore = { onIgnore(c.deviceId) })
                 }
-                HorizontalDivider(color = colors.stroke)
+                HorizontalDivider(thickness = colors.lineWidth, color = colors.line)
             }
             // 4차 1a(#954 ⑤): 맨 위 「내 차례」 모음 — 답을 기다리는 방 이름만(목록 순서 그대로), 순서 편집 중에는 없다.
             // LazyColumn 밖에 둔다 — 행 번호(키보드 표시 · 돌아올 때 보이기)가 ui.rooms 번호와 같게.
@@ -1105,8 +1102,8 @@ fun RoomListScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     EmptyCampfireArt()
-                    Text(Strings.campfireEmpty, color = colors.ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                    Text(Strings.emptyRoomsHint, color = colors.inkDim, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
+                    Text(Strings.campfireEmpty, color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                    Text(Strings.emptyRoomsHint, color = colors.text2, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
                 }
             } else {
                 // 아래 여백 16 — 떠 있던 버튼(#1137 에서 없앰)을 비키던 88 은 필요 없다.
@@ -1128,14 +1125,14 @@ fun RoomListScreen(
     }
 }
 
-/** 순서 편집 머리(iOS 디자인 2차 2c): 「순서 바꾸기」 22/600 + 오른쪽 주황 알약 「완료」 + 안내 한 줄. */
+/** 순서 편집 머리(iOS 디자인 2차 2c): 「순서 바꾸기」 22/600 + 오른쪽 강조색 알약 「완료」 + 안내 한 줄. */
 @Composable
 private fun OrderHeader(hint: String, onDone: () -> Unit) {
     val colors = LocalHandeColors.current
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 20.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                Strings.orderModeTitle, color = colors.ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
+                Strings.orderModeTitle, color = colors.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f).semantics { heading() },
             )
             val pill = RoundedCornerShape(18.dp)
@@ -1151,42 +1148,39 @@ private fun OrderHeader(hint: String, onDone: () -> Unit) {
                     Modifier
                         .height(36.dp)
                         .clip(pill)
-                        .background(colors.ember)
-                        .then(if (colors.isDay) Modifier.border(colors.lineWidth, colors.stroke, pill) else Modifier)
+                        .background(colors.accent)
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center,
-                ) { Text(Strings.orderDone, color = colors.onEmber, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+                ) { Text(Strings.orderDone, color = colors.onAccent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
-        Text(hint, color = colors.inkDim, fontSize = 14.sp, lineHeight = 20.sp)
+        Text(hint, color = colors.text2, fontSize = 14.sp, lineHeight = 20.sp)
     }
 }
 
 /**
  * 순서 편집 행(iOS `OrderRow` 와 같은 결): 카드 안에 이름 17/600 + 보조 13(맨 앞 = 「맨 위 고정」 · 꺼진 자리 = 「닫힌 방 · 운영자가 닫음」 / 「멈춘 방」) +
  * 「맨 위로 고정」(맨 앞·꺼진 자리는 비활성) + ▲▼(끝에서는 비활성, 웹 한데 ▲▼). 불 세기·미리보기·안 읽음은 숨긴다. 눌러도 방은 열리지 않는다.
+ * 꺼진 자리는 점선 테두리 + 보조 글자색 — 흐리게(투명도) 하지 않는다.
  */
 @Composable
 private fun OrderRow(r: RoomUi, isFirst: Boolean, canUp: Boolean, canDown: Boolean, onUp: () -> Unit, onDown: () -> Unit, onTop: () -> Unit) {
     val colors = LocalHandeColors.current
-    val day = colors.isDay
     val halted = r.halted != null
-    val closedDay = halted && day
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(Hande.radius)
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 5.dp)
-            .alpha(if (halted && !day) 0.6f else 1f)
             .clip(shape)
             .background(colors.surface)
-            .then(if (closedDay) Modifier.dashedBorder(1.5.dp, colors.ash, shape) else Modifier.border(colors.lineWidth, colors.stroke, shape))
+            .then(if (halted) Modifier.dashedBorder(colors.lineWidth, colors.lineStrong, shape) else Modifier.border(colors.lineWidth, colors.paneEdge, shape))
             .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                roomTitle(r.room), color = if (closedDay) colors.ash else colors.ink, fontSize = 17.sp, lineHeight = 22.sp,
+                roomTitle(r.room), color = if (halted) colors.text2 else colors.text, fontSize = 17.sp, lineHeight = 22.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             val note = when {
@@ -1196,11 +1190,11 @@ private fun OrderRow(r: RoomUi, isFirst: Boolean, canUp: Boolean, canDown: Boole
             }
             if (note != null) {
                 Spacer(Modifier.height(2.dp))
-                Text(note, color = colors.inkDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(note, color = colors.text2, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         TextButton(onClick = onTop, enabled = !isFirst && !halted) {
-            Text(Strings.orderPinTop, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (!isFirst && !halted) colors.ember else colors.inkDim.copy(alpha = 0.5f))
+            Text(Strings.orderPinTop, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (!isFirst && !halted) colors.agentText else colors.disabledFg)
         }
         Column {
             OrderStepButton("▲", Strings.orderUp(r.room), canUp, onUp)
@@ -1221,26 +1215,22 @@ private fun OrderStepButton(symbol: String, label: String, enabled: Boolean, onC
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Text(symbol, color = if (enabled) colors.ember else colors.inkDim.copy(alpha = 0.35f), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(symbol, color = if (enabled) colors.text2 else colors.disabledFg, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
 }
 
 /**
  * 방 행 카드(리디자인 4차 1a · #954 ⑤ 목록 관제판): 왼쪽 표지(누구 방인지만 — `RoomMark`) · 이름 · 좌석 점 · 미리보기 · 오른쪽 상태 열 한 칸(`RoomStatusCell`).
  * 「오늘의 불 세기」는 목록 행에서 뺐다(1e). 「에이전트」 배지는 목록에 넣지 않는다(오너 2026-10-31 iOS #613 · 웹 #540). 에이전트는 좌석 점의 파란 점으로 보인다.
- * 꺼진 자리 = 60% 흐림 + 점선 표지 + 「닫힌 방 · 운영자가 닫음」(`room_closed` 일 때만 — 다른 정지는 「멈춘 방」, 사유 코드는 방 안의 `HaltedBox` 가 보인다).
- * 낮불(2차-B): 흐림(투명도) 금지 → 점선 1.5 회색 #8A8178 테두리 + 회색 글자 · 안 읽음은 주황 점 대신 먹 알약 「새 글」 + 이름 800(작은 점은 e-ink 잔상에 묻힌다).
- * 테마 리디자인 2단계: 밤 · 볕은 카드가 아니라 평평한 줄(면 · 선 없음), 낮불만 흰 카드 + 선.
+ * 꺼진 자리 = 보조 글자색 + 점선 표지 + 「닫힌 방 · 운영자가 닫음」(`room_closed` 일 때만 — 다른 정지는 「멈춘 방」, 사유 코드는 방 안의 `HaltedBox` 가 보인다).
+ * 줄은 면이 없고 낮불만 선으로 묶는다(꺼진 자리는 점선). 낮불의 안 읽음은 점 대신 선 알약 「새 글」 + 이름 800(작은 점은 e-ink 잔상에 묻힌다).
  */
 @Composable
 private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit) {
     val colors = LocalHandeColors.current
     val day = colors.isDay
     val halted = r.halted != null
-    val closedDay = halted && day
-    val shape = RoundedCornerShape(16.dp)
-    // 낮불 꺼진 자리 글자 = 보조 먹 #3A322B(1d #954 ⑦ — 재 #8A8178 은 종이 위 대비 부족). 구별은 점선 테두리 · 점선 표지 · 상태 알약이 한다.
-    val textColor = if (closedDay) colors.inkDim else colors.ink
+    val shape = RoundedCornerShape(Hande.radius)
     // #870 · #1009(§9.4): 방의 가장 최근 질문이 아직 열려 있는가 — 마지막 글이 아니어도 답할 때까지 남는다(웹과 같은 판정).
     // 저장된 글에서 계산하고 저장하지 않는다. 글 목록이 바뀔 때만 다시 센다(재구성마다 이력을 훑지 않게) — 한 번 훑어 둘 다 얻는다.
     // #1039(§10.6): 열린 질문이 여럿일 수 있다 — 미리보기는 **가장 오래된** 것(묻힌 것이 먼저 보이게), 알약은 「답변 필요 N」(N ≥ 2).
@@ -1261,26 +1251,19 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 5.dp)
-            .alpha(if (halted && !day) 0.6f else 1f)
             .clip(shape)
-            // 테마 리디자인 2단계(웹 HANDE-DESIGN-SYSTEM 5차-5 목록 행): 밤 · 볕은 평평한 줄(면 · 선 없음), 낮불은 흰 카드 + 선(e-ink) 그대로.
-            // 열린 방(두 칸 화면) · 키보드 표시 행은 아래 포커스 색 표시를 그대로 쓴다.
-            .then(if (day) Modifier.background(colors.surface) else Modifier)
-            // #833 키보드 PageUp/PageDown 으로 표시한 행(열지 않음). 2dp 포커스 테두리만으로는 안 보였다 — 낮불은 포커스 색(#1A1510)이
-            // 평소 테두리(stroke #1A1510 · 1.5dp)와 같아 0.5dp 차이뿐, 밤은 크림 실선 하나. 그래서 면 + 3dp 테두리 + 왼쪽 6dp 띠로 표시한다.
-            // 낮불은 투명도 금지(2차-B) → 불투명 표시 행 면 #EFE9DC(HandeKit DayTickedRow) · 밤은 크림 14% 면.
+            // 열린 방(두 칸 화면)과 #833 키보드 PageUp/PageDown 으로 표시한 행(열지 않음): 고른 줄의 면 + 포커스 색 3dp 테두리 + 왼쪽 6dp 띠.
+            // 2dp 테두리만으로는 안 보였다(낮불은 평소에도 선이 있다). 그 밖에는 면이 없고 낮불만 선으로 묶는다(꺼진 자리는 점선).
             .then(
                 if (highlighted) {
                     Modifier
-                        .background(if (day) DayTickedRow else colors.focus.copy(alpha = 0.14f))
+                        .background(colors.sel)
                         .drawBehind { drawRect(colors.focus, size = size.copy(width = 6.dp.toPx())) }
                         .border(3.dp, colors.focus, shape)
-                } else if (closedDay) {
-                    Modifier.dashedBorder(1.5.dp, colors.ash, shape)
-                } else if (day) {
-                    Modifier.border(colors.lineWidth, colors.stroke, shape)
+                } else if (halted) {
+                    Modifier.dashedBorder(colors.lineWidth, colors.paneEdge, shape)
                 } else {
-                    Modifier
+                    Modifier.border(colors.lineWidth, colors.paneEdge, shape)
                 },
             )
             .clickable(onClick = onOpen)
@@ -1293,7 +1276,7 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
             // 자리 점은 이름 옆에(오너 2026-10-31, iOS `CampfireCard` 와 같다): 맨 아래 줄을 점만 차지하지 않게. 이름이 길면 이름이 줄고 점은 그대로.
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    roomTitle(r.room), color = textColor, fontSize = 17.sp, lineHeight = 22.sp,
+                    roomTitle(r.room), color = if (halted) colors.text2 else colors.text, fontSize = 17.sp, lineHeight = 22.sp,
                     fontWeight = if (day && r.unread) FontWeight.ExtraBold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
@@ -1319,9 +1302,9 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
             Text(
                 preview, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = when {
-                    answerShown -> colors.ink
+                    answerShown -> colors.text
                     workingShown -> colors.agentText
-                    else -> colors.inkDim // 낮불 꺼진 자리도 보조 먹(1d #954 ⑦)
+                    else -> colors.text2
                 },
                 fontWeight = if (workingShown || answerShown) FontWeight.SemiBold else FontWeight.Normal,
                 modifier = if (answerShown) {
@@ -1340,31 +1323,28 @@ private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit)
 }
 
 /**
- * 행 왼쪽 표지(4차 1a · #954 ⑤, 웹 `roomMark`): 40 원 안 이름 첫 글자 — 에이전트 1:1 방 파랑 ● · 사람 방 크림 ● · 서비스 봇 방 둥근 네모.
- * 꺼진 자리는 점선 + 빈 면 + 흐린 글자. 글자는 장식이라 보조기기에는 종류(「에이전트 방」·「대화방」·「알림만 오는 방」)만 읽힌다.
+ * 행 왼쪽 표지(4차 1a · #954 ⑤, 웹 `roomMark`): 40 원 안 이름 첫 글자 — 에이전트 1:1 방 에이전트색 원 · 사람 방 사람색 원 · 서비스 봇 방 둥근 네모.
+ * 꺼진 자리는 점선 + 빈 면 + 보조 글자색. 글자는 장식이라 보조기기에는 종류(「에이전트 방」·「대화방」·「알림만 오는 방」)만 읽힌다.
  */
 @Composable
 private fun RoomMark(kind: RoomBoard.RoomKind, name: String, out: Boolean) {
     val colors = LocalHandeColors.current
-    val shape: Shape = if (kind == RoomBoard.RoomKind.SERVICE) RoundedCornerShape(10.dp) else CircleShape
+    val shape: Shape = if (kind == RoomBoard.RoomKind.SERVICE) RoundedCornerShape(Hande.radiusS) else CircleShape
     val fill = when {
-        out -> Color.Transparent
-        colors.isDay -> colors.surface
-        kind == RoomBoard.RoomKind.AGENT -> colors.agent.copy(alpha = 0.18f)
-        kind == RoomBoard.RoomKind.SERVICE -> colors.surface
-        else -> colors.person.copy(alpha = 0.16f)
+        out || colors.isDay -> Color.Transparent
+        kind == RoomBoard.RoomKind.AGENT -> colors.agentSoft
+        else -> colors.ringBg
     }
-    val line = when {
-        out -> colors.ash
-        kind == RoomBoard.RoomKind.AGENT -> colors.agent
-        kind == RoomBoard.RoomKind.SERVICE -> colors.stroke
+    val line = when (kind) {
+        RoomBoard.RoomKind.AGENT -> colors.agent
+        RoomBoard.RoomKind.SERVICE -> colors.lineStrong
         else -> colors.person
     }
     val glyph = when {
-        out -> colors.inkDim
+        out -> colors.text2
         kind == RoomBoard.RoomKind.AGENT -> colors.agentText
-        kind == RoomBoard.RoomKind.SERVICE -> colors.inkDim
-        else -> colors.ink
+        kind == RoomBoard.RoomKind.SERVICE -> colors.text2
+        else -> colors.text
     }
     val label = Strings.roomKindLabel(kind)
     Box(
@@ -1381,8 +1361,8 @@ private fun RoomMark(kind: RoomBoard.RoomKind, name: String, out: Boolean) {
 }
 
 /**
- * 행 오른쪽 상태 열 한 칸(4차 1a · #954 ⑤, 웹 `roomStatusCell`): 상태 알약(정지·닫힘·초대 대기) · 「답변 필요」 불 채움 알약(「내 차례」 표지와 같은 모양) ·
- * 새 글(밤 주황 점 / 낮불 먹 알약 「새 글」) · 작업 중(파랑 ● + 글자) · 대기 중(파랑 ○ + 글자). 시각은 Android 화면 모델에 없어 그 밖에는 비운다.
+ * 행 오른쪽 상태 열 한 칸(4차 1a · #954 ⑤, 웹 `roomStatusCell`): 상태 알약(정지·닫힘·초대 대기) · 「답변 필요」 강조색 알약(「내 차례」 표지와 같은 모양) ·
+ * 새 글(강조색 점 / 낮불 선 알약 「새 글」) · 작업 중(에이전트색 ● + 글자) · 대기 중(에이전트색 ○ + 글자). 시각은 Android 화면 모델에 없어 그 밖에는 비운다.
  */
 @Composable
 private fun RoomStatusCell(
@@ -1395,9 +1375,9 @@ private fun RoomStatusCell(
         RoomBoard.Status.STATE -> {
             Spacer(Modifier.width(8.dp))
             if (halted != null) {
-                StatePill(if (halted == "room_closed") Strings.roomStateClosed else Strings.roomStateHalted, line = colors.ash, text = colors.inkDim)
+                StatePill(if (halted == "room_closed") Strings.roomStateClosed else Strings.roomStateHalted)
             } else {
-                StatePill(Strings.roomStatePending, line = colors.warn, text = colors.ink)
+                StatePill(Strings.roomStatePending, warn = true)
             }
         }
         RoomBoard.Status.ANSWER -> {
@@ -1406,24 +1386,22 @@ private fun RoomStatusCell(
             val pill = Strings.answerNeededCount(answerCount)
             val label = if (unread) "$pill, ${Strings.unread}" else pill
             Box(Modifier.clearAndSetSemantics { contentDescription = label }) {
-                // 낮불 1d(#954 ⑦): 먹 채움 알약(주황은 보내기·답 쓰기 버튼에만) · 밤 · 볕은 불 채움(볕은 진한 선 1dp — 웹 `--turn-line`).
-                if (colors.isDay) ListPill(pill, fill = colors.ink, text = colors.bgTop)
-                else ListPill(pill, fill = colors.ember, text = colors.onEmber, line = if (colors.isLight) colors.primaryLine else null, lineWidth = 1.dp)
+                ListPill(pill, fill = colors.accent, text = colors.onAccent)
             }
         }
         RoomBoard.Status.UNREAD -> {
-            // 안 읽음(#571 후속): 밤 = 주황 점 하나 + 빛남(개수 없음 — 글자는 접근성 문구로만) · 낮불 = 먹 **선** 알약 「새 글」
-            // (1d #954 ⑦: 먹 채움은 「답변 필요」가 쓰므로 새 글은 선으로 바꿨다). 같은 사람의 다른 기기(PC 웹·iPhone)에서 읽으면 다음 poll 에 꺼진다.
+            // 안 읽음(#571 후속): 강조색 점 하나 + 빛남(개수 없음 — 글자는 접근성 문구로만) · 낮불 = **선** 알약 「새 글」
+            // (1d #954 ⑦: 채움은 「답변 필요」가 쓰므로 새 글은 선이다). 같은 사람의 다른 기기(PC 웹·iPhone)에서 읽으면 다음 poll 에 꺼진다.
             Spacer(Modifier.width(8.dp))
             if (colors.isDay) {
-                ListPill(Strings.newPostPill, fill = colors.surface, text = colors.ink, line = colors.stroke)
+                ListPill(Strings.newPostPill, fill = Color.Transparent, text = colors.accentText, line = colors.accentText)
             } else {
                 Box(
                     Modifier
                         .size(10.dp)
-                        .drawBehind { drawCircle(colors.ember.copy(alpha = 0.35f), radius = size.minDimension * 0.9f) }
+                        .drawBehind { drawCircle(colors.accentText.copy(alpha = 0.35f * colors.glow), radius = size.minDimension * 0.9f) }
                         .clip(CircleShape)
-                        .background(colors.ember)
+                        .background(colors.accentText)
                         .semantics { contentDescription = Strings.unread },
                 )
             }
@@ -1431,11 +1409,11 @@ private fun RoomStatusCell(
         RoomBoard.Status.WORKING, RoomBoard.Status.WAITING -> {
             Spacer(Modifier.width(8.dp))
             val waiting = status == RoomBoard.Status.WAITING
-            // 낮불 1d(#954 ⑦): 파랑 **점선** 알약 안에 ●/○ + 글자(색 대신 모양 — 먹 채움 「답변 필요」·먹 선 「새 글」과 구별) · 밤은 알약 없이 점 + 글자.
+            // 낮불 1d(#954 ⑦): 에이전트색 **점선** 알약 안에 ●/○ + 글자(색 대신 모양 — 채움 「답변 필요」·선 「새 글」과 구별) · 밤은 알약 없이 점 + 글자.
             val pill = RoundedCornerShape(10.dp)
             Row(
                 if (colors.isDay) {
-                    Modifier.heightIn(min = 20.dp).clip(pill).background(colors.surface).dashedBorder(1.5.dp, colors.agent, pill).padding(horizontal = 7.dp, vertical = 1.dp)
+                    Modifier.heightIn(min = 20.dp).clip(pill).dashedBorder(1.5.dp, colors.agent, pill).padding(horizontal = 7.dp, vertical = 1.dp)
                 } else Modifier,
                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1455,14 +1433,19 @@ private fun RoomStatusCell(
     }
 }
 
-/** 상태 열의 상태 알약(웹 `.pill.state-*`): 정지·닫힘 = 재 선, 초대 대기 = 주의 선. 면은 불투명(낮불 투명도 금지와 같이). */
+/** 상태 알약(웹 `.pill.state-*`): 정지·닫힘·「오래됨」 = 면 없이 선 + 보조 글자색 · 초대 대기([warn]) = 주의 면 + 주의 선. */
 @Composable
-private fun StatePill(label: String, line: Color, text: Color) {
+private fun StatePill(label: String, warn: Boolean = false) {
     val colors = LocalHandeColors.current
     Box(
-        Modifier.heightIn(min = 20.dp).clip(CircleShape).background(colors.surface).border(1.dp, line, CircleShape).padding(horizontal = 7.dp, vertical = 1.dp),
+        Modifier
+            .heightIn(min = 20.dp)
+            .clip(CircleShape)
+            .background(if (warn) colors.warnSoft else Color.Transparent)
+            .border(colors.lineWidth, if (warn) colors.warn else colors.lineStrong, CircleShape)
+            .padding(horizontal = 7.dp, vertical = 1.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = text, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+    ) { Text(label, color = if (warn) colors.text else colors.text2, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
 }
 
 /**
@@ -1478,11 +1461,8 @@ private fun TurnRooms(rooms: List<RoomUi>, current: String?, onOpen: (String) ->
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 2.dp)
             .clip(shape)
-            .then(
-                // 낮불 1d(#954 ⑦): 에이전트 카드 = 파랑 실선 2(말풍선만 점선).
-                if (colors.isDay) Modifier.background(colors.surface).border(2.dp, colors.agent, shape)
-                else Modifier.background(colors.agent.copy(alpha = 0.08f)).border(1.5.dp, colors.agent.copy(alpha = 0.45f), shape),
-            )
+            .background(colors.surface)
+            .border(colors.lineWidth, colors.paneEdge, shape)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -1491,7 +1471,7 @@ private fun TurnRooms(rooms: List<RoomUi>, current: String?, onOpen: (String) ->
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             TurnPill()
-            Text(Strings.turnHint, color = colors.inkDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(Strings.turnHint, color = colors.text2, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (room in rooms) {
@@ -1501,17 +1481,14 @@ private fun TurnRooms(rooms: List<RoomUi>, current: String?, onOpen: (String) ->
                     Modifier
                         .heightIn(min = 36.dp)
                         .clip(chip)
-                        .background(if (active && !colors.isDay) colors.ember.copy(alpha = 0.16f) else colors.surface)
-                        // 낮불 1d(#954 ⑦): 지금 방 칩 = 먹 선 2.5(주황 없이 굵기로), 그 밖 먹 선 1.5.
-                        .border(
-                            if (colors.isDay) (if (active) 2.5.dp else colors.lineWidth) else (if (active) 1.5.dp else 1.dp),
-                            if (active && !colors.isDay) colors.ember else colors.stroke, chip,
-                        )
+                        // 지금 방 칩은 강조색 면 + 굵은 선(낮불은 면이 옅어 굵기로 구별한다).
+                        .then(if (active) Modifier.background(colors.accentSoft) else Modifier)
+                        .border(if (active) colors.cardLineWidth else colors.lineWidth, if (active) colors.accent else colors.lineStrong, chip)
                         .clickable(role = Role.Button) { onOpen(room.room) }
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(roomTitle(room.room), color = colors.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                    Text(roomTitle(room.room), color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -1519,7 +1496,7 @@ private fun TurnRooms(rooms: List<RoomUi>, current: String?, onOpen: (String) ->
 }
 
 /**
- * 좌석 점(이름 옆): 글을 쓴 사람(actor 단위 — 같은 사람의 여러 기기는 한 점, 최대 5) 크림 ● 뒤에 에이전트(노드 단위) 파랑 ● — 합쳐 최대 6.
+ * 좌석 점(이름 옆): 글을 쓴 사람(actor 단위 — 같은 사람의 여러 기기는 한 점, 최대 5) 사람색 ● 뒤에 에이전트(노드 단위) 에이전트색 ● — 합쳐 최대 6.
  * Android 는 명단(roster)을 받지 않으므로 보관된 글의 보낸 이로 가늠한다. 아무도 없으면 그리지 않는다.
  */
 @Composable
@@ -1539,8 +1516,8 @@ private fun SeatDots(senders: List<String>) {
 }
 
 /**
- * 대화방(한데 디자인 1차): 말풍선(`MessageRow`) · 맨 아래 활동 줄(`ActivityRow`, 4차 1a) · 알약 입력창 + 주황 보내기 원(`Composer`).
- * 꺼진 자리(2차-A §A6): 제목 아래 「닫힌 방」 / 「멈춘 방」, 지난 말풍선 60%, 입력창 자리를 안내 상자(`HaltedBox`)로 교체 — 「덮어 두기」(보관)는 Android 에 없어 두지 않는다.
+ * 대화방(한데 디자인 1차): 말풍선(`MessageRow`) · 맨 아래 활동 줄(`ActivityRow`, 4차 1a) · 입력창 + 불색 보내기 원(`Composer`).
+ * 꺼진 자리(2차-A §A6): 제목 아래 「닫힌 방」 / 「멈춘 방」, 입력창 자리를 안내 상자(`HaltedBox`)로 교체 — 「덮어 두기」(보관)는 Android 에 없어 두지 않는다.
  * 하드웨어 키보드(#833): 판정은 `core/HardwareKeys`·`AgentChoiceKeys`, 모드 = 작성창 포커스(작성창) · 타임라인 포커스(대화 읽기) · 키로 고른 말풍선(선택 모드).
  */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -1917,13 +1894,13 @@ fun RoomScreen(
     selectCopyText?.let { text -> SelectCopyDialog(text, onClose = { selectCopyText = null }) }
 
     Scaffold(
-        containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground,
+        containerColor = colors.bg, contentColor = colors.text,
         topBar = {
             HandeTopBar(
                 title = {
                     Column {
                         Text(if (ui.connecting) Strings.connecting else roomTitle(room.room), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (halted != null) Text(Strings.roomOutState(halted), color = colors.inkDim, fontSize = 12.sp)
+                        if (halted != null) Text(Strings.roomOutState(halted), color = colors.text2, fontSize = 12.sp)
                     }
                 },
                 navigationIcon = { if (showBack) BackButton(onBack) },
@@ -1938,11 +1915,11 @@ fun RoomScreen(
             // 목록 밖에 둔다(목록 항목 번호 = 글 번호 그대로). 읽어 온 뒤 보던 글은 항목 key 로 제자리에 남고, 더는 맨 위가 아니라 이 줄은 사라진다.
             if (onLoadOlder != null && room.hasOlder && settled && !listState.canScrollBackward) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    TextButton(onClick = onLoadOlder) { Text(Strings.loadOlder) }
+                    LinkButton(Strings.loadOlder, onClick = onLoadOlder)
                 }
             }
             LazyColumn(
-                Modifier.weight(1f).fillMaxWidth().alpha(if (halted != null) 0.6f else 1f).focusRequester(timelineFocus).focusable()
+                Modifier.weight(1f).fillMaxWidth().focusRequester(timelineFocus).focusable()
                     // #1137: 마우스 휠은 `isScrollInProgress` 를 보이지 않고 끝나 바닥 따라가기가 곧바로 되돌렸다 — 휠을 먼저(Initial) 보고 알린다.
                     // 소비하지 않는다(스크롤 자체는 목록 · 말풍선 안 가로 블록의 기본 처리 그대로).
                     .pointerInput(follow) {
@@ -2060,7 +2037,7 @@ fun RoomScreen(
             if (halted != null) {
                 HaltedBox(halted)
             } else if (!room.joined) {
-                Text(Strings.notJoined, Modifier.padding(12.dp), color = colors.inkDim)
+                Text(Strings.notJoined, Modifier.padding(12.dp), color = colors.text2)
             } else {
                 replying?.let { target -> ReplyBanner(target, onCancel = { replying = null }) }
                 Composer(
@@ -2085,35 +2062,35 @@ fun RoomScreen(
 @Composable
 private fun HaltedBox(reason: String) {
     val colors = LocalHandeColors.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(Hande.radius)
     val closed = reason == "room_closed"
     Row(
         Modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 4.dp)
             .clip(shape)
-            .background(if (colors.isLight) colors.surface else Color.White.copy(alpha = 0.05f))
-            .border(colors.lineWidth, colors.stroke, shape)
+            .background(colors.surface)
+            .border(colors.lineWidth, colors.paneEdge, shape)
             .padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,
     ) {
         LogIcon(size = 28.dp)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(if (closed) Strings.roomClosedTitle else Strings.haltedDeviceTitle, color = colors.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (closed) Strings.roomClosedTitle else Strings.haltedDeviceTitle, color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             if (closed) {
-                Text(Strings.roomClosedBody, color = colors.inkDim, fontSize = 14.sp, lineHeight = 21.sp)
+                Text(Strings.roomClosedBody, color = colors.text2, fontSize = 14.sp, lineHeight = 21.sp)
             } else {
-                Text(reason, color = colors.inkDim, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
-                Text(Strings.haltedDeviceHint, color = colors.inkDim, fontSize = 14.sp, lineHeight = 21.sp)
+                Text(reason, color = colors.text2, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+                Text(Strings.haltedDeviceHint, color = colors.text2, fontSize = 14.sp, lineHeight = 21.sp)
             }
         }
     }
 }
 
 /**
- * 입력창(M3 `OutlinedTextField` 56dp · 반경 14 — 테마 리디자인 2차 Android 화면, 면+선) + 보내기(44dp 주황 원 「↑」, 비면 35%).
- * 화면에서 큰 주황 면은 내 말풍선과 이 버튼뿐. `enabled` 가 거짓이면(#766 B 세션 확인 전) 글은 쓸 수 있고 보내기만 꺼진다.
+ * 입력창(M3 `OutlinedTextField` 56dp · 반경 14, 면+선) + 보내기(44dp 불색 원 「↑」, 비면 점선 원).
+ * 낮불에서 주황이 남는 자리는 이 버튼과 「내 차례」 주 버튼뿐이다. `enabled` 가 거짓이면(#766 B 세션 확인 전) 글은 쓸 수 있고 보내기만 꺼진다.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -2127,7 +2104,7 @@ private fun Composer(
     val colors = LocalHandeColors.current
     val canSend = enabled && value.text.isNotBlank()
     Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-        // #366 C: 첨부 보내기(시스템 파일 선택) — 면+선 44dp 원(주황 면은 보내기 버튼만).
+        // #366 C: 첨부 보내기(시스템 파일 선택) — 면+선 44dp 원(불색 면은 보내기 버튼만).
         // #947: 카메라가 있으면 누를 때 메뉴(「사진 찍기」 · 「사진·파일 보내기」) — iOS 「+」 메뉴와 같은 결.
         if (onAttach != null) {
             var attachMenu by remember { mutableStateOf(false) }
@@ -2137,11 +2114,11 @@ private fun Composer(
                         .size(44.dp)
                         .clip(CircleShape)
                         .background(colors.surface)
-                        .border(colors.lineWidth, colors.stroke, CircleShape)
+                        .border(colors.lineWidth, colors.lineStrong, CircleShape)
                         .clickable(role = Role.Button, onClick = { if (onTakePhoto != null) attachMenu = true else onAttach() })
                         .semantics { contentDescription = Strings.attachButton },
                     contentAlignment = Alignment.Center,
-                ) { Icon(HandeIcons.add(colors.ink), contentDescription = null, Modifier.size(20.dp), tint = Color.Unspecified) }
+                ) { Icon(HandeIcons.add(colors.text2), contentDescription = null, Modifier.size(20.dp), tint = Color.Unspecified) }
                 if (onTakePhoto != null) {
                     DropdownMenu(expanded = attachMenu, onDismissRequest = { attachMenu = false }) {
                         DropdownMenuItem(text = { Text(Strings.takePhoto) }, onClick = { attachMenu = false; onTakePhoto() })
@@ -2155,10 +2132,10 @@ private fun Composer(
             placeholder = { Text(Strings.composerPlaceholder) }, maxLines = 4,
             shape = RoundedCornerShape(14.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = colors.focus, unfocusedBorderColor = colors.stroke,
+                focusedBorderColor = colors.focus, unfocusedBorderColor = colors.lineStrong,
                 focusedContainerColor = colors.surface, unfocusedContainerColor = colors.surface,
-                cursorColor = colors.ember, focusedTextColor = colors.ink, unfocusedTextColor = colors.ink,
-                focusedPlaceholderColor = colors.inkDim, unfocusedPlaceholderColor = colors.inkDim,
+                cursorColor = colors.accentText, focusedTextColor = colors.text, unfocusedTextColor = colors.text,
+                focusedPlaceholderColor = colors.text2, unfocusedPlaceholderColor = colors.text2,
             ),
         )
         Box(
@@ -2166,13 +2143,17 @@ private fun Composer(
                 .padding(bottom = 6.dp)
                 .size(44.dp)
                 .clip(CircleShape)
-                .background(if (canSend) colors.ember else colors.ember.copy(alpha = 0.35f))
+                .sendFace(canSend, colors)
                 .clickable(enabled = canSend, role = Role.Button, onClick = onSend)
                 .semantics { contentDescription = Strings.sendButton },
             contentAlignment = Alignment.Center,
-        ) { Icon(HandeIcons.send(colors.onEmber), contentDescription = null, Modifier.size(20.dp), tint = Color.Unspecified) }
+        ) { Icon(HandeIcons.send(if (canSend) colors.onPrimary else colors.disabledFg), contentDescription = null, Modifier.size(20.dp), tint = Color.Unspecified) }
     }
 }
+
+/** 보내기 단추의 면(입력창 「↑」 · 「내 차례」 주 버튼): 불색 + 선(낮불만). 꺼지면 면 없이 점선. */
+private fun Modifier.sendFace(enabled: Boolean, colors: HandeColors): Modifier =
+    if (enabled) background(colors.primary).border(colors.lineWidth, colors.primaryLine, CircleShape) else disabledOutline(false, colors)
 
 /**
  * #880 답할 글: 보낸 이 이름 · 릴레이 seq(없으면 null) · 원문(인용 요약은 보낼 때 `ReplyQuote.compose` 가 만든다).
@@ -2249,7 +2230,7 @@ private fun SwipeToReply(enabled: Boolean, onReply: () -> Unit, content: @Compos
         if (offsetDp < 0f) {
             Text(
                 "↩", Modifier.align(Alignment.CenterEnd).padding(end = 12.dp),
-                color = if (armed) colors.ember else colors.inkDim, fontSize = 20.sp, fontWeight = if (armed) FontWeight.Bold else FontWeight.Normal,
+                color = if (armed) colors.accentText else colors.text2, fontSize = 20.sp, fontWeight = if (armed) FontWeight.Bold else FontWeight.Normal,
             )
         }
     }
@@ -2264,10 +2245,10 @@ private fun ReplyBanner(target: ReplyTarget, onCancel: () -> Unit) {
         Modifier.fillMaxWidth().padding(start = 18.dp, end = 10.dp, top = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("↩", color = colors.ember, fontSize = 15.sp)
+        Text("↩", color = colors.text2, fontSize = 15.sp)
         Column(Modifier.weight(1f)) {
-            Text(Strings.replyingTo(target.name), color = colors.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(snippet, color = colors.inkDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(Strings.replyingTo(target.name), color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(snippet, color = colors.text2, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Box(
             Modifier
@@ -2276,7 +2257,7 @@ private fun ReplyBanner(target: ReplyTarget, onCancel: () -> Unit) {
                 .clickable(role = Role.Button, onClick = onCancel)
                 .semantics { contentDescription = Strings.replyCancel },
             contentAlignment = Alignment.Center,
-        ) { Text("✕", color = colors.inkDim, fontSize = 16.sp) }
+        ) { Text("✕", color = colors.text2, fontSize = 16.sp) }
     }
 }
 
@@ -2298,8 +2279,8 @@ private fun ReplyQuoteBox(parsed: ReplyQuote.Parsed, tint: Color, onOpen: (() ->
 }
 
 /**
- * 말풍선: 남 = 면+선(꼬리 왼쪽 아래 6) · 나 = 불(꼬리 오른쪽 아래 6) · 에이전트 = 파랑 fill 10% + stroke 35%(낮불: 흰 면 + 파랑 점선 1.5).
- * 보낸 이 라벨 = 좌석 점 + 이름(에이전트는 파랑). 너비는 82% 까지(에이전트의 서식 글은 88%). 첨부는 본문의 자리 표시 글 그대로(C 단계).
+ * 말풍선: 남 = `you`(꼬리 왼쪽 아래 6) · 나 = `me`(꼬리 오른쪽 아래 6) · 에이전트 = `agentSoft`(낮불은 에이전트색 선, 보고서 카드는 더 굵게) ·
+ * 이 기기에서 열 수 없는 글 = 면 없이 점선 + 꺼진 글자색(흐리게 하지 않는다). 보낸 이 라벨 = 좌석 점 + 이름(에이전트는 에이전트 글자색). 너비는 82% 까지(에이전트의 서식 글은 88%). 첨부는 본문의 자리 표시 글 그대로(C 단계).
  */
 @Composable
 private fun MessageRow(
@@ -2358,18 +2339,17 @@ private fun MessageRow(
                 // 이름만 보인다(종류는 방이 말한다 — 오너 2026-12-22). 점의 색을 못 보는 TalkBack 에는 「이름, 에이전트」로 읽어 준다.
                 Text(
                     name, if (agent) Modifier.semantics { contentDescription = "$name, ${Strings.agentBadge}" } else Modifier,
-                    style = MaterialTheme.typography.bodySmall, color = if (agent) colors.agentText else colors.inkDim,
+                    style = MaterialTheme.typography.bodySmall, color = if (agent) colors.agentText else colors.text2,
                 )
             }
         }
         val shape = if (m.mine) RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp) else RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp)
         val fill = when {
-            m.mine -> Modifier.background(colors.ember)
-            // 낮불 1d(#954 ⑦): 에이전트 말풍선 = 파랑 점선 1.5 · 보고서 카드 = 파랑 실선 2.
-            agent && colors.isDay && report -> Modifier.background(colors.surface).border(2.dp, colors.agent, shape)
-            agent && colors.isDay -> Modifier.background(colors.surface).dashedBorder(1.5.dp, colors.agent, shape)
-            agent -> Modifier.background(colors.agent.copy(alpha = 0.10f)).border(1.dp, colors.agent.copy(alpha = 0.35f), shape)
-            else -> Modifier.background(colors.surface).border(colors.lineWidth, colors.stroke, shape)
+            m.undecryptable -> Modifier.dashedBorder(colors.lineWidth, colors.lineStrong, shape)
+            m.mine -> Modifier.background(colors.me).border(colors.lineWidth, colors.meLine, shape)
+            // 밤 · 볕의 `agentLine` 은 투명이다. 낮불: 말풍선 1.5 · 보고서 카드 2(둘 다 실선 — 점선은 꺼진 것 · 못 보낸 것 · 못 읽는 것의 표시다).
+            agent -> Modifier.background(colors.agentSoft).border(if (report) colors.cardLineWidth else colors.lineWidth, colors.agentLine, shape)
+            else -> Modifier.background(colors.you).border(colors.lineWidth, colors.youLine, shape)
         }
         // 에이전트 · 사람(내 글 포함) 말풍선은 http·https 주소면 어떤 호스트든 링크(`TextLinks.agentLinks` — 에이전트 오너 2026-11-16,
         // 사람 #1033 오너 2026-12-11 「가족끼리 쓰는 채팅」). 서비스 봇(카드 · 번개장터 알림은 문자 · 모르는 판매자 글을 옮긴다)만
@@ -2421,7 +2401,12 @@ private fun MessageRow(
             .then(longPress)
             .then(if (onAttachment != null) Modifier.clickable(enabled = !opening, role = Role.Button, onClick = onAttachment) else Modifier)
             .padding(horizontal = 14.dp, vertical = 11.dp)
-        val textColor = if (m.mine) colors.onEmber else colors.ink
+        val textColor = when {
+            m.undecryptable -> colors.disabledFg
+            m.mine -> colors.onMe
+            agent -> colors.text
+            else -> colors.onYou
+        }
         val bubble: @Composable () -> Unit = {
             Box {
                 if (report || fleetReport) {
@@ -2441,7 +2426,7 @@ private fun MessageRow(
                 } else {
                     Column(bubbleModifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         val openQuote: (() -> Unit)? = reply.seq?.let { seq -> onReplyQuote?.let { jump -> { jump(seq) } } }
-                        ReplyQuoteBox(reply, tint = if (m.mine) colors.onEmber.copy(alpha = 0.8f) else colors.inkDim, onOpen = openQuote)
+                        ReplyQuoteBox(reply, tint = if (m.mine) colors.onMe else colors.text2, onOpen = openQuote)
                         Text(body, color = textColor, style = MaterialTheme.typography.bodyLarge)
                     }
                 }
@@ -2480,7 +2465,7 @@ private fun MessageRow(
 /** #1128 말풍선 옆 시각(iOS `timeLabel` — caption2 · 보조 글자색 · 줄바꿈 없음). */
 @Composable
 private fun BubbleTime(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier, color = LocalHandeColors.current.inkDim, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+    Text(text, modifier, color = LocalHandeColors.current.text2, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
 }
 
 /** #1128 날짜 구분선(iOS `DayDivider`): 양쪽 선 + 가운데 날짜(작은 굵은 보조 글자). 접근성에서는 머리글로 읽는다. */
@@ -2488,42 +2473,41 @@ private fun BubbleTime(text: String, modifier: Modifier = Modifier) {
 private fun DayDivider(text: String) {
     val colors = LocalHandeColors.current
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f).height(colors.lineWidth).background(colors.stroke))
+        Box(Modifier.weight(1f).height(colors.lineWidth).background(colors.line))
         Text(
-            text, Modifier.padding(horizontal = 10.dp), color = colors.inkDim,
+            text, Modifier.padding(horizontal = 10.dp), color = colors.text2,
             style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1,
         )
-        Box(Modifier.weight(1f).height(colors.lineWidth).background(colors.stroke))
+        Box(Modifier.weight(1f).height(colors.lineWidth).background(colors.line))
     }
 }
 
 /**
- * 보내는 글 말풍선(#837, iOS 보내는 글 줄과 같은 말): 내 말풍선 모양 그대로 「보내는 중…」(밤 75% — 낮불은 불투명), 실패하면 면+주의 선 +
- * 「보내지 못함」과 「다시 보내기」. 첨부의 진행 표시는 이 이슈 밖이다.
+ * 보내는 글 말풍선(#837, iOS 보내는 글 줄과 같은 말): 내 말풍선 모양에서 면을 비우고 선으로 말한다(흐리게 하지 않는다) — 「보내는 중…」 = 실선,
+ * 「보내지 못함」 = 위험 점선 + 「다시 보내기」. 첨부의 진행 표시는 이 이슈 밖이다.
  */
 @Composable
 private fun OutgoingRow(o: OutgoingUi, onRetrySend: ((Long) -> Unit)?) {
     val colors = LocalHandeColors.current
     val shape = RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp)
     Column(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalAlignment = Alignment.End) {
-        val fill = if (o.failed) Modifier.background(colors.surface).border(1.5.dp, colors.warn, shape)
-        else Modifier.background(colors.ember.copy(alpha = if (colors.isDay) 1f else 0.75f))
+        val outline = if (o.failed) Modifier.dashedBorder(colors.cardLineWidth, colors.warn, shape) else Modifier.border(colors.lineWidth, colors.lineStrong, shape)
         Text(
             o.text,
             Modifier
                 .fillMaxWidth(0.82f)
                 .wrapContentWidth(Alignment.End)
                 .clip(shape)
-                .then(fill)
+                .then(outline)
                 .padding(horizontal = 14.dp, vertical = 11.dp),
-            color = if (o.failed) colors.ink else colors.onEmber,
+            color = colors.text,
             style = MaterialTheme.typography.bodyLarge,
         )
         Row(Modifier.padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (o.failed) Strings.outgoingFailed else Strings.outgoingSending,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (o.failed) colors.warnText else colors.inkDim,
+                color = if (o.failed) colors.warnText else colors.text2,
             )
             if (o.failed && onRetrySend != null) {
                 TextButton(onClick = { onRetrySend(o.id) }) { Text(Strings.outgoingRetry, color = colors.warnText) }
@@ -2572,8 +2556,8 @@ private fun AttachmentThumbnail(thumb: ThumbSource, shape: Shape, opening: Boole
         Modifier
             .size(dims.first.dp, dims.second.dp)
             .clip(shape)
-            .background(colors.surface)
-            .border(colors.lineWidth, colors.stroke, shape)
+            .background(colors.surface2)
+            .border(colors.lineWidth, colors.paneEdge, shape)
             .then(if (onClick != null) Modifier.clickable(enabled = !opening, role = Role.Button, onClick = onClick) else Modifier)
             .semantics { contentDescription = Strings.attachmentPhoto },
         contentAlignment = Alignment.Center,
@@ -2733,12 +2717,12 @@ private fun SelectCopyDialog(text: String, onClose: () -> Unit) {
     val copied: () -> Unit = { android.widget.Toast.makeText(context, Strings.copiedToast, android.widget.Toast.LENGTH_SHORT).show() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Dialog(onDismissRequest = onClose) {
-        val shape = RoundedCornerShape(28.dp)
+        val shape = RoundedCornerShape(Hande.radiusL)
         Column(
-            Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(20.dp),
+            Modifier.fillMaxWidth().clip(shape).background(colors.surfaceRaised).border(colors.lineWidth, colors.paneEdge, shape).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(Strings.messageSelectCopy, color = colors.ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
+            Text(Strings.messageSelectCopy, color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
             OutlinedTextField(
                 field,
                 onValueChange = { if (it.text == text) field = it }, // 읽기 전용 — 커서·선택만 바뀐다
@@ -2762,14 +2746,15 @@ private fun SelectCopyDialog(text: String, onClose: () -> Unit) {
                 readOnly = true,
                 textStyle = MaterialTheme.typography.bodyLarge,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = colors.focus, unfocusedBorderColor = colors.stroke,
-                    focusedContainerColor = colors.surface, unfocusedContainerColor = colors.surface,
-                    cursorColor = colors.ember, focusedTextColor = colors.ink, unfocusedTextColor = colors.ink,
+                    focusedBorderColor = colors.focus, unfocusedBorderColor = colors.lineStrong,
+                    focusedContainerColor = colors.fieldBg, unfocusedContainerColor = colors.fieldBg,
+                    cursorColor = colors.accentText, focusedTextColor = colors.text, unfocusedTextColor = colors.text,
                 ),
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onClose) { Text(Strings.close) }
-                TextButton(onClick = { clipboard.setText(AnnotatedString(text)); copied(); onClose() }) { Text(Strings.messageCopyAll) }
+                val link = ButtonDefaults.textButtonColors(contentColor = colors.agentText)
+                TextButton(onClick = onClose, colors = link) { Text(Strings.close) }
+                TextButton(onClick = { clipboard.setText(AnnotatedString(text)); copied(); onClose() }, colors = link) { Text(Strings.messageCopyAll) }
             }
         }
     }
@@ -2778,7 +2763,7 @@ private fun SelectCopyDialog(text: String, onClose: () -> Unit) {
 /**
  * 링크 미리보기 카드(#683 2단계 · #690 v2): 작은 사이트 이름(응답 `site`, 비면 사이트 목록의 이름) · 제목 1줄 · 본문 최대 4줄 · 이미지(있으면, 최대 높이 200dp, 비율 유지).
  * 화면에 보일 때(`LaunchedEffect` — LazyColumn 은 보이는 항목만 그린다) 한 번 묻고, 결과는 `LinkPreviews` 메모리 캐시. 카드 탭 = 말풍선의 원래 링크 열기.
- * 면+선 카드(남 말풍선과 같은 면) — 내 말풍선 아래에서도 같은 모양(주황 면은 말풍선·보내기 버튼만).
+ * 남 말풍선과 같은 면 · 선 — 내 말풍선 아래에서도 같은 모양.
  */
 @Composable
 private fun LinkPreviewCard(link: String, previews: LinkPreviews, siteName: String = "") {
@@ -2796,20 +2781,20 @@ private fun LinkPreviewCard(link: String, previews: LinkPreviews, siteName: Stri
             .fillMaxWidth(0.82f)
             .padding(top = 6.dp)
             .clip(shape)
-            .background(colors.surface)
-            .border(colors.lineWidth, colors.stroke, shape)
+            .background(colors.you)
+            .border(colors.lineWidth, colors.youLine, shape)
             .clickable(role = Role.Button, onClickLabel = Strings.linkPreviewOpen) { runCatching { uriHandler.openUri(link) } },
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val site = c.site.ifEmpty { siteName }
             if (site.isNotEmpty()) {
-                Text(site, color = colors.inkDim, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(site, color = colors.text2, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (c.title.isNotEmpty()) {
-                Text(c.title, color = colors.ink, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(c.title, color = colors.onYou, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (c.description.isNotEmpty()) {
-                Text(c.description, color = colors.inkDim, style = MaterialTheme.typography.bodySmall, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                Text(c.description, color = colors.text2, style = MaterialTheme.typography.bodySmall, maxLines = 4, overflow = TextOverflow.Ellipsis)
             }
         }
         image?.let { bitmap ->
@@ -2842,8 +2827,8 @@ private val TURN_QUOTE_SPACES = Regex("[ \\t\\n]+")
  * 「하나만」 명시 블록(mode ONE, 규격 §5.1 · #671 PR B)은 라디오: 둥근 테두리 + 가운데 점, 역할 RadioButton(묶음 selectableGroup),
  * 행 탭은 `AgentChoices.toggle` 로 바꿔 고르기라 [보내기] 는 `N. 라벨` 한 줄이다. MANY·v1 은 그대로.
  * 4차 1b(#954 ④, 웹 `choiceCard`): 「내 차례」 가족 — 머리(차례 표지 · 종류 · 누가 기다리는지) → 한 묶음(반경 14) 안의 행(줄 선으로 나눔, 최소 50,
- * 고름 = 에이전트 파랑 20%) → 불 버튼 하나(48 · 반경 16): 「고른 뒤 보내기」(비활성) → 「N번 보내기」 → 「보내는 중…」. 카드 반경 20 · 선 1.5
- * (에이전트 파랑 45% + 면 8%, 알림 봇은 중립 선). 답하면 차례 표지 없이 한 줄로 접히고, 내 다른 기기에서 답했으면 「다른 기기에서 보냄」.
+ * 고른 줄은 면을 칠하지 않고 고른 칸의 강조색으로 말한다) → 불색 버튼 하나(48 · 알약): 「고른 뒤 보내기」(비활성) → 「N번 보내기」 → 「보내는 중…」.
+ * 카드 반경 20 · 강조색 선. 답하면 차례 표지 없이 한 줄로 접히고, 내 다른 기기에서 답했으면 「다른 기기에서 보냄」.
  * 고르기·보내는 글·잠금 규칙은 그대로다.
  * #1009(규격 §9, 웹 `choiceCard`): 열린 카드는 답할 때까지 남고, [보내기] 옆 조용한 둘째 버튼 [답변 안 함] 이 `답변 안 함` 한 줄을 같은 전송 경로
  * (`onDismiss`)로 보낸다 — 카드가 잠기면(보내는 중·참여 전·꺼진 자리) [보내기]와 같이 꺼진다. 그 글이 타임라인에 오면 dismissed 로 바뀌어
@@ -2866,16 +2851,16 @@ private fun AgentChoicesCard(
 ) {
     val colors = LocalHandeColors.current
     val choices = card.choices
-    // 접힌 한 줄: 답했으면 「✓ N번 선택 — 라벨」(에이전트 글자색), 「답변 안 함」으로 닫았으면 「— 답변 안 함」(보조 글자색 — 웹 `.choices-dismissed`).
-    val folded: Pair<String, Color>? = when (val state = card.state) {
+    // 접힌 한 줄(보조 글자색): 답했으면 「✓ N번 선택 — 라벨」, 「답변 안 함」으로 닫았으면 「— 답변 안 함」.
+    val folded: String? = when (val state = card.state) {
         AgentChoices.State.Open -> null
-        is AgentChoices.State.Answered -> Strings.choiceAnswered(state.numbers, state.numbers.map { choices.labelOf(it) }) to colors.agentText
-        AgentChoices.State.Dismissed -> Strings.choiceDismissed to colors.inkDim
+        is AgentChoices.State.Answered -> Strings.choiceAnswered(state.numbers, state.numbers.map { choices.labelOf(it) })
+        AgentChoices.State.Dismissed -> Strings.choiceDismissed
     }
     if (folded != null) {
         Column(Modifier.fillMaxWidth(0.82f).padding(start = 4.dp, top = 4.dp, bottom = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(folded.first, color = folded.second, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (elsewhere) Text(Strings.choiceElsewhere, color = colors.inkDim, style = MaterialTheme.typography.bodySmall)
+            Text(folded, color = colors.text2, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (elsewhere) Text(Strings.choiceElsewhere, color = colors.text2, style = MaterialTheme.typography.bodySmall)
         }
         return
     }
@@ -2885,6 +2870,9 @@ private fun AgentChoicesCard(
     val service = AgentActors.isServiceDevice(m.sender)
     val name = AgentActors.displayName(m.sender, LocalNicknames.current, LocalNicknameOwners.current)
     val group = RoundedCornerShape(14.dp)
+    // 카드 안의 줄 선: 에이전트 면 위와 서비스 봇(남의 말풍선 면) 위가 다르다. 잠긴 카드(참여 전 · 꺼진 자리)의 글자는 꺼진 색 — 보내는 동안은 그대로 둔다.
+    val inner = if (service) colors.sheetLine else colors.agentInner
+    val label = if (active || sending) colors.text else colors.disabledFg
     Column(
         Modifier
             .fillMaxWidth(0.82f)
@@ -2898,20 +2886,17 @@ private fun AgentChoicesCard(
             Modifier
                 .fillMaxWidth()
                 .clip(group)
-                .border(colors.lineWidth, colors.stroke, group)
-                .alpha(if (active) 1f else 0.6f)
+                .border(colors.lineWidth, inner, group)
                 .then(if (one) Modifier.selectableGroup() else Modifier),
         ) {
             choices.items.forEachIndexed { rowIndex, item ->
                 val on = item.number in picked
                 val recommended = item.number in choices.recommendedNumbers // 권장 번호 모두(§1.7 — 접두 `(권장)` 여럿)
-                if (rowIndex > 0) HorizontalDivider(thickness = colors.lineWidth, color = colors.stroke)
+                if (rowIndex > 0) HorizontalDivider(thickness = colors.lineWidth, color = inner)
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 50.dp)
-                        // 고른 줄 = 불투명 `agentPick`(v2 `--agent-pick`: 밤 #233657 · 낮불 #EFE8DB · 볕 #D9E7F8 — 낮불 반투명 금지, 1d #954 ⑦) + 체크.
-                        .background(if (on) colors.agentPick else Color.Transparent)
                         .clickable(enabled = active, role = if (one) Role.RadioButton else Role.Checkbox) {
                             onPicked(AgentChoices.toggle(picked, item.number, mode))
                         }
@@ -2927,39 +2912,36 @@ private fun AgentChoicesCard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // 체크 20: 하나만 = 원, 여러 개 = 둥근 네모 6(방향안 1b). 낮불은 먹(1d #954 ⑦ — 주황은 보내기 버튼에만).
-                    val mark = if (colors.isDay) colors.ink else colors.ember
-                    val onMark = if (colors.isDay) colors.bgTop else colors.onEmber
+                    // 체크 20: 하나만 = 원, 여러 개 = 둥근 네모 6(방향안 1b).
                     if (one) {
                         Box(
                             Modifier
                                 .size(20.dp)
                                 .clip(CircleShape)
-                                .border(1.5.dp, if (on) mark else colors.inkDim, CircleShape),
+                                .border(1.5.dp, if (on) colors.accent else colors.lineStrong, CircleShape),
                             contentAlignment = Alignment.Center,
-                        ) { if (on) Box(Modifier.size(10.dp).clip(CircleShape).background(mark)) }
+                        ) { if (on) Box(Modifier.size(10.dp).clip(CircleShape).background(colors.accent)) }
                     } else {
                         Box(
                             Modifier
                                 .size(20.dp)
                                 .clip(RoundedCornerShape(6.dp))
-                                .then(if (on) Modifier.background(mark) else Modifier.border(1.5.dp, colors.inkDim, RoundedCornerShape(6.dp))),
+                                .then(if (on) Modifier.background(colors.accent) else Modifier.border(1.5.dp, colors.lineStrong, RoundedCornerShape(6.dp))),
                             contentAlignment = Alignment.Center,
-                        ) { if (on) Text("✓", color = onMark, fontSize = fixedSp(12.dp), fontWeight = FontWeight.Bold) } // 고정 20dp 상자 안의 표시 — 글자 크기 설정을 따라 커지지 않게
+                        ) { if (on) Text("✓", color = colors.onAccent, fontSize = fixedSp(12.dp), fontWeight = FontWeight.Bold) } // 고정 20dp 상자 안의 표시 — 글자 크기 설정을 따라 커지지 않게
                     }
-                    Text("${item.number}", color = colors.agentText, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyLarge)
+                    Text("${item.number}", color = label, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyLarge)
                     // 라벨은 최대 6줄(규격 §3 — Android 만 6줄, 오너 2026-11-25): 폭이 좁고 글자를 키운 기기(674dp · 배율 1.3)에서는 한 줄이 20자 안팎이라
                     // 3줄이면 승인 대상(PR 번호·head)이 든 긴 선택지의 뒤가 잘린다. 보내는 글은 라벨 전체 그대로다.
-                    Text(item.label, Modifier.weight(1f), color = colors.ink, style = MaterialTheme.typography.bodyLarge, maxLines = CHOICE_LABEL_MAX_LINES, overflow = TextOverflow.Ellipsis)
+                    Text(item.label, Modifier.weight(1f), color = label, style = MaterialTheme.typography.bodyLarge, maxLines = CHOICE_LABEL_MAX_LINES, overflow = TextOverflow.Ellipsis)
                     if (recommended) {
-                        // 낮불: 반투명 불 면 대신 먹 선 알약(1d #954 ⑦).
-                        if (colors.isDay) ListPill(Strings.choiceRecommended, fill = colors.surface, text = colors.ink, line = colors.stroke)
-                        else Pill(Strings.choiceRecommended, colors.ink, colors.ember.copy(alpha = 0.22f))
+                        // 낮불은 `accentSoft` 가 투명이라 선으로 묶는다.
+                        Pill(Strings.choiceRecommended, colors.recText, fill = colors.accentSoft, stroke = if (colors.isDay) colors.recText else Color.Transparent)
                     }
                 }
             }
         }
-        // 주 버튼(불 하나): 고르기 전 「고른 뒤 보내기」(비활성) → 「1, 3번 보내기」 → 보내는 동안 「보내는 중…」(카드 전체 잠김).
+        // 주 버튼(불색 하나): 고르기 전 「고른 뒤 보내기」(비활성) → 「1, 3번 보내기」 → 보내는 동안 「보내는 중…」(카드 전체 잠김).
         // #1009: 그 옆에 고르지 않고 닫는 [답변 안 함] — 잠금(`active`)만 따른다(고른 것이 없어도 누를 수 있다).
         TurnActions {
             TurnAction(Strings.choiceSendButton(picked, sending), enabled = active && picked.isNotEmpty(), modifier = Modifier.weight(1f)) {
@@ -2971,29 +2953,21 @@ private fun AgentChoicesCard(
 }
 
 /**
- * 「내 차례」 카드 틀(4차 1b): 반경 20. 에이전트 = 테마 리디자인 2단계(웹 `.turn-card`) — 면 `agentSoft` + 실선 `agentLine`,
- * 굵기 `cardLineWidth`(밤 · 볕 1.5 / 낮불 2 — 점선은 말풍선만, 1d #954 ⑦). 알림 전용 서비스 봇은 따뜻한 중립 선(#FFBF78 40%, 낮불 먹) + 면.
+ * 「내 차례」 카드 틀(4차 1b): 반경 20 · 강조색 선(`cardLineWidth`). 면은 묻는 쪽을 따른다 — 에이전트면 `agentSoft`,
+ * 알림 전용 서비스 봇이면 남의 말풍선 면 `you`. 끝난 허락 카드([open] = false)는 차례가 아니라 강조색을 쓰지 않는다.
  */
-private fun Modifier.turnCardFrame(colors: HandeColors, service: Boolean): Modifier {
+private fun Modifier.turnCardFrame(colors: HandeColors, service: Boolean, open: Boolean = true): Modifier {
     val shape = RoundedCornerShape(20.dp)
-    val clipped = this.clip(shape)
-    return if (service) {
-        clipped.background(colors.surface).border(1.5.dp, if (colors.isDay) colors.stroke else colors.stroke.copy(alpha = 0.40f), shape)
-    } else {
-        clipped.background(colors.agentSoft).border(colors.cardLineWidth, colors.agentLine, shape)
-    }
+    return clip(shape)
+        .background(if (service) colors.you else colors.agentSoft)
+        .border(if (open) colors.cardLineWidth else colors.lineWidth, if (open) colors.accent else colors.agentLine, shape)
 }
 
-/**
- * 「내 차례」 표지(불 알약 — 높이 20 · 반경 10 · 12 굵게, 면 불 · 글자 불 위 글자). 카드 머리와 도크·목록 모음이 같은 모양을 쓴다.
- * 낮불은 먹 채움 + 종이 글자(1d #954 ⑦ — 목록 「답변 필요」와 같은 모양, 주황은 보내기·답 쓰기 버튼에만).
- * 볕은 불 채움에 진한 선(`primaryLine` #C26A12) 1dp — 불 색이 밝은 바탕에서 2:1 이라(웹 `--turn-line`).
- */
+/** 「내 차례」 표지(강조색 알약 — 높이 20 · 12 굵게). 카드 머리와 도크·목록 모음이 같은 모양을 쓴다(목록 「답변 필요」와도 같다). */
 @Composable
 private fun TurnPill() {
     val colors = LocalHandeColors.current
-    if (colors.isDay) ListPill(Strings.choiceTurn, fill = colors.ink, text = colors.bgTop)
-    else ListPill(Strings.choiceTurn, fill = colors.ember, text = colors.onEmber, line = if (colors.isLight) colors.primaryLine else null, lineWidth = 1.dp)
+    ListPill(Strings.choiceTurn, fill = colors.accent, text = colors.onAccent)
 }
 
 /**
@@ -3007,12 +2981,12 @@ private fun TurnHead(kind: String, who: String?, number: Long? = null) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             TurnPill()
             Text(
-                kind, Modifier.weight(1f, fill = false), color = colors.ink, fontWeight = FontWeight.SemiBold,
+                kind, Modifier.weight(1f, fill = false), color = colors.text, fontWeight = FontWeight.SemiBold,
                 style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             if (number != null) QuestionNumber(number)
         }
-        if (who != null) Text(who, color = colors.inkDim, style = MaterialTheme.typography.bodySmall)
+        if (who != null) Text(who, color = colors.text2, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -3023,37 +2997,36 @@ private fun TurnActions(content: @Composable RowScope.() -> Unit) {
 }
 
 /**
- * 「내 차례」 주 버튼(불 하나): 전체 폭(버튼 줄에서는 남는 폭) · 높이 48 · 알약(테마 리디자인 2차 Android 화면 — M3 버튼 48 알약),
- * 비활성은 불 18% 면 + 비활성 글자. 테두리 = v2 `--primary-line`(낮불 먹 · 볕 진한 불 #C26A12, 밤 없음), 비활성은 비활성 선.
+ * 「내 차례」 주 버튼(불색 하나): 전체 폭(버튼 줄에서는 남는 폭) · 높이 48 · 알약(M3 버튼 모양). 보내기 · 답 쓰기는 입력창의 보내기와
+ * 같은 색이고([sendFace]), [허락]은 주 단추 색이다(`send = false` — 낮불에서만 다르다: 보내기는 주황, 허락은 먹. 웹 `.approval-card .turn-action`).
  */
 @Composable
-private fun TurnAction(text: String, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun TurnAction(text: String, enabled: Boolean, modifier: Modifier = Modifier, send: Boolean = true, onClick: () -> Unit) {
     val colors = LocalHandeColors.current
-    val shape = CircleShape
+    val label = if (!enabled) colors.disabledFg else if (send) colors.onPrimary else colors.onAccent
     Box(
         modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clip(shape)
-            .background(if (enabled) colors.ember else colors.disabledFill)
-            .then(if (colors.isLight) Modifier.border(colors.lineWidth, if (enabled) colors.primaryLine else colors.disabledStroke, shape) else Modifier)
+            .clip(CircleShape)
+            .then(if (enabled && !send) Modifier.background(colors.accent) else Modifier.sendFace(enabled, colors))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = if (enabled) colors.onEmber else colors.disabledText, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(text, color = label, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
     }
 }
 
 /**
- * 「내 차례」 둘째 버튼 [답변 안 함](#1009, 규격 §9.2 — 웹 `dismissButton` · `.turn-skip`): 주 버튼 옆의 조용한 선 버튼 — 면 없이 선 + 보조 글자,
- * 높이 48 · 알약(불 주황은 주 버튼에만 쓴다). 누르면 `답변 안 함` 한 줄을 내 글로 보내 질문을 닫는다. 카드가 잠기면(보내는 중·참여 전·
+ * 「내 차례」 둘째 버튼 [답변 안 함](#1009, 규격 §9.2 — 웹 `dismissButton` · `.turn-skip`): 주 버튼 옆의 조용한 선 버튼 — 면 없이 선 + 글자,
+ * 높이 48 · 알약(불색은 주 버튼에만 쓴다). 누르면 `답변 안 함` 한 줄을 내 글로 보내 질문을 닫는다. 카드가 잠기면(보내는 중·참여 전·
  * 꺼진 자리) 주 버튼과 같이 꺼진다. 접근성 라벨은 「답하지 않고 이 질문 닫기」.
  */
 @Composable
 private fun TurnDismiss(enabled: Boolean, onClick: () -> Unit) = TurnQuiet(Strings.choiceDismiss, Strings.choiceDismissLabel, enabled, onClick)
 
-/** 「내 차례」의 조용한 선 버튼(면 없이 선 + 보조 글자, 높이 48 · 알약 — Android M3 버튼 모양) — [TurnDismiss] 와 허락 카드의 [거절]이 같은 모양을 쓴다. */
+/** 「내 차례」의 조용한 선 버튼(면 없이 선 + 글자, 꺼지면 점선. 높이 48 · 알약 — Android M3 버튼 모양) — [TurnDismiss] 와 허락 카드의 [거절]이 같은 모양을 쓴다. */
 @Composable
 private fun TurnQuiet(text: String, description: String, enabled: Boolean, onClick: () -> Unit) {
     val colors = LocalHandeColors.current
@@ -3062,14 +3035,14 @@ private fun TurnQuiet(text: String, description: String, enabled: Boolean, onCli
         Modifier
             .heightIn(min = 48.dp)
             .clip(shape)
-            .border(colors.lineWidth, if (enabled) colors.stroke else colors.disabledStroke, shape)
+            .then(if (enabled) Modifier.border(colors.lineWidth, colors.lineStrong, shape) else Modifier.disabledOutline(false, colors))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text, color = if (enabled) colors.inkDim else colors.disabledText, fontWeight = FontWeight.SemiBold,
+            text, color = if (enabled) colors.text else colors.disabledFg, fontWeight = FontWeight.SemiBold,
             maxLines = 1, softWrap = false,
         )
     }
@@ -3097,10 +3070,10 @@ private fun AskTurnCard(
     ) {
         TurnHead(Strings.choiceAskKind, Strings.choiceAskWho(AgentActors.displayName(m.sender, LocalNicknames.current, LocalNicknameOwners.current)), number)
         Text(
-            question, color = colors.ink, fontWeight = FontWeight.Bold, textDecoration = TextDecoration.Underline,
+            question, color = colors.text, fontWeight = FontWeight.Bold, textDecoration = TextDecoration.Underline,
             style = MaterialTheme.typography.bodyLarge,
         )
-        Text(Strings.choiceAskHint, color = colors.inkDim, style = MaterialTheme.typography.bodySmall)
+        Text(Strings.choiceAskHint, color = colors.text2, style = MaterialTheme.typography.bodySmall)
         TurnActions {
             TurnAction(Strings.choiceAskWrite, enabled = enabled, modifier = Modifier.weight(1f), onClick = onWrite)
             TurnDismiss(enabled = enabled, onClick = onDismiss)
@@ -3112,7 +3085,7 @@ private fun AskTurnCard(
 @Composable
 private fun QuestionNumber(seq: Long) {
     val colors = LocalHandeColors.current
-    Text(Strings.questionNumber(seq), color = colors.inkDim, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+    Text(Strings.questionNumber(seq), color = colors.text2, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
 }
 
 /** 도크 한 줄(#1039 §10.6): 그 질문 글의 타임라인 위치(「질문으로 가기」) · 요약 · 관리번호(§10 질문만) · 7일 넘음(「오래됨」). */
@@ -3135,17 +3108,17 @@ private fun ApprovalCard(m: MessageUi, status: AgentApproval.Status, enabled: Bo
         Modifier
             .fillMaxWidth(0.82f)
             .padding(top = 6.dp)
-            .turnCardFrame(colors, false)
+            .turnCardFrame(colors, service = false, open = open)
             .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (open) TurnPill()
             Text(
-                Strings.approvalTitle(name), Modifier.weight(1f, fill = false).semantics { heading() }, color = colors.ink,
+                Strings.approvalTitle(name), Modifier.weight(1f, fill = false).semantics { heading() }, color = colors.agentText,
                 fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
-            Text(Strings.approvalNumber(req.number), color = colors.inkDim, style = MaterialTheme.typography.bodySmall)
+            Text(Strings.approvalNumber(req.number), color = colors.text2, style = MaterialTheme.typography.bodySmall)
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (req.structured) {
@@ -3159,7 +3132,7 @@ private fun ApprovalCard(m: MessageUi, status: AgentApproval.Status, enabled: Bo
         if (open) {
             TurnActions {
                 TurnAction(
-                    Strings.approvalAllow, enabled = enabled,
+                    Strings.approvalAllow, enabled = enabled, send = false,
                     modifier = Modifier.weight(1f).semantics { contentDescription = Strings.approvalAllowLabel(req.number) },
                     onClick = { onDecide(true) },
                 )
@@ -3173,7 +3146,8 @@ private fun ApprovalCard(m: MessageUi, status: AgentApproval.Status, enabled: Bo
                     AgentApproval.State.DENIED -> Strings.approvalDenied
                     else -> Strings.approvalClosed
                 },
-                color = colors.inkDim, style = MaterialTheme.typography.bodySmall,
+                color = if (status.state == AgentApproval.State.ALLOWED || status.state == AgentApproval.State.DENIED) colors.text else colors.text2,
+                style = MaterialTheme.typography.bodySmall,
             )
         }
     }
@@ -3185,11 +3159,11 @@ private fun ApprovalLine(label: String, value: String) {
     val colors = LocalHandeColors.current
     Text(
         buildAnnotatedString {
-            withStyle(SpanStyle(color = colors.inkDim, fontWeight = FontWeight.SemiBold)) { append(label) }
+            withStyle(SpanStyle(color = colors.text2, fontWeight = FontWeight.SemiBold)) { append(label) }
             append(" ")
             append(value)
         },
-        color = colors.ink, style = MaterialTheme.typography.bodyMedium,
+        color = colors.text, style = MaterialTheme.typography.bodyMedium,
     )
 }
 
@@ -3207,11 +3181,8 @@ private fun TurnDock(rows: List<TurnDockRow>, onJump: (Int) -> Unit) {
             .fillMaxWidth()
             .padding(start = 12.dp, end = 12.dp, top = 8.dp)
             .clip(shape)
-            .then(
-                // 낮불 1d(#954 ⑦): 카드와 같이 파랑 실선 2.
-                if (colors.isDay) Modifier.background(colors.surface).border(2.dp, colors.agent, shape)
-                else Modifier.background(colors.agent.copy(alpha = 0.08f)).border(1.5.dp, colors.agent.copy(alpha = 0.45f), shape),
-            )
+            .background(colors.surface)
+            .border(if (colors.isDay) colors.cardLineWidth else colors.lineWidth, colors.accent, shape)
             .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Top,
@@ -3222,8 +3193,8 @@ private fun TurnDock(rows: List<TurnDockRow>, onJump: (Int) -> Unit) {
             for (row in rows) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     row.number?.let { QuestionNumber(it) }
-                    Text(row.summary, Modifier.weight(1f), color = colors.ink, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (row.stale) StatePill(Strings.turnStale, line = colors.inkDim, text = colors.inkDim)
+                    Text(row.summary, Modifier.weight(1f), color = colors.text, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (row.stale) StatePill(Strings.turnStale)
                     TextButton(onClick = { onJump(row.index) }, colors = ButtonDefaults.textButtonColors(contentColor = colors.agentText)) { Text(Strings.choiceDockJump) }
                 }
             }
@@ -3232,7 +3203,7 @@ private fun TurnDock(rows: List<TurnDockRow>, onJump: (Int) -> Unit) {
 }
 
 /**
- * 활동 줄 한 줄(리디자인 4차 1a · #954 ⑥, 웹 `activityRow`): 타임라인 맨 아래, 보낸이마다 하나 — 점(에이전트 파랑 · 사람 크림, 대기 중은 빈 점) ·
+ * 활동 줄 한 줄(리디자인 4차 1a · #954 ⑥, 웹 `activityRow`): 타임라인 맨 아래, 보낸이마다 하나 — 점(에이전트색 · 사람색, 대기 중은 빈 점) ·
  * 이름 · 상태(「입력 중」·「생각하는 중」·「작업 중」·「대기 중」) · 내용(고정폭, 한 줄 말줄임). 말풍선 상자 없이 첫 줄 위에만 점선.
  * status-v1(#560) 말풍선을 대신한다 — 키가 보낸이라 제자리에서 글만 바뀌고, 답이 오면 사라진다(저장·안 읽음·새 글 따라가기 밖은 그대로).
  */
@@ -3240,14 +3211,13 @@ private fun TurnDock(rows: List<TurnDockRow>, onJump: (Int) -> Unit) {
 private fun ActivityRow(line: ActivityLine.Line, first: Boolean) {
     val colors = LocalHandeColors.current
     val waiting = line.kind == ActivityLine.Kind.WAITING
-    val rule = if (colors.isDay) colors.agent else colors.agent.copy(alpha = 0.35f)
     Row(
         Modifier
             .fillMaxWidth()
             .then(
                 if (first) Modifier.drawBehind {
                     drawLine(
-                        rule, start = Offset(0f, 0f), end = Offset(size.width, 0f), strokeWidth = 1.dp.toPx(),
+                        colors.line, start = Offset(0f, 0f), end = Offset(size.width, 0f), strokeWidth = colors.lineWidth.toPx(),
                         pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())),
                     )
                 } else Modifier,
@@ -3266,17 +3236,17 @@ private fun ActivityRow(line: ActivityLine.Line, first: Boolean) {
                     else Modifier.background(if (line.agent) colors.agent else colors.person),
                 ),
         )
-        Text(line.name, color = colors.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        Text(line.name, color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
         val kind = line.kind
         if (kind != null) {
             Text(
-                Strings.activityLabel(kind), color = if (line.agent) colors.agentText else colors.inkDim, fontSize = 14.sp,
+                Strings.activityLabel(kind), color = if (line.agent) colors.agentText else colors.text2, fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
             )
         }
         if (line.detail.isNotEmpty()) {
             Text(
-                line.detail, Modifier.weight(1f, fill = false), color = colors.inkDim, fontSize = 12.sp, fontFamily = FontFamily.Monospace,
+                line.detail, Modifier.weight(1f, fill = false), color = colors.text2, fontSize = 12.sp, fontFamily = FontFamily.Monospace,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
