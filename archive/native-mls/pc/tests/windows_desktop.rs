@@ -153,11 +153,10 @@ mod drive {
     use std::panic::{catch_unwind, AssertUnwindSafe};
     use std::path::{Path, PathBuf};
     use std::process::{Child, Command as Process};
-    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
-    use hande_pc::desktop::{Act, DeskResult, Desktop, Picture, Window};
+    use hande_pc::desktop::{Act, Brake, DeskResult, Desktop, Picture, Window};
     use hande_pc::geometry::{Pixels, Point, Rect, MASK};
     use hande_pc::policy::{AppRule, Danger, Element, Mode};
     use hande_pc::proto::{Command, Op, Reply, Shot, VERSION};
@@ -264,7 +263,7 @@ mod drive {
     struct Bench {
         desk: Recorder,
         session: Session,
-        stop: Arc<AtomicBool>,
+        stop: Arc<Brake>,
         clock: Instant,
         work: PathBuf,
         shots: PathBuf,
@@ -277,7 +276,7 @@ mod drive {
 
     impl Bench {
         fn new(name: &str, work: &Path, shots: &Path, apps: &[(&str, &str)]) -> Bench {
-            let stop = Arc::new(AtomicBool::new(false));
+            let stop = Arc::new(Brake::default());
             let real = WinDesktop::new(stop.clone()).expect("desktop");
             let screen = real.screen().expect("screen");
             // 앞 장면이 넣은 입력도 새로 만든 화면 객체에게는 사람이 만진 것이다 — 자리를 비울 때까지 기다린다.
@@ -447,7 +446,7 @@ mod drive {
 
     /// 실패했을 때 무엇이 떠 있었는지 — 가리지 않은 CI 화면 그대로.
     fn raw_screen(path: &Path) {
-        let Ok(desk) = WinDesktop::new(Arc::new(AtomicBool::new(false))) else { return };
+        let Ok(desk) = WinDesktop::new(Arc::default()) else { return };
         let Ok(area) = desk.screen() else { return };
         for w in desk.windows().unwrap_or_default() {
             println!("  창 {:?}", w);
@@ -561,13 +560,13 @@ mod drive {
         let stop = b.stop.clone();
         let press = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(900));
-            stop.store(true, Ordering::SeqCst);
+            stop.press();
         });
         let note = b.refused("type then stop", Op::Type { text: "가".repeat(1500) }, "stopped");
         press.join().unwrap();
         println!("  {note}");
         b.session.halt(Halt::Here);
-        b.stop.store(false, Ordering::SeqCst);
+        b.stop.handled();
         b.refused("stopped", Op::Look { edge: None }, "stopped");
         assert!(!b.session.resume(Halt::Owner), "a stop at the PC cannot be lifted from the chat");
         assert!(b.session.resume(Halt::Here));

@@ -19,6 +19,9 @@ name = "windows_desktop"
 harness = false
 
 [dependencies]
+# 앱과 같은 암호화·동기화 코어. MLS 방, 첨부, 릴레이 와이어를 여기서 새로 만들지 않는다.
+family-mls-ios-ffi = { path = "../ios-ffi" }
+native-mls-host = { path = "../host-core" }
 # 두 핀 모두 host-core 와 같다(#177 원칙 5: 정확 핀).
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.151"

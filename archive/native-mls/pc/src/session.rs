@@ -10,6 +10,7 @@ use crate::desktop::{Act, DeskError, Desktop, MouseButton, Picture, Window};
 use crate::geometry::{around, fit, visible_regions, Pixels, Point, Rect, View};
 use crate::policy::{self, AppRule, Chord, Danger, Element, Mode, Place, Refusal, Verdict};
 use crate::proto::{AppInfo, Command, Op, Reply, Shot, State, WindowInfo, DEFAULT_EDGE, MAX_EDGE, MIN_EDGE, VERSION};
+use crate::words::one_line;
 
 /// 사람이 마우스·글쇠를 만진 뒤 이만큼은 손대지 않는다.
 pub const HUMAN_QUIET: Duration = Duration::from_secs(10);
@@ -201,7 +202,12 @@ impl Session {
         if self.halted != Some(Halt::Here) {
             self.halted = Some(by);
         }
-        self.pending.take().map(|p| Dropped::new(p, "stopped", "멈췄습니다"))
+        self.withdraw("stopped", "멈췄습니다")
+    }
+
+    /// 기다리던 허락 요청을 거둔다.
+    pub fn withdraw(&mut self, code: &str, note: &str) -> Option<Dropped> {
+        self.pending.take().map(|p| Dropped::new(p, code, note))
     }
 
     /// 다시 시작한다. 대화방에서는 대화방에서 멈춘 것만 풀 수 있다.
@@ -224,8 +230,7 @@ impl Session {
         if !over && self.pending.as_ref().is_none_or(|p| now < p.deadline) {
             return None;
         }
-        let p = self.pending.take()?;
-        Some(if over { Dropped::new(p, "expired", EXPIRED) } else { Dropped::new(p, "ask_expired", "답이 없어 취소했습니다") })
+        if over { self.withdraw("expired", EXPIRED) } else { self.withdraw("ask_expired", "답이 없어 취소했습니다") }
     }
 
     pub fn run(&mut self, cmd: &Command, desk: &dyn Desktop, now: u64) -> Step {
@@ -250,8 +255,8 @@ impl Session {
             Op::Look { edge } => return self.look(&cmd.id, *edge, desk),
             Op::Cancel {} => {
                 let done = Reply::done(&cmd.id);
-                return Ok(match self.pending.take() {
-                    Some(p) => Step::Canceled(Dropped::new(p, "canceled", "요청을 거뒀습니다"), done),
+                return Ok(match self.withdraw("canceled", "요청을 거뒀습니다") {
+                    Some(dropped) => Step::Canceled(dropped, done),
                     None => Step::Done(done, None),
                 });
             }
@@ -271,7 +276,7 @@ impl Session {
                 let what = describe(&deed, target.element.as_ref());
                 let picture = self.spot(&target, desk);
                 self.pending = Some(Pending { number, re: cmd.id.clone(), deed, target, deadline: now + ASK_TTL_MS });
-                Ok(Step::Ask(Question { number, re: cmd.id.clone(), app, title, what, danger, picture }))
+                Ok(Step::Ask(Question { number, re: cmd.id.clone(), app, title: one_line(&title, 60), what, danger, picture }))
             }
         }
     }
@@ -384,7 +389,7 @@ impl Session {
             .map(|w| WindowInfo {
                 window: w.id,
                 app: policy::rule_for(&self.rules, &w.path).map(|r| r.label.clone()).unwrap_or_default(),
-                title: w.title.clone(),
+                title: one_line(&w.title, 200),
                 front: front == Some(w.id),
                 area: on_image(&w.area, &area, width, height),
             })
@@ -623,19 +628,15 @@ fn refusal_note(why: Refusal) -> &'static str {
 
 /// 오너가 읽을 한 줄: 무엇을 하려는가.
 fn describe(deed: &Deed, element: Option<&Element>) -> String {
-    let short = |s: &str, max: usize| {
-        let line = s.split_whitespace().collect::<Vec<_>>().join(" ");
-        if line.chars().count() > max { format!("{}…", line.chars().take(max).collect::<String>()) } else { line }
-    };
-    let name = element.map(|e| short(&e.name, 40)).filter(|n| !n.is_empty());
+    let name = element.map(|e| one_line(&e.name, 40).replace(['「', '」'], "'")).filter(|n| !n.is_empty());
     let on = name.as_deref().map_or("이름을 알 수 없는 곳".to_string(), |n| format!("「{n}」"));
     match deed {
         Deed::Act(Act::Click { count, .. }) if *count > 1 => format!("{on} 두 번 누르기"),
         Deed::Act(Act::Click { .. }) => format!("{on} 누르기"),
         Deed::Act(Act::Drag { .. }) => format!("{on} 끌어다 놓기"),
         // 글쇠 판정이 섞인 글(줄바꿈 = Enter)만 묻는다.
-        Deed::Act(Act::Text(text)) if text.contains(['\n', '\r']) => format!("{on} 에 “{}” 쓰고 Enter", short(text, 80)),
-        Deed::Act(Act::Text(text)) => format!("{on} 에 “{}” 쓰기", short(text, 80)),
+        Deed::Act(Act::Text(text)) if text.contains(['\n', '\r']) => format!("{on} 에 “{}” 쓰고 Enter", one_line(text, 80)),
+        Deed::Act(Act::Text(text)) => format!("{on} 에 “{}” 쓰기", one_line(text, 80)),
         Deed::Act(Act::Key(chord)) => format!("{on} 에서 {} 누르기", chord_name(chord)),
         _ => on,
     }

@@ -10,7 +10,6 @@ mod picture;
 mod windows_list;
 
 use std::cell::Cell;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -28,7 +27,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetAncestor, GetCursorPos, GetForegroundWindow, IsIconic, SetForegroundWindow, ShowWindow, WindowFromPoint, GA_ROOT, SW_RESTORE, SW_SHOWNORMAL,
 };
 
-use crate::desktop::{Act, DeskError, DeskResult, Desktop, Picture, Window};
+use crate::desktop::{Act, Brake, DeskError, DeskResult, Desktop, Picture, Window};
 use crate::geometry::{Pixels, Point, Rect};
 use crate::policy::Element;
 
@@ -57,8 +56,7 @@ pub fn use_physical_pixels() {
 pub struct WinDesktop {
     imaging: IWICImagingFactory,
     reader: element::Reader,
-    /// 멈춤 단추가 켜는 신호.
-    interrupt: Arc<AtomicBool>,
+    brake: Arc<Brake>,
     /// 우리가 마지막으로 입력을 넣은 시각(GetTickCount)과, 그때 또는 마지막으로 봤을 때의 마우스 자리.
     injected: Cell<Option<u32>>,
     cursor: Cell<Option<POINT>>,
@@ -67,14 +65,14 @@ pub struct WinDesktop {
 }
 
 impl WinDesktop {
-    pub fn new(interrupt: Arc<AtomicBool>) -> DeskResult<WinDesktop> {
+    pub fn new(brake: Arc<Brake>) -> DeskResult<WinDesktop> {
         // 같은 스레드에서 두 번째부터는 S_FALSE, 다른 방식으로 시작돼 있으면 RPC_E_CHANGED_MODE — 둘 다 쓸 수 있다.
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         let imaging = unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER) }.map_err(os_error("imaging"))?;
         Ok(WinDesktop {
             imaging,
             reader: element::Reader::new()?,
-            interrupt,
+            brake,
             injected: Cell::new(None),
             cursor: Cell::new(cursor()),
             human: Cell::new(None),
@@ -199,6 +197,6 @@ impl Desktop for WinDesktop {
     }
 
     fn interrupted(&self) -> bool {
-        self.interrupt.load(Ordering::SeqCst)
+        self.brake.is_on()
     }
 }

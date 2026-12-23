@@ -2,6 +2,7 @@
 //!
 //! 윈도우 구현은 `win` 모듈, 시험용 가짜는 `tests/support` 에 있다.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use crate::geometry::{Pixels, Point, Rect};
@@ -68,6 +69,29 @@ impl std::fmt::Display for DeskError {
 impl std::error::Error for DeskError {}
 
 pub type DeskResult<T> = Result<T, DeskError>;
+
+/// 멈춤 신호. 누른 수가 처리한 수보다 많으면 하던 동작을 그 자리에서 끊는다. 켜고 끄는 값 하나로 두지 않은 까닭은, 「계속」을 처리하는
+/// 바로 그 사이에 또 눌린 멈춤을 지우지 않으려는 것이다.
+#[derive(Debug, Default)]
+pub struct Brake {
+    pressed: AtomicU64,
+    handled: AtomicU64,
+}
+
+impl Brake {
+    pub fn press(&self) {
+        self.pressed.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// 누른 것 하나를 세션이 받아 멈춘 상태로 옮겼다.
+    pub fn handled(&self) {
+        self.handled.fetch_add(1, Ordering::SeqCst);
+    }
+
+    pub fn is_on(&self) -> bool {
+        self.pressed.load(Ordering::SeqCst) > self.handled.load(Ordering::SeqCst)
+    }
+}
 
 pub trait Desktop {
     /// 찍을 모니터의 자리(맨 앞 창이 있는 모니터, 없으면 주 모니터).
