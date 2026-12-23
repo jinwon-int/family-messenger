@@ -195,9 +195,8 @@ final class ScrollTracking {
     var pendingAnimated = false
     /// 애니메이션 스크롤이 도는 동안(이 시각까지)은 즉시 보정을 내지 않는다 — 끝난 뒤 한 번 다시 잰다.
     var animatingUntil: Date = .distantPast
-    /// 리디자인 4차 1b(#954 ④): 열린 「내 차례」 카드의 마지막 세로 자리(nil = 아직 모름·카드가 빠짐) — 칸 높이가 바뀔 때 도크 판정을 다시 한다.
-    var turnCardSpan: TurnCardSpan?
-    /// #1039(§10.6): 열린 질문이 여럿이면 카드마다의 마지막 세로 자리(질문 글 seq → 자리). 보고가 nil 이었던(카드가 빠진) seq 는 `turnCardsGone`.
+    /// 열린 「내 차례」 카드마다의 마지막 세로 자리(#1039 §10.6, 질문 글 seq → 자리) — 칸 높이가 바뀔 때 도크 판정을 다시 한다.
+    /// 보고가 nil 이었던(카드가 빠진) seq 는 `turnCardsGone`.
     var turnCardSpans: [Int64: TurnCardSpan] = [:]
     var turnCardsGone: Set<Int64> = []
 

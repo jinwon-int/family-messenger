@@ -17,8 +17,8 @@ final class MessageRunsTests: XCTestCase {
                       attachment: nil, receivedAt: Date(timeIntervalSince1970: base + offset), decryptedBy: .app)
     }
 
-    private func followUps(_ records: [MessageRecord], cards: Set<Int64> = [], failed: Set<Int64> = []) -> Set<Int64> {
-        MessageRuns.followUps(records, cards: cards, failed: failed, calendar: calendar, mine: { $0.isMine(device: "owner-iphone-1") },
+    private func followUps(_ records: [MessageRecord], cards: Set<Int64> = [], ends: Set<Int64> = []) -> Set<Int64> {
+        MessageRuns.followUps(records, cards: cards, ends: ends, calendar: calendar, mine: { $0.isMine(device: "owner-iphone-1") },
                               sender: { $0.senderActor })
     }
 
@@ -53,10 +53,10 @@ final class MessageRunsTests: XCTestCase {
         XCTAssertEqual(followUps(records, cards: [2]), [4], "카드 자신도, 그다음 글도 이어지지 않는다")
     }
 
-    /// 보내지 못한 글은 앞 글에 이어지지만, 아래에 단추 줄이 있어 다음 글은 떨어진다.
-    func testFailedMessageEndsTheRun() {
+    /// 보내지 못한 글과 답한 질문은 앞 글에 이어지지만, 아래에 줄이 하나 더 있어 다음 글은 떨어진다.
+    func testMessageWithALineBelowEndsTheRun() {
         let records = (1...3).map { message($0, "owner-iphone-1", at: TimeInterval($0)) }
-        XCTAssertEqual(followUps(records, failed: [2]), [2])
+        XCTAssertEqual(followUps(records, ends: [2]), [2])
     }
 
     func testClockGoingBackwardsDoesNotFollow() {

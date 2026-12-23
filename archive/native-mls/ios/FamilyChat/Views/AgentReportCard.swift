@@ -5,21 +5,23 @@ import SwiftUI
 import FamilyMLSCore
 
 struct AgentReportCard<Extra: View>: View {
-    /// 스킬 줄(#834)을 뗀 본문(`AgentSkills.split(_:).body`). 알림 봇이면 복사 · 공유할 글(`AlertRefs.shareText`).
+    /// 카드에 보일 본문(Core `MessageShape.text`). 알림 봇의 글은 `plain` 으로 받는다.
     let text: String
     var skills: [String] = []
     /// 접힌 줄 오른쪽의 시각.
     var time: Date?
     /// 접힘(방이 글 seq 별로 들고 있다 — 이 방 화면이 열려 있는 동안만, 저장하지 않는다).
     @Binding var collapsed: Bool
-    /// 「복사」·「공유」가 담을 글(꾹 누르기 메뉴의 「복사」·「공유」와 같은 글). nil 이면 두 단추 모두 없음.
+    /// 「복사」·「공유」가 담을 글(꾹 누르기 메뉴의 「복사」·「공유」와 같은 글). 접힌 줄의 제목도 여기서 고른다. nil 이면 두 단추 모두 없음.
     var copyText: String?
     /// 복사한 뒤 방 화면의 「복사했습니다」 알림.
     var copied: () -> Void = {}
-    /// 직접 답변 카드가 열려 있으면 본문의 「직접 답변」 줄은 카드로 옮긴다(웹 `.turn-ask-open .md-ask` — 복사할 글은 그대로).
+    /// 직접 답변을 기다리는 동안 본문의 「직접 답변」 줄은 아래 카드에 있다(복사할 글은 그대로).
     var hideAsk = false
     /// 알림 봇의 본문(웹 `ui.js` `fleetReport`): 마크다운으로 풀지 않은 글 그대로 — 허용 링크와 `#번호` 이동만 걸려 있다. nil 이면 에이전트의 보고서.
     var plain: AttributedString?
+    /// 「내 차례」 카드 안에 든 알림 글. 상자는 카드 하나뿐이라 면 · 선 · 바깥 여백을 갖지 않는다.
+    var inCard = false
     /// 카드 안 맨 아래(알림 봇 글의 링크 미리보기). 접으면 함께 숨는다.
     @ViewBuilder var extra: () -> Extra
     @Environment(\.hande) private var p
@@ -27,8 +29,9 @@ struct AgentReportCard<Extra: View>: View {
 
     /// 접힌 카드의 한 줄: 첫 제목(없으면 첫 글줄). 알림 봇은 글의 첫 줄(`[<라벨>] #번호 …` — 웹 `reportText.split('\n', 1)[0]`)에서.
     private var summary: String {
-        guard plain != nil else { return AgentMarkdown.reportSummary(text) }
-        return AgentMarkdown.reportSummary(String(text.unicodeScalars.prefix(while: { $0 != "\n" })))
+        let whole = copyText ?? text
+        guard plain != nil else { return AgentMarkdown.reportSummary(whole) }
+        return AgentMarkdown.reportSummary(String(whole.unicodeScalars.prefix(while: { $0 != "\n" })))
     }
 
     /// 펼친 본문 블록 — 판정 상한(`maxSource`)을 넘는 긴 글은 블록으로 나누지 않고 한 문단(웹 `reportBody` 와 같다).
@@ -39,7 +42,20 @@ struct AgentReportCard<Extra: View>: View {
     }
 
     var body: some View {
-        let shape = BubbleShape(mine: false)
+        if inCard {
+            content
+        } else {
+            let shape = BubbleShape(mine: false)
+            content
+                .foregroundStyle(plain == nil ? p.text : p.onYou)
+                .environment(\.bubbleTone, plain == nil ? .agent : .other)
+                .background(shape.fill(plain == nil ? p.agentSoft : p.you))
+                .overlay(shape.strokeBorder(plain == nil ? p.agentLine : p.youLine, lineWidth: p.lineWidth))
+                .contentShape(.contextMenuPreview, shape)
+        }
+    }
+
+    private var content: some View {
         Group {
             if collapsed {
                 folded
@@ -50,11 +66,6 @@ struct AgentReportCard<Extra: View>: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .foregroundStyle(plain == nil ? p.text : p.onYou)
-        .environment(\.bubbleTone, plain == nil ? .agent : .other)
-        .background(shape.fill(plain == nil ? p.agentSoft : p.you))
-        .overlay(shape.strokeBorder(plain == nil ? p.agentLine : p.youLine, lineWidth: p.lineWidth))
-        .contentShape(.contextMenuPreview, shape)
     }
 
     // MARK: 에이전트의 보고서
@@ -129,9 +140,11 @@ struct AgentReportCard<Extra: View>: View {
         let cut = plain.characters.firstIndex(of: "\n")
         let head = cut.map { AttributedString(plain[..<$0]) } ?? plain
         let rest = cut.map { AttributedString(plain[plain.characters.index(after: $0)...]) }
-        return VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 0) {
-                Text(head).font(.callout.weight(.bold))
+        return VStack(alignment: .leading, spacing: inCard ? 12 : 2) {
+            // 제목이 두 줄이어도 첫 줄이 두 단추의 가운데에 선다.
+            HStack(alignment: .top, spacing: 0) {
+                Text(head).font(.callout.weight(.bold)).lineSpacing(3)
+                    .padding(.vertical, 12)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .accessibilityAddTraits(.isHeader)
                 if let copyText {
@@ -159,7 +172,7 @@ struct AgentReportCard<Extra: View>: View {
             .padding(.trailing, 10)
         }
         .tint(p.onYou)
-        .padding(EdgeInsets(top: 8, leading: 18, bottom: 14, trailing: 8))
+        .padding(inCard ? EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: -10) : EdgeInsets(top: 8, leading: 18, bottom: 14, trailing: 8))
     }
 
     // MARK: 접힌 줄
@@ -182,7 +195,7 @@ struct AgentReportCard<Extra: View>: View {
                 .foregroundStyle(p.text2)
             }
             .multilineTextAlignment(.leading)
-            .padding(EdgeInsets(top: 4, leading: 17, bottom: 4, trailing: 14))
+            .padding(EdgeInsets(top: 4, leading: inCard ? 0 : 17, bottom: 4, trailing: inCard ? 0 : 14))
             .frame(minHeight: 52)
             .contentShape(Rectangle())
         }
@@ -196,6 +209,16 @@ struct AgentReportCard<Extra: View>: View {
 
     @ViewBuilder private var stamp: some View {
         if let time { Text(Strings.messageTime(time)).font(.footnote).foregroundStyle(p.text2) }
+    }
+}
+
+private extension AgentMarkdown {
+    /// 「직접 답변」 줄을 뺀 본문.
+    static func withoutAsk(_ blocks: [Block]) -> [Block] {
+        blocks.filter { block in
+            if case .ask = block { return false }
+            return true
+        }
     }
 }
 

@@ -129,11 +129,16 @@ public struct AgentChoices: Equatable {
         return false
     }
 
-    /// 명시 블록 하나: 항목 · 모드 · 머리줄의 자리(`lines` 색인 — 질문 글을 찾을 때 쓴다, §7.3).
+    /// 명시 블록 하나: 항목 · 모드, 그리고 글을 카드에 나눠 담을 때 쓰는 자리(§3 `layout`).
     struct ExplicitBlock {
         let items: [Item]
         let mode: Mode
+        /// 머리줄의 자리(`lines` 색인).
         let header: Int
+        /// 블록 다음 줄의 자리.
+        let end: Int
+        /// 번호 → 그 항목 아래에 들여쓴 줄(라벨에는 들지 않는다).
+        let more: [Int: [[Unicode.Scalar]]]
     }
 
     /// 명시 블록: 머리줄 = 펜스 밖, `1` 항목 줄 바로 위의 비어 있지 않은 줄. 마지막 유효 명시 블록(항목 1~9)이 결과.
@@ -143,6 +148,8 @@ public struct AgentChoices: Equatable {
         var blockItems: [Item] = []
         var blockMode: Mode?
         var blockHeader = 0
+        var blockEnd = 0
+        var blockMore: [Int: [[Unicode.Scalar]]] = [:]
         var blockOpen = false
         var blockInvalid = false
         var prev: (text: [Unicode.Scalar], fenced: Bool, at: Int)?   // 바로 앞의 비어 있지 않은 줄
@@ -150,11 +157,12 @@ public struct AgentChoices: Equatable {
 
         func finish() {
             if blockOpen, !blockInvalid, let mode = blockMode, blockItems.count <= 9 {
-                found = ExplicitBlock(items: blockItems, mode: mode, header: blockHeader)
+                found = ExplicitBlock(items: blockItems, mode: mode, header: blockHeader, end: blockEnd, more: blockMore)
             }
             blockOpen = false
             blockItems = []
             blockMode = nil
+            blockMore = [:]
             blockInvalid = false
         }
 
@@ -184,11 +192,16 @@ public struct AgentChoices: Equatable {
                     blockInvalid = true
                     finish()
                 }
+                blockEnd = at + 1
                 prev = (line, false, at)
                 continue
             }
             if isBlank(line) { continue }
-            if blockOpen, isIndented(line) { continue }   // 이어지는 줄(라벨엔 넣지 않는다)
+            if blockOpen, let last = blockItems.last, isIndented(line) {   // 이어지는 줄(라벨엔 넣지 않는다)
+                blockMore[last.number, default: []].append(line)
+                blockEnd = at + 1
+                continue
+            }
             finish()
             prev = (line, false, at)
         }

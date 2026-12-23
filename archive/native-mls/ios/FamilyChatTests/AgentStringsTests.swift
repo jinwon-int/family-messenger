@@ -2,11 +2,26 @@ import XCTest
 import FamilyMLSCore
 @testable import FamilyChat
 
-/// #405 P1: 승인 버튼이 보내는 글은 봇이 알아듣는 형식이어야 하고(native-mls-bot `parse_approval_reply`), 이름 조사는 받침을 따른다.
+/// #405 P1: 승인 버튼이 보내는 글은 봇이 알아듣는 형식이어야 한다(native-mls-bot `parse_approval_reply`).
 final class AgentStringsTests: XCTestCase {
     func testApprovalButtonsSendTheBotsReplyFormat() {
         XCTAssertEqual(Strings.approvalReply(3, allow: true), "승인 3")
         XCTAssertEqual(Strings.approvalReply(12, allow: false), "거절 12")
+    }
+
+    /// 허락 카드와 답한 뒤의 기록(「A 둘레」 #1174, 웹 strings.approval): 봇의 처리 글을 받기 전에는 허락했다고 쓰지 않는다.
+    func testApprovalCardStrings() {
+        XCTAssertEqual(Strings.approvalKind, "허락을 구합니다")
+        XCTAssertEqual(Strings.approvalNumber(11), "#11")
+        XCTAssertEqual(Strings.approvalActionLabel(11, allow: true), "허락, 「승인 11」 보내기")
+        XCTAssertEqual(Strings.approvalActionLabel(11, allow: false), "거절, 「거절 11」 보내기")
+        XCTAssertEqual(Strings.approvalStatus(.answered(allowed: true)), "답을 보냈습니다 · 처리 기다리는 중")
+        XCTAssertEqual(Strings.approvalStatus(.answered(allowed: false)), "답을 보냈습니다 · 처리 기다리는 중")
+        XCTAssertEqual(Strings.approvalStatus(.allowed), "허락했습니다")
+        XCTAssertEqual(Strings.approvalStatus(.denied), "거절했습니다")
+        XCTAssertEqual(Strings.approvalStatus(.closed), "더는 답할 수 없는 요청입니다")
+        let request = AgentApproval.request(in: "⚠️ 승인 필요 #11: 새 기기를 가족 방에 초대\n답장: 「승인 11」 또는 「거절 11」 (owner 만)")
+        XCTAssertEqual(request.map { Strings.approvalAnswerLine($0) }, "#11 새 기기를 가족 방에 초대")
     }
 
     /// agent-choices-v1(#620 · 복수 #624): 보내기 = 줄마다 `N. 라벨`(번호보다 내용) · 답한 줄 · 접근성 라벨.
@@ -28,8 +43,7 @@ final class AgentStringsTests: XCTestCase {
     }
 
     /// #954: 도크의 직접 답변 줄 · 보고서 카드 문구(웹 strings.chat.report*)와 같은 말.
-    func testAskPreviewAndReportStrings() {
-        XCTAssertEqual(Strings.askNeededPreview("서버 주소는?"), "직접 답변 · 서버 주소는?")
+    func testReportStrings() {
         XCTAssertEqual(Strings.reportLabel, "보고서")
         XCTAssertEqual(Strings.reportCollapse, "접기")
         XCTAssertEqual(Strings.reportExpand, "펼치기")
@@ -42,19 +56,13 @@ final class AgentStringsTests: XCTestCase {
         XCTAssertEqual(Strings.turnKindOne, "하나만 선택")
         XCTAssertEqual(Strings.turnKindMany, "여러 개 선택")
         XCTAssertEqual(Strings.turnAlertKind, "알림 확인")
-        XCTAssertEqual(Strings.turnKind(.one, service: true), "알림 확인 · 하나만 선택")
+        XCTAssertEqual(Strings.turnKind(.one, service: true), "알림 확인")
         XCTAssertEqual(Strings.turnKind(.many, service: false), "여러 개 선택")
-        XCTAssertEqual(Strings.turnChooseWho("서서"), "서서가 선택을 기다립니다")
-        XCTAssertEqual(Strings.turnAskWho("순욱"), "순욱이 답을 기다립니다")
-        XCTAssertEqual(Strings.turnConfirmWho("플릿 알림"), "플릿 알림이 확인을 기다립니다")
-        // 웹 subjectParticle 과 같이 꼬리 이모지를 건너뛴다 · 한글이 없으면 「이」.
-        XCTAssertEqual(Strings.turnChooseWho("공명✴️"), "공명✴️이 선택을 기다립니다")
-        XCTAssertEqual(Strings.turnChooseWho("bot"), "bot이 선택을 기다립니다")
         XCTAssertEqual(Strings.turnSendIdle, "고른 뒤 보내기")
-        XCTAssertEqual(Strings.turnSendLabel([], sending: false), "고른 뒤 보내기")
-        XCTAssertEqual(Strings.turnSendLabel([1], sending: false), "1번 보내기")
-        XCTAssertEqual(Strings.turnSendLabel([3, 1], sending: false), "1, 3번 보내기")
-        XCTAssertEqual(Strings.turnSendLabel([1], sending: true), "보내는 중…")
+        XCTAssertEqual(Strings.turnSendLabel(0, sending: false), "고른 뒤 보내기")
+        XCTAssertEqual(Strings.turnSendLabel(1, sending: false), "이 답 보내기")
+        XCTAssertEqual(Strings.turnSendLabel(2, sending: false), "2개 보내기")
+        XCTAssertEqual(Strings.turnSendLabel(1, sending: true), "보내는 중…")
         XCTAssertEqual(Strings.turnAskKind, "직접 답변")
         XCTAssertEqual(Strings.turnAskHint, "입력창에 이 질문을 인용해 둡니다. 답은 평소처럼 씁니다.")
         XCTAssertEqual(Strings.turnAskWrite, "답 쓰기")
@@ -64,10 +72,6 @@ final class AgentStringsTests: XCTestCase {
         XCTAssertEqual(Strings.choiceDismiss, AgentChoices.dismissText)
         XCTAssertEqual(Strings.choiceDismissHint, "답하지 않고 이 질문 닫기")
         XCTAssertEqual(Strings.choiceDismissed, "— 답변 안 함")
-        XCTAssertEqual(Strings.turnDockChoice(AgentChoices.RoomAnswer(mode: .one, count: 2, number: 1, label: "(권장) 웹부터 구현")),
-                       "하나만 선택 · 1. (권장) 웹부터 구현")
-        XCTAssertEqual(Strings.turnDockSummary(.ask(seq: 7, question: "서버 주소는?")), "직접 답변 · 서버 주소는?")
-        XCTAssertEqual(Strings.turnDockSummary(.approval(seq: 8, number: 3, label: "기기를 방에 초대")), "허락 요청 #3 · 기기를 방에 초대")
         XCTAssertEqual(Strings.turnDockJump, "질문으로 가기")
     }
 
@@ -112,12 +116,6 @@ final class AgentStringsTests: XCTestCase {
         XCTAssertFalse(TurnCardSpan(minY: 596, maxY: 800).visible(viewport: 600), "아래에 있음")
         XCTAssertTrue(TurnCardSpan(minY: -300, maxY: 900).visible(viewport: 600), "칸보다 큰 카드")
         XCTAssertTrue(TurnCardSpan(minY: 2000, maxY: 2100).visible(viewport: 0), "칸 높이 실측 전")
-    }
-
-    func testSubjectParticleFollowsTheFinalConsonant() {
-        XCTAssertEqual(Strings.approvalTitle("공명"), "공명이 허락을 구합니다")
-        XCTAssertEqual(Strings.approvalTitle("루나"), "루나가 허락을 구합니다")
-        XCTAssertEqual(Strings.subjectParticle("newnode"), "이(가)")
     }
 
     func testSenderLabelUsesNamesAndDeviceKind() {

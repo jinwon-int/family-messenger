@@ -31,7 +31,7 @@ struct PhotoViewerHarness: View {
             Text(item == nil ? "harness-preparing" : "harness-ready")
                 .accessibilityIdentifier("harness-state")
             if let item {
-                MessageRow(item: item, mine: false)
+                MessageRow(item: item, mine: false, shape: MessageShape(item.record, fromAgent: false))
             }
             Spacer()
         }

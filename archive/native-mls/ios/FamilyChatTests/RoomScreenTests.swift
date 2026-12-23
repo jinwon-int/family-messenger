@@ -90,6 +90,21 @@ final class RoomScreenTests: XCTestCase {
         XCTAssertEqual(sharp(.paper), [false, true, true, false])
     }
 
+    /// 「내 차례」 카드는 말한 쪽의 면에 불빛 테두리다. 낮불에서도 보통 말풍선보다 굵은 선이라 색 없이 가려진다.
+    func testAskingCardKeepsTheSpeakersFaceAndAddsTheEdge() {
+        for p in [HandePalette.night, .day, .sun] {
+            let agent = p.bubble(.asking(service: false)), alert = p.bubble(.asking(service: true))
+            XCTAssertEqual([agent.fill, agent.text], [p.bubble(.agent).fill, p.bubble(.agent).text])
+            XCTAssertEqual([alert.fill, alert.text], [p.bubble(.other).fill, p.bubble(.other).text])
+            for face in [agent, alert] {
+                XCTAssertEqual(face.line, p.accent)
+                XCTAssertGreaterThan(face.lineWidth, p.bubble(.agent).lineWidth)
+                XCTAssertTrue(face.dash.isEmpty)
+                XCTAssertEqual(face.shape, .other)
+            }
+        }
+    }
+
     /// 아직 못 간 글과 못 읽는 글은 투명도로 흐리지 않고 선으로 말한다. 보내지 못한 글과 못 읽는 글만 점선이다.
     func testUnsentAndUnreadableBubblesUseLinesNotFading() {
         for p in [HandePalette.night, .day, .sun] {

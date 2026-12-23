@@ -120,6 +120,16 @@ test('questionAnswer: 번호 붙은 질문 인용만 답으로 읽는다 — 고
   assert.equal(questionAnswer(quote), null, '인용뿐인 글');
 });
 
+test('카드에 담을 글과 답을 읽는 법은 앱과 같다 — 공유 벡터 agent-question-card-vectors.json', () => {
+  const vectors = JSON.parse(readFileSync(new URL('../../../tests/fixtures/agent-question-card-vectors.json', import.meta.url), 'utf8'));
+  assert.ok(vectors.layout.length >= 32 && vectors.answer.length >= 21);
+  for (const v of vectors.layout) {
+    const got = choiceLayout(v.text);
+    assert.deepEqual(got && { ...got, more: Object.fromEntries(got.more) }, v.expected, v.name);
+  }
+  for (const v of vectors.answer) assert.deepEqual(questionAnswer(v.text), v.expected, v.name);
+});
+
 // ---- 선택 카드 ----
 
 test('질문은 카드 한 장: 말풍선 없이 이름 → 카드 → 시각, 카드는 머리 → 질문 → 선택지 → 단추. 머리줄 글자는 보이지 않는다', (t) => {

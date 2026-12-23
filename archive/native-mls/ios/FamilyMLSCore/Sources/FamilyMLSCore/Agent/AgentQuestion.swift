@@ -1,5 +1,5 @@
 // 「내 차례」 하나를 화면에서 한 줄로 부르는 글(규격 AGENT-CHOICES-V1.md §7.3, 「A 둘레」) — 「하나만 선택 · 3개」 같은 설명이 아니라 질문 문장이다.
-// 방 목록의 미리보기가 쓴다. 화면에 보일 글만 정한다: 카드 판정과 보내는 글에는 쓰지 않는다.
+// 방 목록의 미리보기와 방 화면의 도크가 쓴다. 화면에 보일 글만 정한다: 카드 판정과 보내는 글에는 쓰지 않는다.
 // 웹 `agent-choices.js` turnQuestion · shownLabel 과 같은 답(공유 벡터 `agent-choices-vectors.json` `turnQuestion`).
 // 정규식 대신 유니코드 스칼라를 직접 훑는다(까닭은 AgentChoices.swift 머리말).
 import Foundation
@@ -12,10 +12,7 @@ extension AgentChoices {
         case .ask(_, let question): return question
         case .approval(_, _, let label): return label
         case .choice(let seq, let answer):
-            guard let body = records.last(where: { $0.seq == seq })?.body, let question = questionText(body) else {
-                return shownLabel(answer.label)
-            }
-            return question
+            return records.last { $0.seq == seq }.flatMap { layout($0.body)?.question } ?? shownLabel(answer.label)
         }
     }
 
@@ -27,22 +24,6 @@ extension AgentChoices {
         return rest.isEmpty ? emptyLabel : string(rest)
     }
 
-    /// 선택지가 든 글의 질문 문장: ① 머리줄에 같이 적은 문장 ② 머리줄 바로 위 문단의 문장. 없으면 nil.
-    static func questionText(_ body: String) -> String? {
-        questionMemo.value(for: body, compute: questionTextUncached)
-    }
-
-    private static let questionMemo = TextMemo<String?>(name: "question")
-
-    static func questionTextUncached(_ body: String) -> String? {
-        let lines = splitLines(body)
-        guard let block = explicitBlock(lines) else { return nil }
-        if let question = askingSentence(headerRest(lines[block.header])) { return question }
-        let above = lines[..<block.header].map { string($0) }.joined(separator: "\n")
-        guard case .paragraph(let paragraph)? = AgentMarkdown.parse(above).last else { return nil }
-        return askingSentence(Array(paragraph.unicodeScalars))
-    }
-
     // MARK: - 머리줄
 
     /// 머리줄이 카드의 종류를 말하는 낱말. 긴 것이 먼저다(왼쪽부터 처음 맞는 것을 뺀다). 영문은 소문자로 비교한다.
@@ -51,7 +32,7 @@ extension AgentChoices {
     ].map { Array($0.unicodeScalars) }
 
     /// 머리 낱말을 뺀 자리에 남는 구분 기호.
-    private static let headerLead = Set(" \t#>*_·:,—–-".unicodeScalars)
+    static let headerLead = Set(" \t#>*_·:,—–-".unicodeScalars)
 
     /// 머리줄에서 머리 낱말과 빈 괄호, 앞의 구분 기호를 뺀 나머지.
     static func headerRest(_ line: [Unicode.Scalar]) -> [Unicode.Scalar] {
@@ -87,8 +68,8 @@ extension AgentChoices {
 
     // MARK: - 질문 문장
 
-    private static let sentenceEnds = Set(".!?。？！".unicodeScalars)
-    private static let sentenceClosers = Set(")]」』”\"'".unicodeScalars)
+    static let sentenceEnds = Set(".!?。？！".unicodeScalars)
+    static let sentenceClosers = Set(")]」』”\"'".unicodeScalars)
     /// 문장 끝에서 떼고 보는 글자 — 물음표는 남긴다(묻는 문장의 표시다).
     private static let sentenceTail = Set(".!。！)]」』”\"' \t".unicodeScalars)
     /// 묻는 문장의 끝.
@@ -100,7 +81,7 @@ extension AgentChoices {
 
     /// 글에서 질문 문장 하나: 묻는 문장이 먼저, 없으면 해 달라는 문장. 없으면 nil.
     static func askingSentence(_ text: [Unicode.Scalar]) -> String? {
-        let all = sentences(Array(cleanLabel(removingLinks(text)).unicodeScalars))
+        let all = sentences(plain(text))
         let found = all.first { ends($0, with: asking) } ?? all.first { ends($0, with: requesting) }
         return found.map { string($0) }
     }
@@ -137,6 +118,11 @@ extension AgentChoices {
         return endings.contains { bare.count >= $0.count && Array(bare.suffix($0.count)) == $0 }
     }
 
+    /// 서식 기호와 링크 주소를 걷은 글(연속 공백은 한 칸).
+    static func plain(_ text: [Unicode.Scalar]) -> [Unicode.Scalar] {
+        Array(cleanLabel(removingLinks(text)).unicodeScalars)
+    }
+
     /// `[글](주소)` · `![글](주소)` → 글만. 주소에는 괄호와 공백이 없다.
     private static func removingLinks(_ text: [Unicode.Scalar]) -> [Unicode.Scalar] {
         var out: [Unicode.Scalar] = []
@@ -169,13 +155,13 @@ extension AgentChoices {
         (s.properties.isWhitespace && s.value != 0x85) || s.value == 0xFEFF
     }
 
-    private static func trimmed(_ text: ArraySlice<Unicode.Scalar>) -> [Unicode.Scalar] {
+    static func trimmed(_ text: ArraySlice<Unicode.Scalar>) -> [Unicode.Scalar] {
         var rest = text.drop(while: isAnySpace)
         while let last = rest.last, isAnySpace(last) { rest.removeLast() }
         return Array(rest)
     }
 
-    private static func string(_ scalars: [Unicode.Scalar]) -> String {
+    static func string(_ scalars: [Unicode.Scalar]) -> String {
         var view = String.UnicodeScalarView()
         view.append(contentsOf: scalars)
         return String(view)

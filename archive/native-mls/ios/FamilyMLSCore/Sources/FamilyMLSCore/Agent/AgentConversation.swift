@@ -136,6 +136,34 @@ public enum AgentApproval {
         return nil
     }
 
+    /// 「승인 11」이 무엇에 답한 글인지.
+    public struct Answer: Equatable {
+        /// 답한 요청 글의 seq.
+        public let seq: Int64
+        public let request: Request
+        public let allowed: Bool
+
+        public init(seq: Int64, request: Request, allowed: Bool) {
+            self.seq = seq
+            self.request = request
+            self.allowed = allowed
+        }
+    }
+
+    /// 허락 요청에 답한 글의 seq → 그 요청과 답. 같은 번호면 그 글 앞의 가장 새 요청이고, 앞에 요청이 없으면 보통 글이다(웹 `timelineRows`).
+    public static func answers(_ records: [MessageRecord], roster: AgentRoster) -> [Int64: Answer] {
+        var asked: [Int: (seq: Int64, request: Request)] = [:]
+        var result: [Int64: Answer] = [:]
+        for record in records where record.kind == .text {
+            if roster.isAgent(record) {
+                if let request = request(in: record.body) { asked[request.number] = (record.seq, request) }
+            } else if let reply = reply(in: record.body), let target = asked[reply.number] {
+                result[record.seq] = Answer(seq: target.seq, request: target.request, allowed: reply.allowed)
+            }
+        }
+        return result
+    }
+
     /// 봇의 "끝까지 확인하지 못했습니다" 안내 — 그 turn 의 열린 요청은 닫힌다.
     static func isUncertainNotice(_ body: String) -> Bool { body.contains("끝까지 확인하지 못했습니다") }
 

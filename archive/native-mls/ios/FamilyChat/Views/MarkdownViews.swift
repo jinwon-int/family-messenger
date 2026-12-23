@@ -9,6 +9,8 @@ struct MarkdownBlocksView: View {
     let blocks: [AgentMarkdown.Block]
     /// 보고서 카드(#954): 블록 사이를 넓게, 목록은 줄마다 띄우고, 코드는 「코드 N줄」로 접어 둔다.
     var report = false
+    /// 문단과 목록의 글꼴 — 질문 카드는 질문을 굵게, 선택지에 딸린 글은 한 단계 작게 쓴다.
+    var font = Font.callout
     @Environment(\.hande) private var p
     @Environment(\.bubbleTone) private var tone
     /// 목록 점 — 글자를 키우면 함께 커진다.
@@ -44,13 +46,13 @@ struct MarkdownBlocksView: View {
         case .heading(let level, let text):
             InlineMarkdown(text).font(level <= 1 ? .title3.weight(.bold) : .callout.weight(.bold))
         case .paragraph(let text):
-            InlineMarkdown(text).font(.callout)
+            InlineMarkdown(text).font(font)
         case .list(let items):
             VStack(alignment: .leading, spacing: report ? 8 : BubbleMetrics.lineSpacing) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                     HStack(alignment: .firstTextBaseline, spacing: report ? 10 : item.marker == nil ? 8 : 5) {
                         marker(item.marker)
-                        InlineMarkdown(item.text).font(.callout)
+                        InlineMarkdown(item.text).font(font)
                     }
                     .padding(.leading, CGFloat(item.level) * indent)
                 }
@@ -84,7 +86,7 @@ struct MarkdownBlocksView: View {
     @ViewBuilder private func marker(_ number: String?) -> some View {
         if let number {
             Text(number)
-                .font(report ? .callout.weight(.semibold) : .callout)
+                .font(report ? .callout.weight(.semibold) : font)
                 .foregroundStyle(report ? ink.soft : ink.text)
                 .frame(minWidth: report ? 14 : nil, alignment: .leading)
         } else {
