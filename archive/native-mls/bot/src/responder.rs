@@ -37,6 +37,7 @@
 use crate::api::BotError;
 use crate::attachment::{self, AttachmentConfig, Fetcher, Source, Spooled};
 use crate::attachment_out::{self, OutConfig, Sealed, Uploader};
+use crate::events;
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
@@ -432,7 +433,7 @@ fn connect_at_start(path: &Path, window: Duration) -> Result<UnixStream, BotErro
         match UnixStream::connect(path) {
             Ok(stream) => {
                 if attempt > 0 {
-                    crate::session::emit_responder_connect_retried(attempt + 1, since.elapsed());
+                    events::emit_responder_connect_retried(attempt + 1, since.elapsed());
                 }
                 return Ok(stream);
             }
@@ -786,7 +787,7 @@ impl Responder {
                 && attachment::is_caption_text(&inbound.text);
             if caption {
                 let (mut held, _) = self.held.take().expect("held checked above");
-                crate::session::emit_caption_merged(&held.room, held.seq, inbound.seq);
+                events::emit_caption_merged(&held.room, held.seq, inbound.seq);
                 held.text = bounded(inbound.text.trim(), attachment::MAX_CAPTION_BYTES);
                 return self.enqueue(held);
             }
@@ -1095,7 +1096,7 @@ impl Responder {
                 frame["prompt"] = serde_json::Value::String(attachment::fallback_prompt(&spooled, &caption));
                 frame["attachment"] = attachment::frame_object(&spooled, &caption);
                 self.active_spool = Some(spooled.path.clone());
-                crate::session::emit_attachment_ready(&room, seq, &spooled);
+                events::emit_attachment_ready(&room, seq, &spooled);
                 self.send_frame(frame)
             }
             Err(_) if stopped => {
@@ -1103,7 +1104,7 @@ impl Responder {
                 self.finish_active()
             }
             Err(reason) => {
-                crate::session::emit_attachment_failed(&room, seq, reason);
+                events::emit_attachment_failed(&room, seq, reason);
                 out.push(turn_item(depth, room, Outbound::Reply { seq, text: attachment::failure_text(reason).to_string() }));
                 self.finish_active()
             }
@@ -1127,7 +1128,7 @@ impl Responder {
                 Some(_) if status => None,
                 Some(serde_json::Value::String(id)) if is_notice_id(id) => Some(id.clone()),
                 Some(other) => {
-                    crate::session::emit_notice_bad_id(if is_room_id(room) { room } else { "" }, other.as_str().map_or(0, str::len));
+                    events::emit_notice_bad_id(if is_room_id(room) { room } else { "" }, other.as_str().map_or(0, str::len));
                     None
                 }
             };
@@ -1316,7 +1317,7 @@ impl Responder {
                         self.status_sent += 1;
                         self.status_at = Some(Instant::now());
                         if self.status_sent == cap {
-                            crate::session::emit_turn_cap_reached(&room, seq, "status", cap, every);
+                            events::emit_turn_cap_reached(&room, seq, "status", cap, every);
                         }
                         out.push(turn_item(depth, room, Outbound::Status { seq, text: bounded_reply(text, self.config.reply_max_bytes) }));
                     }
@@ -1325,7 +1326,7 @@ impl Responder {
                     self.interim_at = Some(Instant::now());
                     self.status_at = None;
                     if self.interim_sent == self.config.interim_max {
-                        crate::session::emit_turn_cap_reached(&room, seq, "interim", self.config.interim_max, self.config.interim_spaced_secs);
+                        events::emit_turn_cap_reached(&room, seq, "interim", self.config.interim_max, self.config.interim_spaced_secs);
                     }
                     out.push(turn_item(depth, room, Outbound::Interim { seq, text: bounded_reply(text, self.config.reply_max_bytes) }));
                 } else if self.config.interim_max > 0 && self.config.interim_spaced_secs > 0 {
@@ -1452,7 +1453,7 @@ impl Responder {
             Err(reason) => serde_json::json!({ "type": "attachment_nack", "turn_id": turn_id, "sha256": sha12, "reason": reason }),
         };
         let written = self.port_up() && self.to_child.send(Cmd::Line(line.to_string())).is_ok();
-        crate::session::emit_attachment_out(room, info, sha12, outcome, written);
+        events::emit_attachment_out(room, info, sha12, outcome, written);
     }
 
     /// P4: answer the pending `Outbound::ToolCall` of the active turn. Any other
@@ -1481,7 +1482,7 @@ impl Responder {
             Err(reason) => serde_json::json!({ "type": "notice_nack", "id": id, "reason": reason }),
         };
         let written = self.port_up() && self.to_child.send(Cmd::Line(line.to_string())).is_ok();
-        crate::session::emit_notice_answer(room, id, outcome, written);
+        events::emit_notice_answer(room, id, outcome, written);
     }
 
     /// The port can carry a frame: not gone, and (#776) not between a lost
@@ -1539,7 +1540,7 @@ impl Responder {
         self.out_retry = None;
         let _ = self.to_child.send(Cmd::Close);
         let now = Instant::now();
-        crate::session::emit_responder_lost(&reason, self.queue.len());
+        events::emit_responder_lost(&reason, self.queue.len());
         self.reconnect = Some(Reconnect { since: now, next_at: now, attempt: 0, reason });
         Ok(())
     }
@@ -1562,7 +1563,7 @@ impl Responder {
                 let (to_child, from_child) = wire(Box::new(writer), Box::new(reader));
                 self.to_child = to_child;
                 self.from_child = from_child;
-                crate::session::emit_responder_reconnected(state.attempt + 1, state.since.elapsed(), self.queue.len());
+                events::emit_responder_reconnected(state.attempt + 1, state.since.elapsed(), self.queue.len());
                 Ok(())
             }
             Err(_) => {

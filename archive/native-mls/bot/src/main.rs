@@ -22,6 +22,7 @@ mod attachment;
 mod attachment_out;
 mod cli;
 mod debate;
+mod events;
 mod health;
 mod mention;
 mod reply_quote;
