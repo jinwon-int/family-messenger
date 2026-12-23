@@ -53,6 +53,58 @@ final class StatusActivityTests: XCTestCase {
         XCTAssertEqual(RoomBoard.status(out: false, answer: false, unread: false, activity: nil), .time)
     }
 
+    /// 에이전트의 글 바로 뒤에는 아직 작업 중이다(#1233) — 답변 필요와 멈춘 방만 앞선다. 읽은 방도 같다.
+    func testStatusStaysWorkingWhileTheAgentIsStillTalking() {
+        XCTAssertEqual(RoomBoard.status(out: false, answer: false, unread: true, activity: nil, talking: true), .working)
+        XCTAssertEqual(RoomBoard.status(out: false, answer: false, unread: false, activity: nil, talking: true), .working)
+        XCTAssertEqual(RoomBoard.status(out: false, answer: true, unread: true, activity: nil, talking: true), .answer)
+        XCTAssertEqual(RoomBoard.status(out: true, answer: false, unread: true, activity: nil, talking: true), .state)
+    }
+
+    /// 말을 마쳤는가: 웹 · Android 와 같은 공유 벡터 tests/fixtures/speech-wait-vectors.json.
+    func testSharedSpeechWaitVectors() throws {
+        var dir = URL(fileURLWithPath: #filePath)
+        var found: [String: Any]?
+        for _ in 0..<10 where found == nil {
+            dir.deleteLastPathComponent()
+            let file = dir.appendingPathComponent("archive/native-mls/tests/fixtures/speech-wait-vectors.json")
+            guard FileManager.default.fileExists(atPath: file.path) else { continue }
+            found = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]
+        }
+        let vectors = try XCTUnwrap(found, "speech-wait-vectors.json not found")
+        XCTAssertEqual((vectors["settle_ms"] as? NSNumber)?.doubleValue, RoomBoard.speechSettle * 1000)
+        let cases = try XCTUnwrap(vectors["cases"] as? [[String: Any]])
+        XCTAssertEqual(cases.count, 11)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        for item in cases {
+            let name = try XCTUnwrap(item["name"] as? String)
+            let age = (item["age_ms"] as? NSNumber)?.doubleValue
+            let got = RoomBoard.speechWait(agent: try XCTUnwrap(item["agent"] as? Bool), waiting: try XCTUnwrap(item["waiting"] as? Bool),
+                                           at: age.map { now.addingTimeInterval(-$0 / 1000) }, now: now)
+            XCTAssertEqual(Int((got * 1000).rounded()), try XCTUnwrap(item["wait_ms"] as? NSNumber).intValue, name)
+        }
+    }
+
+    /// 표지의 그림은 상태 글자와 같은 값에서 나온다(#1233).
+    func testMarkFollowsStatus() {
+        XCTAssertEqual(RoomBoard.Status.allCases.map { RoomBoard.mark($0) }, [.read, .answer, .unread, .work, .wait, .read])
+        XCTAssertEqual(RoomBoard.Mark.allCases.filter(\.burns), [.work, .wait])
+    }
+
+    /// 움직임은 0 에서 시작해 0.4초 안에 모두 1 로 끝난다 — 끝난 뒤에는 멈춘 그림과 같다.
+    func testEmberMotionStartsAtZeroAndSettles() {
+        let parts: [KeyPath<EmberMotion, Double>] = [\.rise, \.fall, \.fill, \.drain, \.ask, \.embers, \.smoke, \.cool]
+        for part in parts {
+            XCTAssertEqual(EmberMotion(t: -1)[keyPath: part], 0)
+            XCTAssertEqual(EmberMotion(t: EmberMotion.duration)[keyPath: part], 1)
+            let values = stride(from: 0, through: EmberMotion.duration, by: 0.01).map { EmberMotion(t: $0)[keyPath: part] }
+            XCTAssertEqual(values, values.sorted(), "뒤로 가지 않는다")
+        }
+        XCTAssertEqual(EmberMotion(t: 0.12).ask, 0)
+        XCTAssertEqual(EmberMotion(t: 0.18).ask, 0.5, accuracy: 0.001)
+        XCTAssertEqual(EmberMotion.bezier(0.5, (0, 0, 0.58, 1)), 0.6846, accuracy: 0.001, "CSS ease-out")
+    }
+
     func testTurnRoomsKeepListOrderAndHideWhileEditing() {
         let rooms = ["a", "b", "c", "d"]
         let waiting: Set<String> = ["c", "a"]
@@ -71,8 +123,10 @@ final class StatusActivityTests: XCTestCase {
         let services: Set<String> = ["fleet"]
         let agent = RoomGlance.make([rec(1, "owner-iphone-1"), rec(2, "bot-gongmyoung")], roster: roster)
         XCTAssertEqual(RoomBoard.kind(agent, serviceActors: services), .agent)
+        XCTAssertTrue(agent.lastFromAgent)
         let group = RoomGlance.make([rec(1, "owner-iphone-1"), rec(2, "bot-gongmyoung"), rec(3, "mom-iphone-2")], roster: roster)
         XCTAssertEqual(RoomBoard.kind(group, serviceActors: services), .person, "an agent in a group room is a person room")
+        XCTAssertFalse(group.lastFromAgent)
         let family = RoomGlance.make([rec(1, "owner-iphone-1"), rec(2, "mom-iphone-2")], roster: roster)
         XCTAssertEqual(RoomBoard.kind(family, serviceActors: services), .person)
         let service = RoomGlance.make([rec(1, "fleet-alerts"), rec(2, "bot-gongmyoung")], roster: roster)

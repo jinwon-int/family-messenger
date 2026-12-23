@@ -77,6 +77,13 @@ final class HandeThemeTests: XCTestCase {
             let box = OpeningArt.path(d).boundingRect
             XCTAssertTrue(CGRect(x: 0, y: 0, width: 24, height: 24).contains(box), "\(d) → \(box)")
         }
+        // 「불씨」(#1233)는 44 격자이고 바탕 원(반지름 21) 안에 든다.
+        XCTAssertEqual(Set(EmberArt.full.keys), Set(RoomBoard.Mark.allCases))
+        XCTAssertEqual(Set(EmberArt.small.keys), [.work, .unread, .wait])
+        for stroke in (Array(EmberArt.full.values) + Array(EmberArt.small.values)).flatMap({ $0 }) {
+            XCTAssertFalse(try XCTUnwrap(SVGPathData.parse(stroke.d), stroke.d).isEmpty, stroke.d)
+            XCTAssertTrue(CGRect(x: 4, y: 4, width: 36, height: 36).contains(stroke.path.boundingRect), "\(stroke.d) → \(stroke.path.boundingRect)")
+        }
         for line in HandeLine.allCases { XCTAssertFalse(line.path.isEmpty, "\(line)") }
     }
 }

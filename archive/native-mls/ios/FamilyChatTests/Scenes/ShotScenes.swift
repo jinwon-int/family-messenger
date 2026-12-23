@@ -28,6 +28,9 @@ enum ShotScenes {
             _ = try await model.approveCandidate(ShotCast.newPhone)
         }),
         part("listorder", large: true, { ShotStage(rooms: ShotTalks.list()) }) { _ in AnyView(NavigationStack { RoomListView(ordering: true) }) },
+        // 작업 중 다섯과 답변 필요 하나 · 사람들이 있는 방의 다섯 상태(#1233).
+        root("listbusy") { ShotStage(rooms: ShotTalks.busy()) },
+        root("listgroups") { ShotStage(rooms: ShotTalks.groups()) },
         root("listempty") { ShotStage(invites: [ShotCast.Room.reading]) },
         root("listhalted") { ShotStage(rooms: ShotTalks.list() + [ShotTalks.haltedRoom()]) },
         root("listoffline", { ShotStage(rooms: ShotTalks.list()) }, before: { model, relay in

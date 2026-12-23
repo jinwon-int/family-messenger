@@ -18,7 +18,7 @@ xcodebuild -project FamilyChat.xcodeproj -scheme FamilyChat \
 규칙 `docs/design/HANDE-DESIGN-SYSTEM.md`. `Views/Theme.swift` — `HandePalette.night/.day/.sun`(밤 = 기본, 낮불 = e-ink·강한 햇빛, 볕 = 밝은 곳 일반,
 설정 「화면」, `UserDefaults` `hande.theme`). 색 55개의 이름과 값은 정본 그대로이고, 웹 시험 `web/hande/tests/app-tokens.test.mjs` 가 하나씩 대조한다.
 뷰는 `@Environment(\.hande)` 로 받고 색 값을 직접 적지 않는다. 단추의 기본 · 눌림 · 꺼짐은 `HandePalette.buttonFace`(주 · 보내기 · 둘째 · 위험)에 있다.
-사람과 에이전트는 `SeatDot`(사람 ● / 에이전트 ● · 낮불 ◆)이 가른다. 선 아이콘은 `Views/HandeLineIcon.swift`, 방 앞의 둘레 표지는 `Views/RoomRingMark.swift` 다
+사람과 에이전트는 `SeatDot`(사람 ● / 에이전트 ● · 낮불 ◆)이 가른다. 선 아이콘은 `Views/HandeLineIcon.swift`, 방 앞의 둘레 표지 「불씨」(에이전트의 지금 상태, #1233)는 `Views/RoomRingMark.swift` 다
 (path 는 웹 `icons.js` 그대로이고 위 시험이 대조한다. Core `SVGPathData` 가 호 `A/a` · 매끈한 3차 `S/s` 를 베지어로 읽는다).
 용어는 2026-12-22 부터 쉬운 말이다(대화방 · 에이전트 · 새 대화방 · 입력 중 · 새 메시지 — 정본은 웹 `strings.js`). 모닥불 말은 오프닝 · 빈 목록 · 온보딩에만 남는다.
 

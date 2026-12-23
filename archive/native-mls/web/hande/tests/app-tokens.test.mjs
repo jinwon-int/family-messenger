@@ -43,10 +43,10 @@ const palette = (theme) => Object.fromEntries(inside(new RegExp(`static let ${th
   .map((arg) => { const at = arg.indexOf(':'); return [arg.slice(0, at).trim(), arg.slice(at + 1).trim()]; }));
 
 for (const theme of THEMES) {
-  test(`iOS ${theme}: 색 55개의 이름과 값이 정본과 같다`, () => {
+  test(`iOS ${theme}: 색 56개의 이름과 값이 정본과 같다`, () => {
     const { isDay, ...colors } = palette(theme);
     const expected = Object.entries(spec.role.color).map(([name, row]) => [camel(name), row[theme]]);
-    assert.equal(expected.length, 55);
+    assert.equal(expected.length, 56);
     assert.deepEqual(Object.fromEntries(Object.entries(colors).map(([name, expr]) => [name, token(expr)])), Object.fromEntries(expected));
     // 낮불의 모양 규칙(◆ · 움직임 0)을 켜는 스위치.
     assert.equal(isDay, String(spec.role.shape['agent-mark'][theme] === '1'), '에이전트 표지 ◆');
@@ -131,7 +131,7 @@ const droidPalette = (theme) => Object.fromEntries(inside(new RegExp(`val ${them
   .map((arg) => arg.trim()).filter(Boolean).map((arg) => { const at = arg.indexOf('='); return [arg.slice(0, at).trim(), arg.slice(at + 1).trim()]; }));
 
 for (const theme of THEMES) {
-  test(`Android ${theme}: 색 55개의 이름과 값이 정본과 같다`, () => {
+  test(`Android ${theme}: 색 56개의 이름과 값이 정본과 같다`, () => {
     const { isDay, ...colors } = droidPalette(theme);
     assert.deepEqual(
       Object.fromEntries(Object.entries(colors).map(([name, expr]) => [name, token(expr)])),

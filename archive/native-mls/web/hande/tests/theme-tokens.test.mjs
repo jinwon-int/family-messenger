@@ -37,8 +37,8 @@ const roles = [...Object.entries(spec.role.color), ...Object.entries(spec.role.s
 const common = Object.keys(spec.common).map((k) => `--${k}`);
 const aliasDefault = Object.entries(spec.alias.default).map(([k, v]) => [`--${k}`, v]);
 
-test('정본 v3: 2층 역할 67개(색 55 + 모양 12), 네 테마 값이 모두 있다', () => {
-  assert.equal(Object.keys(spec.role.color).length, 55);
+test('정본 v3: 2층 역할 68개(색 56 + 모양 12), 네 테마 값이 모두 있다', () => {
+  assert.equal(Object.keys(spec.role.color).length, 56);
   assert.equal(Object.keys(spec.role.shape).length, 12);
   for (const [name, row] of roles) for (const t of THEMES) assert.ok(row[t] !== undefined && row[t] !== '', `${name} ${t}`);
 });

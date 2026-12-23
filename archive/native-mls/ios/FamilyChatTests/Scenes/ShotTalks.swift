@@ -318,6 +318,49 @@ enum ShotTalks {
         return [haram, nuri, family, daon, alerts, ledger, raon, trip, maru]
     }
 
+    private static func ago(_ minutes: Int, _ who: DeviceID, _ body: String) -> ShotLine {
+        ShotLine(at: ShotClock.ago(minutes), sender: who, content: .text(body))
+    }
+
+    private static func question(_ text: String) -> String { "\(text)\n\n**[답변 필요]** 하나만 선택\n1. 네\n2. 아니요" }
+
+    /// 바쁜 목록: 작업 중 다섯 사이에서 답변 필요 하나가 먼저 보이는가(#1233). 이름과 글은 웹 `BUSY` 와 같다.
+    static func busy() -> [ShotRoom] {
+        let rows: [(RoomID, Int, String, String?, Bool)] = [
+            ("하람✴️", 1, "시험을 돌립니다", "⏳ Working — 41s | Bash: npm test", false),
+            ("누리✳️", 1, "사진 정리를 시작했어요", "⏳ Working — 3m 10s | Bash: python3 sort_photos.py --year 2026", false),
+            ("다온✴️", 13, "예매 확인 메일을 정리했습니다", nil, true),
+            ("라온✳️", 1, "12월 영수증을 읽고 있습니다", "⏳ Working — 12s", false),
+            ("마루✴️", 115, "휴대폰 백업을 확인했어요", nil, false),
+            ("가온✳️", 1, question("숙소를 바다 쪽으로 바꿀까요?"), nil, true),
+            ("나래✴️", 1, "어제 바뀐 것을 봅니다", "⏳ Working — 1m 2s | Bash: git log --since=yesterday", false),
+            ("도담✳️", 154, "장보기 목록을 저장했습니다", nil, false),
+            ("미르✴️", 1, "사진 312장을 날짜별로 나눕니다", "⏳ Working — 8s", false),
+            ("아라✳️", 198, "내일 날씨와 옷차림을 적었습니다", nil, true),
+        ]
+        return rows.map { id, minutes, body, status, unread in
+            ShotRoom(id, ShotCast.with(ShotCast.haram), [ago(minutes + 5, ShotCast.me, "부탁해"), ago(minutes, ShotCast.haram, body)]).with {
+                $0.unread = unread
+                if let status { $0.statuses = [(ShotCast.haram, status)] }
+            }
+        }
+    }
+
+    /// 사람들이 있는 방의 다섯 상태. 이름과 글은 웹 `GROUPS` 와 같다.
+    static func groups() -> [ShotRoom] {
+        func room(_ id: RoomID, _ last: ShotLine) -> ShotRoom {
+            ShotRoom(id, ShotCast.family, [ago(300, ShotCast.me, "안녕하세요"), ago(299, ShotCast.haram, "도울 일이 있으면 말씀하세요"),
+                                           ago(298, ShotCast.dad, "반가워"), ago(297, ShotCast.mom, "나도 왔어"), last])
+        }
+        return [
+            room(ShotCast.Room.family, ago(35, ShotCast.mom, "고마워 👍 그럼 7시에 보자")),
+            room(ShotCast.Room.trip, ago(44, ShotCast.dad, "숙소는 바다 쪽으로 잡았어")).with { $0.unread = true },
+            room("주말 장보기", ago(2, ShotCast.mom, "우유도 부탁해")).with { $0.statuses = [(ShotCast.haram, "⏳ Working — 20s | Bash: ls")] },
+            room("영화 고르기", ago(2, ShotCast.dad, "저녁 시간이 좋겠어")).with { $0.statuses = [(ShotCast.haram, "⏳ Waiting for results · 상영 시간표")] },
+            room("생일 준비", ago(1, ShotCast.haram, question("케이크는 어느 것으로 할까요?"))).with { $0.unread = true },
+        ]
+    }
+
     private static let receiptRequest = """
     ⚠️ 승인 필요 #7: 영수증 사진 24장을 휴지통으로 옮기기
     대상: 가계부 2026년 11월

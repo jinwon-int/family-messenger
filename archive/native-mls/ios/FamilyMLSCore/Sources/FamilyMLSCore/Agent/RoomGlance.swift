@@ -13,6 +13,9 @@ public struct RoomGlance: Equatable {
 
     public var hasAgent: Bool { !agents.isEmpty }
 
+    /// 마지막 글이 에이전트의 글인가 — 아직 말하는 중인지 가늠하는 데 쓴다(`RoomBoard.speechWait`).
+    public var lastFromAgent: Bool { last.map { agents.contains($0.senderDevice) } ?? false }
+
     /// 1:1 대화로 보이는가 — 이 방에서 말한 참여자(사람 actor + 에이전트 기기)가 2명 이하. 목록 미리보기의 「이름: 」 접두를
     /// 뺄지 정한다(방 이름이 이미 상대라 중복 — 오너 2026-10-30, 웹 한데 `isOneToOne` 2026-10-26 과 같은 결과).
     /// 웹은 MLS 명단(roster)으로 세지만 iOS 목록은 방마다 엔진을 열지 않으므로 말한 사람으로 근사한다.
