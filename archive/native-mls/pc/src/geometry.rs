@@ -149,6 +149,47 @@ impl Pixels {
     }
 }
 
+/// 누를 자리를 두르는 표시의 색(빨강).
+pub const MARK: [u8; 4] = [0x20, 0x20, 0xf0, 0xff];
+
+impl Pixels {
+    /// `part`(화면 좌표)만 오려 낸다. `area` 는 이 픽셀들이 놓인 화면 자리, `part` 는 그 안이어야 한다.
+    pub fn crop(&self, area: Rect, part: Rect) -> Pixels {
+        let mut out = Pixels::new(part.width() as u32, part.height() as u32, MASK);
+        let bytes = part.width() as usize * 4;
+        let x = (part.left - area.left) as usize;
+        for row in 0..part.height() as usize {
+            let from = (((part.top - area.top) as usize + row) * self.width as usize + x) * 4;
+            out.data[row * bytes..(row + 1) * bytes].copy_from_slice(&self.data[from..from + bytes]);
+        }
+        out
+    }
+
+    /// (x, y) 둘레에 고리를 그린다. 가운데는 비워 두어 무엇을 누르는지 보이게 한다.
+    pub fn ring(&mut self, x: i32, y: i32) {
+        const OUTER: i32 = 26;
+        const INNER: i32 = 21;
+        for dy in -OUTER..=OUTER {
+            for dx in -OUTER..=OUTER {
+                let (px, py) = (x + dx, y + dy);
+                let far = dx * dx + dy * dy;
+                if far <= OUTER * OUTER && far >= INNER * INNER && px >= 0 && py >= 0 && px < self.width as i32 && py < self.height as i32 {
+                    let at = (py as usize * self.width as usize + px as usize) * 4;
+                    self.data[at..at + 4].copy_from_slice(&MARK);
+                }
+            }
+        }
+    }
+}
+
+/// `area` 안에서 `at` 을 되도록 가운데에 둔 `width`×`height` 조각. 가장자리에 닿으면 안으로 민다.
+pub fn around(at: Point, area: Rect, width: i32, height: i32) -> Rect {
+    let (width, height) = (width.min(area.width()), height.min(area.height()));
+    let left = (at.x - width / 2).clamp(area.left, area.right - width);
+    let top = (at.y - height / 2).clamp(area.top, area.bottom - height);
+    Rect::new(left, top, left + width, top + height)
+}
+
 /// 보낼 그림의 크기: 비율을 지키면서 긴 변을 `max_edge` 아래로 줄인다. 키우지는 않는다.
 pub fn fit(width: u32, height: u32, max_edge: u32) -> (u32, u32) {
     let long = width.max(height);
@@ -242,6 +283,24 @@ mod tests {
         assert_eq!(kept.pixel(19, 19), Some([1, 2, 3, 0xff]), "a region past the edge is clipped, not a panic");
         assert_eq!(kept.pixel(17, 14), Some(MASK));
         assert_eq!(kept.pixel(20, 0), None);
+    }
+
+    #[test]
+    fn a_spot_is_cut_out_and_ringed_without_covering_it() {
+        let area = Rect::new(-100, 50, 300, 350);
+        let mut full = Pixels::new(400, 300, [9, 9, 9, 0xff]);
+        full.data[(10 * 400 + 20) * 4] = 77; // 화면의 (-80, 60)
+        let at = Point { x: -80, y: 60 };
+        let part = around(at, area, 200, 100);
+        assert_eq!(part, Rect::new(-100, 50, 100, 150), "pushed inside, not cut short");
+        let mut spot = full.crop(area, part);
+        assert_eq!((spot.width, spot.height), (200, 100));
+        spot.ring(at.x - part.left, at.y - part.top);
+        assert_eq!(spot.pixel(20, 10), Some([77, 9, 9, 0xff]), "what would be pressed still shows");
+        assert_eq!(spot.pixel(20 + 23, 10), Some(MARK));
+        assert_eq!(spot.pixel(20, 10 + 23), Some(MARK), "and the part of the ring past the edge is left out");
+        assert_eq!(around(Point { x: 290, y: 340 }, area, 200, 100), Rect::new(100, 250, 300, 350));
+        assert_eq!(around(at, area, 9000, 9000), area);
     }
 
     #[test]

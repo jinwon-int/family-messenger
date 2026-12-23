@@ -7,7 +7,7 @@
 use std::time::Duration;
 
 use crate::desktop::{Act, DeskError, Desktop, MouseButton, Picture, Window};
-use crate::geometry::{fit, visible_regions, Point, Rect, View};
+use crate::geometry::{around, fit, visible_regions, Pixels, Point, Rect, View};
 use crate::policy::{self, AppRule, Chord, Danger, Element, Mode, Place, Refusal, Verdict};
 use crate::proto::{AppInfo, Command, Op, Reply, Shot, State, WindowInfo, DEFAULT_EDGE, MAX_EDGE, MIN_EDGE, VERSION};
 
@@ -25,6 +25,9 @@ const MAX_WAIT_MS: u32 = 5000;
 const SETTLE: Duration = Duration::from_millis(500);
 const SETTLE_OPEN: Duration = Duration::from_millis(2000);
 const SETTLE_COPY: Duration = Duration::from_millis(150);
+/// 허락 요청에 붙일 그림: 누를 자리 둘레의 크기(화면 픽셀)와, 자리를 모를 때 보낼 창 그림의 긴 변.
+const SPOT: (i32, i32) = (800, 500);
+const SPOT_EDGE: u32 = 1024;
 
 /// 누가 멈췄는가. PC 앞의 사람이 멈춘 것은 대화방에서 풀 수 없다.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,6 +103,8 @@ pub struct Question {
     pub title: String,
     pub what: String,
     pub danger: Danger,
+    /// 누를 자리(글쇠면 그 창)의 그림. 찍지 못했으면 없다.
+    pub picture: Option<Picture>,
 }
 
 /// 답을 받지 못하고 거둔 허락 요청: 대화방에 알릴 번호와, 그 명령에 줄 끝난 답.
@@ -264,8 +269,9 @@ impl Session {
                 let number = self.next_ask;
                 self.next_ask = self.next_ask.checked_add(1).unwrap_or(1);
                 let what = describe(&deed, target.element.as_ref());
+                let picture = self.spot(&target, desk);
                 self.pending = Some(Pending { number, re: cmd.id.clone(), deed, target, deadline: now + ASK_TTL_MS });
-                Ok(Step::Ask(Question { number, re: cmd.id.clone(), app, title, what, danger }))
+                Ok(Step::Ask(Question { number, re: cmd.id.clone(), app, title, what, danger, picture }))
             }
         }
     }
@@ -333,8 +339,8 @@ impl Session {
         !w.own && !policy::is_private_title(&w.title) && policy::rule_for(&self.rules, &w.path).is_some()
     }
 
-    fn look(&mut self, re: &str, edge: Option<u32>, desk: &dyn Desktop) -> Result<Step, Fail> {
-        uninterrupted(desk)?;
+    /// 지금 화면에서 보내도 되는 것만 남긴 그림, 그 자리, 그때의 창들.
+    fn visible(&self, desk: &dyn Desktop) -> Result<(Rect, Pixels, Vec<Window>), Fail> {
         let area = desk.screen()?;
         let before = desk.windows()?;
         let pixels = desk.capture(area)?;
@@ -345,7 +351,28 @@ impl Session {
             visible_regions(area, &stack)
         };
         let masked = pixels.keep_only(area, &regions(&before)).keep_only(area, &regions(&after));
-        let (width, height) = fit(pixels.width, pixels.height, edge.unwrap_or(DEFAULT_EDGE).clamp(MIN_EDGE, MAX_EDGE));
+        Ok((area, masked, after))
+    }
+
+    /// 허락 요청에 붙일 그림. `look` 과 같은 규칙으로 가린 화면에서 오린다.
+    fn spot(&self, target: &Target, desk: &dyn Desktop) -> Option<Picture> {
+        let (area, masked, windows) = self.visible(desk).ok()?;
+        let part = match target.at {
+            Some(at) => around(at, area, SPOT.0, SPOT.1),
+            None => windows.iter().find(|w| w.id == target.window)?.area.intersect(&area)?,
+        };
+        let mut picture = masked.crop(area, part);
+        if let Some(at) = target.at {
+            picture.ring(at.x - part.left, at.y - part.top);
+        }
+        let (width, height) = fit(picture.width, picture.height, SPOT_EDGE);
+        desk.encode(&picture, width, height).ok()
+    }
+
+    fn look(&mut self, re: &str, edge: Option<u32>, desk: &dyn Desktop) -> Result<Step, Fail> {
+        uninterrupted(desk)?;
+        let (area, masked, after) = self.visible(desk)?;
+        let (width, height) = fit(masked.width, masked.height, edge.unwrap_or(DEFAULT_EDGE).clamp(MIN_EDGE, MAX_EDGE));
         let picture = desk.encode(&masked, width, height)?;
         self.shots += 1;
         let id = self.shots.to_string();

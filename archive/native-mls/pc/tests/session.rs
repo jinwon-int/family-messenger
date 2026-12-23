@@ -5,7 +5,7 @@ mod support;
 use std::time::Duration;
 
 use hande_pc::desktop::{MouseButton, Picture};
-use hande_pc::geometry::{Rect, MASK};
+use hande_pc::geometry::{Rect, MARK, MASK};
 use hande_pc::policy::{AppRule, Danger, Element, Kind, Mode};
 use hande_pc::proto::{Command, Op, Reply, Shot, VERSION};
 use hande_pc::session::{Dropped, Halt, Question, Session, Step, ASK_TTL_MS};
@@ -290,7 +290,8 @@ fn a_risky_button_waits_for_the_owner() {
     let mut b = Bench::new();
     let op = b.click(PAY.0, PAY.1);
     let q = b.asks(op);
-    assert_eq!(q, Question { number: 5, re: "c2".into(), app: "가게".into(), title: "가게".into(), what: "「결제하기」 누르기".into(), danger: Danger::Pay });
+    assert_eq!((q.number, q.re.as_str(), q.app.as_str(), q.title.as_str()), (5, "c2", "가게", "가게"));
+    assert_eq!((q.what.as_str(), q.danger), ("「결제하기」 누르기", Danger::Pay));
     assert_eq!(b.fails(typed("x")), "waiting_approval", "nothing else is done meanwhile");
     b.ok(Op::Look { edge: None }); // 보는 것은 된다
     assert!(b.answer(4, true).is_none(), "an old number answers nothing");
@@ -299,6 +300,24 @@ fn a_risky_button_waits_for_the_owner() {
     assert_eq!(b.log(), ["click 결제하기 x1"]);
     assert!(b.answer(5, true).is_none(), "one approval, one press");
     assert_eq!(b.session.next_ask(), 6, "numbers are never reused");
+}
+
+#[test]
+fn a_question_shows_the_spot_and_nothing_more() {
+    let mut b = Bench::new();
+    let op = b.click(PAY.0, PAY.1);
+    let q = b.asks(op);
+    let picture = q.picture.expect("the spot to be pressed");
+    assert_eq!((picture.width, picture.height), (800, 500));
+    assert_eq!(b.desk.sent_pixel(150, 25), BLUE, "what is inside the ring");
+    assert_eq!(b.desk.sent_pixel(150 + 23, 25), MARK);
+    assert_eq!(b.desk.sent_pixel(350, 250), MASK, "the diary stays out of this picture too");
+    b.answer(q.number, false).unwrap();
+
+    b.desk.world().focus = Some(part("결제하기", Kind::Button));
+    let q = b.asks(keys("enter"));
+    let picture = q.picture.expect("the window the key goes to");
+    assert_eq!((picture.width, picture.height), (400, 300));
 }
 
 #[test]
