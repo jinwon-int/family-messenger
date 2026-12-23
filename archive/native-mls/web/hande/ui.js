@@ -20,7 +20,8 @@ import {FALLBACK_LINKS} from './preview-sites.js';
 import {isCaretMode} from './timeline-caret.js';
 import {outgoingText} from './keyboard.js';
 import {lineIcon, ringMark, bigRing} from './icons.js';
-import {choiceToggle, turnQuestion} from './agent-choices.js';
+import {choiceLayout, choiceToggle, questionAnswer, shownLabel, turnQuestion} from './agent-choices.js';
+import {approvalReply} from './agent-approval.js';
 import {activityOf, activityLineOf} from './status-v1.js';
 
 // ---- DOM 도우미 ----
@@ -923,9 +924,10 @@ function reportCodeBlock(block) {
 /**
  * 보고서 카드의 제목과 본문. 첫 블록이 제목이면 카드 머리로 올리고 본문에서는 뺀다(같은 제목을 두 번 읽지 않게). 제목으로 시작하지 않으면
  * 머리에는 「보고서」라고만 적는다. 본문은 에이전트 서식 블록 그대로고 코드만 접힌다. 판정 상한을 넘는 긴 글은 평문(링크만).
+ * asked = 「직접 답변」 줄은 아래 질문 카드가 보이므로 뺀다.
  */
-function reportParts(text) {
-  const blocks = text.length > MAX_SOURCE ? [] : parseBlocks(text);
+function reportParts(text, asked = false) {
+  const blocks = (text.length > MAX_SOURCE ? [] : parseBlocks(text)).filter((block) => !(asked && block.type === 'ask'));
   const heading = blocks[0]?.type === 'heading' ? blocks[0] : null;
   const rest = heading ? blocks.slice(1) : blocks;
   return {
@@ -1108,20 +1110,31 @@ const choiceSignature = (choice) => (choice?.state === 'approval' ? approvalSign
     Boolean(choice.elsewhere), choice.ask ?? null, Boolean(choice.multi), choice.seq ?? null]
   : null);
 
-/**
- * 「내 차례」 머리(리디자인 4차 1b · #954 ④): 차례 표지(불 알약) · 종류 → 아래 줄 「누가 무엇을 기다립니다」.
- * 묻는 쪽이 서비스 봇(플릿 알림)이면 종류 앞에 「알림 확인」, 카드 선은 중립(styles.css [data-asker=service]).
- */
-function turnHead(kind, who, choice = null) {
-  // #1039(§10.6): §10 질문은 머리에 관리번호 `Q<seq>`(릴레이 seq — 세 앱이 같다). §9 질문·번호를 모르면 없다.
-  const q = choice?.multi && Number.isSafeInteger(choice.seq) && choice.seq > 0 ? strings.choices.qLabel(choice.seq) : null;
-  return el('div', { class: 'turn-head' },
-    el('div', { class: 'turn-title' },
-      el('span', { class: 'turn-pill', 'data-testid': 'turn-pill' }, strings.choices.turn),
-      el('span', { class: 'turn-kind' }, kind),
-      q ? el('span', { class: 'turn-q', 'data-testid': 'turn-q' }, q) : null),
-    who ? el('p', { class: 'turn-who' }, who) : null);
-}
+/** 질문 번호 `Q<seq>`(#1039 §10.6, 릴레이 seq — 세 앱이 같다). 번호로 답하는 질문(§10)에만 있다 — §9 질문이거나 번호를 모르면 null. */
+const questionNumber = ({ multi, seq }) => (multi && Number.isSafeInteger(seq) && seq > 0 ? strings.choices.qLabel(seq) : null);
+
+/** 카드 머리 한 줄: 차례 알약 · 종류 · 번호. */
+const turnHead = (kind, number) => el('div', { class: 'turn-head' },
+  el('span', { class: 'turn-pill', 'data-testid': 'turn-pill' }, strings.choices.turn),
+  el('span', { class: 'turn-kind' }, kind),
+  number ? el('span', { class: 'turn-q', 'data-testid': 'turn-q' }, number) : null);
+
+/** 카드 안의 글을 그리는 법: 에이전트 글은 서식 블록, 알림 봇 글은 평문(허용 링크와 플릿 알림의 `#번호` 만 누를 수 있다). */
+const agentVoice = { blocks: (text) => parseBlocks(text).map((block) => markdownBlock(block)), inline: (text) => inlineNodes(text) };
+const serviceVoice = (hosts, alertRefs) => {
+  const inline = (text) => serviceLinkNodes(text, hosts, alertRefs);
+  return { inline, blocks: (text) => (text ? [el('p', { class: 'md-p' }, inline(text))] : []) };
+};
+
+/** 카드 안의 글 한 덩이. 질문(.turn-question)은 굵고 덧붙인 글은 조용하다. */
+const turnBody = (nodes, kind = '') => (nodes.length ? el('div', { class: `turn-body body md${kind}`, 'data-testid': 'agent-markdown' }, nodes) : null);
+const questionLine = (nodes) => el('p', { class: 'turn-question' }, nodes);
+/** 선택 카드의 질문 글(agent-choices.js choiceLayout). above = 질문 위의 글까지 함께 — 보고서면 그 글은 카드 밖에 있다. */
+const choiceBody = (layout, voice, above) => turnBody([...(above ? voice.blocks(layout.above) : []),
+  ...layout.parts.map(({ text, main }) => (main ? questionLine(voice.inline(text)) : el('p', { class: 'md-p' }, voice.inline(text))))]);
+/** 직접 답변 카드의 질문 글: 「직접 답변」 줄은 모두 질문이다. only = 다른 글은 카드 밖(보고서)에 있다. */
+const askBody = (text, only) => turnBody(parseBlocks(text).filter((block) => !only || block.type === 'ask')
+  .map((block) => (block.type === 'ask' ? questionLine(inlineNodes(block.text)) : markdownBlock(block))));
 
 /** 카드가 보낼 글에 실을 질문 정보(#1039 §10.3): 종류·개수(또는 질문 한 줄) + 번호·이름. 선택지 라벨은 싣지 않는다(§9.2). */
 const questionOf = (choice, entry, kindFields) => ({ ...kindFields, seq: choice.seq ?? null, name: entry?.senderName || displayName(entry?.sender ?? ''), multi: Boolean(choice.multi) });
@@ -1145,11 +1158,11 @@ function dismissButton(lock, isLocked, question) {
   return button;
 }
 
-/** 직접 답변 카드(§8 「직접 답변」 줄 · 4차 1b ②): 질문(굵게 + 밑줄) + 안내 + 「답 쓰기」 — 작성창에 질문을 인용하고 커서를 둔다. */
-function askCard(choice, entry) {
+/** 직접 답변 카드(§8 「직접 답변」 줄): 질문 글과 「답 쓰기」 — 작성창에 질문을 인용하고 커서를 둔다. */
+function askCard(choice, entry, body) {
   const t = strings.choices;
-  const name = entry?.senderName || displayName(entry?.sender ?? '');
-  const write = el('button', { type: 'button', class: 'primary turn-action', 'data-testid': 'ask-write', disabled: choice.disabled ? true : null, onclick: () => {
+  const number = questionNumber(choice);
+  const write = el('button', { type: 'button', class: 'primary turn-action', 'data-testid': 'ask-write', title: t.askHint, disabled: choice.disabled ? true : null, onclick: () => {
     const screen = write.closest('.room-screen');
     const props = screen ? liveProps.get(screen) : null;
     const textarea = screen?.querySelector('.composer textarea[name=body]');
@@ -1162,77 +1175,82 @@ function askCard(choice, entry) {
   let busy = false;   // [답변 안 함]을 누른 뒤 app 의 결과가 올 때까지
   const skip = dismissButton((on) => { busy = on; if (card.isConnected !== false) paint(); }, () => busy || Boolean(choice.disabled),
     questionOf(choice, entry, { kind: 'ask', ask: choice.ask }));
-  const card = el('div', { class: 'turn-card', 'data-testid': 'ask-card', 'data-turn': 'open', 'data-asker': entry?.isService ? 'service' : 'agent', role: 'group', 'aria-label': t.askKind },
-    turnHead(t.askKind, name ? t.askWho(name) : null, choice),
-    el('p', { class: 'turn-question' }, choice.ask),
-    el('p', { class: 'turn-hint' }, t.askHint),
+  const card = el('div', { class: 'turn-card', 'data-testid': 'ask-card', 'data-turn': 'open', 'data-asker': entry?.isService ? 'service' : 'agent', role: 'group', 'aria-label': [number, t.askKind].filter(Boolean).join(' ') },
+    turnHead(t.askKind, number), body ?? turnBody([questionLine(choice.ask)]),
     el('div', { class: 'turn-actions' }, write, skip));
   const paint = () => { const locked = busy || Boolean(choice.disabled); write.disabled = locked; skip.disabled = locked; };
   paint();
   return card;
 }
 
+/** 허락 요청의 세 줄 — 늘 모두 보인다. 봇이 방 명령에만 보내고, 그 밖의 요청은 제목뿐이다. */
+function approvalLines(req) {
+  if (!req.structured) return null;
+  const t = strings.approval;
+  // 머리말 칸과 값 사이는 실제 공백 글자 — 복사 · 화면 낭독기에서 「대상방 …」처럼 붙지 않게.
+  const row = (label, value) => (value ? el('div', { class: 'approval-row', 'data-testid': 'approval-row' }, el('dt', {}, label), ' ', el('dd', {}, value)) : null);
+  return el('dl', { class: 'approval-lines' }, row(t.target, req.target), row(t.summary, req.detail ?? req.summary), row(t.impact, req.impact));
+}
+
 /**
- * 허락 카드(#1058, iOS ApprovalCard 와 같은 모양): 머리 「공명이 허락을 구합니다 · #n」 → 대상·내용·영향(봇이 3줄을 보냈을 때, 아니면 「내용」 한 줄) →
- * open 이면 [허락] [거절], 아니면 상태 한 줄. 버튼은 평소 전송 경로(app.js onApprove → sendText)로 `승인 n`/`거절 n` 을 보낸다 —
- * 보낸 글이 타임라인에 오면 answered, 봇의 처리 글이 오면 allowed/denied 가 된다. 보내기가 실패하면(false) 잠금을 푼다.
+ * 답을 기다리는 허락 요청(#1058) 카드: 머리 → 요청 → 대상 · 내용 · 영향 → [허락] [거절]. 버튼은 평소 전송 경로(app.js onApprove → sendText)로
+ * `승인 n`/`거절 n` 을 보낸다. 보내는 동안은 카드가 잠기고, 실패하면(false) 풀린다. 보낸 글이 타임라인에 오면 approvalRecord 가 된다.
  */
-function approvalCard(choice, entry) {
+function approvalCard(choice) {
   const t = strings.approval;
   const req = choice.approval;
-  if (!req) return null;
-  const state = choice.approvalState ?? 'closed';
-  const name = entry?.senderName || displayName(entry?.sender ?? '');
-  // 머리말 칸과 값 사이는 실제 공백 글자 — 복사 · 화면 낭독기에서 「대상방 …」처럼 붙지 않게.
-  const row = (label, value) => el('p', { class: 'approval-row', 'data-testid': 'approval-row' },
-    el('span', { class: 'approval-label' }, label), ' ', el('span', { class: 'approval-value' }, value));
-  const lines = req.structured
-    ? [req.target ? row(t.target, req.target) : null, row(t.summary, req.detail ?? req.summary), req.impact ? row(t.impact, req.impact) : null]
-    : [req.summary ? row(t.summary, req.summary) : null];
-  let busy = false;   // 버튼을 누른 뒤 app 의 결과가 올 때까지(sendText 가 false 면 풀린다)
-  const isLocked = () => busy || Boolean(choice.sending) || Boolean(choice.disabled);
+  if (!req || choice.approvalState !== 'open') return null;
+  let pressed = null;   // 누른 단추(true 허락 · false 거절) — app 의 결과가 올 때까지
+  const isLocked = () => pressed !== null || Boolean(choice.sending) || Boolean(choice.disabled);
   const decide = (allow) => {
     if (isLocked()) return;
     const screen = card.closest('.room-screen');
     const onApprove = screen ? liveProps.get(screen)?.onApprove : null;
     if (typeof onApprove !== 'function') return;
-    busy = true; paint();
-    const unlock = () => { busy = false; if (card.isConnected) paint(); };
+    pressed = allow; paint();
+    const unlock = () => { pressed = null; if (card.isConnected) paint(); };
     Promise.resolve(onApprove(req.number, allow)).then((ok) => { if (ok === false) unlock(); }, unlock);
   };
-  const open = state === 'open';
-  const allow = open ? el('button', { type: 'button', class: 'primary turn-action approval-allow', 'data-testid': 'approval-allow', 'aria-label': t.allowLabel(req.number), onclick: () => decide(true) }, t.allow) : null;
-  const deny = open ? el('button', { type: 'button', class: 'turn-skip approval-deny', 'data-testid': 'approval-deny', 'aria-label': t.denyLabel(req.number), onclick: () => decide(false) }, t.deny) : null;
-  const status = open ? null : el('p', { class: 'approval-status', 'data-testid': 'approval-status', 'data-state': state },
-    state === 'answered' ? t.sending : state === 'allowed' ? t.allowed : state === 'denied' ? t.denied : t.closed);
-  const card = el('div', { class: 'turn-card approval-card', 'data-testid': 'approval-card', 'data-turn': open ? 'open' : 'done', 'data-approval': state, 'data-asker': 'agent', role: 'group', 'aria-label': t.region },
-    el('div', { class: 'turn-head' },
-      el('div', { class: 'turn-title' },
-        open ? el('span', { class: 'turn-pill', 'data-testid': 'turn-pill' }, strings.choices.turn) : null,
-        el('span', { class: 'turn-kind' }, t.title(name)),
-        el('span', { class: 'turn-q approval-number' }, t.number(req.number)))),
-    el('div', { class: 'approval-lines' }, lines),
-    open ? el('div', { class: 'turn-actions' }, allow, deny) : status);
+  const allow = el('button', { type: 'button', class: 'primary turn-action approval-allow', 'data-testid': 'approval-allow', 'aria-label': t.allowLabel(req.number), onclick: () => decide(true) }, t.allow);
+  const deny = el('button', { type: 'button', class: 'turn-skip approval-deny', 'data-testid': 'approval-deny', 'aria-label': t.denyLabel(req.number), onclick: () => decide(false) }, t.deny);
+  const card = el('div', { class: 'turn-card approval-card', 'data-testid': 'approval-card', 'data-turn': 'open', 'data-approval': 'open', 'data-asker': 'agent', role: 'group', 'aria-label': `${t.region} ${t.number(req.number)}` },
+    turnHead(t.kind, t.number(req.number)),
+    req.summary ? el('p', { class: 'approval-title' }, req.summary) : null, approvalLines(req),
+    el('div', { class: 'turn-actions' }, allow, deny));
   const paint = () => {
-    if (!open) return;
     const locked = isLocked();
     allow.disabled = locked;
     deny.disabled = locked;
-    card.dataset.sending = busy || choice.sending ? 'true' : 'false';
+    allow.textContent = pressed === true ? strings.choices.sending : t.allow;
+    deny.textContent = pressed === false ? strings.choices.sending : t.deny;
+    card.dataset.sending = pressed !== null || choice.sending ? 'true' : 'false';
   };
   paint();
   return card;
 }
 
-function choiceCard(choice, entry = null) {
+/** 답했거나 더는 답할 수 없는 허락 요청: 테두리와 단추가 없는 보통 말풍선. 봇의 처리 글을 받기 전에는 성공처럼 그리지 않는다(「처리 기다리는 중」). */
+function approvalRecord({ approval: req, approvalState: state = 'closed' }) {
+  const t = strings.approval;
+  return el('div', { class: 'body approval-record', 'data-testid': 'approval-card', 'data-turn': 'done', 'data-approval': state },
+    el('p', { class: 'approval-status', 'data-testid': 'approval-status', 'data-state': state },
+      el('span', {}, state === 'answered' ? t.sending : state === 'allowed' ? t.allowed : state === 'denied' ? t.denied : t.closed), ' ', el('span', {}, t.number(req.number))),
+    req.summary ? el('p', { class: 'approval-title' }, req.summary) : null, approvalLines(req));
+}
+
+/**
+ * 글에 붙는 카드. body = 카드 안의 질문 글(choiceBody · askBody, 알림이면 머리까지 든 보고서 카드), more = 번호 → 그 선택지에 딸린 글, below = 선택지 아래의 글,
+ * voice = 글을 그리는 법. 답했거나 「답변 안 함」으로 닫은 질문은 카드가 아니라 말풍선 아래의 조용한 한 줄이다.
+ */
+function choiceCard(choice, entry = null, { body = null, more = null, below = '', voice = agentVoice } = {}) {
   if (!choice) return null;
   const t = strings.choices;
-  if (choice.state === 'approval') return approvalCard(choice, entry);
-  if (choice.state === 'ask') return askCard(choice, entry);
+  if (choice.state === 'approval') return approvalCard(choice);
+  if (choice.state === 'ask') return askCard(choice, entry, body);
   if (choice.state === 'answered') {
     choiceSelection.delete(choice.id);
-    // 보냄 — 한 줄로 접히고 차례 표지는 사라진다(4차 1b). 내 다른 기기에서 답했으면 꼬리말.
-    const line = t.answered(choice.numbers, choice.labels);
+    // 내 다른 기기에서 답했으면 꼬리말.
+    const line = t.answered(choice.numbers, choice.labels.map(shownLabel));
     return el('div', { class: 'choices-done', 'data-testid': 'choice-done' },
       el('p', { class: 'choices-answered', 'data-testid': 'choice-answered', title: line }, line),
       choice.elsewhere ? el('p', { class: 'choices-elsewhere', 'data-testid': 'choice-elsewhere' }, t.elsewhere) : null);
@@ -1255,28 +1273,38 @@ function choiceCard(choice, entry = null) {
   if (one && selected.size > 1) selected = new Set();   // 옛 복수 선택 기억은 버린다
   const picked = () => [...selected].sort((a, b) => a - b);
   let busy = false;   // 보내기를 누른 뒤 app 의 결과가 올 때까지(sendText false 면 풀린다)
-  const rows = items.map((item) => el('button', {
-    type: 'button', role: one ? 'radio' : 'checkbox', class: 'choice-row', 'data-testid': 'choice-row', 'data-number': String(item.number),
-    'aria-label': t.row(item.number, item.label, recommended.has(item.number)),
-    onclick: () => toggle(item.number),   // many: 행마다 켜고 끈다(#624) · one: 그 행으로 바꾼다(#671 PR B)
-  },
-  el('span', { class: 'choice-check', 'aria-hidden': 'true' }),
-  el('span', { class: 'choice-num', 'aria-hidden': 'true' }, String(item.number)),
-  el('span', { class: 'choice-label', 'aria-hidden': 'true' }, item.label),
-  recommended.has(item.number) ? el('span', { class: 'pill choice-recommended', 'aria-hidden': 'true' }, t.recommended) : null));
+  const rows = [], list = [];
+  for (const { number, label } of items) {
+    const nodes = voice.inline(shownLabel(label));   // 보내는 글은 라벨 그대로다(submit)
+    const shown = nodes.map((node) => (typeof node === 'string' ? node : node.textContent)).join('');
+    const row = el('button', {
+      type: 'button', role: one ? 'radio' : 'checkbox', class: 'choice-row', 'data-testid': 'choice-row', 'data-number': String(number),
+      'aria-label': t.row(number, shown, recommended.has(number)),
+      onclick: () => toggle(number),   // many: 행마다 켜고 끈다(#624) · one: 그 행으로 바꾼다(#671 PR B)
+    }, el('span', { class: 'choice-check', 'aria-hidden': 'true' }),
+    el('span', { class: 'choice-num', 'aria-hidden': 'true' }, String(number)),
+    el('span', { class: 'choice-label', 'aria-hidden': 'true' }, shown),
+    recommended.has(number) ? el('span', { class: 'pill choice-recommended', 'aria-hidden': 'true' }, t.recommended) : null);
+    // 단추 안에서는 누를 수 없는 라벨 속 링크와, 라벨에 들지 않는 들여쓴 줄은 그 행 아래에 둔다.
+    const links = nodes.filter((node) => node.tagName === 'A');
+    rows.push(row);
+    list.push(row, turnBody([...(links.length ? [el('p', { class: 'md-p' }, links.flatMap((link, i) => (i ? [' · ', link] : [link])))] : []), ...voice.blocks(more?.get(number) ?? '')], ' choice-more'));
+  }
   const send = el('button', { type: 'button', class: 'primary choice-send turn-action', 'data-testid': 'choice-send', onclick: () => submit() }, t.sendIdle);
   const isLocked = () => busy || Boolean(choice.sending) || Boolean(choice.disabled);
   // #1009: 고르지 않고 닫는 길 — [보내기] 옆 [답변 안 함]. 보내는 동안은 카드 전체가 잠긴다.
   const question = questionOf(choice, entry, { kind: 'choice', mode: one ? 'one' : 'many', count: items.length });
   const skip = dismissButton((on) => { busy = on; if (card.isConnected !== false) paint(); }, isLocked, question);
-  // 4차 1b: 「내 차례」 머리 — 종류(하나만·여러 개, 알림 봇은 「알림 확인 · 」) + 「누가 기다립니다」. 묻는 쪽 선 색은 data-asker 로.
   const service = Boolean(entry?.isService);
-  const name = entry?.senderName || displayName(entry?.sender ?? '');
-  const kind = `${service ? `${t.alertKind} · ` : ''}${one ? t.kindOne : t.kindMany}`;
-  const card = el('div', { class: 'choices turn-card', role: one ? 'radiogroup' : 'group', 'aria-label': t.region, 'data-testid': 'agent-choices', 'data-mode': one ? 'one' : 'many',
+  const mode = one ? t.kindOne : t.kindMany;
+  const kind = service ? t.alertKind : mode;   // 알림 봇의 질문은 「알림 확인」
+  const number = questionNumber(choice);
+  const card = el('div', { class: 'choices turn-card', role: 'group', 'aria-label': [number, kind].filter(Boolean).join(' '), 'data-testid': 'agent-choices', 'data-mode': one ? 'one' : 'many',
     'data-turn': 'open', 'data-asker': service ? 'service' : 'agent' },
-    turnHead(kind, name ? (service ? t.confirmWho(name) : t.chooseWho(name)) : null, choice),
-    el('div', { class: 'choice-list' }, rows), el('div', { class: 'choice-actions turn-actions' }, send, skip),
+    turnHead(kind, number), body,
+    el('div', { class: 'choice-list', role: one ? 'radiogroup' : 'group', 'aria-label': mode }, list),
+    turnBody(voice.blocks(below)),
+    el('div', { class: 'choice-actions turn-actions' }, send, skip),
     finePointer() ? el('p', { class: 'choice-hint', 'data-testid': 'choice-hint' }, t.keysHint) : null);
   const paint = () => {
     const locked = isLocked();
@@ -1288,8 +1316,8 @@ function choiceCard(choice, entry = null) {
     }
     send.disabled = locked || selected.size === 0;
     skip.disabled = locked;
-    // 4차 1b: 고르기 전 「고른 뒤 보내기」(비활성) → 「N번 보내기」 → 보내는 중엔 카드 전체 잠김 + 「보내는 중…」.
-    const label = busy || choice.sending ? t.sending : selected.size === 0 ? t.sendIdle : t.sendNumber(picked());
+    // 고르기 전 「고른 뒤 보내기」(점선) → 「이 답 보내기」 · 「2개 보내기」 → 보내는 중엔 카드 전체 잠김 + 「보내는 중…」.
+    const label = busy || choice.sending ? t.sending : selected.size === 0 ? t.sendIdle : t.sendPicked(selected.size);
     if (send.textContent !== label) send.textContent = label;
     card.dataset.sending = busy || choice.sending ? 'true' : 'false';
   };
@@ -1318,6 +1346,17 @@ function choiceCard(choice, entry = null) {
 }
 
 /**
+ * 질문이나 허락 요청에 답한 글(사람 글) → 말풍선 첫 줄 to(「Q301」 · 「#11 새 기기를 가족 방에 초대」)와 고른 답 picks. 손으로 쓴 답은 picks 가 null 이고
+ * text(인용을 뗀 글)를 보인다. 답이 아니면 null. request = 「승인 11」이 답한 요청(timelineRows).
+ */
+function answerOf(entry, request) {
+  const reply = request ? approvalReply(entry.body) : null;
+  if (reply) return { to: [strings.approval.number(reply.number), request.summary].filter(Boolean).join(' '), picks: [reply.allowed ? strings.approval.allow : strings.approval.deny], text: '' };
+  const answer = questionAnswer(entry.body);
+  return answer && { to: strings.choices.qLabel(answer.seq), picks: answer.picks, text: answer.body };
+}
+
+/**
  * 지금 열린 방의 open 선택지 카드 조작(#629) — open 은 방의 가장 최근 질문에만 생기므로 많아야 하나다(§9.1). 없으면 null.
  * @returns {null | {card: () => {count: number, selected: number[], enabled: boolean}, toggle: (n: number) => void, submit: () => void}}
  */
@@ -1342,18 +1381,16 @@ function skillChips(skills) {
     skills.map((name) => el('span', { class: 'skill-chip', title: name }, lineIcon('book', { size: 15 }), el('span', {}, name))));
 }
 
-/** 본문이 「직접 답변」 줄(들)뿐인가 — 스킬 줄은 뺀다. */
-const askOnly = (text) => {
-  const blocks = parseBlocks(String(text ?? ''));
-  return blocks.length > 0 && blocks.every((b) => b.type === 'ask');
-};
+/** 답을 기다리는 글인가(선택지 · 직접 답변 · 허락 요청) — 말풍선이 아니라 카드로 보인다. */
+const isAsking = (choice) => choice?.state === 'open' || choice?.state === 'ask' || (choice?.state === 'approval' && choice.approvalState === 'open');
 
 /**
- * 말풍선 하나. 이름 줄 → 말풍선(.body)과 그 옆의 시각(.bubble-line) → 부른 에이전트 → 질문 카드 순서다. 상자는 한 겹이라 스킬 칩과 링크 카드는
- * 말풍선 안에 들어간다. 보고서 · 질문 카드 · 보내지 못한 글의 시각은 아래 줄에 있다.
- * callable = 이 방에서 부를 수 있는 에이전트(callableOf) · follows = 바로 앞 글에 이어 쓴 글(이름을 다시 보이지 않고 붙여 그린다).
+ * 말풍선 하나. 이름 줄 → 말풍선(.body)과 그 옆의 시각(.bubble-line) → 부른 에이전트 순서다. 상자는 한 겹이라 스킬 칩과 링크 카드는 말풍선 안에 들어간다.
+ * 답을 기다리는 질문은 말풍선 대신 카드(choiceCard) 한 장이고, 질문이 든 보고서는 보고서 카드 아래에 질문 카드가 온다.
+ * 보고서 · 질문 카드 · 보내지 못한 글의 시각은 아래 줄에 있다.
+ * callable = 이 방에서 부를 수 있는 에이전트(callableOf) · follows = 바로 앞 글에 이어 쓴 글(이름을 다시 보이지 않고 붙여 그린다) · request = 이 글이 답한 허락 요청.
  */
-function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, links = FALLBACK_LINKS, onRetrySend = null, onDiscardSend = null, roomId = null, callable = NO_AGENTS, follows = false) {
+function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, links = FALLBACK_LINKS, onRetrySend = null, onDiscardSend = null, roomId = null, callable = NO_AGENTS, follows = false, request = null) {
   const time = formatTime(entry.ts);
   const called = calledNames(entry, callable);
   // 전송 상태(2차-B B3): entry.state 'sending'(보내는 중, #837) · 'queued'(연결되면 보냄) · 'failed'(보내지 못함) 가 오면 내 말풍선의 면·선과
@@ -1362,32 +1399,46 @@ function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, l
   const signature = JSON.stringify([entry.key, entry.kind, Boolean(entry.isMe), Boolean(entry.isAgent), entry.senderName ?? null, entry.body ?? '', time, entry.size ?? null, entry.image?.url ?? null, Boolean(entry.replay), entry.seq ?? null,
     entry.fileName ?? null, Boolean(entry.previewFailed), Boolean(entry.previewFailed) && Boolean(entry.previewBusy), choiceSignature(choice), sendState,
     entry.dims ? [entry.dims.w, entry.dims.h] : null, pendingMedia(entry), linksSignature(entry, links), entry.pdf?.url ?? null, foldsReports(roomId),
-    follows, called.length ? [called, callable.key] : null]);
+    follows, called.length ? [called, callable.key] : null, request?.summary ?? null]);
   if (entry.kind === 'system') {
     return signed(el('li', { class: 'system', 'data-key': entry.key, 'data-testid': 'system-row' }, el('span', { class: 'body' }, entry.body), time ? el('span', { class: 'foot' }, time) : null), signature);
   }
   // #834: 에이전트 답 끝의 `📘 a · b` 줄은 본문에서 떼어 말풍선 안 맨 아래에 칩으로 그린다.
   const skillSplit = entry.isAgent && entry.kind === 'text' ? splitSkills(entry.body) : null;
   const agentText = skillSplit ? skillSplit.body : entry.body;
+  const service = isServiceDevice(entry.sender), fleet = isFleetDevice(entry.sender);
+  // 선택지가 든 글: 답을 기다리는 동안은 질문과 선택지가 카드로 가고 나머지(around)만 남는다. 답했거나 닫혔으면 카드 머리줄만 뺀 보통 글(plain)이다.
+  const asking = isAsking(choice);
+  const layout = entry.kind === 'text' && choice && choice.state !== 'ask' && choice.state !== 'approval' ? choiceLayout(agentText) : null;
+  const around = layout ? [layout.above, layout.below].filter(Boolean).join('\n\n') : agentText;
+  const shown = layout ? (asking ? around : layout.plain) : agentText;
   // 4차-3 결정 1(#954, 방향안 1c): 에이전트의 긴 답(제목·표·코드 또는 12줄 초과)은 말풍선 대신 보고서 카드. 사람·서비스 봇 글은 말풍선 그대로.
-  // 허락 요청은 아래에서 본문 대신 허락 카드만 그리므로 보고서 카드로 싸지 않는다.
-  const agentReport = entry.isAgent && entry.kind === 'text' && !isServiceDevice(entry.sender) && choice?.state !== 'approval' && isReport(agentText);
+  // 질문은 따로 보이므로 나머지 글로만 정한다. 허락 요청은 카드가 다 말하므로 싸지 않는다.
+  const agentReport = entry.isAgent && entry.kind === 'text' && !service && choice?.state !== 'approval' && isReport(around);
   // 플릿 알림도 보고서 카드(오너 2026-12-07 — 「공유」로 노드 방에 바로 보낸다): 노드 알림(`[노드] #번호` 머리)은 길이와 상관없이,
   // 릴레이 글은 긴 것(다이제스트)만. 본문은 서비스 봇 평문 그대로(허용 링크 · `#번호` 이동), 회신 확인 · 재통지는 말풍선 그대로.
-  const fleetReport = entry.kind === 'text' && isFleetDevice(entry.sender) && (isNodeAlert(entry.body) || isReport(entry.body));
+  const fleetReport = entry.kind === 'text' && fleet && (isNodeAlert(entry.body) || isReport(entry.body));
   const report = agentReport || fleetReport;
+  // 보고서가 아닌 질문은 글이 모두 카드 안에 있다.
+  const inCard = asking && !report && (layout !== null || choice.state === 'approval' || (choice.state === 'ask' && Boolean(entry.isAgent)));
   // 접힘: 사용자가 손댄 카드는 그 선택, 아니면 방의 기본값(커뮤니티 뉴스 방은 처음부터 접힘 — 오너 2026-12-21).
   const collapsed = report && reportCollapsed(entry, roomId);
   // 머리의 「복사」·「공유」 글: 플릿 알림은 끝의 ok/hold 선택지 블록을 뗀다(alert-refs.js alertShareText).
   const reportText = fleetReport ? alertShareText(entry.body) : agentText;
   const reportTitle = report ? reportSummary(fleetReport ? reportText.split('\n', 1)[0] : reportText) : '';
+  // 사람이 질문에 답한 글: 인용 줄 대신 「Q301」 한 줄, 그 아래에 고른 답.
+  const answer = entry.kind === 'text' && !entry.isAgent && !service ? answerOf(entry, request) : null;
+  const said = answer ? answer.text : entry.body;
   // 내가 공유·붙여넣은 긴 보고서(#987 「공유」 등): 먹·불 덩어리 대신 종이 면으로 그린다(styles.css .me-report, 오너 2026-12-07).
-  const meReport = !report && entry.isMe && !entry.isAgent && entry.kind === 'text' && hasMarkdown(entry.body) && isReport(entry.body);
-  const reportCard = agentReport ? reportParts(agentText) : null;
+  const meReport = !report && entry.isMe && !entry.isAgent && entry.kind === 'text' && !answer?.picks && hasMarkdown(said) && isReport(said);
+  const reportCard = agentReport ? reportParts(shown, choice?.state === 'ask') : null;
   const textLinks = called.length ? mentionLinks(callable.words) : AGENT_LINKS;   // 내 글이 에이전트를 불렀으면 그 이름에 표지를 붙인다
   let body;
-  if (reportCard) body = reportCard.body;
-  else if (fleetReport) body = alertBody(entry.body, links.serviceHosts);
+  if (inCard) body = null;   // 글은 모두 아래 카드에 있다
+  else if (reportCard) body = reportCard.body;
+  else if (fleetReport) body = alertBody(layout ? (asking ? layout.rest : layout.plain) : entry.body, links.serviceHosts);
+  else if (choice?.state === 'approval') body = approvalRecord(choice);
+  else if (answer?.picks) body = el('div', { class: 'body' }, answer.picks.map((pick) => el('p', { class: 'answer-pick' }, pick)));
   else if (entry.kind === 'undecryptable') body = el('div', { class: 'body' }, strings.chat.undecryptable);
   else if (entry.kind === 'attachment') {
     // 사진에는 「내려받기」 버튼을 두지 않는다(오너 요청 2026-10-27) — 크게 보기에서 길게 누르기·우클릭으로 저장된다.
@@ -1404,21 +1455,24 @@ function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, l
       ? el('div', { class: 'body media' },
           el('span', { class: 'media-placeholder', role: 'img', 'aria-label': strings.chat.image, 'aria-busy': 'true', 'data-testid': 'media-placeholder', style: box }))
       : fileBody(entry, onOpenAttachment, onRetryPreview);
-  } else if (entry.isAgent && entry.kind === 'text' && hasMarkdown(agentText)) body = agentMarkdownBody(agentText);
+  } else if (entry.isAgent && entry.kind === 'text' && hasMarkdown(shown)) body = agentMarkdownBody(shown);
   // 서비스 봇: 사이트 hosts 합집합 + 인스타그램(#690, 폴백 = v1 linkHosts 와 같음). open 모드(#1162)면 평범한 호스트의 https 링크 모두.
-  else if (entry.kind === 'text' && isServiceDevice(entry.sender)) body = el('div', { class: 'body' }, serviceLinkNodes(entry.body, links.serviceHosts, isFleetDevice(entry.sender)));
+  else if (entry.kind === 'text' && service) body = el('div', { class: 'body' }, serviceLinkNodes(layout ? shown : entry.body, links.serviceHosts, fleet));
   // 사람 말풍선의 서식 글(전달·붙여넣은 에이전트 보고서): 에이전트 글과 같은 블록 · 같은 링크 규칙.
-  else if (entry.kind === 'text' && !entry.isAgent && hasMarkdown(entry.body)) body = personMarkdownBody(entry.body, textLinks);
+  else if (entry.kind === 'text' && !entry.isAgent && hasMarkdown(said)) body = personMarkdownBody(said, textLinks);
   // 사람 말풍선(내 글 포함): http·https 주소면 어떤 호스트든 링크(#1033 오너 2026-12-11 「가족끼리 쓰는 채팅」 — 에이전트 말풍선과 같은 규칙).
   // 미리보기 카드는 아래 linkPreviewSlot 이 사이트 목록으로만 고른다(릴레이가 받아 오는 주소라 넓히지 않는다) — 릴레이가 목록에
   // `open: true`(#1162)를 줄 때만 평범한 호스트의 첫 https 링크로 넓힌다.
-  else if (entry.kind === 'text' && !entry.isAgent) body = el('div', { class: 'body' }, textLinks.text(entry.body));
+  else if (entry.kind === 'text' && !entry.isAgent) body = el('div', { class: 'body' }, textLinks.text(said));
   // 에이전트 말풍선(서식 없는 글): http·https 주소면 어떤 호스트든 링크(오너 2026-11-16, iOS·Android 와 같은 규칙). 미리보기 카드는 없다.
-  else if (entry.kind === 'text' && entry.isAgent) body = el('div', { class: 'body' }, agentLinkNodes(agentText));
+  else if (entry.kind === 'text' && entry.isAgent) body = el('div', { class: 'body' }, agentLinkNodes(shown));
   else body = el('div', { class: 'body' }, entry.body);
+  if (answer) body.prepend(el('p', { class: 'answer-to' }, answer.to));
+  const voice = entry.isAgent && !service ? agentVoice : serviceVoice(links.serviceHosts, fleet);
+  const question = !asking ? null : layout ? choiceBody(layout, voice, inCard) : choice.state === 'ask' && entry.isAgent ? askBody(agentText, report) : null;
   // 사람·서비스 봇 말풍선의 첫 미리보기 사이트 링크(open 모드 = 첫 링크) → 미리보기 카드(#683 2단계 · #690 · #1162). 에이전트 말풍선은 대상이 아니다.
-  const preview = entry.kind === 'text' && (isServiceDevice(entry.sender) || !entry.isAgent) && !(entry.isAgent && hasMarkdown(agentText))
-    ? linkPreviewSlot(entry.body, body, links) : null;
+  const preview = (body ?? question) && entry.kind === 'text' && (service || !entry.isAgent) && !(entry.isAgent && hasMarkdown(agentText))
+    ? linkPreviewSlot(entry.body, body ?? question, links) : null;
   // 시각 자리: 보내는 중이면 그 말만, 보내지 못했으면 그 말과 시각(이어서 「다시 보내기」와 「삭제」).
   const when = [entry.replay ? strings.chat.replay : null, time].filter(Boolean).join(' · ');
   const state = sendState ? el('span', { class: 'send-state' }, strings.chat.sendState[sendState]) : null;
@@ -1431,24 +1485,23 @@ function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, l
   const discardSend = sendState === 'failed' && onDiscardSend
     ? el('button', { type: 'button', class: 'ghost small discard-send', 'data-testid': 'discard-send', onclick: () => onDiscardSend(entry) }, strings.chat.discardSend)
     : null;
-  const alertId = entry.kind === 'text' && isFleetDevice(entry.sender) ? parseAlertRefs(entry.body).self : null;   // alert-refs-v1 이동 대상 표시
-  // 직접 답변 카드가 열려 있으면 본문의 「직접 답변」 줄은 카드로 옮긴다(styles.css .turn-ask-open — 복사 글은 그대로). 본문이 그 줄뿐이면 본문을 안 그린다.
-  const askOpen = choice?.state === 'ask';
-  if (askOpen && entry.isAgent && !preview && askOnly(agentText)) body = null;
-  // 허락 카드(#1058): 요청 글의 내용(요약 · 대상 · 내용 · 영향 · 답장 안내)은 카드가 대신 보인다 — 본문 글은 그리지 않는다.
-  if (choice?.state === 'approval' && choice.approval && entry.isAgent) body = null;
-  const card = choiceCard(choice, entry);
+  const alertId = entry.kind === 'text' && fleet ? parseAlertRefs(entry.body).self : null;   // alert-refs-v1 이동 대상 표시
   const chips = skillChips(skillSplit?.skills);
+  const reportBox = report ? el('div', { class: 'report-card' }, reportHead(entry, { text: reportText, summary: reportTitle, title: reportCard?.title ?? null, when, collapsed, alert: fleetReport }), body, chips, preview) : null;
+  // 알림의 질문은 알림 글까지 카드 한 장이다(에이전트 보고서는 한 열을 다 쓰는 카드라 질문 카드를 그 아래에 둔다).
+  const alertAsks = fleetReport && asking && layout !== null;
+  const card = choiceCard(choice, entry, { body: alertAsks ? reportBox : inCard ? [question, preview] : question, more: layout?.more, below: inCard ? layout?.below : '', voice });
+  if (inCard && chips) card.append(chips);
   if (body && !report) body.append(...[chips, preview].filter(Boolean));
-  const beside = Boolean(body) && !report && !card && sendState !== 'failed';   // 시각을 말풍선 옆에 두는가
-  const flags = { agent: entry.isAgent, service: isServiceDevice(entry.sender), 'turn-ask-open': askOpen, report, 'fleet-report': fleetReport, 'me-report': meReport, collapsed, joined: follows && !report && !card };
+  const beside = Boolean(body) && !report && !asking && sendState !== 'failed';   // 시각을 말풍선 옆에 두는가
+  const flags = { agent: entry.isAgent, service, report, 'fleet-report': fleetReport, 'me-report': meReport, collapsed, joined: follows && !report && !asking };
   return signed(el('li', { class: ['bubble', `kind-${entry.kind}`, ...Object.keys(flags).filter((name) => flags[name]), sendState].filter(Boolean).join(' '), 'data-key': entry.key, 'data-alert-id': alertId, 'data-me': entry.isMe ? 'true' : 'false', 'data-testid': entry.kind === 'undecryptable' ? 'system-row' : 'bubble' },
     entry.isMe ? null : el('span', { class: 'who' }, senderLabel(entry.senderName || displayName(entry.sender), entry.isAgent)),
-    report ? el('div', { class: 'report-card' }, reportHead(entry, { text: reportText, summary: reportTitle, title: reportCard?.title ?? null, when, collapsed, alert: fleetReport }), body, chips, preview)
-      : body ? el('div', { class: 'bubble-line' }, body, beside ? foot : null) : chips,
+    alertAsks ? null : reportBox ?? (body ? el('div', { class: 'bubble-line' }, body, beside ? foot : null) : null),
     called.length ? el('span', { class: 'called', 'data-testid': 'called' }, strings.chat.calledTo(called.join(', '))) : null,
-    card,
+    asking ? card : null,
     beside ? null : foot,
+    asking ? null : card,   // 답한 뒤의 한 줄은 시각 다음에 온다
     retrySend, discardSend), signature);
 }
 
@@ -1506,6 +1559,7 @@ const followsUp = (prev, entry) => Boolean(prev) && entry.kind !== 'system' && B
 function timelineRows(timeline, onOpenAttachment, onRetryPreview = null, choices = null, links = FALLBACK_LINKS, onRetrySend = null, onDiscardSend = null, roomId = null, agents = null) {
   const rows = [];
   const callable = callableOf(agents);
+  const requests = new Map();   // 허락 요청 번호 → 요청. 그 뒤의 「승인 11」이 무엇에 답했는지 보인다
   let day = '';
   let prev = null;   // 바로 앞 말풍선의 글. 날짜줄 · 안내 줄 · 보고서 · 질문 카드 · 보내지 못한 글(단추 줄이 붙는다)이 끼면 끊긴다.
   for (const entry of timeline) {
@@ -1516,7 +1570,9 @@ function timelineRows(timeline, onOpenAttachment, onRetryPreview = null, choices
       rows.push(signed(el('li', { class: 'day-divider', 'data-key': `day:${key}`, role: 'separator' }, el('span', {}, dayLabel(entry.ts))), key));
     }
     const choice = choices?.get(entry.key) ?? null;
-    const row = bubble(entry, onOpenAttachment, onRetryPreview, choice, links, onRetrySend, onDiscardSend, roomId, callable, followsUp(prev, entry));
+    if (choice?.state === 'approval') requests.set(choice.approval.number, choice.approval);
+    const request = requests.size > 0 && entry.kind === 'text' && !entry.isAgent ? requests.get(approvalReply(entry.body)?.number) ?? null : null;
+    const row = bubble(entry, onOpenAttachment, onRetryPreview, choice, links, onRetrySend, onDiscardSend, roomId, callable, followsUp(prev, entry), request);
     prev = entry.kind === 'system' || entry.state === 'failed' || choice || row.classList.contains('report') ? null : entry;
     rows.push(row);
   }
@@ -1697,33 +1753,33 @@ export function jumpToBubble(list, key) {
 }
 /**
  * 입력창 위 「내 차례」 도크(리디자인 4차 1b · #954 ④ · #1039 §10.6): 방에 열린 차례(app.js openTurns — 오래된 것 먼저)가 있을 때만 만든다.
- * 차례마다 한 줄(`Q<seq>` · 요약 · 7일이 지나면 「오래됨」 · 「질문으로 가기」). 처음엔 숨기고, syncTurnDock 이 그 카드가 타임라인 화면 밖인 줄만 보인다.
- * 「질문으로 가기」는 그 카드로 스크롤하고 첫 조작(행·답 쓰기)에 포커스를 둔다.
+ * 차례마다 한 줄: 열린 질문이 여럿이면 `Q<seq>` · 7일이 지나면 「오래됨」 · 질문 글(목록의 미리보기와 같은 turnQuestion) · 「질문으로 가기」.
+ * 처음엔 숨기고, syncTurnDock 이 그 카드가 타임라인 화면 밖인 줄만 보인다.
+ * 「질문으로 가기」는 그 카드로 스크롤하고 첫 조작(행 · 답 쓰기 · 허락)에 포커스를 둔다.
  */
-function turnDock(turns) {
+function turnDock(turns, timeline) {
   const list = Array.isArray(turns) ? turns.filter(Boolean) : [];
   if (list.length === 0) return null;
   const t = strings.choices;
-  const rows = list.map((turn) => {
-    const summary = turn.kind === 'ask' ? strings.rooms.askPreview(turn.ask)
-      : turn.kind === 'approval' ? strings.rooms.approvalPreview(turn) : t.dockChoice(turn);
-    const q = turn.multi && Number.isSafeInteger(turn.seq) && turn.seq > 0 ? t.qLabel(turn.seq) : null;
+  const texts = list.map((turn) => turnQuestion(turn, timeline) || strings.rooms.approvalPreview(turn));
+  const rows = list.map((turn, i) => {
+    const q = list.length > 1 ? questionNumber(turn) : null;
     const row = el('div', { class: 'turn-dock-row', 'data-testid': 'turn-dock-row', 'data-turn-key': turn.key, hidden: true },
-      q ? el('span', { class: 'turn-q', 'data-testid': 'turn-dock-q' }, q) : null,
-      el('span', { class: 'turn-dock-text', title: summary }, summary),
-      turn.stale ? el('span', { class: 'turn-stale', 'data-testid': 'turn-stale' }, t.stale) : null,
-      el('button', { type: 'button', class: 'ghost small turn-dock-jump', 'data-testid': 'turn-dock-jump', onclick: () => {
+      q || turn.stale ? el('span', { class: 'turn-dock-mark' }, q ? el('span', { class: 'turn-q', 'data-testid': 'turn-dock-q' }, q) : null,
+        turn.stale ? el('span', { class: 'turn-stale', 'data-testid': 'turn-stale' }, t.stale) : null) : null,
+      el('span', { class: 'turn-dock-text', title: texts[i] }, texts[i]),
+      el('button', { type: 'button', class: 'primary turn-dock-jump', 'data-testid': 'turn-dock-jump', onclick: () => {
         const card = turnCardOf(row.closest('.room-screen'), turn.key);
         if (!card) return;
         card.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        card.querySelector('button:not([disabled])')?.focus({ preventScroll: true });
+        [...card.querySelectorAll('.choice-row'), ...card.querySelectorAll('.turn-action')].find((button) => !button.disabled)?.focus({ preventScroll: true });
       } }, t.dockJump));
     return row;
   });
   const dock = el('div', { class: 'turn-dock', 'data-part': 'dock', 'data-testid': 'turn-dock', 'data-turn-key': list[0].key, role: 'region', 'aria-label': t.turn, hidden: true },
     el('span', { class: 'turn-pill' }, t.turn),
     el('div', { class: 'turn-dock-rows' }, rows));
-  return signed(dock, JSON.stringify(['dock', list]));
+  return signed(dock, JSON.stringify(['dock', list, texts]));
 }
 
 /** 방 화면에서 그 글(key)의 열린 「내 차례」 카드 노드 — 아직 안 그려졌으면 null. */
@@ -1886,7 +1942,7 @@ function buildRoom(room) {
     : null;
   // 연결 끊김(§A4): 릴레이에 닿지 않을 때만(app.js 가 offline 을 준다).
   const banner = room.offline ? signed(roomStrip({ 'data-part': 'banner' }, el('strong', {}, strings.closed.offlineTitle), ' ', strings.closed.offlineBody), 'offline') : null;
-  const parts = { header: roomHeader(room, live), banner, notice, gate: gateStrip(room), lastSent: lastSentBar(room), timeline: timelineWrap, dock: closed ? null : turnDock(room.turns ?? []),
+  const parts = { header: roomHeader(room, live), banner, notice, gate: gateStrip(room), lastSent: lastSentBar(room), timeline: timelineWrap, dock: closed ? null : turnDock(room.turns ?? [], room.timeline),
     resend: resendBar(room.attachmentPending), closed, consent, composer: composerWrap };
   const screen = el('section', { class: 'room-screen', 'data-room-id': room.roomId,
     // 방 화면 어디에나 파일을 끌어다 놓으면 첨부로 보낸다(#480 B). 글자 선택을 끌 때는 표시도 켜지 않는다.

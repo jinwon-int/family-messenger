@@ -536,9 +536,7 @@ export const strings = {
     // #1039(§10.6): 열린 질문이 여럿이면 「답변 필요 N」.
     answerBadgeCount: (n) => (n >= 2 ? `답변 필요 ${n}` : '답변 필요'),
     answerLabel: '답변이 필요한 질문이 있음',
-    // §7.1(#954): 도크 한 줄의 직접 답변 — 「직접 답변 · 정부24 신청내역의 처리 상태를 알려 주세요.」
-    askPreview: (question) => `직접 답변 · ${question}`,
-    // #954 4번 · #1058: 도크 한 줄의 허락 요청 — 「허락 요청 #3 · 기기를 방에 초대」(3줄 요청이면 `내용:` 줄, 아니면 머리줄 요약). 목록은 내용이 없는 요청만 이 글(번호)로 부른다.
+    // #954 4번 · #1058: 허락 요청을 한 줄로 부르는 글 — 「허락 요청 #3 · 기기를 방에 초대」. 목록과 도크는 내용이 없는 요청만 이 글(번호)로 부른다.
     approvalPreview: ({number, label}) => (label ? `허락 요청 #${number} · ${label}` : `허락 요청 #${number}`),
     // 4차 1a(#954 ⑤): 첫 줄 끝의 상태 · 맨 위 「내 차례」 줄 · 방 종류(보조기기용).
     working: '작업 중',
@@ -899,12 +897,10 @@ export const strings = {
     done: '동의를 이 기기에 기록했습니다. 「이 기기 지우기」로 함께 지워집니다.',
   },
   // 에이전트 선택지 탭 선택(#620, AGENT-CHOICES-V1.md §3): 보내는 글은 줄마다 `N. 라벨`(복수 선택 #624).
-  // sendNumber·answered 는 오름차순 번호 목록을 받는다 — 하나면 「2번」, 여럿이면 「1, 3번」.
+  // answered 는 오름차순 번호 목록을 받는다 — 하나면 「2번」, 여럿이면 「1, 3번」.
   choices: {
-    region: '선택지',
-    send: '보내기',
     sending: '보내는 중…',
-    sendNumber: (numbers) => `${numbers.join(', ')}번 보내기`,
+    sendPicked: (count) => (count === 1 ? '이 답 보내기' : `${count}개 보내기`),
     recommended: '권장',
     row: (n, label, recommended) => `${n}번: ${label}${recommended ? ' (권장)' : ''}`,
     answered: (numbers, labels) => `✓ ${numbers.join(', ')}번 선택 — ${labels.join(' · ')}`,
@@ -914,11 +910,8 @@ export const strings = {
     kindOne: '하나만 선택',
     kindMany: '여러 개 선택',
     alertKind: '알림 확인',
-    chooseWho: (name) => `${name}${subjectParticle(name)} 선택을 기다립니다`,
-    confirmWho: (name) => `${name}${subjectParticle(name)} 확인을 기다립니다`,
     sendIdle: '고른 뒤 보내기',
     askKind: '직접 답변',
-    askWho: (name) => `${name}${subjectParticle(name)} 답을 기다립니다`,
     askHint: '입력창에 이 질문을 인용해 둡니다. 답은 평소처럼 씁니다.',
     askWrite: '답 쓰기',
     elsewhere: '다른 기기에서 보냄',
@@ -926,8 +919,6 @@ export const strings = {
     dismiss: '답변 안 함',
     dismissLabel: '답하지 않고 이 질문 닫기',
     dismissed: '— 답변 안 함',
-    // 도크 한 줄: 「하나만 선택 · 1. (권장) 웹부터 구현」(방향안 1b) — 개수는 카드에 있으니 뺀다.
-    dockChoice: ({mode, number, label}) => `${mode === 'many' ? '여러 개 선택' : '하나만 선택'} · ${number}. ${label}`,
     dockJump: '질문으로 가기',
     // #1039(§10.1 · §10.6): 질문 관리번호(릴레이 seq) · 7일 넘게 열린 질문 표시(자동으로 닫지 않는다).
     qLabel: (seq) => `Q${seq}`,
@@ -936,7 +927,7 @@ export const strings = {
   // 허락 카드(#1058, iOS Strings.approval* 와 같은 문구): 에이전트 봇의 `⚠️ 승인 필요 #n` 요청. 버튼은 「승인 n」/「거절 n」 글을 보낸다.
   approval: {
     region: '허락 요청',
-    title: (name) => (name ? `${name}${subjectParticle(name)} 허락을 구합니다` : '허락을 구합니다'),
+    kind: '허락을 구합니다',
     number: (n) => `#${n}`,
     target: '대상',
     summary: '내용',
