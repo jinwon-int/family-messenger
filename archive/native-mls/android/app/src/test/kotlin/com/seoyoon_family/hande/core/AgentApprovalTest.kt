@@ -121,14 +121,32 @@ class AgentApprovalTest {
         assertEquals(setOf(0, 1), again.keys, "only request messages have a state")
     }
 
+    /** 「승인 11」이 답한 요청 — iOS `testApprovalAnswers` 와 같은 사례. 보내는 중인 글의 위치는 저장된 글 뒤로 잇는다. */
+    @Test fun answersPointAtTheRequestBeforeThem() {
+        val rows = timeline(
+            false to "승인 11", // 앞에 요청이 없다
+            true to "⚠️ 승인 필요 #11: 기기 초대\n답장: 「승인 11」 또는 「거절 11」 (owner 만)",
+            false to "승인 11",
+            true to "승인 #11: 허용했습니다.",
+            true to "⚠️ 승인 필요 #11: 사진 정리\n답장: 「승인 11」 또는 「거절 11」 (owner 만)",
+            false to "승인 12",
+        )
+        val answers = AgentApproval.answers(rows, outgoing = listOf("사진은 확인했어요", "거절 #11"))
+        assertEquals(listOf(2, 7), answers.keys.toList())
+        assertEquals(AgentApproval.Answer(1, rows[1].seq, requireNotNull(AgentApproval.request(rows[1].text)), allowed = true), answers[2])
+        assertEquals("사진 정리", answers[7]?.request?.summary)
+        assertEquals(4, answers[7]?.index)
+        assertEquals(false, answers[7]?.allowed)
+        // 첨부의 이름이 요청이나 답처럼 보여도 아니다.
+        assertTrue(AgentApproval.answers(rows.map { it.copy(attachment = true) }, outgoing = listOf("승인 11")).isEmpty())
+    }
+
     /** 방 목록: 허락 요청도 「답변 필요」 자리(꺼진 자리·참여 전이 먼저) — 웹 `roomPreviewSlot` 과 같은 글. */
-    @Test fun roomListSlotAndPreview() {
+    @Test fun roomListSlot() {
         val approval = AgentChoices.Turn.Approval(0, 1L, 3L, "기기를 방에 초대")
         assertEquals(RoomListSlot.Kind.ANSWER, RoomListSlot.kind(halted = false, joined = true, working = "⏳ Working — 10s", answer = null, approval = approval))
         assertEquals(RoomListSlot.Kind.HALTED, RoomListSlot.kind(halted = true, joined = true, working = null, answer = null, approval = approval))
         assertEquals(RoomListSlot.Kind.NOT_JOINED, RoomListSlot.kind(halted = false, joined = false, working = null, answer = null, approval = approval))
-        assertEquals("허락 요청 #3 · 기기를 방에 초대", Strings.approvalNeededPreview(3L, "기기를 방에 초대"))
-        assertEquals("허락 요청 #12", Strings.approvalNeededPreview(12L, ""))
         assertEquals("승인 3", AgentApproval.compose(3L, true))
     }
 }

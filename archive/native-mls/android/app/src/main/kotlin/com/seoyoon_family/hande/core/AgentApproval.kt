@@ -40,6 +40,9 @@ object AgentApproval {
     /** 요청 글 하나의 카드 상태. `allowed` = answered(내가 고른 답)·allowed/denied(처리 결과)일 때만, 그 밖은 null. */
     data class Status(val request: Request, val state: State, val allowed: Boolean?)
 
+    /** 허락 요청에 답한 글 하나: 어느 요청([index] = 타임라인 위치 · [seq])에 어떻게 답했는가. */
+    data class Answer(val index: Int, val seq: Long, val request: Request, val allowed: Boolean)
+
     /** 글 앞쪽의 ASCII 숫자 → 번호와 나머지 글. 숫자가 없거나 너무 크면 null. */
     private fun leadingNumber(text: String): Pair<Long, String>? {
         var end = 0
@@ -148,6 +151,26 @@ object AgentApproval {
             val at = pending[reply.number] ?: return@forEachIndexed
             if (out[at]?.state == State.OPEN) out[at] = out.getValue(at).copy(state = State.ANSWERED, allowed = reply.allowed)
         }
+        return out
+    }
+
+    /**
+     * 「승인 n」/「거절 n」 글의 위치 → 그 글이 답한 요청(웹 `timelineRows` · iOS `AgentApproval.answers`): 같은 번호면 그 글 앞의 가장 새 요청이고,
+     * 앞에 요청이 없으면 보통 글이다. [outgoing] = 저장된 글 뒤에 오는 아직 확정되지 않은 내 글 — 위치는 `messages.size` 부터 잇는다.
+     */
+    fun answers(messages: List<MessageUi>, outgoing: List<String> = emptyList()): Map<Int, Answer> {
+        val asked = HashMap<Long, Pair<Int, Request>>() // 번호 → 가장 새 요청의 위치와 내용
+        val out = LinkedHashMap<Int, Answer>()
+        fun record(at: Int, body: String) {
+            val reply = reply(body) ?: return
+            val (index, request) = asked[reply.number] ?: return
+            out[at] = Answer(index, messages[index].seq, request, reply.allowed)
+        }
+        messages.forEachIndexed { i, m ->
+            if (m.attachment || m.undecryptable) return@forEachIndexed
+            if (isAgent(m)) request(m.text)?.let { asked[it.number] = i to it } else record(i, m.text)
+        }
+        outgoing.forEachIndexed { i, body -> record(messages.size + i, body) }
         return out
     }
 

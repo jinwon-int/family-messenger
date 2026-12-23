@@ -81,14 +81,17 @@ internal fun Pill(text: String, color: Color, fill: Color = Color.Transparent, s
 }
 
 /**
- * 「내 차례」 · 「답변 필요」 알약: 강조색 면에 굵은 글자 한 줄. 목록 · 카드 머리 · 도크가 같은 모양을 쓴다.
+ * 「내 차례」 · 「답변 필요」 알약: 강조색 면에 굵은 글자 한 줄. 목록 · 카드 머리 · 도크가 같은 모양을 쓰고, 선택지의 「권장」은 색만 옅다([fill] · [line]).
  * 높이는 최소값이라 글자가 커지면 함께 자란다(고정하면 시스템 글자를 키운 기기에서 글자 아래가 잘린다).
  */
 @Composable
-internal fun TurnPill(text: String = Strings.choiceTurn) {
-    val colors = LocalHandeColors.current
+internal fun TurnPill(
+    text: String = Strings.choiceTurn, color: Color = LocalHandeColors.current.onAccent, fill: Color = LocalHandeColors.current.accent,
+    line: Color = Color.Transparent,
+) {
     Box(
-        Modifier.heightIn(min = 24.dp).clip(CircleShape).background(colors.accent).padding(horizontal = 9.dp, vertical = 3.dp),
+        Modifier.heightIn(min = 24.dp).clip(CircleShape).background(fill).border(LocalHandeColors.current.lineWidth, line, CircleShape)
+            .padding(horizontal = 9.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = colors.onAccent, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+    ) { Text(text, color = color, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
 }

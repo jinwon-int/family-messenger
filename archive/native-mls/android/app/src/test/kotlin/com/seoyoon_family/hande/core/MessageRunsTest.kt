@@ -9,8 +9,8 @@ class MessageRunsTest {
     private val seoul = ZoneId.of("Asia/Seoul")
     private val base = 1_792_306_680_000L
 
-    private fun row(seconds: Long, sender: String, mine: Boolean = false, card: Boolean = false, failed: Boolean = false) =
-        MessageRuns.Row(at = base + seconds * 1000, mine = mine, sender = sender, card = card, failed = failed)
+    private fun row(seconds: Long, sender: String, mine: Boolean = false, card: Boolean = false, ends: Boolean = false) =
+        MessageRuns.Row(at = base + seconds * 1000, mine = mine, sender = sender, card = card, ends = ends)
 
     private fun followUps(vararg rows: MessageRuns.Row) = MessageRuns.followUps(rows.toList(), seoul)
 
@@ -38,12 +38,12 @@ class MessageRunsTest {
         assertEquals(setOf(1), followUps(row(8 * 3600 + 180, "엄마"), row(8 * 3600 + 300, "엄마")))
     }
 
-    @Test fun cardsAndFailedMessagesStandAlone() {
+    @Test fun cardsStandAloneAndALineBelowEndsTheRun() {
         val four = (0L..3L).map { row(it, "하람") }
         assertEquals(setOf(1, 2, 3), MessageRuns.followUps(four, seoul))
         assertEquals(setOf(3), MessageRuns.followUps(four.mapIndexed { i, r -> r.copy(card = i == 1) }, seoul), "카드는 앞뒤와 잇지 않는다")
         val mine = (0L..2L).map { row(it, "", mine = true) }
-        assertEquals(setOf(1), MessageRuns.followUps(mine.mapIndexed { i, r -> r.copy(failed = i == 1) }, seoul), "못 보낸 글은 앞 글에는 붙고 다음 글은 떼어 놓는다")
+        assertEquals(setOf(1), MessageRuns.followUps(mine.mapIndexed { i, r -> r.copy(ends = i == 1) }, seoul), "아래에 줄이 붙는 글은 앞 글에는 붙고 다음 글은 떼어 놓는다")
     }
 
     @Test fun unknownOrBackwardTimesDoNotContinue() {

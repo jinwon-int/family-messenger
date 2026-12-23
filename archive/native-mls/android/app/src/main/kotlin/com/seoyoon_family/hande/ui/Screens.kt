@@ -4,7 +4,7 @@
 // #584 Play 출시: 「설정」(정보 · 개인정보처리방침 · 계정 및 데이터 삭제 링크 · 「이 기기 지우기」) — 등록 대기·로그인·목록·오류 화면 어디서나 연다(Play 정책: 앱 안 링크 + 앱 내 삭제 경로).
 //   Android 16(targetSdk 36)은 edge-to-edge 강제(adjustResize 무효) → 입력 화면은 `imePadding`/`safeDrawingPadding`, 뒤로가기는 `BackHandler`(predictive back 기본 켜짐).
 // 한데 디자인 1차(2026-10-31, docs/design/HANDE-DESIGN-SYSTEM.md): 토큰은 `ui/theme/HandeTheme.kt`(`LocalHandeColors`), 투명 Scaffold/앱바 ·
-//   설정 「화면」(밤/낮불). 대화방은 뼈대와 동작만 여기에 있고 조각은 RoomHeader.kt · RoomBubbles.kt · MessageRow.kt · Composer.kt 에 있다(「A 둘레」, #1174).
+//   설정 「화면」(밤/낮불). 대화방은 뼈대와 동작만 여기에 있고 조각은 RoomHeader.kt · RoomBubbles.kt · MessageRow.kt · TurnCards.kt · TurnDock.kt · Composer.kt 에 있다(「A 둘레」, #1174).
 // 한데 디자인 2차-A(§A1~A6, iOS 전 화면의 M3 판 — 조각은 `ui/theme/HandeKit.kt`): 온보딩 4단계(진행 막대 · ① 서버 찾기 → ② 이름 → ③ 가족 로그인 → ④ 이 기기 등록) ·
 //   새 기기 승인 전체 화면(`ApproveScreen`: 8행을 모두 눌러 표시해야 「승인」) · 꺼진 자리 안내 상자 · 설정 재배치(자주 → 드물게 → 위험).
 //   Android 에 데이터가 없는 것(알림함·오프닝·로그아웃·서버 바꾸기·전송 상태·입력 중·폐기)은 그리지 않는다. 허브 호출·단계 매핑은 그대로.
@@ -36,7 +36,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -47,7 +46,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -71,7 +69,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -91,7 +88,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -129,6 +125,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -136,25 +133,17 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.seoyoon_family.hande.core.AttachmentFiles
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -168,6 +157,7 @@ import com.seoyoon_family.hande.core.AgentChoiceKeys
 import com.seoyoon_family.hande.core.AgentChoices
 import com.seoyoon_family.hande.core.AgentChoicesMulti
 import com.seoyoon_family.hande.core.AlertRefs
+import com.seoyoon_family.hande.core.MessageShape
 import com.seoyoon_family.hande.core.RoomListSlot
 import com.seoyoon_family.hande.core.RoomNotice
 import com.seoyoon_family.hande.core.AppLogin
@@ -183,7 +173,6 @@ import com.seoyoon_family.hande.core.HubUi
 import com.seoyoon_family.hande.core.LinkPreviews
 import com.seoyoon_family.hande.core.PreviewSites
 import com.seoyoon_family.hande.core.MessageCopy
-import com.seoyoon_family.hande.core.MessagePresentation
 import com.seoyoon_family.hande.core.MessageRuns
 import com.seoyoon_family.hande.core.LoginLauncher
 import com.seoyoon_family.hande.core.MessageUi
@@ -207,7 +196,6 @@ import com.seoyoon_family.hande.ui.theme.FieldLabel
 import com.seoyoon_family.hande.ui.theme.FingerprintList
 import com.seoyoon_family.hande.ui.theme.Hande
 import com.seoyoon_family.hande.ui.theme.HandeCard
-import com.seoyoon_family.hande.ui.theme.HandeColors
 import com.seoyoon_family.hande.ui.theme.HandeIcons
 import com.seoyoon_family.hande.ui.theme.HandeOutlinedField
 import com.seoyoon_family.hande.ui.theme.HandeTextButton
@@ -221,8 +209,6 @@ import com.seoyoon_family.hande.ui.theme.SecondaryButton
 import com.seoyoon_family.hande.ui.theme.SectionRow
 import com.seoyoon_family.hande.ui.theme.StepBar
 import com.seoyoon_family.hande.ui.theme.WarnBox
-import com.seoyoon_family.hande.ui.theme.disabledOutline
-import com.seoyoon_family.hande.ui.theme.fixedSp
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -998,15 +984,19 @@ fun RoomScreen(
     // 「이전 글 더 보기」로 앞쪽이 늘 때는 개수만 는다(새 글이 아니다 — 바닥으로 내리면 보던 자리를 잃는다).
     val lastSeq = room.messages.lastOrNull()?.seq ?: 0L
     var shownSizes by remember(room.room) { mutableStateOf<List<Long>?>(null) }
-    // 들어와서 바닥으로 내린 뒤에야 참 — 그 전(목록이 잠깐 맨 위에 있는 동안)에는 「이전 글 더 보기」를 그리지 않는다.
-    var settled by remember(room.room) { mutableStateOf(false) }
+    // 목록이 어느 글까지 바닥으로 내려왔는가(들어와서 처음 내리기 전에는 null). 그 전에 자리를 보면 목록이 잠깐 맨 위에 있거나 새 글이 아직 칸 아래에 있어,
+    // 「이전 글 더 보기」와 도크가 깜박인다.
+    var settledSeq by remember(room.room) { mutableStateOf<Long?>(null) }
     LaunchedEffect(room.room, lastSeq, room.outgoing.size, room.statuses.size) {
         val now = listOf(lastSeq, room.outgoing.size.toLong(), room.statuses.size.toLong())
         val before = shownSizes
         shownSizes = now
         val grew = before == null || now.indices.any { now[it] > before[it] }
-        if (total > 0 && grew) listState.scrollToBottom(animated = before != null, itemCount = total)
-        settled = true
+        try {
+            if (total > 0 && grew) listState.scrollToBottom(animated = before != null, itemCount = total)
+        } finally {
+            settledSeq = lastSeq
+        }
     }
     // 바닥 지키기(iOS `followLatest`): 바닥에 있던 동안 사진 썸네일·링크 카드·선택지 카드가 늦게 그려지거나 키보드로 칸이 줄어
     // 최신 글이 밀려나면 다시 바닥으로. 손가락·↑ 키·마우스 휠로 올려서 멈추면 끈다(휠은 아래 목록의 `wheel` 신호, #1137).
@@ -1016,7 +1006,7 @@ fun RoomScreen(
             if (follow.observe(moving, canForward)) listState.scrollToBottom(animated = false)
         }
     }
-    // agent-choices(#620 · §6 #671 PR D): 에이전트가 `[답변 필요]` 로 명시한 번호 선택지 → 말풍선 아래 카드(open/answered/dismissed). 상태는 타임라인에서 계산(저장 안 함).
+    // agent-choices(#620 · §6 #671 PR D): 에이전트가 `[답변 필요]` 로 명시한 번호 선택지 → 카드(open/answered/dismissed). 상태는 타임라인에서 계산(저장 안 함).
     // #1009(§9): 카드는 답하거나 「답변 안 함」을 보내거나 새 질문이 올 때까지 열려 있다 — 열린 카드가 마지막 글이 아닐 수 있다.
     val choiceCards = remember(room.messages) { AgentChoices.cards(room.messages) }
     // 4차 1a(#954 ⑥) 활동 줄: status 줄(오래된 것부터) — 개수는 room.statuses 와 같다(맨 아래 따라가기 계산 그대로).
@@ -1026,47 +1016,48 @@ fun RoomScreen(
     val activityLines = remember(room.statuses, nameTable, ownerTable) { ActivityLine.lines(room.statuses) }
     val canChoose = halted == null && room.joined && live
     // 4차 1b(#954 ④, 웹 `openTurn`) · #1039(§10.6, 웹·iOS `openTurns`): 방의 열린 「내 차례」 목록(오래된 것 먼저) — §10 질문은 여럿일 수 있고
-    // (카드 머리 `Q<seq>` · 답에 번호 인용), 시작 시점 전의 §9 질문은 하나뿐이다. 직접 답변 카드와 입력창 위 도크는 [dockTurns] 를 쓴다.
+    // (카드 머리 `Q<seq>` · 답에 번호 인용), 시작 시점 전의 §9 질문은 하나뿐이다.
     val openTurns = remember(room.messages) { AgentChoicesMulti.openTurns(room.messages) }
-    // 허락 카드(#1058, 웹 `approvalStatesOf`): 에이전트의 `⚠️ 승인 필요 #n` 글 자리에 말풍선 대신 카드(open/answered/allowed/denied/closed).
+    // 꺼진 자리에는 「내 차례」가 없다(목록 「답변 필요」와 같다) — 직접 답변 카드와 입력창 위 도크가 쓴다.
+    val dockTurns = if (halted != null) emptyList<AgentChoicesMulti.OpenTurn>() else openTurns
+    // 허락 카드(#1058, 웹 `approvalStatesOf`): 에이전트의 `⚠️ 승인 필요 #n` 글의 상태(open/answered/allowed/denied/closed).
     // 열린 요청은 위 `openTurns` 에도 든다(§7.2 — 방 목록 「답변 필요」·도크).
     val approvalStates = remember(room.messages) { AgentApproval.states(room.messages) }
+    val answers = remember(room.messages, room.outgoing) { AgentApproval.answers(room.messages, room.outgoing.map { it.text }) }
+    // 글마다 무엇으로 그릴지(말풍선 · 보고서 · 질문 카드)는 여기서 한 번 정해 줄과 이어 쓴 글에 넘긴다. 보내는 글은 받은 글 뒤에 이어 센다(목록의 항목 번호와 같다).
+    val shapes = remember(room.messages, choiceCards, approvalStates, dockTurns, answers) {
+        val asks = dockTurns.mapNotNull { it.turn as? AgentChoices.Turn.Ask }.associate { it.index to it.ask }
+        room.messages.mapIndexed { i, m -> MessageShape.of(m, approvalStates[i], choiceCards.getOrNull(i), asks[i], answers[i]) }
+    }
+    val waiting = remember(room.messages, room.outgoing, answers) { room.outgoing.mapIndexed { i, o -> MessageShape.outgoing(o.text, answers[room.messages.size + i]) } }
+    // 보내고 있는 허락 답(요청의 자리 → 허락). 누르는 즉시 보내는 글이 되므로 그동안 단추가 잠기고, 보내지 못하면 풀려 다시 누를 수 있다.
+    val deciding = remember(room.messages, room.outgoing, answers) {
+        room.outgoing.indices.filter { !room.outgoing[it].failed }.mapNotNull { answers[room.messages.size + it] }.associate { it.index to it.allowed }
+    }
     // #1128(iOS `TimelineStamps` #405): 말풍선 시각(같은 기기 · 같은 분 묶음의 마지막 글에만) · 날짜 구분선(날짜가 바뀌는 글 위). 글 번호와 같은 순서.
     val zone = remember { ZoneId.systemDefault() }
     val stamps = remember(room.messages, zone) { TimelineStamps.compute(room.messages, zone) }
-    // 이어 쓴 글(`MessageRuns`): 같은 사람이 잇달아 쓴 글은 붙여 놓고 이름을 되풀이하지 않는다. 보내는 글은 받은 글 뒤에 이어 센다(목록의 항목 번호와 같다).
-    val followUps = remember(room.messages, room.outgoing, choiceCards, approvalStates, openTurns, nameTable, ownerTable, zone) {
-        val turns = openTurns.mapTo(HashSet()) { it.turn.index }
+    // 이어 쓴 글(`MessageRuns`): 같은 사람이 잇달아 쓴 글은 붙여 놓고 이름을 되풀이하지 않는다. 카드는 앞뒤와 잇지 않고, 답한 질문은 아래에 고른 답이 붙어 다음 글과 잇지 않는다.
+    val followUps = remember(room.messages, room.outgoing, shapes, nameTable, ownerTable, zone) {
         val rows = room.messages.mapIndexed { i, m ->
-            val open = i in turns || approvalStates[i] != null || choiceCards.getOrNull(i)?.state == AgentChoices.State.Open
-            MessageRuns.Row(m.receivedAtMs, m.mine, AgentActors.displayName(m.sender, nameTable, ownerTable), card = open || MessagePresentation.isCard(m))
+            val shape = shapes[i]
+            MessageRuns.Row(
+                m.receivedAtMs, m.mine, AgentActors.displayName(m.sender, nameTable, ownerTable), card = shape.asking || shape.report != null,
+                ends = shape.turn != null,
+            )
         }
         val now = System.currentTimeMillis()
-        MessageRuns.followUps(rows + room.outgoing.map { MessageRuns.Row(now, mine = true, sender = "", failed = it.failed) }, zone)
+        MessageRuns.followUps(rows + room.outgoing.map { MessageRuns.Row(now, mine = true, sender = "", ends = it.failed) }, zone)
     }
-    // 꺼진 자리에는 「내 차례」가 없다(목록 「답변 필요」와 같다) — 도크·직접 답변 카드가 쓴다.
-    val dockTurns = if (halted != null) emptyList<AgentChoicesMulti.OpenTurn>() else openTurns
-    // 도크: 차례 글(항목)이 타임라인 보이는 칸 밖인 차례만 줄로 쌓는다. 아직 배치 전(보이는 항목 없음)이면 숨긴다.
-    // #1009(§9.4): `turn.index` 는 마지막 글이 아니라 그 질문 글의 위치다 — 뒤에 글이 쌓여 질문이 위로 밀려도 도크가 그 말풍선으로 데려간다.
-    val turnIndices = dockTurns.map { it.turn.index }
-    val offscreenTurns by remember(turnIndices, listState) {
-        derivedStateOf {
-            val visible = listState.layoutInfo.visibleItemsInfo
-            if (visible.isEmpty()) emptySet<Int>() else turnIndices.filterTo(HashSet()) { index -> visible.none { it.index == index } }
-        }
-    }
-    // #1039(§10.6): 도크 줄 — 화면 밖 차례마다(오래된 것 먼저) 요약 · `Q<seq>`(§10 질문만) · 7일 넘으면 「오래됨」.
-    val dockRows = dockTurns.filter { it.turn.index in offscreenTurns }.map { open ->
-        TurnDockRow(
-            index = open.turn.index,
-            summary = when (val t = open.turn) {
-                is AgentChoices.Turn.Choice -> Strings.choiceDockChoice(t.answer)
-                is AgentChoices.Turn.Ask -> Strings.choiceDockAsk(t.ask)
-                is AgentChoices.Turn.Approval -> Strings.approvalNeededPreview(t.number, t.label)
-            },
-            number = open.turn.seq.takeIf { open.multi && it > 0 },
-            stale = open.stale,
-        )
+    // 도크(#1039 §10.6): 카드가 대화 칸에 보이지 않는 차례만 줄로 쌓는다(오래된 것 먼저) — 질문 · 7일 넘으면 「오래됨」. 번호는 열린 차례가 여럿일 때만 붙인다.
+    // #1009(§9.4): `turn.index` 는 마지막 글이 아니라 그 질문 글의 위치다 — 뒤에 글이 쌓여 질문이 위로 밀려도 도크가 그 카드로 데려간다.
+    val turnCards = remember(room.room) { TurnCardsInView() }
+    val questions = remember(dockTurns, room.messages) { dockTurns.map { Strings.turnPreview(it.turn, room.messages) } }
+    val settled = settledSeq ?: -1L
+    val dockRows = dockTurns.mapIndexedNotNull { i, open ->
+        val seq = open.turn.seq
+        if (seq > settled || seq in turnCards) return@mapIndexedNotNull null
+        TurnDockRow(open.turn.index, questions[i], number = seq.takeIf { dockTurns.size > 1 && open.multi && it > 0 }, stale = open.stale)
     }
     /** 이 글(타임라인 위치 · seq)이 §10 질문의 열린 차례인가 — 카드 머리 `Q<seq>`, [보내기]·[답변 안 함]·「답 쓰기」가 번호 인용으로 보낸다(§10.3). */
     fun multiTurn(index: Int, m: MessageUi): Boolean =
@@ -1076,7 +1067,7 @@ fun RoomScreen(
      */
     fun numberedReply(index: Int, m: MessageUi, question: AgentChoicesMulti.QuotedQuestion, body: String): String? =
         if (multiTurn(index, m)) AgentChoicesMulti.composeQuoted(AgentActors.displayName(m.sender), m.seq, question, body) else null
-    // 「질문으로 가기」: 그 글로 스크롤하고, 카드가 있는 항목 아래끝이 칸 아래에 닿게 더 내린다(카드는 말풍선 아래에 붙는다).
+    // 「질문으로 가기」: 그 글로 스크롤하고, 항목이 칸보다 길면 아래끝이 칸 아래에 닿게 더 내린다(긴 보고서의 카드는 그 아래에 있다).
     val jumpToTurn: (Int) -> Unit = { index ->
         alertScope.launch {
             listState.animateScrollToItem(index)
@@ -1102,7 +1093,7 @@ fun RoomScreen(
             draft = ""
         }
     }
-    // 선택지 카드의 체크·보내는 중(글 seq 별) — 카드가 화면 밖(LazyColumn 이 내림)이어도 Alt+숫자·Alt+Enter 가 같은 값을 쓰게 방에 둔다.
+    // 질문 카드의 체크·보내는 중(글 seq 별) — 카드가 화면 밖(LazyColumn 이 내림)이어도 Alt+숫자·Alt+Enter 가 같은 값을 쓰게 방에 둔다.
     val choicePicks = remember(room.room) { mutableStateMapOf<Long, List<Int>>() }
     val choiceSending = remember(room.room) { mutableStateMapOf<Long, Boolean>() }
     val sendChoice: (Long, String) -> Unit = { seq, text ->
@@ -1112,6 +1103,30 @@ fun RoomScreen(
         scope.launch {
             delay(10_000)
             choiceSending.remove(seq)
+        }
+    }
+    /** 고른 답을 보낸다: 줄마다 `N. 라벨`. §10 질문이면 그 앞에 번호 붙은 인용이 온다(§10.3). 카드의 「보내기」와 Alt+Enter 가 같이 쓴다. */
+    fun sendPicked(index: Int, m: MessageUi, card: AgentChoices.Card, picked: List<Int>) {
+        if (picked.isEmpty()) return
+        val text = AgentChoices.compose(picked, card.choices.items.map { it.label })
+        val question = AgentChoicesMulti.QuotedQuestion.Choice(card.choices.mode, card.choices.items.size)
+        sendChoice(m.seq, numberedReply(index, m, question, text) ?: text)
+    }
+    /**
+     * 「답변 안 함」(#1009 §9.2): 질문 인용 줄(라벨 없음) + `답변 안 함` — 인용 없이 나가면 에이전트가 지금 하던 일에 대한 말로 읽었다.
+     * §10 질문이면 번호 붙은 인용이라 그 질문 하나만 닫는다(§10.3).
+     */
+    fun dismissTurn(index: Int, m: MessageUi, turn: MessageShape.Turn) {
+        when (turn) {
+            is MessageShape.Turn.Choices -> {
+                val question = AgentChoicesMulti.QuotedQuestion.Choice(turn.card.choices.mode, turn.card.choices.items.size)
+                sendChoice(m.seq, numberedReply(index, m, question, AgentChoices.DISMISS_TEXT) ?: AgentChoices.composeDismiss(question.mode, question.count))
+            }
+            is MessageShape.Turn.Ask -> {
+                val question = AgentChoicesMulti.QuotedQuestion.Ask(turn.question)
+                sendChoice(m.seq, numberedReply(index, m, question, AgentChoices.DISMISS_TEXT) ?: AgentChoices.composeDismissAsk(turn.question))
+            }
+            is MessageShape.Turn.Approval -> {}
         }
     }
 
@@ -1153,7 +1168,7 @@ fun RoomScreen(
         runCatching { composerFocus.requestFocus() }
     }
     /**
-     * 4차 1b(#954 ④, 웹 `quoteIntoDraft`) 직접 답변 카드 「답 쓰기」(§9 질문): 질문을 `> 질문` 한 줄로 작성창 맨 앞에 인용한다 — 이미 있으면 두 번 넣지 않는다.
+     * 직접 답변 카드 「답 쓰기」(#954 ④, 웹 `quoteIntoDraft` — §9 질문): 질문을 `> 질문` 한 줄로 작성창 맨 앞에 인용한다 — 이미 있으면 두 번 넣지 않는다.
      * 커서는 글 끝, 작성창에 포커스. 답은 평소처럼 쓰고 보낸다.
      */
     fun quoteIntoDraft(question: String) {
@@ -1181,6 +1196,22 @@ fun RoomScreen(
         keyCursor = null
         selectingByKey = false
         runCatching { composerFocus.requestFocus() }
+    }
+    /** 답을 기다리는 글의 카드에 줄 것. 「답 쓰기」는 §10 질문이면 답장 띠, §9 질문이면 `> 질문` 한 줄이다([writeAnswer]). */
+    fun turnDesk(index: Int, m: MessageUi, turn: MessageShape.Turn): TurnDesk {
+        val card = (turn as? MessageShape.Turn.Choices)?.card
+        val picked = card?.let { choicePicked(it, choicePicks[m.seq].orEmpty()) }.orEmpty()
+        val sending = choiceSending[m.seq] == true
+        return TurnDesk(
+            number = m.seq.takeIf { multiTurn(index, m) }, enabled = canChoose && !sending && deciding[index] == null, sending = sending, picked = picked,
+            decided = deciding[index], inView = turnCards,
+            onPick = { number -> if (card != null) choicePicks[m.seq] = AgentChoices.toggle(picked, number, card.choices.mode) },
+            onSend = { if (card != null) sendPicked(index, m, card, picked) },
+            onDismiss = { dismissTurn(index, m, turn) },
+            onWrite = { if (turn is MessageShape.Turn.Ask) writeAnswer(index, m, turn.question) },
+            // 번호 인용 없이 `승인 n`/`거절 n` 만 — 봇 parse_approval_reply 는 `> ` 로 시작하는 글을 승인 명령으로 보지 않는다(규격 §10.3).
+            onDecide = { allow -> if (turn is MessageShape.Turn.Approval) onSend(AgentApproval.compose(turn.status.request.number, allow)) },
+        )
     }
     /** #880 인용 상자를 눌렀다: 같은 방의 그 seq 글로. 지금 불러온 대화에 없으면 안내만(iOS 와 같은 문구). */
     val onReplyQuote: (Long) -> Unit = { seq ->
@@ -1305,11 +1336,7 @@ fun RoomScreen(
         if (event.isRepeat()) return true
         when (decided) {
             is AgentChoiceKeys.Action.Toggle -> choicePicks[m.seq] = AgentChoices.toggle(picked, decided.number, card.choices.mode)
-            AgentChoiceKeys.Action.Send -> {
-                val text = AgentChoices.compose(picked, card.choices.items.map { it.label })
-                val question = AgentChoicesMulti.QuotedQuestion.Choice(card.choices.mode, card.choices.items.size)
-                sendChoice(m.seq, numberedReply(index, m, question, text) ?: text)
-            }
+            AgentChoiceKeys.Action.Send -> sendPicked(index, m, card, picked)
         }
         return true
     }
@@ -1346,11 +1373,11 @@ fun RoomScreen(
             if (halted == null) RoomNotice.of(room.diverged)?.let { RoomNoticeStrip(it, paned) } else if (halted != RoomListSlot.CLOSED) RoomHaltStrip(halted, paned)
             // #1024: 방의 글은 최근 것부터 창으로만 읽는다. 맨 위까지 올라갔고 앞에 보관된 글이 더 있으면 한 쪽 더 읽어 온다.
             // 목록 밖에 둔다(목록 항목 번호 = 글 번호 그대로). 읽어 온 뒤 보던 글은 항목 key 로 제자리에 남고, 더는 맨 위가 아니라 이 줄은 사라진다.
-            if (onLoadOlder != null && room.hasOlder && settled && !listState.canScrollBackward) {
+            if (onLoadOlder != null && room.hasOlder && settledSeq != null && !listState.canScrollBackward) {
                 HandeTextButton(Strings.loadOlder, Modifier.align(Alignment.CenterHorizontally), onClick = onLoadOlder)
             }
             LazyColumn(
-                Modifier.weight(1f).fillMaxWidth().focusRequester(timelineFocus).focusable()
+                Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { turnCards.listPlaced(it) }.focusRequester(timelineFocus).focusable()
                     // #1137: 마우스 휠은 `isScrollInProgress` 를 보이지 않고 끝나 바닥 따라가기가 곧바로 되돌렸다 — 휠을 먼저(Initial) 보고 알린다.
                     // 소비하지 않는다(스크롤 자체는 목록 · 말풍선 안 가로 블록의 기본 처리 그대로).
                     .pointerInput(follow) {
@@ -1366,12 +1393,8 @@ fun RoomScreen(
                 state = listState, contentPadding = PaddingValues(start = roomSide(paned), top = 2.dp, end = roomSide(paned), bottom = 16.dp),
             ) {
                 itemsIndexed(room.messages, key = { _, m -> "${m.sender}-${m.seq}" }) { i, m ->
-                    val card = choiceCards.getOrNull(i)
-                    // 4차 1b(#954 ④): 선택 카드가 없는 열린 질문 글(에이전트·알림 봇)의 「직접 답변」 → 「내 차례」 카드(답 쓰기). §10 에서는 여럿일 수 있다.
-                    val ask = if (card == null) dockTurns.firstNotNullOfOrNull { (it.turn as? AgentChoices.Turn.Ask)?.takeIf { t -> t.index == i && t.seq == m.seq } } else null
-                    // #1039(§10.1 · §10.6): §10 질문의 열린 차례면 카드 머리에 관리번호 `Q<seq>`, 답·「답변 안 함」은 번호 인용(§10.3).
-                    val number = m.seq.takeIf { multiTurn(i, m) }
-                    val approval = if (card == null && ask == null) approvalStates[i] else null
+                    // 새 글이 와서 모두 다시 정해도 이 글의 모양이 그대로면 같은 것을 넘긴다 — 줄이 다시 그려지지 않는다.
+                    val shape = remember(shapes[i]) { shapes[i] }
                     val onAttachment = if (m.attachment) onOpenAttachment?.let { load -> { attachments.open(m.seq, load) } } else null
                     // #698 C2: 사진 첨부는 말풍선에 썸네일(보이는 행만 받아 디코드, 메모리 LRU 만).
                     val thumb = if (m.attachment && onAttachmentPreview != null && onOpenAttachment != null) {
@@ -1379,84 +1402,30 @@ fun RoomScreen(
                     } else null
                     val stamp = stamps.getOrNull(i)
                     val time = if (stamp?.showTime == true) m.receivedAtMs?.let { Strings.messageTime(it, zone) } else null
+                    val follows = i in followUps
                     // #1128: 날짜 줄과 위 여백은 그 글 항목 안 위쪽에 — 따로 항목을 두면 항목 번호가 글 번호와 어긋난다(도크 · 알림 이동).
                     Column(Modifier.readingColumn()) {
-                    stamp?.day?.let { day -> DayDivider(Strings.dayLabel(day, LocalDate.now(zone)), Modifier.padding(top = RowGap)) }
-                    val follows = i in followUps
-                    // #833 선택 모드: 키로 고른 말풍선 행에 점선 테두리(자리를 차지하지 않게 바깥에 그린다).
-                    Box(Modifier.padding(top = if (follows) FollowGap else RowGap).keySelectionOutline(selectingByKey && keyCursor == m.seq, colors.focus)) {
-                    // #880: 말풍선을 왼쪽으로 밀면 답장(선택지 카드는 밀리지 않는다).
-                    val row: @Composable () -> Unit = {
-                        SwipeToReply(enabled = hasComposer, onReply = { startReply(m) }) {
-                            MessageRow(
-                                m, room.room, follows, time, previews, sites, opening = attachments.opening == m.seq, thumb = thumb, onAttachment = onAttachment,
-                                hideAsk = ask != null, onReplyQuote = onReplyQuote, onReply = if (hasComposer) ({ startReply(m) }) else null,
-                                onSelectCopy = { text -> selectCopyText = text }, onAlertRef = { id -> onAlertRef(i, id) },
-                            )
+                        stamp?.day?.let { day -> DayDivider(Strings.dayLabel(day, LocalDate.now(zone)), Modifier.padding(top = RowGap)) }
+                        // #833 선택 모드: 키로 고른 말풍선 행에 점선 테두리(자리를 차지하지 않게 바깥에 그린다).
+                        Box(Modifier.padding(top = if (follows) FollowGap else RowGap).keySelectionOutline(selectingByKey && keyCursor == m.seq, colors.focus)) {
+                            // #880: 왼쪽으로 밀면 답장. 허락 요청의 답은 단추로만 한다.
+                            SwipeToReply(enabled = hasComposer && shape.turn !is MessageShape.Turn.Approval, onReply = { startReply(m) }) {
+                                MessageRow(
+                                    m, shape, room.room, follows, time, previews, sites, opening = attachments.opening == m.seq, thumb = thumb,
+                                    onAttachment = onAttachment, desk = shape.turn?.takeIf { shape.asking }?.let { turnDesk(i, m, it) },
+                                    // #1009: 답은 바로 다음 글이 아닐 수 있다 — 카드가 준 그 글의 위치(`card.by`)를 본다(open 이면 null → false).
+                                    elsewhere = AgentChoices.sentElsewhere(room.messages, (shape.turn as? MessageShape.Turn.Choices)?.card?.by, ui.deviceId),
+                                    onReplyQuote = onReplyQuote, onReply = if (hasComposer) ({ startReply(m) }) else null,
+                                    onSelectCopy = { text -> selectCopyText = text }, onAlertRef = { id -> onAlertRef(i, id) },
+                                )
+                            }
                         }
-                    }
-                    if (card != null) {
-                        Column(Modifier.fillMaxWidth()) {
-                            row()
-                            val question = AgentChoicesMulti.QuotedQuestion.Choice(card.choices.mode, card.choices.items.size)
-                            AgentChoicesCard(
-                                m, card, enabled = canChoose && choiceSending[m.seq] != true,
-                                picked = choicePicked(card, choicePicks[m.seq].orEmpty()), onPicked = { choicePicks[m.seq] = it },
-                                // #1039(§10.3): §10 질문이면 `> 이름 #seq: [답변 필요] 하나만 선택 · N개` + 빈 줄을 앞에 — 어느 질문의 답인지 번호가 따라간다.
-                                onSend = { text -> sendChoice(m.seq, numberedReply(i, m, question, text) ?: text) },
-                                // #1009(§9.2): [답변 안 함] — 질문 인용 줄(종류·개수, 라벨 없음) + `답변 안 함` 을 [보내기]와 같은 길로 보낸다
-                                // (보내는 동안 카드 잠금). 인용 없이 나가면 에이전트가 지금 하던 일에 대한 말로 읽었다.
-                                // #1039(§10.3): §10 질문이면 번호 붙은 인용(`> 이름 #seq: …` + 빈 줄 + `답변 안 함`) — 그 질문 하나만 닫는다.
-                                onDismiss = {
-                                    sendChoice(
-                                        m.seq,
-                                        numberedReply(i, m, question, AgentChoices.DISMISS_TEXT)
-                                            ?: AgentChoices.composeDismiss(card.choices.mode, card.choices.items.size),
-                                    )
-                                },
-                                sending = choiceSending[m.seq] == true,
-                                // 4차 1b: 답(또는 「답변 안 함」)이 이 기기가 아닌 내 다른 기기에서 왔으면 접힌 줄에 「다른 기기에서 보냄」.
-                                // #1009: 답은 바로 다음 글이 아닐 수 있다 — 카드가 준 그 글의 위치(`card.by`)를 본다(open 이면 null → false).
-                                elsewhere = AgentChoices.sentElsewhere(room.messages, card.by, ui.deviceId),
-                                number = number,
-                            )
-                        }
-                    } else if (approval != null) {
-                        // 웹 bubble(`body = null`)과 같이 요청 글은 카드로만 보인다. 버튼은 `승인 n`/`거절 n` 을 선택 카드와 같은 전송·잠금 길로 보낸다
-                        // (번호 인용 없이 — 봇 parse_approval_reply 는 `> ` 로 시작하는 글을 승인 명령으로 보지 않는다, 규격 §10.3).
-                        ApprovalCard(
-                            m, approval, enabled = canChoose && choiceSending[m.seq] != true,
-                            onDecide = { allow -> sendChoice(m.seq, AgentApproval.compose(approval.request.number, allow)) },
-                        )
-                    } else if (ask != null) {
-                        Column(Modifier.fillMaxWidth()) {
-                            row()
-                            AskTurnCard(
-                                m, ask.ask, enabled = canChoose && choiceSending[m.seq] != true,
-                                // #1039(§10.3): §10 질문은 답장 띠(번호 인용), §9 질문은 `> 질문` 한 줄 — `writeAnswer` 가 가른다.
-                                onWrite = { writeAnswer(i, m, ask.ask) },
-                                // #1009(§9.2 · §9.3): 직접 답변도 [답변 안 함] — 질문 인용 줄 + `답변 안 함`. 내 글이 오면 닫힌다. 선택 카드와 같은 전송·잠금 길.
-                                // #1039(§10.3): §10 질문이면 번호 붙은 인용 + 빈 줄 + `답변 안 함`.
-                                onDismiss = {
-                                    sendChoice(
-                                        m.seq,
-                                        numberedReply(i, m, AgentChoicesMulti.QuotedQuestion.Ask(ask.ask), AgentChoices.DISMISS_TEXT)
-                                            ?: AgentChoices.composeDismissAsk(ask.ask),
-                                    )
-                                },
-                                number = number,
-                            )
-                        }
-                    } else {
-                        row()
-                    }
-                    }
                     }
                 }
                 // #837: 아직 확정되지 않은 내 글(누른 순서) — 받으면 위의 이력 행이 되고 여기서 빠진다.
                 itemsIndexed(room.outgoing, key = { _, o -> "out:${o.id}" }) { i, o ->
                     Box(Modifier.readingColumn().padding(top = if (room.messages.size + i in followUps) FollowGap else RowGap)) {
-                        OutgoingRow(o, onRetrySend = if (live) onRetrySend else null)
+                        OutgoingRow(o, waiting[i], onReplyQuote, onRetrySend = if (live) onRetrySend else null)
                     }
                 }
                 // 활동 줄(#954 ⑥): 보낸이마다 한 줄, 키가 보낸이라 제자리에서 글만 바뀐다. 입력 중(typing)은 Android 에 데이터가 없어 status 줄만 온다.
@@ -1467,8 +1436,6 @@ fun RoomScreen(
             HorizontalDivider(thickness = colors.lineWidth, color = colors.line)
             // 입력 자리의 조각(도크 · 입력줄)은 제 안에 좌우 10 을 갖는다 — 그만큼 넓게 잡아 대화와 왼쪽 끝을 맞춘다.
             Column(Modifier.padding(horizontal = if (paned) 14.dp else 0.dp).readingColumn(margin = 10.dp)) {
-                // 「내 차례」 도크(#954 ④): 열린 카드나 직접 답변 글이 화면 밖일 때만. 꺼진 자리에는 차례가 없다(`dockTurns` 가 빈다).
-                // #1039(§10.6): 화면 밖 차례가 여럿이면 줄을 쌓는다(오래된 것 먼저) — 줄마다 「질문으로 가기」.
                 if (dockRows.isNotEmpty()) TurnDock(dockRows, onJump = jumpToTurn)
                 if (halted == RoomListSlot.CLOSED) {
                     RoomClosedNote()
@@ -1491,10 +1458,6 @@ fun RoomScreen(
         }
     }
 }
-
-/** 「내 차례」 주 버튼의 면: 입력줄의 보내기와 같은 불색 + 선(낮불만). 꺼지면 면 없이 점선. */
-private fun Modifier.sendFace(enabled: Boolean, colors: HandeColors): Modifier =
-    if (enabled) background(colors.primary).border(colors.lineWidth, colors.primaryLine, CircleShape) else disabledOutline(false, colors)
 
 /**
  * 첨부 이미지 뷰어(#366 C): 검은 바탕 전체 화면 Dialog — 이미지(긴 변 ≤ 2048px 로 줄여 디코딩, 비율 유지) + 아래 「공유」·「다른 앱으로 열기」·「닫기」.
@@ -1694,395 +1657,5 @@ private fun SelectCopyDialog(text: String, onClose: () -> Unit) {
 private fun choicePicked(card: AgentChoices.Card, remembered: List<Int>): List<Int> =
     if (card.choices.mode == AgentChoices.Mode.ONE && remembered.size > 1) emptyList() else remembered
 
-/** 선택지 카드 행의 라벨 줄 수 상한(규격 §3). 웹·iOS 는 3줄, Android 는 6줄. */
-private const val CHOICE_LABEL_MAX_LINES = 6
-
 /** 「답 쓰기」 인용 한 줄(웹 `quoteIntoDraft` 의 `/[ \t\n]+/g`): 질문의 연속 공백·줄바꿈을 한 칸으로. */
 private val TURN_QUOTE_SPACES = Regex("[ \\t\\n]+")
-
-/**
- * 에이전트 선택지 카드(agent-choices-v1 #620 §3 · 복수 선택 #624): 행 = 체크 상자(둥근 사각) + 번호 + 라벨(최대 3줄) + 「권장」 알약.
- * 행을 누르면 그 행 체크를 토글하고(여러 개 가능), 하나라도 체크돼 있을 때만 [보내기] → 평소 전송 경로(`onSend`)로
- * `AgentChoices.compose` 결과(줄마다 `N. 라벨` — 번호보다 내용이 중요해서, 답 판정 B 로 같은 번호가 된다)를 보낸다. 보내는 동안 카드는 꺼지고,
- * 보낸 글이 타임라인에 오면 상태가 answered 로 바뀌어 한 줄 「✓ 1, 3번 선택 — 라벨1 · 라벨3」 이 된다. 전송이 실패해 글이 안 오면 10초 뒤 다시 켠다.
- * `enabled = false`(꺼진 자리·참여 전)면 고를 수도 보낼 수도 없다.
- * 「하나만」 명시 블록(mode ONE, 규격 §5.1 · #671 PR B)은 라디오: 둥근 테두리 + 가운데 점, 역할 RadioButton(묶음 selectableGroup),
- * 행 탭은 `AgentChoices.toggle` 로 바꿔 고르기라 [보내기] 는 `N. 라벨` 한 줄이다. MANY·v1 은 그대로.
- * 4차 1b(#954 ④, 웹 `choiceCard`): 「내 차례」 가족 — 머리(차례 표지 · 종류 · 누가 기다리는지) → 한 묶음(반경 14) 안의 행(줄 선으로 나눔, 최소 50,
- * 고른 줄은 면을 칠하지 않고 고른 칸의 강조색으로 말한다) → 불색 버튼 하나(48 · 알약): 「고른 뒤 보내기」(비활성) → 「N번 보내기」 → 「보내는 중…」.
- * 카드 반경 20 · 강조색 선. 답하면 차례 표지 없이 한 줄로 접히고, 내 다른 기기에서 답했으면 「다른 기기에서 보냄」.
- * 고르기·보내는 글·잠금 규칙은 그대로다.
- * #1009(규격 §9, 웹 `choiceCard`): 열린 카드는 답할 때까지 남고, [보내기] 옆 조용한 둘째 버튼 [답변 안 함] 이 `답변 안 함` 한 줄을 같은 전송 경로
- * (`onDismiss`)로 보낸다 — 카드가 잠기면(보내는 중·참여 전·꺼진 자리) [보내기]와 같이 꺼진다. 그 글이 타임라인에 오면 dismissed 로 바뀌어
- * 한 줄 「— 답변 안 함」 으로 접힌다(답한 줄과 같은 자리 · 꼬리말 규칙).
- */
-@Composable
-private fun AgentChoicesCard(
-    m: MessageUi, card: AgentChoices.Card, enabled: Boolean,
-    /** 체크(대화방이 글 seq 별로 들고 있다 — §3.1 단축키 Alt+숫자와 공유, #833). 보내는 중이면 대화방이 `enabled` 를 끈다. */
-    picked: List<Int>, onPicked: (List<Int>) -> Unit,
-    onSend: (String) -> Unit,
-    /** [답변 안 함](#1009 §9.2): `답변 안 함` 한 줄을 [보내기]와 같은 길로 보낸다. */
-    onDismiss: () -> Unit,
-    /** 보내는 중(버튼 글 「보내는 중…」 — 잠금은 `enabled` 가 쥔다). */
-    sending: Boolean = false,
-    /** 답 또는 「답변 안 함」(`card.by` 의 글)을 이 기기가 아닌 내 다른 기기에서 보냈다 — 접힌 줄 아래 꼬리말. */
-    elsewhere: Boolean = false,
-    /** #1039(§10.6): §10 질문의 관리번호(질문 글 seq) — 머리에 `Q<seq>`. null = 표시 없음(§9 질문). */
-    number: Long? = null,
-) {
-    val colors = LocalHandeColors.current
-    val choices = card.choices
-    // 접힌 한 줄(보조 글자색): 답했으면 「✓ N번 선택 — 라벨」, 「답변 안 함」으로 닫았으면 「— 답변 안 함」.
-    val folded: String? = when (val state = card.state) {
-        AgentChoices.State.Open -> null
-        is AgentChoices.State.Answered -> Strings.choiceAnswered(state.numbers, state.numbers.map { choices.labelOf(it) })
-        AgentChoices.State.Dismissed -> Strings.choiceDismissed
-    }
-    if (folded != null) {
-        Column(Modifier.fillMaxWidth(0.82f).padding(start = 4.dp, top = 4.dp, bottom = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(folded, color = colors.text2, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (elsewhere) Text(Strings.choiceElsewhere, color = colors.text2, style = MaterialTheme.typography.bodySmall)
-        }
-        return
-    }
-    val mode = choices.mode
-    val one = mode == AgentChoices.Mode.ONE
-    val active = enabled
-    val service = AgentActors.isServiceDevice(m.sender)
-    val name = AgentActors.displayName(m.sender, LocalNicknames.current, LocalNicknameOwners.current)
-    val group = RoundedCornerShape(14.dp)
-    // 카드 안의 줄 선: 에이전트 면 위와 서비스 봇(남의 말풍선 면) 위가 다르다. 잠긴 카드(참여 전 · 꺼진 자리)의 글자는 꺼진 색 — 보내는 동안은 그대로 둔다.
-    val inner = if (service) colors.sheetLine else colors.agentInner
-    val label = if (active || sending) colors.text else colors.disabledFg
-    Column(
-        Modifier
-            .fillMaxWidth(0.82f)
-            .padding(top = 6.dp)
-            .turnCardFrame(colors, service)
-            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        TurnHead(Strings.choiceKind(mode, service), if (service) Strings.choiceConfirmWho(name) else Strings.choiceChooseWho(name), number)
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(group)
-                .border(colors.lineWidth, inner, group)
-                .then(if (one) Modifier.selectableGroup() else Modifier),
-        ) {
-            choices.items.forEachIndexed { rowIndex, item ->
-                val on = item.number in picked
-                val recommended = item.number in choices.recommendedNumbers // 권장 번호 모두(§1.7 — 접두 `(권장)` 여럿)
-                if (rowIndex > 0) HorizontalDivider(thickness = colors.lineWidth, color = inner)
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 50.dp)
-                        .clickable(enabled = active, role = if (one) Role.RadioButton else Role.Checkbox) {
-                            onPicked(AgentChoices.toggle(picked, item.number, mode))
-                        }
-                        .semantics {
-                            contentDescription = Strings.choiceRowLabel(item.number, item.label, recommended)
-                            if (one) {
-                                selected = on
-                            } else {
-                                toggleableState = if (on) ToggleableState.On else ToggleableState.Off
-                            }
-                        }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    // 체크 20: 하나만 = 원, 여러 개 = 둥근 네모 6(방향안 1b).
-                    if (one) {
-                        Box(
-                            Modifier
-                                .size(20.dp)
-                                .clip(CircleShape)
-                                .border(1.5.dp, if (on) colors.accent else colors.lineStrong, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) { if (on) Box(Modifier.size(10.dp).clip(CircleShape).background(colors.accent)) }
-                    } else {
-                        Box(
-                            Modifier
-                                .size(20.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .then(if (on) Modifier.background(colors.accent) else Modifier.border(1.5.dp, colors.lineStrong, RoundedCornerShape(6.dp))),
-                            contentAlignment = Alignment.Center,
-                        ) { if (on) Text("✓", color = colors.onAccent, fontSize = fixedSp(12.dp), fontWeight = FontWeight.Bold) } // 고정 20dp 상자 안의 표시 — 글자 크기 설정을 따라 커지지 않게
-                    }
-                    Text("${item.number}", color = label, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyLarge)
-                    // 라벨은 최대 6줄(규격 §3 — Android 만 6줄, 오너 2026-11-25): 폭이 좁고 글자를 키운 기기(674dp · 배율 1.3)에서는 한 줄이 20자 안팎이라
-                    // 3줄이면 승인 대상(PR 번호·head)이 든 긴 선택지의 뒤가 잘린다. 보내는 글은 라벨 전체 그대로다.
-                    Text(item.label, Modifier.weight(1f), color = label, style = MaterialTheme.typography.bodyLarge, maxLines = CHOICE_LABEL_MAX_LINES, overflow = TextOverflow.Ellipsis)
-                    if (recommended) {
-                        // 낮불은 `accentSoft` 가 투명이라 선으로 묶는다.
-                        Pill(Strings.choiceRecommended, colors.recText, fill = colors.accentSoft, stroke = if (colors.isDay) colors.recText else Color.Transparent)
-                    }
-                }
-            }
-        }
-        // 주 버튼(불색 하나): 고르기 전 「고른 뒤 보내기」(비활성) → 「1, 3번 보내기」 → 보내는 동안 「보내는 중…」(카드 전체 잠김).
-        // #1009: 그 옆에 고르지 않고 닫는 [답변 안 함] — 잠금(`active`)만 따른다(고른 것이 없어도 누를 수 있다).
-        TurnActions {
-            TurnAction(Strings.choiceSendButton(picked, sending), enabled = active && picked.isNotEmpty(), modifier = Modifier.weight(1f)) {
-                if (picked.isNotEmpty()) onSend(AgentChoices.compose(picked, choices.items.map { it.label }))
-            }
-            TurnDismiss(enabled = active, onClick = onDismiss)
-        }
-    }
-}
-
-/**
- * 「내 차례」 카드 틀(4차 1b): 반경 20 · 강조색 선(`cardLineWidth`). 면은 묻는 쪽을 따른다 — 에이전트면 `agentSoft`,
- * 알림 전용 서비스 봇이면 남의 말풍선 면 `you`. 끝난 허락 카드([open] = false)는 차례가 아니라 강조색을 쓰지 않는다.
- */
-private fun Modifier.turnCardFrame(colors: HandeColors, service: Boolean, open: Boolean = true): Modifier {
-    val shape = RoundedCornerShape(20.dp)
-    return clip(shape)
-        .background(if (service) colors.you else colors.agentSoft)
-        .border(if (open) colors.cardLineWidth else colors.lineWidth, if (open) colors.accent else colors.agentLine, shape)
-}
-
-/**
- * 「내 차례」 머리: 차례 표지 · 종류 (· 관리번호) → 아래 줄 「누가 무엇을 기다립니다」(보조 글자).
- * #1039(§10.6): [number] = §10 질문의 관리번호(질문 글의 릴레이 seq) — 종류 옆에 `Q<seq>`(보조 글자). null = 표시 없음(§9 질문).
- */
-@Composable
-private fun TurnHead(kind: String, who: String?, number: Long? = null) {
-    val colors = LocalHandeColors.current
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TurnPill()
-            Text(
-                kind, Modifier.weight(1f, fill = false), color = colors.text, fontWeight = FontWeight.SemiBold,
-                style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            if (number != null) QuestionNumber(number)
-        }
-        if (who != null) Text(who, color = colors.text2, style = MaterialTheme.typography.bodySmall)
-    }
-}
-
-/** 「내 차례」 버튼 줄(웹 `.turn-actions`): 주 버튼(남는 폭 — `Modifier.weight(1f)`) + 조용한 둘째 버튼 [답변 안 함](글자 폭). */
-@Composable
-private fun TurnActions(content: @Composable RowScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = content)
-}
-
-/**
- * 「내 차례」 주 버튼(불색 하나): 전체 폭(버튼 줄에서는 남는 폭) · 높이 48 · 알약(M3 버튼 모양). 보내기 · 답 쓰기는 입력창의 보내기와
- * 같은 색이고([sendFace]), [허락]은 주 단추 색이다(`send = false` — 낮불에서만 다르다: 보내기는 주황, 허락은 먹. 웹 `.approval-card .turn-action`).
- */
-@Composable
-private fun TurnAction(text: String, enabled: Boolean, modifier: Modifier = Modifier, send: Boolean = true, onClick: () -> Unit) {
-    val colors = LocalHandeColors.current
-    val label = if (!enabled) colors.disabledFg else if (send) colors.onPrimary else colors.onAccent
-    Box(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clip(CircleShape)
-            .then(if (enabled && !send) Modifier.background(colors.accent) else Modifier.sendFace(enabled, colors))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, color = label, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-    }
-}
-
-/**
- * 「내 차례」 둘째 버튼 [답변 안 함](#1009, 규격 §9.2 — 웹 `dismissButton` · `.turn-skip`): 주 버튼 옆의 조용한 선 버튼 — 면 없이 선 + 글자,
- * 높이 48 · 알약(불색은 주 버튼에만 쓴다). 누르면 `답변 안 함` 한 줄을 내 글로 보내 질문을 닫는다. 카드가 잠기면(보내는 중·참여 전·
- * 꺼진 자리) 주 버튼과 같이 꺼진다. 접근성 라벨은 「답하지 않고 이 질문 닫기」.
- */
-@Composable
-private fun TurnDismiss(enabled: Boolean, onClick: () -> Unit) = TurnQuiet(Strings.choiceDismiss, Strings.choiceDismissLabel, enabled, onClick)
-
-/** 「내 차례」의 조용한 선 버튼(면 없이 선 + 글자, 꺼지면 점선. 높이 48 · 알약 — Android M3 버튼 모양) — [TurnDismiss] 와 허락 카드의 [거절]이 같은 모양을 쓴다. */
-@Composable
-private fun TurnQuiet(text: String, description: String, enabled: Boolean, onClick: () -> Unit) {
-    val colors = LocalHandeColors.current
-    val shape = CircleShape
-    Box(
-        Modifier
-            .heightIn(min = 48.dp)
-            .clip(shape)
-            .then(if (enabled) Modifier.border(colors.lineWidth, colors.lineStrong, shape) else Modifier.disabledOutline(false, colors))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text, color = if (enabled) colors.text else colors.disabledFg, fontWeight = FontWeight.SemiBold,
-            maxLines = 1, softWrap = false,
-        )
-    }
-}
-
-/**
- * 직접 답변 카드(4차 1b · #954 ④, 웹 `askCard`): 선택 카드가 없는 가장 최근 질문 글(에이전트·알림 봇)의 「직접 답변」 줄 → 머리(「직접 답변」 · 누가 답을
- * 기다리는지) + 질문(굵게 + 밑줄) + 안내 + 「답 쓰기」. 「답 쓰기」는 작성창 맨 앞에 `> 질문` 을 인용하고 커서를 둔다 — 답은 평소처럼 쓴다.
- * #1009(§9.2 · §9.3): 「답 쓰기」 옆 [답변 안 함] — `답변 안 함` 한 줄을 내 글로 보낸다(내 글이 오면 직접 답변은 닫힌다). 보내는 동안 대화방이 `enabled` 를 끈다.
- */
-@Composable
-private fun AskTurnCard(
-    m: MessageUi, question: String, enabled: Boolean, onWrite: () -> Unit, onDismiss: () -> Unit,
-    /** #1039(§10.6): §10 질문의 관리번호 — 머리에 `Q<seq>`. null = §9 질문. */
-    number: Long? = null,
-) {
-    val colors = LocalHandeColors.current
-    Column(
-        Modifier
-            .fillMaxWidth(0.82f)
-            .padding(top = 6.dp)
-            .turnCardFrame(colors, AgentActors.isServiceDevice(m.sender))
-            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        TurnHead(Strings.choiceAskKind, Strings.choiceAskWho(AgentActors.displayName(m.sender, LocalNicknames.current, LocalNicknameOwners.current)), number)
-        Text(
-            question, color = colors.text, fontWeight = FontWeight.Bold, textDecoration = TextDecoration.Underline,
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        Text(Strings.choiceAskHint, color = colors.text2, style = MaterialTheme.typography.bodySmall)
-        TurnActions {
-            TurnAction(Strings.choiceAskWrite, enabled = enabled, modifier = Modifier.weight(1f), onClick = onWrite)
-            TurnDismiss(enabled = enabled, onClick = onDismiss)
-        }
-    }
-}
-
-/** #1039(§10.1 · §10.6): 질문 관리번호 `Q<seq>` — 카드 머리·도크 줄의 보조 글자(웹 `.turn-q` · iOS `turn-q`, 12 굵게). */
-@Composable
-private fun QuestionNumber(seq: Long) {
-    val colors = LocalHandeColors.current
-    Text(Strings.questionNumber(seq), color = colors.text2, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-}
-
-/** 도크 한 줄(#1039 §10.6): 그 질문 글의 타임라인 위치(「질문으로 가기」) · 요약 · 관리번호(§10 질문만) · 7일 넘음(「오래됨」). */
-private data class TurnDockRow(val index: Int, val summary: String, val number: Long? = null, val stale: Boolean = false)
-
-/**
- * 허락 카드(#1058, 웹 `approvalCard` · iOS `ApprovalCard`): 에이전트의 `⚠️ 승인 필요 #n` 요청 글 자리에 말풍선 대신 그린다.
- * 머리(open 이면 「내 차례」 표지) 「<이름>이 허락을 구합니다 · #n」 → 대상·내용·영향(3줄 요청일 때, 아니면 「내용」 한 줄 = 요약) →
- * open 이면 [허락] [거절], 아니면 상태 한 줄(answered = 처리 기다리는 중 · allowed · denied · closed).
- * 버튼은 손으로 친 답장과 같은 `승인 n`/`거절 n` 글을 보낸다 — 보낸 글이 타임라인에 오면 answered, 봇의 처리 글이 오면 allowed/denied.
- * 보내는 동안 대화방이 `enabled` 를 끈다(선택 카드와 같은 10초 잠금).
- */
-@Composable
-private fun ApprovalCard(m: MessageUi, status: AgentApproval.Status, enabled: Boolean, onDecide: (Boolean) -> Unit) {
-    val colors = LocalHandeColors.current
-    val req = status.request
-    val open = status.state == AgentApproval.State.OPEN
-    val name = AgentActors.displayName(m.sender, LocalNicknames.current, LocalNicknameOwners.current)
-    Column(
-        Modifier
-            .fillMaxWidth(0.82f)
-            .padding(top = 6.dp)
-            .turnCardFrame(colors, service = false, open = open)
-            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (open) TurnPill()
-            Text(
-                Strings.approvalTitle(name), Modifier.weight(1f, fill = false).semantics { heading() }, color = colors.agentText,
-                fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-            Text(Strings.approvalNumber(req.number), color = colors.text2, style = MaterialTheme.typography.bodySmall)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (req.structured) {
-                req.target?.let { ApprovalLine(Strings.approvalTarget, it) }
-                ApprovalLine(Strings.approvalSummary, req.detail ?: req.summary)
-                req.impact?.let { ApprovalLine(Strings.approvalImpact, it) }
-            } else if (req.summary.isNotEmpty()) {
-                ApprovalLine(Strings.approvalSummary, req.summary)
-            }
-        }
-        if (open) {
-            TurnActions {
-                TurnAction(
-                    Strings.approvalAllow, enabled = enabled, send = false,
-                    modifier = Modifier.weight(1f).semantics { contentDescription = Strings.approvalAllowLabel(req.number) },
-                    onClick = { onDecide(true) },
-                )
-                TurnQuiet(Strings.approvalDeny, Strings.approvalDenyLabel(req.number), enabled = enabled, onClick = { onDecide(false) })
-            }
-        } else {
-            Text(
-                when (status.state) {
-                    AgentApproval.State.ANSWERED -> Strings.approvalSending
-                    AgentApproval.State.ALLOWED -> Strings.approvalAllowed
-                    AgentApproval.State.DENIED -> Strings.approvalDenied
-                    else -> Strings.approvalClosed
-                },
-                color = if (status.state == AgentApproval.State.ALLOWED || status.state == AgentApproval.State.DENIED) colors.text else colors.text2,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-    }
-}
-
-/** 허락 카드 한 줄: 머리말(보조 글자·굵게) + 실제 공백 한 칸 + 값 — 복사·화면 낭독기에서 「대상방 …」처럼 붙지 않게(웹 `.approval-row`). */
-@Composable
-private fun ApprovalLine(label: String, value: String) {
-    val colors = LocalHandeColors.current
-    Text(
-        buildAnnotatedString {
-            withStyle(SpanStyle(color = colors.text2, fontWeight = FontWeight.SemiBold)) { append(label) }
-            append(" ")
-            append(value)
-        },
-        color = colors.text, style = MaterialTheme.typography.bodyMedium,
-    )
-}
-
-/**
- * 입력창 위 「내 차례」 도크(4차 1b · #954 ④, 웹 `turnDock`): 열린 카드·직접 답변 글이 타임라인 화면 밖일 때만 대화방이 그린다.
- * 차례 표지 + 줄마다 요약(말줄임) + 「질문으로 가기」(그 글로 스크롤). #1039(§10.6): 화면 밖 차례가 여럿이면 줄을 쌓는다(오래된 것 먼저) —
- * 줄 앞에 `Q<seq>`(§10 질문만), 7일이 지난 질문은 「오래됨」(표시만 — 자동으로 닫지 않는다).
- */
-@Composable
-private fun TurnDock(rows: List<TurnDockRow>, onJump: (Int) -> Unit) {
-    val colors = LocalHandeColors.current
-    val shape = RoundedCornerShape(14.dp)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(start = 12.dp, end = 12.dp, top = 8.dp)
-            .clip(shape)
-            .background(colors.surface)
-            .border(if (colors.isDay) colors.cardLineWidth else colors.lineWidth, colors.accent, shape)
-            .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        // 표지는 첫 줄 가운데에 맞춘다(줄 높이 = 「질문으로 가기」 버튼 최소 높이 40) — 한 줄이면 예전과 같은 자리.
-        Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.Center) { TurnPill() }
-        Column(Modifier.weight(1f)) {
-            for (row in rows) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    row.number?.let { QuestionNumber(it) }
-                    Text(row.summary, Modifier.weight(1f), color = colors.text, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (row.stale) StalePill()
-                    TextButton(onClick = { onJump(row.index) }, colors = ButtonDefaults.textButtonColors(contentColor = colors.agentText)) { Text(Strings.choiceDockJump) }
-                }
-            }
-        }
-    }
-}
-
-/** 도크의 「오래됨」: 면 없이 선 + 보조 글자색. */
-@Composable
-private fun StalePill() {
-    val colors = LocalHandeColors.current
-    Box(
-        Modifier.heightIn(min = 20.dp).clip(CircleShape).border(colors.lineWidth, colors.lineStrong, CircleShape).padding(horizontal = 7.dp, vertical = 1.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(Strings.turnStale, color = colors.text2, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
-}

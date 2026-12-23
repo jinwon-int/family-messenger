@@ -1,4 +1,4 @@
-// 누르는 것 한 벌(「A 둘레」, #1174): 누르는 반응 · 글자 단추 셋(주 · 둘째 · 글자만) · 아이콘만 있는 도구 단추 · 펼치는 메뉴. 웹 styles.css · iOS `HandeButtons.swift` 와 같은 모양이다.
+// 누르는 것 한 벌(「A 둘레」, #1174): 누르는 반응 · 글자 단추([ButtonKind] 셋과 글자만 있는 것) · 고르는 줄 · 아이콘만 있는 도구 단추 · 펼치는 메뉴. 웹 styles.css · iOS `HandeButtons.swift` 와 같은 모양이다.
 // M3 단추(HandeKit)는 알약 모양에 리플이 번진다. 아직 옮기지 않은 화면이 쓰고, 화면을 옮기는 묶음마다 이것으로 바꾼다.
 package com.seoyoon_family.hande.ui.theme
 
@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -42,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -90,38 +93,77 @@ internal fun Modifier.handeClickable(
     .background(fill)
     .clickable(null, HandePress(press, colors.focus, colors.focusWidth, shape), enabled = enabled, onClickLabel = hint, role = Role.Button, onClick = onClick)
 
-/** 단추의 면과 선: 주 단추([primary]) = 강조 채움, 둘째 단추 = 바탕 없이 선. 꺼지면 둘 다 바탕 없이 점선이다(투명도로 흐리지 않는다). */
-internal fun Modifier.handeButton(colors: HandeColors, shape: Shape, primary: Boolean, enabled: Boolean = true, onClick: () -> Unit): Modifier {
-    val line = when {
-        !enabled -> Modifier.dashedBorder(colors.lineWidth, colors.lineStrong, shape)
-        primary -> Modifier
-        else -> Modifier.border(colors.lineWidth, colors.lineStrong, shape)
-    }
-    return then(line).handeClickable(
-        colors, shape, fill = if (primary && enabled) colors.accent else Color.Transparent, press = if (primary) colors.accentPress else colors.press,
-        enabled = enabled, onClick = onClick,
-    )
+enum class ButtonKind {
+    /** 주 단추: 강조색 채움. 낮불에서는 먹색이다. */
+    PRIMARY,
+
+    /** 보내기와 답 쓰기: 불색 채움. 낮불에서 주황이 남는 단추는 이것뿐이다. */
+    SEND,
+
+    /** 둘째 단추: 바탕 없이 선. */
+    SECONDARY,
 }
 
-/** 글자 단추: 주 단추는 700, 둘째 단추는 600. 글자가 커지면 높이도 자란다. [label] = 보이는 글과 다르게 읽어 줄 이름. */
+/** 단추의 면과 선. 꺼지면 어느 것이든 바탕 없이 점선이다(투명도로 흐리지 않는다). */
+internal fun Modifier.handeButton(
+    colors: HandeColors, shape: Shape, kind: ButtonKind, enabled: Boolean = true, hint: String? = null, onClick: () -> Unit,
+): Modifier {
+    val line = when {
+        !enabled -> Modifier.dashedBorder(colors.lineWidth, colors.lineStrong, shape)
+        kind == ButtonKind.PRIMARY -> Modifier
+        else -> Modifier.border(colors.lineWidth, if (kind == ButtonKind.SEND) colors.primaryLine else colors.lineStrong, shape)
+    }
+    val fill = when (kind) {
+        ButtonKind.PRIMARY -> colors.accent
+        ButtonKind.SEND -> colors.primary
+        ButtonKind.SECONDARY -> Color.Transparent
+    }
+    val press = when (kind) {
+        ButtonKind.PRIMARY -> colors.accentPress
+        ButtonKind.SEND -> colors.primaryPress
+        ButtonKind.SECONDARY -> colors.press
+    }
+    return then(line).handeClickable(colors, shape, if (enabled) fill else Color.Transparent, press, enabled, hint, onClick)
+}
+
+/**
+ * 글자 단추. 글자가 커지면 높이도 자란다. [label] = 보이는 글과 다르게 읽어 줄 이름, [hint] = 누르면 무슨 일이 생기는지(보조기기에 읽힌다).
+ */
 @Composable
 fun HandeButton(
-    text: String, modifier: Modifier = Modifier, primary: Boolean = true, enabled: Boolean = true, minHeight: Dp = 44.dp, radius: Dp = Hande.radiusM,
-    insetX: Dp = 18.dp, label: String? = null, onClick: () -> Unit,
+    text: String, modifier: Modifier = Modifier, kind: ButtonKind = ButtonKind.PRIMARY, enabled: Boolean = true, minHeight: Dp = 44.dp,
+    radius: Dp = Hande.radiusM, insetX: Dp = 18.dp, fontSize: TextUnit = 15.sp, label: String? = null, hint: String? = null, onClick: () -> Unit,
 ) {
     val colors = LocalHandeColors.current
+    val ink = when (kind) {
+        ButtonKind.PRIMARY -> colors.onAccent
+        ButtonKind.SEND -> colors.onPrimary
+        ButtonKind.SECONDARY -> colors.text
+    }
     Box(
         modifier
             .heightIn(min = minHeight)
-            .handeButton(colors, RoundedCornerShape(radius), primary, enabled, onClick)
+            .handeButton(colors, RoundedCornerShape(radius), kind, enabled, hint, onClick)
             .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)
             .padding(horizontal = insetX, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text, color = if (!enabled) colors.disabledFg else if (primary) colors.onAccent else colors.text, fontSize = 15.sp, lineHeight = 20.sp,
-            fontWeight = if (primary) FontWeight.Bold else FontWeight.SemiBold, textAlign = TextAlign.Center,
+            text, color = if (enabled) ink else colors.disabledFg, fontSize = fontSize, lineHeight = fontSize * 4 / 3,
+            fontWeight = if (kind == ButtonKind.SECONDARY) FontWeight.SemiBold else FontWeight.Bold, textAlign = TextAlign.Center,
         )
+    }
+}
+
+/** 고르는 줄: 하나만([one]) 고르는 것은 라디오, 여러 개는 체크 상자로 읽힌다. 고른 표시는 줄이 스스로 그린다. */
+internal fun Modifier.handeChoosable(
+    colors: HandeColors, shape: Shape, chosen: Boolean, one: Boolean, enabled: Boolean, onClick: () -> Unit,
+): Modifier {
+    val press = HandePress(colors.press, colors.focus, colors.focusWidth, shape)
+    return if (one) {
+        selectable(chosen, interactionSource = null, indication = press, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+    } else {
+        toggleable(chosen, interactionSource = null, indication = press, enabled = enabled, role = Role.Checkbox, onValueChange = { onClick() })
     }
 }
 

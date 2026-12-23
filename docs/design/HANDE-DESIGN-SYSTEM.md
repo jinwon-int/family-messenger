@@ -10,7 +10,7 @@
 - 색과 치수의 정본: [`hande-tokens.json`](hande-tokens.json) v3. 여기에는 색 값을 다시 적지 않는다. 아래의 `--이름`은 그 파일의 이름이다.
 - 화면 확인: `archive/native-mls/web/hande/tools/shoot.mjs`. 지어낸 대화로 장면 40개를 테마 넷과 크기 둘로 찍고, 대비 · 넘침 · 누르는 크기를 잰다. iOS는 `archive/native-mls/ios/FamilyChatTests/SceneShotsTests.swift`가 장면 46개를 테마 셋으로, 그중 15개를 큰 글자로도 찍는다. CI 산출물 `hande-ios-scenes`로 받는다.
 
-Android 화면은 `archive/native-mls/android/app/src/androidTest`의 `ShotScenes`가 장면 49개를 에뮬레이터에서 찍는다. 폰 크기 43개와 긴 화면 4개를 테마 셋으로, 그중 18개를 큰 글자로, 5개를 태블릿 크기로 찍는다. CI 산출물 `hande-android-scenes`로 받는다.
+Android 화면은 `archive/native-mls/android/app/src/androidTest`의 `ShotScenes`가 장면 52개를 에뮬레이터에서 찍는다. 폰 크기 46개와 긴 화면 4개를 테마 셋으로, 그중 19개를 큰 글자로, 5개를 태블릿 크기로 찍는다. CI 산출물 `hande-android-scenes`로 받는다.
 
 ## A-1. 바꾸지 않은 것
 
@@ -132,7 +132,7 @@ Android 화면은 `archive/native-mls/android/app/src/androidTest`의 `ShotScene
 - 질문이 든 **보고서**는 보고서 카드를 그대로 두고 질문 카드를 그 아래에 둔다. 보고서를 접어도 질문은 남는다. **알림**의 질문은 알림 글까지 카드 한 장이다(바탕 `--you`, 종류는 「알림 확인」).
 - **허락 카드**도 같은 틀이다. 대상 · 내용 · 영향 세 줄을 늘 모두 보인다. 허락은 답 쓰기가 아니라서 낮불에서도 먹(`--accent`)이다. 결과를 확인하지 못했으면 성공처럼 그리지 않는다.
 - **도크**: 답할 카드가 화면 밖에 있을 때만 입력줄 위에 52 높이로 나온다. 알약, 질문 글, 「질문으로 가기」(폰 44, PC 40). 열린 질문이 여럿이면 한 줄씩 쌓고 줄마다 `Q305`를, 7일이 지난 질문에는 「오래됨」을 붙인다. 이때 폰은 글을 두 줄까지 보인다.
-- **iOS**의 코드는 `TurnCards`(카드의 조각), `TurnDock`(도크), `MessageRow`(조각을 놓는 순서)이다. 글을 말풍선 · 보고서 · 카드 가운데 어디에 담을지와 질문 글을 나누는 일은 Core `MessageShape` · `AgentChoices.layout`이 한다. 나눈 결과는 웹의 결과로 만든 `tests/fixtures/agent-question-card-vectors.json`과 대조한다. 폰 모양에서 다음만 다르다.
+- **iOS와 Android**의 코드는 `TurnCards`(카드의 조각), `TurnDock`(도크), `MessageRow`(조각을 놓는 순서)로 이름이 같다. 글을 말풍선 · 보고서 · 카드 가운데 어디에 담을지는 `MessageShape`가, 질문 글을 나누는 일은 iOS Core `AgentChoices.layout`과 Android `core/AgentQuestionCard`가 한다. 나눈 결과는 웹의 결과로 만든 `tests/fixtures/agent-question-card-vectors.json`과 대조한다. 폰 모양에서 다음만 다르다.
   - 글자를 크게 하면 단추와 도크의 칸이 위아래로 놓이고 「권장」이 글 위로 올라간다.
   - 허락 카드는 누르는 즉시 잠기고, 답을 보내지 못하면 다시 누를 수 있다. 길게 눌러 여는 메뉴와 밀어서 답장은 없다. 답은 단추로만 한다.
 
