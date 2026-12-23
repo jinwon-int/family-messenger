@@ -20,7 +20,7 @@ import {FALLBACK_LINKS} from './preview-sites.js';
 import {isCaretMode} from './timeline-caret.js';
 import {outgoingText} from './keyboard.js';
 import {lineIcon, ringMark, bigRing} from './icons.js';
-import {choiceLayout, choiceToggle, questionAnswer, shownLabel, turnQuestion} from './agent-choices.js';
+import {choiceLayout, choiceToggle, plainLabel, questionAnswer, shownLabel, turnQuestion} from './agent-choices.js';
 import {approvalReply} from './agent-approval.js';
 import {activityOf, activityLineOf} from './status-v1.js';
 
@@ -1257,7 +1257,7 @@ function choiceCard(choice, entry = null, { body = null, more = null, below = ''
   if (choice.state === 'answered') {
     choiceSelection.delete(choice.id);
     // 내 다른 기기에서 답했으면 꼬리말.
-    const line = t.answered(choice.numbers, choice.labels.map(shownLabel));
+    const line = t.answered(choice.numbers, choice.labels.map(plainLabel));
     return el('div', { class: 'choices-done', 'data-testid': 'choice-done' },
       el('p', { class: 'choices-answered', 'data-testid': 'choice-answered', title: line }, line),
       choice.elsewhere ? el('p', { class: 'choices-elsewhere', 'data-testid': 'choice-elsewhere' }, t.elsewhere) : null);
@@ -1445,7 +1445,7 @@ function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, l
   else if (reportCard) body = reportCard.body;
   else if (fleetReport) body = alertBody(layout ? (asking ? layout.rest : layout.plain) : entry.body, links.serviceHosts);
   else if (choice?.state === 'approval') body = approvalRecord(choice);
-  else if (answer?.picks) body = el('div', { class: 'body' }, answer.picks.map((pick) => el('p', { class: 'answer-pick' }, pick)));
+  else if (answer?.picks) body = el('div', { class: 'body' }, answer.picks.map((pick) => el('p', { class: 'answer-pick' }, plainLabel(pick))));
   else if (entry.kind === 'undecryptable') body = el('div', { class: 'body' }, strings.chat.undecryptable);
   else if (entry.kind === 'attachment') {
     // 사진에는 「내려받기」 버튼을 두지 않는다(오너 요청 2026-10-27) — 크게 보기에서 길게 누르기·우클릭으로 저장된다.

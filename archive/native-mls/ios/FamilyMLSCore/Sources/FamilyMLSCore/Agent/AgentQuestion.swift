@@ -24,6 +24,11 @@ extension AgentChoices {
         return rest.isEmpty ? emptyLabel : string(rest)
     }
 
+    /// 답한 뒤에 보일 선택지 글(결과 줄 · 내가 고른 답): 「(권장)」과 서식 기호를 빼고, `[글](주소)`는 글만 남긴다.
+    public static func plainLabel(_ label: String) -> String {
+        string(plain(Array(shownLabel(label).unicodeScalars)))
+    }
+
     // MARK: - 머리줄
 
     /// 머리줄이 카드의 종류를 말하는 낱말. 긴 것이 먼저다(왼쪽부터 처음 맞는 것을 뺀다). 영문은 소문자로 비교한다.
