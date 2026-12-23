@@ -83,6 +83,7 @@ struct Ui {
     list: HWND,
     time: HWND,
     begin: HWND,
+    again: HWND,
     /// 조작 중에는 감추는 것들: 목록에는 맡기지 않은 앱의 이름도 있다.
     choosing: Vec<HWND>,
 
@@ -234,7 +235,7 @@ impl Ui {
 
         let before = load_json::<Vec<Choice>>(&vault, APPS).ok().flatten().unwrap_or_default();
         Ok(Ui {
-            main, main_parts, tall: MAIN_SIZE.1 - short, headline, detail, action, list, time, begin, choosing: vec![list, hint, how_long, time, again],
+            main, main_parts, tall: MAIN_SIZE.1 - short, headline, detail, action, list, time, begin, again, choosing: vec![list, hint, how_long, time],
             banner, banner_parts, says, halt,
             paper: unsafe { CreateSolidBrush(COLORREF(0x00ff_ffff)) },
             calm: unsafe { CreateSolidBrush(CALM) },
@@ -510,6 +511,7 @@ impl Ui {
         show(self.action, next.action.is_some());
         let running = next.banner.is_some();
         self.choosing.iter().for_each(|part| show(*part, !running));
+        show(self.again, !running && self.paired.get());
         set_text(self.begin, "", if running { "끝내기" } else { "시작" });
         let _ = unsafe { EnableWindow(self.begin, running || next.can_begin) };
 
