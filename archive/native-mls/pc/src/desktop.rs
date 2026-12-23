@@ -96,6 +96,41 @@ impl Brake {
     }
 }
 
+/// 우리 입력 바로 뒤에 찍힌 「마지막 입력」 시각은 사람이 아니라 우리 것이다.
+const OWN_INPUT_SLACK_MS: i32 = 120;
+
+/// 사람이 마지막으로 언제 만졌는가. 시각은 한 시계로 잰 밀리초이고 49일마다 0 으로 돌아온다 — 차이로만 견준다.
+#[derive(Debug, Default)]
+pub struct Touch {
+    /// 우리가 마지막으로 입력을 넣은 시각.
+    ours: Option<u32>,
+    /// 우리가 두었거나 마지막으로 본 마우스의 자리.
+    cursor: Option<Point>,
+    human: Option<u32>,
+}
+
+impl Touch {
+    /// 우리가 방금 입력을 넣었다.
+    pub fn injected(&mut self, now: u32, cursor: Option<Point>) {
+        (self.ours, self.cursor) = (Some(now), cursor);
+    }
+
+    /// 사람이 마지막으로 만진 뒤 지난 시간. `last` 는 누구의 것이든 마지막 입력의 시각이다.
+    pub fn idle(&mut self, now: u32, last: Option<u32>, cursor: Option<Point>) -> Option<Duration> {
+        let moved = matches!((self.cursor, cursor), (Some(left), Some(at)) if left != at);
+        self.cursor = cursor;
+        let ours = |at: u32| self.ours.is_some_and(|mine| at.wrapping_sub(mine) as i32 <= OWN_INPUT_SLACK_MS);
+        match last {
+            Some(at) if !ours(at) => self.human = Some(at),
+            // 우리 입력 사이에 끼어든 움직임은 「마지막 입력」 시각에 남지 않는다. 마우스가 우리가 둔 자리에 없으면 사람이 옮긴 것이다.
+            _ if moved => self.human = Some(now),
+            _ => {}
+        }
+        // 재는 사이에 들어온 입력은 `now` 보다 늦다.
+        self.human.map(|at| Duration::from_millis((now.wrapping_sub(at) as i32).max(0) as u64))
+    }
+}
+
 pub trait Desktop {
     /// 찍을 모니터의 자리(맨 앞 창이 있는 모니터, 없으면 주 모니터).
     fn screen(&self) -> DeskResult<Rect>;
@@ -124,5 +159,28 @@ pub trait Desktop {
     }
     fn sleep(&self, time: Duration) {
         std::thread::sleep(time);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_person_is_told_apart_from_our_own_input() {
+        let at = |x| Some(Point { x, y: 0 });
+        let ms = |idle: Option<Duration>| idle.map(|t| t.as_millis());
+        let mut touch = Touch::default();
+        assert_eq!(touch.idle(1_000, None, at(1)), None);
+        // 그 뒤에 마우스를 옮기고 자리를 비웠다. 한참 뒤에 물어도 방금 만진 것이 아니다.
+        assert_eq!(ms(touch.idle(61_000, Some(1_500), at(50))), Some(59_500));
+        touch.injected(62_000, at(80));
+        assert_eq!(ms(touch.idle(62_100, Some(62_010), at(80))), Some(60_600), "what we did ourselves does not count");
+        assert_eq!(ms(touch.idle(62_110, Some(62_010), at(81))), Some(0), "someone moved the mouse between two of our own inputs");
+        assert_eq!(ms(touch.idle(70_000, Some(69_000), at(81))), Some(1_000));
+        assert_eq!(ms(touch.idle(70_000, Some(70_016), at(81))), Some(0), "an input that came in while we were asking");
+        // 시계가 한 바퀴 돌았다.
+        touch.injected(u32::MAX - 2_000, at(81));
+        assert_eq!(ms(touch.idle(500, Some(u32::MAX - 999), at(81))), Some(1_500));
     }
 }

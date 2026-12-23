@@ -13,7 +13,7 @@ pub mod vault;
 pub mod window;
 mod windows_list;
 
-use std::cell::Cell;
+use std::cell::RefCell;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -31,12 +31,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetAncestor, GetCursorPos, GetForegroundWindow, IsIconic, SetForegroundWindow, ShowWindow, WindowFromPoint, GA_ROOT, SW_RESTORE, SW_SHOWNORMAL,
 };
 
-use crate::desktop::{Act, Brake, DeskError, DeskResult, Desktop, Picture, Window};
+use crate::desktop::{Act, Brake, DeskError, DeskResult, Desktop, Picture, Touch, Window};
 use crate::geometry::{Pixels, Point, Rect};
 use crate::policy::Element;
-
-/// 우리 입력 바로 뒤에 찍힌 「마지막 입력」 시각은 사람이 아니라 우리 것이다.
-const OWN_INPUT_SLACK_MS: u32 = 120;
 
 pub(crate) fn os_error(what: &str) -> impl Fn(windows::core::Error) -> DeskError + '_ {
     move |e| DeskError(format!("{what}: 0x{:08X}", e.code().0))
@@ -61,11 +58,7 @@ pub struct WinDesktop {
     imaging: IWICImagingFactory,
     reader: element::Reader,
     brake: Arc<Brake>,
-    /// 우리가 마지막으로 입력을 넣은 시각(GetTickCount)과, 그때 또는 마지막으로 봤을 때의 마우스 자리.
-    injected: Cell<Option<u32>>,
-    cursor: Cell<Option<POINT>>,
-    /// 사람이 마지막으로 만진 시각.
-    human: Cell<Option<u32>>,
+    touch: RefCell<Touch>,
 }
 
 impl WinDesktop {
@@ -77,23 +70,20 @@ impl WinDesktop {
             imaging,
             reader: element::Reader::new()?,
             brake,
-            injected: Cell::new(None),
-            cursor: Cell::new(cursor()),
-            human: Cell::new(None),
+            touch: RefCell::default(),
         })
     }
 
     fn inject(&self, run: impl FnOnce() -> DeskResult<()>) -> DeskResult<()> {
         let result = run();
-        self.injected.set(Some(unsafe { GetTickCount() }));
-        self.cursor.set(cursor());
+        self.touch.borrow_mut().injected(unsafe { GetTickCount() }, cursor());
         result
     }
 }
 
-fn cursor() -> Option<POINT> {
+fn cursor() -> Option<Point> {
     let mut at = POINT::default();
-    unsafe { GetCursorPos(&mut at) }.ok().map(|()| at)
+    unsafe { GetCursorPos(&mut at) }.ok().map(|()| Point { x: at.x, y: at.y })
 }
 
 impl Desktop for WinDesktop {
@@ -181,19 +171,8 @@ impl Desktop for WinDesktop {
     fn human_idle(&self) -> Option<Duration> {
         let now = unsafe { GetTickCount() };
         let mut info = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
-        if unsafe { GetLastInputInfo(&mut info) }.as_bool() {
-            // 시각은 49일마다 0 으로 돌아온다 — 차이로만 견준다.
-            let ours = self.injected.get().is_some_and(|at| info.dwTime.wrapping_sub(at) as i32 <= OWN_INPUT_SLACK_MS as i32);
-            if !ours {
-                self.human.set(Some(info.dwTime));
-            }
-        }
-        // 우리 입력 사이에 끼어든 움직임은 「마지막 입력」 시각에 남지 않는다. 마우스가 우리가 둔 자리에 없으면 사람이 옮긴 것이다.
-        let at = cursor();
-        if at.is_some() && self.cursor.replace(at).is_some_and(|left| Some(left) != at) {
-            self.human.set(Some(now));
-        }
-        self.human.get().map(|at| Duration::from_millis(now.wrapping_sub(at) as u64))
+        let last = unsafe { GetLastInputInfo(&mut info) }.as_bool().then_some(info.dwTime);
+        self.touch.borrow_mut().idle(now, last, cursor())
     }
 
     fn clipboard_version(&self) -> u32 {

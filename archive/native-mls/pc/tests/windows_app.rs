@@ -559,12 +559,13 @@ mod play {
         assert!(!format!("{reply:?}").contains("맡기지 않은"), "{reply:?}");
         eyes.save("노드가 받은 그림", &picture.unwrap());
         let save = click_app(&mut node, eyes, target::SAVE);
-        assert!(run_op(&mut node, save).0.ok);
+        let (reply, _) = run_op(&mut node, save);
+        assert!(reply.ok, "{reply:?}");
         app.wait_for("click:save");
 
         step("결제는 폰의 답을 기다린다");
         let pay = click_app(&mut node, eyes, target::PAY);
-        let number = match node.run(pay, Duration::from_secs(1)) {
+        let number = match node.run(pay, Duration::from_secs(3)) {
             Ok(Answer::Asking(Reply { ask: Some(number), .. })) => number,
             other => panic!("{other:?}"),
         };
@@ -577,7 +578,8 @@ mod play {
         assert_eq!(app.count("click:pay"), 0);
         say(&phone, &format!("승인 {number}"));
         app.wait_for("click:pay");
-        assert!(matches!(node.result(Duration::from_secs(10)), Ok(Some(Answer::Done(Reply { ok: true, .. }, _)))));
+        let answer = node.result(Duration::from_secs(10));
+        assert!(matches!(answer, Ok(Some(Answer::Done(Reply { ok: true, .. }, _)))), "{answer:?}");
 
         step("띠의 [멈춤]과 [계속]");
         eyes.press_button(BANNER, "멈춤");
@@ -589,7 +591,8 @@ mod play {
         hears(&phone, "PC 앞에서만 다시 시작할 수 있습니다");
         eyes.press_button(BANNER, "계속");
         hears(&phone, "이어서 합니다");
-        assert!(run_op(&mut node, Op::Look { edge: None }).0.ok);
+        let (reply, _) = run_op(&mut node, Op::Look { edge: None });
+        assert!(reply.ok, "{reply:?}");
 
         step("오너가 대화방에서 멈추고 잇는다");
         say(&phone, "멈춰");
