@@ -9,12 +9,9 @@ struct RoomListView: View {
     @EnvironmentObject private var prefs: LocalPrefs
     /// 오너 2026-10-31: 줄 오른쪽에 「>」 없이 — NavigationLink 대신 이 경로로 연다(FamilyChatApp 이 주입).
     @EnvironmentObject private var navigator: Navigator
-    @State private var showJoinRequest = false
-    @State private var showCreateRoom = false
+    @State private var panel: Panel?
     /// #1180: 길게 눌러 「목록에서 지우기」를 고른 방(참여 요청만 했던 방) — 확인창이 묻는 동안.
     @State private var forgetTarget: RoomID?
-    /// #521: 🔔 알림 시트(받은 초대와 처리 상태).
-    @State private var showNotifications = false
     /// #405 P2: 방별 요약(마지막 글·둘러앉은 사람). 목록 진입·새 메시지 때 다시 만든다.
     @State private var glances: [RoomID: RoomGlance] = [:]
     /// 방마다 기다리는 답(AGENT-CHOICES §7 · §9.4 · §10.6 — 고르는 질문 · 직접 답변 · 허락 요청). 답하거나 「답변 안 함」을 보낼 때까지
@@ -26,14 +23,21 @@ struct RoomListView: View {
 
     /// 하드웨어 키보드 PageUp/PageDown 으로 표시해 둔 방(웹 한데 목록 roving focus — 열지 않고 테두리만). Enter 로 연다.
     @State private var keyHighlight: RoomID?
-    /// 목록이 맨 위에 보이는 동안만 키를 쓴다(설정은 경로 밖 NavigationLink 로 덮으므로 path 만으로는 모른다).
+    /// 목록이 보이는 동안만 키를 쓴다.
     @State private var listVisible = false
 
     private var orderEditing: Bool { editMode.isEditing }
 
-    /// `ordering`: 순서 바꾸기를 켠 채로 연다(장면 촬영).
-    init(ordering: Bool = false) {
+    /// 목록 위에 뜨는 시트. 한 번에 하나만 뜬다.
+    enum Panel: String, Identifiable {
+        case join, create, notifications, settings
+        var id: String { rawValue }
+    }
+
+    /// `ordering` · `open`: 순서 바꾸기를 켠 채로, 시트를 연 채로 시작한다(장면 촬영).
+    init(ordering: Bool = false, open panel: Panel? = nil) {
         _editMode = State(initialValue: ordering ? .active : .inactive)
+        _panel = State(initialValue: panel)
     }
 
     var body: some View {
@@ -65,14 +69,23 @@ struct RoomListView: View {
         // `.id`: 방을 바꾸면(PageUp/Down · 목록) 새 화면 — 작성창 글(@State)이 다른 방으로 따라가 그 방 초안에 저장되지 않게.
         .navigationDestination(for: RoomID.self) { RoomView(room: $0).id($0) }
         .modifier(ForgetRequestDialog(room: $forgetTarget))
-        .sheet(isPresented: $showJoinRequest) { JoinRequestView().environmentObject(model) }
-        .sheet(isPresented: $showCreateRoom) { CreateRoomView().environmentObject(model) }
-        .sheet(isPresented: $showNotifications) { NotificationsView().environmentObject(model) }
+        .sheet(item: $panel) { sheet($0).environmentObject(model) }
+        // 시트가 떠 있는 동안 방이 열리면(알림을 누름) 시트가 그 방을 가리지 않게 닫는다.
+        .onChange(of: navigator.path) { path in if !path.isEmpty { panel = nil } }
         // 방이 하나뿐이 되면(나감·닫힘) 순서 바꾸기는 뜻이 없다 — 조용히 끈다.
         .onChange(of: orderedRooms.count) { count in if count < 2 && orderEditing { setOrderEditing(false) } }
         .onAppear(perform: reloadGlances)
         .onChange(of: model.messagesRevision) { _ in reloadGlances() }
         .onAppear { model.refreshRooms(); model.requestRoomOrderSync() }
+    }
+
+    @ViewBuilder private func sheet(_ panel: Panel) -> some View {
+        switch panel {
+        case .join: JoinRequestView()
+        case .create: CreateRoomView()
+        case .notifications: NotificationsView()
+        case .settings: SettingsView()
+        }
     }
 
     // MARK: 머리
@@ -89,20 +102,17 @@ struct RoomListView: View {
                 tool(.order, Strings.orderEditLabel) { setOrderEditing(true) }
             }
             // #521: 받은 초대 · 승인을 기다리는 새 기기 · 형제 초대 알림(#574)이 있으면 점 하나. 수는 접근성 이름(「알림 n건」)이 말한다.
-            tool(.bell, Strings.notifyButton(model.notificationCount)) { showNotifications = true }
+            tool(.bell, Strings.notifyButton(model.notificationCount)) { panel = .notifications }
                 .overlay(alignment: .topTrailing) { if model.notificationCount > 0 { bellDot } }
             Menu {
-                Button { showJoinRequest = true } label: { Label(Strings.joinTitle, systemImage: "person.badge.key") }
-                Button { showCreateRoom = true } label: { Label(Strings.createTitle, systemImage: "flame") }
+                Button { panel = .join } label: { Label(Strings.joinTitle, systemImage: "person.badge.key") }
+                Button { panel = .create } label: { Label(Strings.createTitle, systemImage: "flame") }
             } label: {
                 HandeLineIcon(.plus).modifier(HandeToolFace())
             }
             .disabled(!model.canRequestJoin)
             .accessibilityLabel(Strings.roomActions)
-            NavigationLink { SettingsView() } label: { HandeLineIcon(.menu) }
-                .buttonStyle(HandeToolStyle())
-                .accessibilityLabel(Strings.settingsTitle)
-                .accessibilityShowsLargeContentViewer { Text(Strings.settingsTitle) }
+            tool(.menu, Strings.settingsTitle) { panel = .settings }
         }
         .padding(.leading, 18)
         .padding(.trailing, 6)
@@ -161,7 +171,7 @@ struct RoomListView: View {
                 // 오너 요청(2026-10-28): 받은 초대(수락·다시 시도·무시)는 목록에 칸을 두지 않고 🔔 알림 시트에만 둔다. 방이 하나도 없고
                 // 초대만 있으면 🔔 로 안내한다.
                 if model.listedRooms.isEmpty {
-                    EmptyRooms(hasInvites: !model.pendingInvites.isEmpty, canCreate: model.canRequestJoin) { showCreateRoom = true }
+                    EmptyRooms(hasInvites: !model.pendingInvites.isEmpty, canCreate: model.canRequestJoin) { panel = .create }
                         .frame(minHeight: height)
                 }
             }
@@ -258,9 +268,9 @@ extension RoomListView {
     }
 
     /// GameController 로 받은 키(`HardwareKeyRouter`). 판정은 Core `HardwareKeys.listAction`(웹 keyboard.js `listPageMove`).
-    /// 창(참여 요청·새 대화방·알림함)이 떠 있거나 대화방·설정이 덮고 있으면 쓰지 않는다.
+    /// 시트가 떠 있거나 대화방이 덮고 있으면 쓰지 않는다.
     fileprivate func handleKey(_ press: HardwareKeys.Press, _ proxy: ScrollViewProxy) {
-        guard listVisible, navigator.path.isEmpty, !showJoinRequest, !showCreateRoom, !showNotifications else { return }
+        guard listVisible, navigator.path.isEmpty, panel == nil else { return }
         let ids = orderedIds
         let highlighted = keyHighlight.flatMap { ids.firstIndex(of: $0) }
         let anchor = navigator.lastOpened.flatMap { ids.firstIndex(of: $0) }
@@ -338,129 +348,5 @@ private struct ForgetRequestDialog: ViewModifier {
 
     private func forget(_ target: RoomID) async {
         do { try await model.forgetRoom(room: target) } catch { failure = Strings.forgetRoomFailed("\(error)") }
-    }
-}
-
-/// 로비 초대 1탭(🔔 알림 시트 전용 — 목록 칸은 오너 요청 2026-10-28 로 뺌): 수락 = 방 상태를 로비 키로 받아들여 참여, 무시 = 이 세션에서 숨김(다음 실행에 다시 보임).
-/// 가족 기기(오너 결정 D1 B)의 새 초대와, 오너 기기(A)의 자동 참여가 실패한 초대(#521 — 「다시 시도」가 횟수를 되돌린다)가 같은 줄을 쓴다.
-/// 디자인 2차 2e — 카드 3상태: 기본(수락 주 44pt / 무시 보조) · 수락하는 중(크림 점 3 + 글자, 버튼 자리 대체) ·
-/// 실패(카드 선 붉은 잉걸 45% + 사람 말 한 줄, 「다시 시도」/「무시」). 실패 횟수 숫자·기술 사유는 진단 기록으로.
-struct LobbyInviteRow: View {
-    @EnvironmentObject private var model: AppModel
-    let room: RoomID
-    /// 초대가 올라온 시각(릴레이 `created_at`, Unix 초) — 카드 머리의 「방금 · N분 전」. 모르면 nil.
-    var createdAt: Int64? = nil
-    @State private var busy = false
-    @State private var message: String?
-    @Environment(\.hande) private var p
-
-    private var state: AppModel.InviteState? { model.inviteStates[room] }
-    /// 실패한 초대는 「수락」 대신 「다시 시도」.
-    private var failed: Bool {
-        if case .some(.failed) = state { return true }
-        return false
-    }
-    private var accepting: Bool {
-        if case .some(.accepting) = state { return true }
-        return busy
-    }
-    private var tries: Int {
-        if case .some(.failed(let tries, _)) = state { return tries }
-        return 0
-    }
-    private var label: String { model.personNames.roomLabel(room) }   // #1077 v1.1
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(Strings.inviteKickerLine(relativeTime)).font(.system(size: 13)).foregroundStyle(p.text2)
-            Text(failed ? Strings.inviteFailedTitle(label) : Strings.inviteCardBody(label))
-                .font(.system(size: 16)).foregroundStyle(p.text)
-                .fixedSize(horizontal: false, vertical: true)
-            if failed {
-                Text(Strings.inviteAutoFailedPlain(tries)).font(.system(size: 14)).foregroundStyle(p.warnText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let message { Text(message).font(.system(size: 13)).foregroundStyle(p.warnText) }
-            if accepting {
-                HStack(spacing: 10) {
-                    DotsRow(color: p.person, size: 8)
-                    Text(Strings.inviteAccepting).font(.system(size: 15)).foregroundStyle(p.text2)
-                }
-                .frame(height: 28)
-            } else {
-                HStack(spacing: 8) {
-                    if failed {
-                        Button(Strings.retryInvite) { Task { await accept() } }
-                            .buttonStyle(HandeSecondaryButtonStyle())
-                            .accessibilityIdentifier("invite-accept")
-                    } else {
-                        Button(Strings.acceptInvite) { Task { await accept() } }
-                            .buttonStyle(HandePrimaryButtonStyle())
-                            .accessibilityIdentifier("invite-accept")
-                    }
-                    Button(Strings.ignoreInvite) { model.dismissInvite(room: room) }
-                        .buttonStyle(HandeSecondaryButtonStyle())
-                        .accessibilityIdentifier("invite-ignore")
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .handeCard(fill: p.group, stroke: failed ? p.warn : nil, lineWidth: failed ? p.warnLineWidth : nil)
-    }
-
-    private var relativeTime: String? {
-        guard let createdAt, createdAt > 0 else { return nil }
-        return Strings.relativeTime(Date(timeIntervalSince1970: TimeInterval(createdAt)))
-    }
-
-    private func accept() async {
-        busy = true
-        message = nil
-        defer { busy = false }
-        do {
-            try await model.acceptInvite(room: room)
-        } catch {
-            // 사유는 상태 줄(실패 n회 — 사유)에 있으면 그것을, 없으면 오류 원문을.
-            if case .some(.failed(_, let reason?)) = model.inviteStates[room], !reason.isEmpty {
-                message = Strings.inviteAcceptFailed(reason)
-            } else {
-                message = Strings.inviteAcceptFailed("\(error)")
-            }
-        }
-    }
-}
-
-/// 초대 처리 상태 한 줄(웹 `inviteState`): 수락하는 중… / 자동 수락 실패 n회 — 사유. 새 초대는 비운다.
-struct InviteStateLine: View {
-    let state: AppModel.InviteState?
-    @Environment(\.hande) private var p
-
-    var body: some View {
-        switch state {
-        case .some(.accepting):
-            Text(Strings.inviteAccepting).font(.footnote).foregroundStyle(p.text2)
-        case .some(.failed(let tries, let reason)):
-            Text(Strings.inviteAutoFailed(tries, reason)).font(.footnote).foregroundStyle(p.warnText)
-        default:
-            EmptyView()
-        }
-    }
-}
-
-/// 🔔 배지: 받은 초대 수(목록 카드의 불씨 점과 같은 색). 0 이면 그리지 않는다.
-struct InviteCountBadge: View {
-    let count: Int
-    @Environment(\.hande) private var p
-
-    /// 2차-B B3(오너 결정 2026-10-31): 숫자 없이 점 하나 — 10pt + 2px 바탕색 테두리(밤 · 볕 불색 / 낮불 먹). 수는 버튼의 접근성 라벨(「알림 n건」)이 말한다.
-    var body: some View {
-        if count > 0 {
-            Circle().fill(p.accentText)
-                .frame(width: 10, height: 10)
-                .overlay(Circle().stroke(p.headBg, lineWidth: 2))
-                .offset(x: 4, y: -4)
-                .accessibilityHidden(true)
-        }
     }
 }

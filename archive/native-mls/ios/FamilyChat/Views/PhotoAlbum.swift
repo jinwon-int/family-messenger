@@ -152,7 +152,7 @@ struct PhotoAlbumBubble: View {
 /// 묶음 전체 보기 창: 사진 격자(정사각형 칸, 3열). 한 장을 누르면 종전 전체 화면 보기로 연다.
 struct PhotoAlbumSheet: View {
     @EnvironmentObject private var model: AppModel
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.hande) private var p
     @Environment(\.displayScale) private var displayScale
     let items: [AppModel.TimelineItem]
     @State private var viewer: ViewerPhoto?
@@ -160,7 +160,8 @@ struct PhotoAlbumSheet: View {
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 3)
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            SheetHead(title: Strings.photoAlbumLabel(items.count))
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 2) {
                     ForEach(items) { item in
@@ -176,12 +177,8 @@ struct PhotoAlbumSheet: View {
                     }
                 }
             }
-            .navigationTitle(Strings.photoAlbumLabel(items.count))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(Strings.close) { dismiss() } }
-            }
         }
+        .background(p.surfaceRaised.ignoresSafeArea())
         .fullScreenCover(item: $viewer) { photo in
             if let room = items.first?.record.room {
                 ImageViewer(photo: photo, pager: PhotoPager(model: model, room: room, scale: displayScale))

@@ -173,6 +173,7 @@ struct ShotStage {
         }
         name(relay)
         relay.previewSiteList = PreviewSites(sites: [], isOpen: true)   // 링크를 모두 여는 릴레이(#1162)
+        relay.roomOrderRoute = true                                     // 모르는 릴레이면 순서 바꾸기의 안내가 답이 온 때에 따라 달라진다
         relay.now = { Date().addingTimeInterval(-240) }                 // 새 기기가 「4분 전」에 요청했다
         relay.typingTTL = 600
 

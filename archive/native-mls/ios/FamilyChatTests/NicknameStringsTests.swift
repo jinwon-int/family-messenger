@@ -8,8 +8,7 @@ final class NicknameStringsTests: XCTestCase {
     /// 웹과 같은 문장(바꾸면 웹·안드로이드와 함께).
     func testWordingMatchesTheWeb() {
         XCTAssertEqual(Strings.myNameSection, "이름")
-        XCTAssertEqual(Strings.nicknameLabel, "가족에게 보이는 이름")
-        XCTAssertEqual(Strings.nicknameEdit, "바꾸기")
+        XCTAssertEqual(Strings.nicknameEdit, "이름 바꾸기")
         XCTAssertEqual(Strings.nicknameRowHint, "가족 모두에게 이 이름으로 보입니다.")
         XCTAssertEqual(Strings.nicknameRowUnsupported, "이 서버는 아직 이름 바꾸기를 지원하지 않습니다.")
         XCTAssertEqual(Strings.nicknameTitle, "이름 바꾸기")
@@ -60,7 +59,7 @@ final class NicknameStringsTests: XCTestCase {
     /// 「내 에이전트」 칸·에이전트 이름 시트 문구 — 웹 strings.js `settings2.myBots`·`nickname.bot*`·`notOwner` 와 같은 문장.
     func testBotWordingMatchesTheWeb() throws {
         XCTAssertEqual(Strings.myBotsSection, "내 에이전트")
-        XCTAssertEqual(Strings.myBotsHint, "내가 주인인 에이전트입니다. 가족 모두에게 이 이름으로 보입니다.")
+        XCTAssertEqual(Strings.myBotsHint, "나와 내 에이전트의 이름입니다. 가족 모두에게 이 이름으로 보입니다.")
         XCTAssertEqual(Strings.botNicknameTitle("가면"), "「가면」 이름 바꾸기")
         XCTAssertEqual(Strings.botNicknameHint,
                        "1~20자. 한글, 영문, 이모지를 쓸 수 있습니다. 가족 모두에게 이 이름으로 보이고, 에이전트의 영문 이름은 바뀌지 않습니다.")

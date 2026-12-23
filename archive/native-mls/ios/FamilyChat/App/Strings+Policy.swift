@@ -15,12 +15,9 @@ enum PolicyLinks {
 
 extension Strings {
     // 설정 → 정보
-    static let versionLabel = "앱 버전"
     static func appVersion(_ short: String, _ build: String) -> String { "\(short) (\(build))" }
 
     // 설정 → 정책(라벨은 Android `Strings.privacyPolicy`/`deleteAccount` 와 같다)
-    static let policySection = "정책"
     static let privacyPolicy = "개인정보처리방침"
     static let deleteAccount = "계정 및 데이터 삭제"
-    static let policyHint = "개인정보처리방침은 앱과 가족 운영자의 서버가 무엇을 저장하고 저장하지 않는지(종단간 암호화)를, 계정 및 데이터 삭제는 서버에 남는 기기 기록 폐기·대화방 데이터 삭제를 요청하는 방법을 설명합니다. 이 기기의 자료는 아래 「이 기기 지우기」로 지웁니다."
 }

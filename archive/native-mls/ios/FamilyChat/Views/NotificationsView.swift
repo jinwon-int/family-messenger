@@ -1,106 +1,133 @@
-// 🔔 알림 시트(#521, 웹 `openNotifySheet` 와 동일): 받은 로비 초대와 처리 상태(새 초대 / 수락하는 중… / 자동 수락 실패)를 모아
-// 보이고 수락·다시 시도·무시를 받는다. 오너 기기의 자동 참여가 실패해도 로그가 아니라 여기 남는다. 초대 칸은 이 시트에만 있다(오너 요청
-// 2026-10-28 — 대화 목록에는 두지 않고 🔔 배지 수로만 알린다). 행은 `LobbyInviteRow` — 결과(참여·실패 상태·무시)는
-// `AppModel.pendingInvites`/`inviteStates` 로 돌아와 배지에도 반영된다.
-// 디자인 2차 2e(2026-10-31): 모닥불 배경 위 카드. 오른쪽 위 글자 버튼 「기록 복사」(#535 진단 기록 → 토스트 「복사했습니다」).
-// 빈 상태는 그림 없이 흐린 자리 점 3개만(불 그림은 목록 빈 상태 하나로 제한).
+// 알림함(#521): 사람이 정할 일과 잘 안 된 일만 모은다 — 승인을 기다리는 새 기기, 받은 초대, 내 다른 기기를 초대하지 못한 방.
+// 대화 목록에는 두지 않고 종 아이콘의 점으로만 알린다(오너 2026-10-28). 정한 결과는 `AppModel` 의 목록으로 돌아와 카드가 바뀌거나 사라진다.
 import SwiftUI
 import UIKit
 import FamilyMLSCore
 
 struct NotificationsView: View {
     @EnvironmentObject private var model: AppModel
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.hande) private var p
-    /// 「기록 복사」 뒤 2초 토스트.
+    /// 지문을 맞춰 보는 중인 새 기기. 승인하거나 거절하면 카드가 먼저 사라지므로 카드가 아니라 여기서 든다.
+    @State private var approving: DeviceCandidate?
     @State private var toast: String?
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                if model.notificationCount == 0 {
-                    emptyState
-                } else {
-                    VStack(alignment: .leading, spacing: 12) {
-                        // #574: 같은 계정의 새 기기가 우편함에 올린 승인 요청 — 지문 비교 시트로 승인하거나 무시(웹 `candidateCard`).
-                        if !model.candidates.isEmpty {
-                            Text(Strings.candidatesSectionTitle).font(.footnote.weight(.semibold)).foregroundStyle(p.text2)
-                                .padding(.horizontal, 4)
-                                .accessibilityAddTraits(.isHeader)
-                            ForEach(model.candidates, id: \.deviceId) { candidate in
-                                CandidateRow(candidate: candidate)
-                            }
-                        }
-                        if !model.pendingInvites.isEmpty {
-                            ForEach(model.pendingInvites, id: \.room) { invite in
-                                LobbyInviteRow(room: invite.room, createdAt: invite.createdAt)
-                            }
-                        }
-                        // #574: 승인한 형제 기기 초대의 포기·실패(웹 `noteRows`).
-                        if !model.siblingNotes.isEmpty {
-                            ForEach(model.siblingNotes) { note in
-                                VStack(alignment: .leading, spacing: 12) {
-                                    Text(Strings.siblingNotesTitle).font(.system(size: 13)).foregroundStyle(p.text2)
-                                    Text(note.text).font(.system(size: 16)).foregroundStyle(p.text)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                    Button(Strings.dismissNote) { model.dismissSiblingNote(note.id) }
-                                        .buttonStyle(HandeSecondaryButtonStyle())
-                                }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 14)
-                                .handeCard(fill: p.group)
-                            }
-                        }
-                        Text(Strings.notifyHint).font(.system(size: 13)).foregroundStyle(p.text2).lineSpacing(3)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(4)
+        HandeSheet(title: Strings.notifyTitle) {
+            if model.notificationCount == 0 {
+                SheetState(title: Strings.notifyEmpty, text: Strings.notifyEmptyBody).accessibilityIdentifier("notify-empty")
+            } else {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(model.candidates) { candidate in
+                        CandidateNotice(candidate: candidate) { approving = candidate }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                    .padding(.bottom, 40)
+                    ForEach(model.pendingInvites, id: \.room) { InviteNotice(room: $0.room) }
+                    ForEach(model.siblingNotes) { SiblingNoteRow(note: $0) }
+                    if anyInviteFailed { SheetHint(Strings.notifyHint) }
                 }
             }
-            .background(p.surfaceRaised.ignoresSafeArea())
-            .navigationTitle(Strings.notifyTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Image(systemName: "xmark") }
-                        .accessibilityLabel(Strings.close)
-                }
-                // #535: DevTools/Xcode 없이 실패 사유를 보고 — 기기·방·초대 상태 + 최근 기록을 클립보드로(비밀값 없음).
-                ToolbarItem(placement: .primaryAction) {
-                    Button(Strings.notifyCopyLogsShort) {
-                        UIPasteboard.general.string = model.diagnosticsReport()
-                        toast = Strings.notifyCopied
-                    }
-                    .accessibilityLabel(Strings.notifyCopyLogs)
-                    .accessibilityHint(Strings.notifyCopyLogsHint)
-                    .accessibilityIdentifier("notify-copy-logs")
-                }
+        } action: {
+            // #535: 수락이 안 되는 까닭을 운영자에게 보낼 수 있게 — 기기 · 방 · 초대 상태와 최근 기록(비밀값 없음).
+            Button(Strings.notifyCopyLogsShort) {
+                UIPasteboard.general.string = model.diagnosticsReport()
+                toast = Strings.notifyCopied
             }
-            .handeToast($toast)
+            .buttonStyle(TextButtonStyle())
+            .accessibilityLabel(Strings.notifyCopyLogs)
+            .accessibilityHint(Strings.notifyCopyLogsHint)
+            .accessibilityIdentifier("notify-copy-logs")
+        }
+        .handeToast($toast)
+        .sheet(item: $approving) { CandidateApprovalView(candidate: $0).environmentObject(model) }
+    }
+
+    /// 「기록 복사」를 권하는 안내는 초대를 받아들이지 못했을 때만 필요하다.
+    private var anyInviteFailed: Bool {
+        model.inviteStates.values.contains { if case .failed = $0 { return true } else { return false } }
+    }
+}
+
+/// 받은 초대. 수락하면 그 방에 들어가고, 무시하면 이번 실행에서만 숨긴다(다음에 앱을 열면 다시 보인다).
+/// 가족 기기의 새 초대와, 오너 기기에서 자동 참여가 실패한 초대가 같은 카드를 쓴다. 실패한 까닭은 진단 기록에 남는다.
+private struct InviteNotice: View {
+    @EnvironmentObject private var model: AppModel
+    let room: RoomID
+    @State private var busy = false
+    @State private var message: String?
+
+    private var tries: Int? {
+        if case .failed(let tries, _)? = model.inviteStates[room] { return tries }
+        return nil
+    }
+
+    var body: some View {
+        let name = model.personNames.roomLabel(room)
+        let failed = tries != nil
+        NoticeCard(title: failed ? Strings.inviteFailedTitle(name) : Strings.inviteCardTitle(name),
+                   text: tries.map(Strings.inviteAutoFailedPlain) ?? message ?? Strings.inviteCardBody,
+                   failed: failed,
+                   busy: busy || model.inviteStates[room] == .accepting ? Strings.inviteAccepting : nil) {
+            ButtonPair {
+                Button(failed ? Strings.retryInvite : Strings.acceptInvite) { Task { await accept() } }
+                    .buttonStyle(.notice(failed ? .secondary : .primary))
+                    .accessibilityIdentifier("invite-accept")
+            } other: {
+                Button(Strings.ignoreInvite) { model.dismissInvite(room: room) }
+                    .buttonStyle(.notice(.secondary))
+                    .accessibilityIdentifier("invite-ignore")
+            }
         }
     }
 
-    /// 빈 상태(디자인 2차 2e): 흐린 자리 점 3개(크림 2 + 파랑 1, 60%) + 「새 알림이 없어요」 19/600 + 한 줄.
-    private var emptyState: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 8) {
-                SeatDot(size: 8)
-                SeatDot(size: 8)
-                SeatDot(agent: true, size: 8)
+    private func accept() async {
+        busy = true
+        message = nil
+        defer { busy = false }
+        do { try await model.acceptInvite(room: room) } catch { message = Strings.inviteAcceptFailed("\(error)") }
+    }
+}
+
+/// 승인을 기다리는 새 기기(#574, 알림함 · 내 기기). 기기 이름과 지문은 맞춰 보는 시트에서 본다.
+struct CandidateNotice: View {
+    @EnvironmentObject private var model: AppModel
+    let candidate: DeviceCandidate
+    let onCompare: () -> Void
+
+    var body: some View {
+        NoticeCard(title: Strings.candidateIncoming,
+                   text: Strings.candidateUntil(Strings.deviceOwner(candidate.deviceId, names: model.personNames),
+                                                Date(timeIntervalSince1970: TimeInterval(candidate.expiresAt)))) {
+            ButtonPair {
+                Button(Strings.candidateApproveButton, action: onCompare)
+                    .buttonStyle(.notice(.primary))
+                    .accessibilityIdentifier("candidate-approve")
+            } other: {
+                Button(Strings.candidateIgnoreButton) { model.dismissCandidate(candidate.deviceId) }
+                    .buttonStyle(.notice(.secondary))
+                    .accessibilityIdentifier("candidate-ignore")
             }
-            .opacity(0.6)
-            .accessibilityHidden(true)
-            Text(Strings.notifyEmpty).font(.system(size: 19, weight: .semibold)).foregroundStyle(p.text)
-            Text(Strings.notifyEmptyBody).font(.system(size: 15)).foregroundStyle(p.text2)
-                .multilineTextAlignment(.center)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 40)
-        .padding(.top, 200)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("notify-empty")
+    }
+}
+
+/// 내 다른 기기를 초대하지 못했다는 알림(#574). 정할 것이 없어 상자도 단추 줄도 없다.
+private struct SiblingNoteRow: View {
+    @EnvironmentObject private var model: AppModel
+    let note: AppModel.SiblingNote
+    @Environment(\.hande) private var p
+
+    var body: some View {
+        HStack(spacing: 8) {
+            HandeLineIcon(.alert, size: 19).foregroundStyle(p.warnText)
+            Text(note.text)
+                .font(.subheadline)
+                .foregroundStyle(p.text2)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button { model.dismissSiblingNote(note.id) } label: { HandeLineIcon(.close, size: 18) }
+                .buttonStyle(HandeToolStyle(color: p.text2))
+                .accessibilityLabel(Strings.dismissNote)
+        }
+        .frame(minHeight: 48)
+        .padding(.leading, 4)
     }
 }

@@ -7,13 +7,12 @@ import FamilyMLSCore
 extension Strings {
     // 설정 「이름」 칸(웹 strings.settings2)
     static let myNameSection = "이름"
-    static let nicknameLabel = "가족에게 보이는 이름"
-    static let nicknameEdit = "바꾸기"
+    static let nicknameEdit = "이름 바꾸기"
     static let nicknameRowHint = "가족 모두에게 이 이름으로 보입니다."
     static let nicknameRowUnsupported = "이 서버는 아직 이름 바꾸기를 지원하지 않습니다."
     // #1077 v1.1: 설정 「내 에이전트」 칸 — 내가 주인인 에이전트(릴레이 owners)의 이름 바꾸기(웹 strings.settings2.myBots·myBotsHint).
     static let myBotsSection = "내 에이전트"
-    static let myBotsHint = "내가 주인인 에이전트입니다. 가족 모두에게 이 이름으로 보입니다."
+    static let myBotsHint = "나와 내 에이전트의 이름입니다. 가족 모두에게 이 이름으로 보입니다."
 
     // 이름 바꾸기 시트(웹 strings.nickname)
     static let nicknameTitle = "이름 바꾸기"

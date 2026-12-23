@@ -9,7 +9,8 @@ import FamilyMLSCore
 /// 테마 리디자인 5차(2026-12-16): 밤(기본·고정) · 낮불(e-ink) · 볕(밝은 곳 일반) · 시스템(auto — iPhone 이 라이트면 볕, 아니면 밤).
 /// office 는 웹 전용이라 앱에는 없다. 저장값 문자열은 웹 `hande:theme` 과 같은 이름(night · day · sun · auto).
 enum HandeThemeMode: String, CaseIterable, Identifiable {
-    case night, day, sun, auto
+    /// 적은 차례가 설정의 고르기에 놓이는 차례다(웹과 같다).
+    case night, sun, day, auto
     var id: String { rawValue }
     static let storageKey = "hande.theme"
     /// 저장값이 없거나 모르는 값이면 밤.
@@ -386,15 +387,6 @@ struct FlameIcon: View {
     }
 }
 
-/// 꺼진 자리 아이콘(엇갈린 장작 + 연기, 멈춘 색) — 이모지 🪵 대신 벡터(2차-B `embers-out`).
-struct LogIcon: View {
-    var size: CGFloat = 24
-    @Environment(\.hande) private var p
-    var body: some View {
-        HandeIconView(.embersOut, size: size, color: p.disabledFg)
-    }
-}
-
 /// hande 워드마크(오프닝 · 시작 화면 · 목록 머리 공용): Questrial 윤곽(HandeWordmarkArt) · 머리 글자색 `onHead`.
 /// `size` 는 글자 크기(1em)와 같다 — 높이는 어센더까지 약 0.71em. 오프닝은 그림에 맞춘 크림색을 `color` 로 준다.
 struct HandeWordmark: View {
@@ -452,10 +444,7 @@ struct HandeSecondaryButtonStyle: ButtonStyle {
     }
 }
 
-// MARK: - 디자인 2차-A(2026-10-31) 공용 부품: 위험 버튼 · 배너 · 토스트 · 설정 카드.
-
-// 위험 버튼 `HandeDangerButtonStyle`(46pt)과 정적 점 3개 `DotsRow(color:size:)` 는 온보딩 부품(OnboardingKit.swift)에 있다 —
-// 설정 「위험 구역」·배너·알림함도 같은 것을 쓴다. 상태별 값은 `HandePalette.buttonFace`.
+// MARK: - 공용 부품: 띠 · 토스트 · 카드
 
 /// 머리 바로 아래에 화면 폭 전체로 깔리는 띠: 연결 끊김 · 기록 어긋남 · 멈춘 방. 느낌표와 글이 뜻을 전하고, 색은 거든다.
 /// 첫 문장(또는 제목)이 굵다. 「자세히」는 제자리에서 펼치거나(`details`) 다른 창을 연다(`more`).
@@ -475,6 +464,15 @@ struct HandeStrip<Details: View>: View {
         more = { open.wrappedValue.toggle() }
         expanded = open.wrappedValue
         self.details = details()
+    }
+
+    /// 굵은 제목과 설명, 그 아래에 할 수 있는 일(잠금화면 경고).
+    init(title: String, text: String, @ViewBuilder actions: () -> Details) {
+        lead = title
+        rest = "\n" + text
+        more = nil
+        expanded = nil
+        details = actions()
     }
 
     var body: some View {
@@ -509,6 +507,8 @@ struct HandeStrip<Details: View>: View {
                     .buttonStyle(.plain)
                     .accessibilityValue(expanded.map { $0 ? Strings.disclosureOpen : Strings.disclosureClosed } ?? "")
                     if expanded == true { details.padding(.leading, 22).padding(.bottom, 8) }
+                } else {
+                    details
                 }
             }
         }
@@ -585,6 +585,7 @@ struct HandeToast: View {
 struct HandeToastModifier: ViewModifier {
     @Binding var message: String?
     var duration: TimeInterval = 2
+    @Environment(\.hande) private var p
     func body(content: Content) -> some View {
         content
             .overlay(alignment: .bottom) {
@@ -594,7 +595,7 @@ struct HandeToastModifier: ViewModifier {
                         .transition(.opacity)
                 }
             }
-            .animation(.easeOut(duration: 0.2), value: message)
+            .animation(p.isDay ? nil : .easeOut(duration: 0.2), value: message)
             .task(id: message) {
                 guard message != nil else { return }
                 try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
@@ -623,118 +624,5 @@ struct HandeCardModifier: ViewModifier {
         content
             .background(RoundedRectangle(cornerRadius: radius).fill(fill ?? p.surface))
             .overlay(RoundedRectangle(cornerRadius: radius).stroke(stroke ?? p.paneEdge, lineWidth: lineWidth ?? p.lineWidth))
-    }
-}
-
-/// 설정 구역 머리(13/600 보조색 — 낮불 13/700, 여백 0 20 8).
-struct SectionHeader: View {
-    let text: String
-    var color: Color? = nil
-    @Environment(\.hande) private var p
-    init(_ text: String, color: Color? = nil) {
-        self.text = text
-        self.color = color
-    }
-    var body: some View {
-        Text(text)
-            .font(.footnote.weight(p.isDay ? .bold : .semibold))
-            .foregroundStyle(color ?? p.text2)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 20)
-            .padding(.bottom, 8)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
-/// 설정 카드(시트 속 묶음, 반경 16 · 테두리는 낮불만) — 안은 `SectionRow` 를 세로로 쌓는다. 좌우 16pt 여백은 카드가 가진다.
-struct SectionCard<Content: View>: View {
-    private let content: Content
-    @Environment(\.hande) private var p
-    init(@ViewBuilder content: () -> Content) { self.content = content() }
-    var body: some View {
-        VStack(spacing: 0) { content }
-            .frame(maxWidth: .infinity)
-            .background(RoundedRectangle(cornerRadius: Hande.radius).fill(p.group))
-            .overlay(RoundedRectangle(cornerRadius: Hande.radius).stroke(p.paneEdge, lineWidth: p.lineWidth))
-            .clipShape(RoundedRectangle(cornerRadius: Hande.radius))
-            .padding(.horizontal, 16)
-    }
-}
-
-/// 설정 카드의 한 행(48pt 이상, 여백 10 16). 첫 행 뒤의 행은 위에 선 하나(`divider`).
-struct SectionRow<Content: View>: View {
-    private let divider: Bool
-    private let content: Content
-    @Environment(\.hande) private var p
-    init(divider: Bool = true, @ViewBuilder content: () -> Content) {
-        self.divider = divider
-        self.content = content()
-    }
-    var body: some View {
-        VStack(spacing: 0) {
-            if divider { Rectangle().fill(p.sheetLine).frame(height: p.lineWidth) }
-            HStack(spacing: 12) { content }
-                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-        }
-    }
-}
-
-/// 테마 고르기 미리보기(테마 리디자인 5차): 그 테마의 실제 팔레트로 그린 목록 머리 + 대화 축소판. 「시스템」은 반은 밤, 반은 볕.
-struct HandeThemePreview: View {
-    let mode: HandeThemeMode
-    var body: some View {
-        Group {
-            if mode == .auto {
-                HStack(spacing: 0) {
-                    HandeThemePreviewPane(p: .night)
-                    HandeThemePreviewPane(p: .sun)
-                }
-            } else {
-                HandeThemePreviewPane(p: mode.palette)
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .accessibilityHidden(true)
-    }
-}
-
-/// 미리보기 한 칸: 머리줄(에이전트 표지 + 제목 막대) · 선 · 남의 말풍선 · 에이전트 말풍선 · 내 말풍선 · 입력창.
-private struct HandeThemePreviewPane: View {
-    let p: HandePalette
-    var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 4) {
-                agentMark(size: 6)
-                Capsule().fill(p.text2).frame(width: 36, height: 4)
-            }
-            Rectangle().fill(p.line).frame(height: 1)
-            Capsule().fill(p.you).overlay(Capsule().stroke(p.youLine, lineWidth: 1)).frame(width: 52, height: 9)
-            HStack(spacing: 4) {
-                agentMark(size: 5)
-                Capsule().fill(p.agentSoft)
-                    .overlay(Capsule().stroke(p.agentLine, lineWidth: 1))
-                    .frame(width: 60, height: 9)
-            }
-            HStack {
-                Spacer(minLength: 0)
-                Capsule().fill(p.me).frame(width: 44, height: 9)
-            }
-            Spacer(minLength: 0)
-            Capsule().stroke(p.lineStrong, lineWidth: 1).frame(height: 9)
-        }
-        .padding(7)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(p.bg)
-    }
-
-    /// 에이전트 표지: 밤 · 볕 ●, 낮불 ◆(모양으로 구별).
-    @ViewBuilder private func agentMark(size: CGFloat) -> some View {
-        if p.isDay {
-            Rectangle().fill(p.agent).frame(width: size, height: size).rotationEffect(.degrees(45))
-        } else {
-            Circle().fill(p.agent).frame(width: size, height: size)
-        }
     }
 }

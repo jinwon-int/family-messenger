@@ -59,7 +59,6 @@ final class DesignRound2BTests: XCTestCase {
         }
         _ = HandeIconView(.seat, size: 48)
         _ = HandeIconView(.flame(3), size: 26, color: nil, dim: true)
-        _ = LogIcon(size: 24)
     }
 
     /// 꺼진 단추: 세 테마의 네 단추가 모두 같다 — 바탕 없이 점선 테두리 + 꺼진 글자색(투명도로 흐리지 않는다).

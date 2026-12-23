@@ -15,7 +15,7 @@ final class HandeThemeTests: XCTestCase {
         XCTAssertEqual(HandeThemeMode.from("auto"), .auto)
         XCTAssertEqual(HandeThemeMode.from("office"), .night, "office 는 웹 전용 — 앱은 밤으로")
         XCTAssertEqual(HandeThemeMode.storageKey, "hande.theme")
-        XCTAssertEqual(HandeThemeMode.allCases, [.night, .day, .sun, .auto], "설정 타일 순서: 밤 · 낮불 · 볕 · 시스템")
+        XCTAssertEqual(HandeThemeMode.allCases, [.night, .sun, .day, .auto], "설정의 고르기 차례는 웹과 같다: 밤 · 볕 · 낮불 · 시스템")
     }
 
     /// 볕 = 밝은 바탕 + 밤과 같은 모양 규칙(● · 실선), 시스템 = 라이트면 볕 · 아니면 밤.

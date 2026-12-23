@@ -1,67 +1,56 @@
-// 정지 안내·해제(§9-4 상태줄 "정지 이유"): 정지된 방마다 무엇이 일어났는지, 다음에 할 일, 운영자 보고 공유, "다시 참여 준비".
+// 멈춘 방(§9-4 상태줄 "정지 이유"): 방마다 무엇이 일어났는지, 다음에 할 일, 할 수 있는 일(다시 참여 준비 · 운영자에게 알리기 · 목록에서 지우기).
 // 정지 사유를 사용자가 지우는 버튼은 없다 — 해제는 `AppModel.prepareRejoin`(상태 폐기 + 재초대 대기) 하나다.
 // 내보내졌거나 닫힌 방은 「목록에서 지우기」(`AppModel.forgetRoom`, #389)로 이 기기에서 방 자체를 잊을 수 있다.
-// 디자인 2차 2f(2026-10-31): 잉걸불 없는 단색 밤하늘 + 꺼진 재 점 3 + 「이 기기의 대화가 멈췄어요」 + 사유별 한 문장 + 운영자 안내.
-// ⛔ 이모지 없음. 행동은 하나 — 「진단 기록 복사」(주) · 「설정 열기」(보조). 그 아래 방별 카드.
 import SwiftUI
 import UIKit
 import FamilyMLSCore
 
-struct HaltedRoomsView: View {
-    @EnvironmentObject private var model: AppModel
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.hande) private var p
-    /// 「진단 기록 복사」 뒤 토스트 「복사했습니다」.
-    @State private var toast: String?
-
-    private var first: RoomRecord? { model.haltedRooms.first }
+/// 목록 위의 띠: 멈춘 방이 있다는 말 한 줄. 「자세히」가 멈춘 방 시트를 연다.
+struct HaltedBanner: View {
+    let reason: String
+    @State private var showDetails = false
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    DotsRow(color: p.disabledFg, size: 12)
-                        .padding(.top, 48)
-                    if let first {
-                        Text(Strings.haltedDeviceTitle)
-                            .font(.system(size: 28, weight: .semibold)).foregroundStyle(p.text)
-                            .lineSpacing(4)
-                            .accessibilityAddTraits(.isHeader)
-                        Text(Strings.haltGuidance(first.haltedReason ?? "").what)
-                            .font(.system(size: 17)).foregroundStyle(p.text).lineSpacing(5)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text(Strings.haltedDeviceHint)
-                            .font(.system(size: 15)).foregroundStyle(p.text2).lineSpacing(4)
-                            .fixedSize(horizontal: false, vertical: true)
-                        VStack(spacing: 10) {
-                            Button(Strings.notifyCopyLogs) { copyReport(first) }
-                                .buttonStyle(HandePrimaryButtonStyle())
-                                .accessibilityIdentifier("halted-copy-report")
-                            NavigationLink { SettingsView() } label: { Text(Strings.lockPreviewOpenSettings) }
-                                .buttonStyle(HandeSecondaryButtonStyle())
-                                .accessibilityIdentifier("halted-open-settings")
-                        }
-                        .padding(.top, 10)
-                    } else {
-                        // 모든 방의 「다시 참여 준비」가 끝났다(또는 목록에서 지웠다).
-                        Text(Strings.rejoinPrepareDone).font(.system(size: 15)).foregroundStyle(p.text2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    // 방마다 한 장 — 사유 한 문장 + 다음 할 일 + 보고·지우기·다시 참여 준비.
-                    ForEach(model.haltedRooms, id: \.room) { record in
-                        HaltedRoomCard(room: record.room, reason: record.haltedReason ?? "", name: model.personNames.roomLabel(record.room))
-                    }
-                    .padding(.top, 8)
+        HandeStrip(title: Strings.haltedTitle, text: Strings.haltBannerBody(reason), more: { showDetails = true })
+            .sheet(isPresented: $showDetails) { HaltedRoomsView() }
+    }
+}
+
+/// 멈춘 방 시트. 위에는 이 기기에 무슨 일이 있는지, 그 아래에 방마다 카드 한 장.
+struct HaltedRoomsView: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var showSettings = false
+    @State private var toast: String?
+
+    var body: some View {
+        let rooms = model.haltedRooms
+        HandeSheet(title: Strings.haltedRoomsTitle) {
+            if rooms.isEmpty {
+                // 모든 방의 「다시 참여 준비」가 끝났다(또는 목록에서 지웠다).
+                SheetHint(Strings.rejoinPrepareDone)
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(Strings.haltedTitle).fontWeight(.bold)
+                    SheetHint(Strings.haltedDeviceHint)
                 }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 40)
+                ForEach(rooms, id: \.room) { record in
+                    HaltedRoomCard(room: record.room, reason: record.haltedReason ?? "", name: model.personNames.roomLabel(record.room))
+                }
             }
-            .background(p.surfaceRaised.ignoresSafeArea())
-            .navigationTitle(Strings.haltedRoomsTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(Strings.close) { dismiss() } } }
-            .handeToast($toast)
+        } foot: {
+            if let first = rooms.first {
+                SheetFoot {
+                    Button(Strings.notifyCopyLogs) { copyReport(first) }
+                        .buttonStyle(.sheet(.primary))
+                        .accessibilityIdentifier("halted-copy-report")
+                    Button(Strings.lockPreviewOpenSettings) { showSettings = true }
+                        .buttonStyle(.sheet(.secondary))
+                        .accessibilityIdentifier("halted-open-settings")
+                }
+            }
         }
+        .handeToast($toast)
+        .sheet(isPresented: $showSettings) { SettingsView().environmentObject(model) }
     }
 
     /// 첫 정지 방의 보고(방·기기 ID·사유 토큰·시각 — 키 없음)를 클립보드로.
@@ -71,30 +60,26 @@ struct HaltedRoomsView: View {
     }
 }
 
-/// 한 방의 정지 안내 상자: 방 이름 · 까닭 · 다음 할 일 · 할 수 있는 일. 멈춘 방 목록에서 방마다 한 장이다.
-struct HaltedRoomCard: View {
+/// 멈춘 방 한 장: 방 이름 · 까닭 · 다음 할 일 · 할 수 있는 일.
+private struct HaltedRoomCard: View {
     let room: RoomID
     let reason: String
     let name: String
     @Environment(\.hande) private var p
 
-    private var closed: Bool { reason == SyncHaltReason.roomClosed }
-    private var guidance: Strings.HaltGuidance { Strings.haltGuidance(reason) }
-
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            LogIcon(size: 28)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(name).font(.callout.weight(.semibold)).foregroundStyle(p.text)
-                Group {
-                    Text(guidance.what)
-                    Text(closed ? Strings.roomClosedBody : guidance.next)
-                }
-                .font(.subheadline)
-                .foregroundStyle(p.text2)
-                .fixedSize(horizontal: false, vertical: true)
-                HaltActions(room: room, reason: reason).padding(.top, 4)
+        let guidance = Strings.haltGuidance(reason)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(name).font(.callout.weight(.bold)).foregroundStyle(p.text)
+            Group {
+                Text(guidance.what)
+                Text(reason == SyncHaltReason.roomClosed ? Strings.roomClosedBody : guidance.next)
             }
+            .font(.subheadline)
+            .foregroundStyle(p.text2)
+            .lineSpacing(3)
+            .fixedSize(horizontal: false, vertical: true)
+            HaltActions(room: room, reason: reason).padding(.top, 6)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)

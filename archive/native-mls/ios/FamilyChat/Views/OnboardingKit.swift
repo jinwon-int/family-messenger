@@ -136,12 +136,12 @@ struct FieldLabel: View {
     @Environment(\.hande) private var p
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text).font(.system(size: 13, weight: .medium)).foregroundStyle(p.text2).padding(.horizontal, 4)
+        Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(p.text)
     }
 }
 
-/// 입력 칸: 52pt · 반경 14 · 입력칸 면 + 굵은 쪽 선 `lineStrong` · 모노 선택. 포커스는 포커스색 2, 오류는 위험 선 2 —
-/// 도움말 한 줄은 호출부가 `HandeFieldHelper` 로 밑에 둔다.
+/// 입력칸: 높이 50 · 반지름 `radiusM` · 입력칸 면에 굵은 쪽 선. 포커스와 오류는 2 짜리 선이고, 꺼지면 면이 없어지고 점선이 된다.
+/// 오류의 까닭은 호출부가 `HandeFieldHelper` 로 밑에 둔다.
 struct HandeField: View {
     let placeholder: String
     @Binding var text: String
@@ -152,18 +152,22 @@ struct HandeField: View {
     var contentType: UITextContentType? = nil
     var onSubmit: () -> Void = {}
     @Environment(\.hande) private var p
+    @Environment(\.isEnabled) private var enabled
     @FocusState private var focused: Bool
 
     var body: some View {
+        let box = RoundedRectangle(cornerRadius: Hande.radiusM)
+        // 시스템 자리글은 밤에 흐리다.
+        let prompt = Text(placeholder).foregroundColor(p.text2)
         Group {
             if secure {
-                SecureField(placeholder, text: $text)
+                SecureField(placeholder, text: $text, prompt: prompt)
             } else {
-                TextField(placeholder, text: $text)
+                TextField(placeholder, text: $text, prompt: prompt)
             }
         }
-        .font(mono ? Font.system(size: 17, design: .monospaced) : Font.system(size: 17))
-        .foregroundStyle(p.text)
+        .font(mono ? .system(.callout, design: .monospaced) : .callout)
+        .foregroundStyle(enabled ? p.text : p.disabledFg)
         .keyboardType(keyboard)
         .textContentType(contentType)
         .textInputAutocapitalization(.never)
@@ -171,18 +175,15 @@ struct HandeField: View {
         .focused($focused)
         .onSubmit(onSubmit)
         .padding(.horizontal, 16)
-        .frame(height: 52)
-        .background(RoundedRectangle(cornerRadius: 14).fill(p.fieldBg))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(strokeColor, lineWidth: strokeWidth))
+        .padding(.vertical, 10)
+        .frame(minHeight: 50)
+        .background(box.fill(enabled ? p.fieldBg : Color.clear))
+        .overlay(box.strokeBorder(line, style: StrokeStyle(lineWidth: invalid || focused ? 2 : p.lineWidth, dash: enabled ? [] : [5, 4])))
     }
 
-    private var strokeColor: Color {
+    private var line: Color {
         if invalid { return p.warn }
-        if focused { return p.focus }
-        return p.lineStrong
-    }
-    private var strokeWidth: CGFloat {
-        invalid || focused ? 2 : p.lineWidth
+        return focused ? p.focus : p.lineStrong
     }
 }
 
@@ -268,26 +269,21 @@ struct DetailDisclosure: View {
     }
 }
 
-/// 지문 1열: 행 42pt · 번호 Caption 13(28pt 칸) · 값 모노 19. `ticked` 를 주면 행마다 버튼 — 표시 원 22pt(빈 원 1.5px → 강조 채움 + ✓),
-/// 표시된 행은 옅은 강조 면(낮불은 면 없이 값을 굵게). 등록 화면(표시 없음)과 승인 시트(표시 있음)가 같은 행·같은 번호를 보인다(§A1 ①).
+/// 지문 여덟 줄이 한 칸에 위에서 아래로 선다. `ticked` 를 주면 줄 전체가 단추이고 오른쪽에 고르는 칸이 있다.
+/// 등록 화면(칸 없음)과 승인 시트(칸 있음)가 같은 줄 · 같은 번호를 보인다(§A1 ①).
 struct FingerprintList: View {
     let groups: [String]
     var ticked: Binding<Set<Int>>? = nil
     var disabled = false
     @Environment(\.hande) private var p
+    @ScaledMetric(relativeTo: .subheadline) private var numberWidth: CGFloat = 14
 
     var body: some View {
-        VStack(spacing: 0) {
+        SheetCard {
             ForEach(Array(groups.enumerated()), id: \.offset) { index, value in
-                if index > 0 {
-                    Rectangle().fill(p.sheetLine).frame(height: p.lineWidth)
-                }
-                row(index, value)
+                row(index, value).sheetRule()
             }
         }
-        .background(RoundedRectangle(cornerRadius: Hande.radius).fill(p.group))
-        .overlay(RoundedRectangle(cornerRadius: Hande.radius).stroke(p.paneEdge, lineWidth: p.lineWidth))
-        .clipShape(RoundedRectangle(cornerRadius: Hande.radius))
     }
 
     @ViewBuilder
@@ -301,58 +297,34 @@ struct FingerprintList: View {
                     ticked.wrappedValue.insert(index)
                 }
             } label: {
-                rowBody(index, value, tick: on)
+                rowBody(index, value, height: 44) { PickMark(picked: on, off: disabled && !on, side: 24) }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(RowPressStyle())
             .disabled(disabled)
             .accessibilityLabel(Strings.fingerprintRowLabel(index + 1, value, ticked: on))
         } else {
-            rowBody(index, value, tick: nil)
+            rowBody(index, value, height: 36) { EmptyView() }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Strings.fingerprintRowLabel(index + 1, value, ticked: nil))
         }
     }
 
-    private func rowBody(_ index: Int, _ value: String, tick: Bool?) -> some View {
-        HStack(spacing: 0) {
+    private func rowBody<Mark: View>(_ index: Int, _ value: String, height: CGFloat, @ViewBuilder mark: () -> Mark) -> some View {
+        HStack(spacing: 14) {
             Text("\(index + 1)")
-                .font(.system(size: 13))
+                .font(.subheadline.weight(.semibold).monospacedDigit())
                 .foregroundStyle(p.text2)
-                .frame(width: 28, alignment: .leading)
-            Text(value)
-                .font(.system(size: 19, weight: tick == true && p.isDay ? .bold : .regular, design: .monospaced))
+                .frame(minWidth: numberWidth, alignment: .leading)
+            Text(verbatim: value)
+                .font(.system(.body, design: .monospaced).weight(.semibold))
                 .foregroundStyle(p.text)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            Spacer(minLength: 8)
-            if let tick {
-                TickCircle(on: tick)
-            }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            mark()
         }
-        .padding(.horizontal, 14)
-        .frame(maxWidth: .infinity, minHeight: 42, maxHeight: 42)
-        .background(tick == true ? p.accentSoft : Color.clear)
+        .frame(minHeight: height)
         .contentShape(Rectangle())
-    }
-}
-
-/// 표시 원 22pt: 빈 원(1.5px) / 켜짐(강조 채움 + 그 위 ✓ — 밤 · 볕 불색, 낮불 먹).
-struct TickCircle: View {
-    let on: Bool
-    @Environment(\.hande) private var p
-    var body: some View {
-        ZStack {
-            if on {
-                Circle().fill(p.accent)
-                Image(systemName: "checkmark")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(p.onAccent)
-            } else {
-                Circle().stroke(p.lineStrong, lineWidth: 1.5)
-            }
-        }
-        .frame(width: 22, height: 22)
-        .accessibilityHidden(true)
     }
 }
 
@@ -428,38 +400,7 @@ struct KindlingView: View {
     }
 }
 
-/// 위험 버튼(「다릅니다」·「이 기기 지우기」) 46pt: 위험 면 + 위험 선(낮불 2) + 위험 글자. 눌리면 선이 글자색으로, 꺼지면 점선.
-struct HandeDangerButtonStyle: ButtonStyle {
-    @Environment(\.hande) private var p
-    @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration: Configuration) -> some View {
-        let face = p.buttonFace(.danger, pressed: configuration.isPressed, enabled: enabled)
-        return configuration.label
-            .font(.system(size: 16, weight: .semibold))
-            .foregroundStyle(face.text)
-            .frame(maxWidth: .infinity, minHeight: 46)
-            .background(RoundedRectangle(cornerRadius: Hande.radius).fill(face.fill))
-            .overlay(RoundedRectangle(cornerRadius: Hande.radius).stroke(face.stroke, style: face.strokeStyle))
-    }
-}
-
-/// 작은 보조 버튼(기기 행의 지정/해제): 36pt · 반경 10 · 보조 버튼과 같은 상태 값.
-struct HandeSmallSecondaryButtonStyle: ButtonStyle {
-    @Environment(\.hande) private var p
-    @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration: Configuration) -> some View {
-        let face = p.buttonFace(.secondary, pressed: configuration.isPressed, enabled: enabled)
-        return configuration.label
-            .font(.system(size: 15, weight: .medium))
-            .foregroundStyle(face.text)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 36)
-            .background(RoundedRectangle(cornerRadius: Hande.radiusS).fill(face.fill))
-            .overlay(RoundedRectangle(cornerRadius: Hande.radiusS).stroke(face.stroke, style: face.strokeStyle))
-    }
-}
-
-/// 글자 링크(「등록 확인」·「다른 서버 선택」·「자세히」·설정의 「바꾸기」「복사」): 글자 단추 색 `agentText`, 낮불은 밑줄 + 600 을 더한다(색 대신 기호).
+/// 글자 링크(시작 화면의 「등록 확인」·「다른 서버 선택」·「자세히」): 글자 단추 색 `agentText`, 낮불은 밑줄 + 600 을 더한다(색 대신 기호).
 struct HandeLinkButtonStyle: ButtonStyle {
     @Environment(\.hande) private var p
     var size: CGFloat = 15

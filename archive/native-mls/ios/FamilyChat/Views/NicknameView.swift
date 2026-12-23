@@ -23,50 +23,46 @@ struct NicknameView: View {
     private enum Busy { case save, reset }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section(header: Text(Strings.nicknameField), footer: Text(hint)) {
-                    TextField(placeholder, text: $text)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .submitLabel(.done)
-                        .onSubmit { Task { await save() } }
-                        .disabled(busy != nil)
-                        .accessibilityLabel(Strings.nicknameField)
-                        .accessibilityIdentifier("nickname-input")
-                }
-                Section {
-                    if let message {
-                        Text(message).font(.footnote).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("nickname-message")
-                    }
-                    Button(busy == .save ? Strings.nicknameSaving : Strings.nicknameSave) { Task { await save() } }
-                        .disabled(busy != nil)
-                        .accessibilityIdentifier("nickname-submit")
-                    if custom {
-                        Button(busy == .reset ? Strings.nicknameResetting : Strings.nicknameReset) { Task { await reset() } }
-                            .disabled(busy != nil)
-                            .accessibilityIdentifier("nickname-reset")
-                    }
-                }
-            }
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(Strings.close) { dismiss() } } }
-            .onAppear {
-                guard !loaded else { return }
-                loaded = true
-                if let bot {
-                    custom = model.hasCustomBotNickname(bot)
-                    if custom { text = model.botName(bot) }
+        HandeSheet(title: title) {
+            SheetField(label: Strings.nicknameField, placeholder: placeholder, text: $text, hint: hint, testID: "nickname-input") { Task { await save() } }
+                .submitLabel(.done)
+                .disabled(busy != nil)
+        } foot: {
+            SheetFoot {
+                if let message { SheetMessage(text: message).accessibilityIdentifier("nickname-message") }
+                if custom {
+                    ButtonPair { saveButton } other: { resetButton }
                 } else {
-                    custom = model.hasCustomNickname
-                    // 웹과 같다: 지금 릴레이 닉네임이 있으면 그 값에서, 없으면(기본 이름) 빈칸에서 시작한다.
-                    if custom { text = model.myName ?? "" }
+                    saveButton
                 }
             }
         }
+        .onAppear {
+            guard !loaded else { return }
+            loaded = true
+            if let bot {
+                custom = model.hasCustomBotNickname(bot)
+                if custom { text = model.botName(bot) }
+            } else {
+                custom = model.hasCustomNickname
+                // 웹과 같다: 지금 릴레이 닉네임이 있으면 그 값에서, 없으면(기본 이름) 빈칸에서 시작한다.
+                if custom { text = model.myName ?? "" }
+            }
+        }
+    }
+
+    private var saveButton: some View {
+        Button(busy == .save ? Strings.nicknameSaving : Strings.nicknameSave) { Task { await save() } }
+            .buttonStyle(.sheet(.primary))
+            .disabled(busy != nil)
+            .accessibilityIdentifier("nickname-submit")
+    }
+
+    private var resetButton: some View {
+        Button(busy == .reset ? Strings.nicknameResetting : Strings.nicknameReset) { Task { await reset() } }
+            .buttonStyle(.sheet(.secondary))
+            .disabled(busy != nil)
+            .accessibilityIdentifier("nickname-reset")
     }
 
     /// 시트 제목·안내·예시 — 봇이면 봇 문구(웹 `openBotNickname` 의 title·hint·placeholder), 제목은 그 봇의 기본(고정) 이름.

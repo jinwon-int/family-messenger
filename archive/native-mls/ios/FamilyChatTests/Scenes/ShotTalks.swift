@@ -158,6 +158,17 @@ enum ShotTalks {
         ]).with { $0.typing = [ShotCast.dad] }
     }
 
+    /// 가족방에 연달아 온 사진 다섯 장.
+    static func album() -> ShotRoom {
+        ShotRoom(ShotCast.Room.family, ShotCast.family, [
+            file(16, 24, ShotCast.mom, ShotPictures.eveningSky),
+            file(16, 24, ShotCast.mom, ShotPictures.restaurantCover),
+            file(16, 24, ShotCast.mom, ShotPictures.eveningSky),
+            file(16, 24, ShotCast.mom, ShotPictures.restaurantCover),
+            file(16, 24, ShotCast.mom, ShotPictures.eveningSky),
+        ])
+    }
+
     /// 그룹방 — 사람 셋, 에이전트 둘.
     static func group() -> ShotRoom {
         ShotRoom(ShotCast.Room.trip, ShotCast.family + [ShotCast.nuri], [

@@ -15,21 +15,16 @@ extension Strings {
     static let enrollIdTakenBody = "이 기기 이름은 이미 등록되어 있습니다. 한 번 쓴 이름은 다시 쓸 수 없으니, 「이 기기 지우기」로 지우고 새로 시작하세요."
     static let enrollOperatorBody = "아래 지문과 등록 정보를 가족 운영자에게 보내면 운영자가 이 기기를 등록합니다. 이미 쓰는 기기가 있으면 그 기기의 「새 기기 승인」에서 지문을 맞춰 보고 승인합니다."
 
-    // 새 기기 승인(NotificationsView 칸 · CandidateApprovalView)
+    // 새 기기 승인(CandidateNotice · CandidateApprovalView)
     static let candidatesSectionTitle = "새 기기 승인"
-    static func candidateBody(_ device: String) -> String { "같은 계정의 새 기기 「\(device)」가 승인을 기다립니다. 그 기기 화면의 지문과 아래 지문이 같은지 확인하세요." }
+    /// 「오너의 안드로이드」. 종류를 모르면 「오너의 새 기기」.
+    static func deviceOwner(_ device: String, names: PersonNames) -> String { "\(names.participant(device: device))의 \(DeviceKindName.of(device) ?? "새 기기")" }
+    static func candidateUntil(_ who: String, _ at: Date) -> String { "\(who). \(clockLabel(at))까지 승인할 수 있습니다." }
     static let candidateApproveButton = "지문 맞춰 보기"
     static let candidateIgnoreButton = "무시"
     static let candidateFingerprintLabel = "새 기기의 지문"
-    static let candidateConfirmButton = "이 지문이 맞습니다"
-    static let candidateConfirmHint = "이 기기의 서명키로 승인 증거를 만들어 서버에 올립니다. 지문이 한 자리라도 다르면 승인하지 마세요. 다른 사람의 기기일 수 있습니다."
     static let candidateMismatch = "서버가 전한 지문이 서명키와 맞지 않아 승인하지 않았습니다. 그 기기에서 다시 요청하게 하세요."
-    static func candidateExpires(_ at: Date) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "ko_KR"); f.dateFormat = "HH:mm"
-        return "요청 유효 시한 \(f.string(from: at))"
-    }
     static let candidateApproving = "승인하는 중…"
-    static func candidateDone(_ device: String) -> String { "\(device) 기기를 승인했습니다." }
 
     // 「내 기기」(DevicesView)
     static let devicesTitle = "내 기기"
@@ -42,13 +37,14 @@ extension Strings {
     static let revokedPill = "폐기됨"
     static let grantRegistrar = "승인 담당으로 지정"
     static let releaseRegistrar = "승인 담당 해제"
+    static let showFingerprint = "지문 보기"
+    static let rolesCannotSign = "이 기기에서는 승인 담당을 바꿀 수 없습니다. 승인 담당이 아니거나 폐기된 기기입니다."
     static let lastRegistrarHint = "하나뿐인 승인 담당이라 해제할 수 없습니다. 다른 기기를 먼저 지정하세요."
     static let rolesBusy = "바꾸는 중…"
     static func rolesDone(_ device: String, grant: Bool) -> String { "\(device) 기기를 승인 담당\(grant ? "으로 지정했습니다" : "에서 해제했습니다")." }
 
     // 🔔 알림의 형제 기기 초대 결과(AppModel.siblingNotes)
-    static let siblingNotesTitle = "새 기기 초대"
-    static let dismissNote = "확인"
+    static let dismissNote = "이 알림 지우기"
 
     /// 승인 400 bad_candidate + limit(#1054): 정책 크기 한도. 앱에는 기기 폐기 화면이 없어 운영자에게 정리를 부탁한다.
     /// 웹 `strings.candidates.limit` · Android `Strings.candidateLimit` 과 같은 문장.

@@ -350,7 +350,8 @@ public struct DeviceCandidatePosted: Codable, Equatable {
 }
 
 /// GET /v2/devices/candidates 의 한 행(`candidateView`) — 공개 값만(서명 **공개** 키·지문).
-public struct DeviceCandidate: Codable, Equatable, Hashable {
+public struct DeviceCandidate: Codable, Equatable, Hashable, Identifiable {
+    public var id: DeviceID { deviceId }
     public var deviceId: DeviceID
     public var actor: String
     public var subject: String

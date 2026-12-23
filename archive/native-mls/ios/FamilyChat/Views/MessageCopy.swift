@@ -143,28 +143,23 @@ struct SelectableTextSheet: View {
     /// 진단 기록 한 줄(글 내용 없음 — 길이만).
     var onKeyNote: (String) -> Void = { _ in }
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.hande) private var p
     /// 「복사했습니다」(⌘C 로 블록 복사).
     @State private var toast: String?
 
     var body: some View {
-        NavigationStack {
-            SelectableTextView(text: text, focusOnAppear: focusText)
-                .padding(.horizontal, 12)
-                .navigationTitle(Strings.messageSelectCopy)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(Strings.close) { dismiss() }
-                            .keyboardShortcut(.cancelAction)
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(Strings.messageCopyAll) {
-                            MessageCopy.copy(text)
-                            dismiss()
-                        }
-                    }
+        VStack(spacing: 0) {
+            SheetHead(title: Strings.messageSelectCopy) {
+                Button(Strings.messageCopyAll) {
+                    MessageCopy.copy(text)
+                    dismiss()
                 }
+                .buttonStyle(TextButtonStyle())
+            }
+            SelectableTextView(text: text, focusOnAppear: focusText)
+                .padding(.horizontal, 20)
         }
+        .background(p.surfaceRaised.ignoresSafeArea())
         .handeToast($toast)
         .presentationDetents([.medium, .large])
         // 하드웨어 키보드 Esc = 닫기(글 칸이 Esc 를 먼저 쓰면 SwiftUI 단축키가 닿지 않아 GameController 길로도 받는다).
@@ -189,6 +184,7 @@ struct SelectableTextSheet: View {
 struct SelectableTextView: UIViewRepresentable {
     let text: String
     var focusOnAppear = false
+    @Environment(\.hande) private var p
 
     func makeUIView(context: Context) -> UITextView {
         // 키보드로 연 창(선택 모드 Enter)은 「편집 가능하지만 바뀌지 않는」 글 칸: iOS 는 편집 불가 UITextView 에서 하드웨어 키보드
@@ -214,6 +210,7 @@ struct SelectableTextView: UIViewRepresentable {
 
     func updateUIView(_ view: UITextView, context: Context) {
         if view.text != text { view.text = text }   // text 대입은 입력 경로(replace·delegate)를 거치지 않는다
+        view.textColor = UIColor(p.text)
     }
 }
 
