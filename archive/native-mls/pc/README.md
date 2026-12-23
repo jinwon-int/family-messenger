@@ -75,7 +75,7 @@ PC 에 남는 것은 `hande-pc.exe` 와 `%LOCALAPPDATA%\hande-pc` 폴더뿐이�
 | `src/geometry.rs` | 허용한 창에서 **실제로 보이는 부분만** 남기기, 그림 위 좌표 ↔ 화면 좌표 |
 | `src/session.rs` | 명령 하나의 처리 순서, 허락 요청과 답, 멈춤, 시간 제한 |
 | `src/proto.rs` | 노드와 주고받는 말(JSON). 모르는 명령과 칸은 거부한다 |
-| `src/desktop.rs` | 운영체제가 해 줄 일의 목록(trait) |
+| `src/desktop.rs` | 운영체제가 해 줄 일의 목록(trait), 멈춤 신호, 사람의 입력과 우리 입력 가려내기 |
 | `src/win/` | 그 윈도우 구현: 화면 찍기(GDI) · 그림 압축(WIC) · 창 목록 · 요소 이름 읽기(UI Automation) · 입력(SendInput) |
 | `src/win/http.rs` · `src/win/vault.rs` | 릴레이와 https 로 주고받기(WinHTTP), 적어 둘 것 잠그기(DPAPI) |
 | `src/screen.rs` | 창에 보일 말과 단추, 맡길 앱의 목록 |
