@@ -107,27 +107,32 @@ test('office 목록 머리 A안 「업무 연락」 — 다른 테마에서는 �
   assert.match(css, /\n\.list-title \{ flex: 1; min-width: 0;/);
 });
 
-test('테마 고르기 카드(3단계): 축소판 · 라디오 · 「사용 중」 · 한 줄 설명, 「시스템」은 밤 | 볕 반반, 고른 카드는 굵은 테두리', () => {
-  assert.match(ui, /el\('label', \{ class: 'theme-card', 'data-value': value \},\s*themeThumb\(value\),/);
-  assert.match(ui, /el\('input', \{ type: 'radio', name: 'theme', value, checked: theme === value \? true : null, 'data-testid': `theme-\$\{value\}`, onchange: \(\) => onTheme\(value\) \}\)/);
-  assert.match(ui, /el\('span', \{ class: 'theme-card-current' \}, t\.themeCurrent\)/);
-  assert.match(ui, /return el\('span', \{ class: 'theme-thumb-split', 'aria-hidden': 'true' \}, pane\('night'\), pane\('sun'\)\);/);
-  assert.match(strings, /themeCurrent: '사용 중'/);
-  assert.match(css, /\.theme-card:has\(input:checked\) \{ border-color: var\(--focus\); box-shadow: inset 0 0 0 1px var\(--focus\); background: var\(--accent-soft\); \}/);
-  assert.match(css, /\.theme-card:has\(input:checked\) \.theme-card-current \{ display: inline; \}/);
+test('테마 고르기: 그림 · 라디오 · 이름 다섯이 한 줄에, 「시스템」은 볕 | 밤 반반, 고른 것은 굵은 테두리와 굵은 이름', () => {
+  assert.match(ui, /el\('label', \{ class: 'theme-pick', 'data-value': value \},\s*themeThumb\(value\),/);
+  assert.match(ui, /el\('input', \{ type: 'radio', name: 'theme', value, checked: theme === value \? true : null, 'data-testid': `theme-\$\{value\}`, onchange: /);
+  assert.match(ui, /value === 'auto'\s*\? \[pane\('sun'\), pane\('night'\)\]/);
+  assert.match(rules, /\n\.theme-row \{ display: flex; gap: 8px; \}/, '접히지 않는 한 줄');
+  assert.match(rules, /\n\.theme-pick \{ flex: 1 1 0; min-width: 0; /, '다섯이 같은 폭');
+  assert.match(rules, /\n\.theme-pick:has\(input:checked\) \{ font-weight: 700; \}/);
+  assert.match(rules, /\n\.theme-pick:has\(input:checked\) \.theme-frame \{ border: 2px solid var\(--accent\); \}/);
+  assert.match(rules, /html\[data-theme="office"\] \.theme-pick:has\(input:checked\) \.theme-frame \{ border-color: var\(--text\); \}/, 'office 의 파랑은 단추와 링크에만');
+  // 키보드 위치 선은 작은 라디오가 아니라 그림과 이름을 함께 두른다.
+  assert.match(rules, /\n\.theme-pick:has\(input:focus-visible\) \{ outline: 3px solid var\(--focus\);/);
 });
 
 test('축소판 색 = 각 테마의 2층 값(정본 hande-tokens.json v3) — 손으로 다시 적지 않는다', () => {
   const spec = JSON.parse(readFileSync(new URL('../../../../../docs/design/hande-tokens.json', import.meta.url), 'utf8'));
-  const map = { bg: 'bg', pane: 'bg-pane', line: 'line', 'line-strong': 'line-strong', you: 'you', 'text-2': 'text-2', me: 'me', agent: 'agent', 'agent-soft': 'agent-soft', 'agent-line': 'agent-line', headbar: 'head-bg' };
-  for (const theme of ['night', 'day', 'sun', 'office']) {
+  // 그림의 네 부분(바탕 · 목록 칸 · 에이전트 말풍선 · 내 말풍선)이 그 테마의 어느 토큰인지. 흰 바탕의 낮불 · office 는 목록 칸이 보이도록 고른 줄 · 머리 색을 쓴다.
+  const base = { bg: 'bg', pane: 'bg-pane', agent: 'agent-soft', me: 'me' };
+  const map = { night: base, sun: base, day: { ...base, pane: 'sel', 'agent-line': 'agent-line' }, office: { ...base, pane: 'head-bg', agent: 'chip-bg', me: 'me-line' } };
+  for (const [theme, parts] of Object.entries(map)) {
     const start = css.indexOf(`.theme-thumb[data-thumb="${theme}"] {`);
     assert.ok(start >= 0, theme);
     const body = css.slice(start, css.indexOf('}', start));
-    for (const [thumb, role] of Object.entries(map)) {
+    assert.equal(body.match(/--thumb-/g).length, Object.keys(parts).length, `${theme}: 쓰지 않는 축소판 색이 없다`);
+    for (const [thumb, role] of Object.entries(parts)) {
       assert.ok(body.includes(`--thumb-${thumb}: ${spec.role.color[role][theme]};`), `${theme} ${thumb}`);
     }
-    assert.ok(body.includes(`--thumb-mark-rotate: ${spec.role.shape['agent-mark'][theme] === '1' ? '45deg' : '0deg'};`), `${theme} mark`);
   }
 });
 

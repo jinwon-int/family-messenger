@@ -21,9 +21,8 @@ test('office 목록: 줄은 네 테마가 같은 모양(「A 둘레」), 머리 
   for (const line of officeRules) assert.ok(!/#[0-9A-Fa-f]{3,8}\b|rgba?\(/.test(line), `office 규칙에 직접 적은 색이 없다: ${line.slice(0, 80)}`);
 });
 
-test('설정 화면 카드: 밤 · 낮불 · 볕 · office · 시스템 순서, office 는 「웹 전용」 표지, 문구가 있다', () => {
-  assert.match(ui, /\['day', t\.themeChipDay, t\.themeDayDesc\], \['sun', t\.themeChipSun, t\.themeSunDesc\],\s*\['office', t\.themeChipOffice, t\.themeOfficeDesc\], \['auto'/);
-  assert.match(ui, /value === 'office' \? el\('span', \{ class: 'theme-card-badge' \}, t\.themeOfficeBadge\)/);
+test('설정의 테마 다섯: 밤 · 볕 · 낮불 · office · 시스템 순서, office 는 설명에 「웹 전용」을 함께 적고, 문구가 있다', () => {
+  assert.match(ui, /\[\['night', t\.themeChipNight, t\.themeNightDesc\], \['sun', t\.themeChipSun, t\.themeSunDesc\], \['day', t\.themeChipDay, t\.themeDayDesc\],\s*\['office', t\.themeChipOffice, `\$\{t\.themeOfficeDesc\}\. \$\{t\.themeOfficeBadge\}`\], \['auto', t\.themeChipAuto, t\.themeAutoDesc\]\];/);
   assert.match(strings, /themeChipOffice: 'office'/);
   assert.match(strings, /themeChipSun: '볕'/);
   assert.match(strings, /themeOfficeBadge: '웹 전용'/);

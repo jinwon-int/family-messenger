@@ -470,7 +470,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
   function openConsentSheet(roomId) {
     const R = app.rooms.get(roomId);
     if (!R) return;
-    ui.openConsentSheet(root, {roomName: roomLabel(roomId), agentNames: agentsIn(R.session.state.roster).map(displayName), direct: isOneToOne(R.session.state.roster), onClose: () => {},
+    ui.openConsentSheet(root, {agentNames: agentsIn(R.session.state.roster).map(displayName), direct: isOneToOne(R.session.state.roster), onClose: () => {},
       onConsent: () => {
         R.consented = true;
         if (!writeConsent(storage, app.device, roomId)) logLine(`동의 저장 실패(${roomId}) — 이번 화면에서만 유효`);
@@ -1097,7 +1097,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     return rows.filter(row => {
       const S = row.roomId !== currentId ? app.rooms.get(row.roomId)?.session.state : null;
       return Boolean(S?.joined && !S.halted && S.live);
-    }).map(row => ({roomId: row.roomId, name: row.name}));
+    }).map(row => ({roomId: row.roomId, name: row.name, kind: row.kind, seats: row.seats}));
   }
   /**
    * 보고서 「공유」(오너 2026-12-07): 고른 방에 보고서 본문을 내 글로 보낸다 — 작성창 보내기와 같은 queueSend(「보내는 중」 → 확정·「전송 안 됨」).
@@ -1159,16 +1159,16 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     } catch (error) { status(error.message, 'danger'); render(); }
   }
   /**
-   * ⚙ 메뉴 — 방 목록 머리에 없는 「행동」만 둔다(오너 2026-12-17 설정 메뉴 정리). 다른 곳에 이미 있는 것은 뺐다:
-   * 기기 초대 · 멤버 → 방 머리 「초대」·「멤버」, 내 기기 → 설정 「기기 관리」, 신뢰 기기 승인 → 설정 「운영자용 정보」,
-   * 이 기기 지우기 → 설정 「위험 구역」. 앱(iOS · Android)의 ⚙는 설정 화면을 바로 연다.
+   * 메뉴 — 방 목록 머리에 없는 「행동」만 둔다(오너 2026-12-17 설정 메뉴 정리). 다른 곳에 이미 있는 것은 뺐다:
+   * 기기 초대 · 멤버 → 방 머리 「멤버와 초대」, 새 기기 승인 · 내 기기 · 이 기기 지우기 → 설정 「기기」.
+   * 앱(iOS · Android)의 같은 단추는 설정 화면을 바로 연다.
    */
   function openMenu() {
     ui.openMenuSheet(root, {items: [
-      {label: strings.menu.join, run: openJoin, testid: 'menu-join'},
-      {label: strings.menu.create, run: openCreate, testid: 'menu-create'},
-      {label: strings.menu.settings, run: openSettings, testid: 'menu-settings'},
-      {label: strings.menu.sync, run: () => refresh().then(() => Promise.all([...app.rooms.values()].map(R => R.session.sync()))).then(render), testid: 'menu-sync'},
+      {label: strings.menu.join, icon: 'join', run: openJoin, testid: 'menu-join'},
+      {label: strings.menu.create, icon: 'plus', run: openCreate, testid: 'menu-create'},
+      {label: strings.menu.settings, icon: 'menu', run: openSettings, testid: 'menu-settings'},
+      {label: strings.menu.sync, icon: 'sync', run: () => refresh().then(() => Promise.all([...app.rooms.values()].map(R => R.session.sync()))).then(render), testid: 'menu-sync'},
     ], onClose: () => {}});
   }
   function openSettings() {
