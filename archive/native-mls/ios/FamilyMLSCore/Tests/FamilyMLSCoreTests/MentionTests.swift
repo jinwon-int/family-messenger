@@ -51,4 +51,37 @@ final class MentionTests: XCTestCase {
         XCTAssertTrue(Mention.isMentioned("DAEGYO, check", wakeWords: ["daegyo"]), "ASCII 대문자")
         XCTAssertTrue(Mention.isMentioned("daegyo", wakeWords: ["DAEGYO"]), "호출어 쪽 대문자도 접는다")
     }
+
+    // MARK: - 부른 이름의 자리(화면이 표지를 붙인다)
+
+    private func called(_ text: String, _ words: [String]) -> [String] {
+        Mention.matches(text, wakeWords: words).map { String(text[$0.range]) }
+    }
+
+    /// 웹 `mention.test.mjs` 의 mentionRanges 경우와 같은 표.
+    func testMatchesGiveOnlyTheCalledNames() {
+        let text = "하람은 이거, 누리한테도 줘. 하람!"
+        let hits = Mention.matches(text, wakeWords: ["하람", "누리"])
+        XCTAssertEqual(hits.map(\.word), ["하람", "누리", "하람"], "여러 번 부르면 앞에서부터 모두")
+        XCTAssertEqual(hits.map { text.unicodeScalars.distance(from: text.startIndex, to: $0.range.lowerBound) }, [0, 8, 17])
+        XCTAssertEqual(called(text, ["하람", "누리"]), ["하람", "누리", "하람"], "조사와 뒤의 기호는 들지 않는다")
+        XCTAssertEqual(called("인하람 말고 하람산도 말고 하람아", ["하람"]), ["하람"], "이름이 아닌 자리는 건너뛴다")
+        XCTAssertEqual(Mention.matches("아무도 안 불렀다", wakeWords: ["하람"]), [])
+        XCTAssertEqual(Mention.matches("", wakeWords: ["하람"]), [])
+        XCTAssertEqual(Mention.matches("하람아", wakeWords: []), [])
+    }
+
+    func testMatchesKeepTheirPlaceAfterEmoji() {
+        XCTAssertEqual(called("😀😀 하람✴️, 봐 줘", ["하람"]), ["하람"])
+        XCTAssertEqual(called("👨‍👩‍👧‍👦 하람아", ["하람"]), ["하람"], "여러 스칼라가 한 글자로 보이는 이모지")
+    }
+
+    func testLongerNameWinsAndWordIsKeptAsGiven() {
+        XCTAssertEqual(called("누리아 봐 줘", ["누리", "누리아"]), ["누리아"], "「아」는 조사로도 읽히지만 이름이 먼저다")
+        XCTAssertEqual(called("누리아 봐 줘", ["누리아", "누리"]), ["누리아"], "넘긴 순서와 무관")
+        XCTAssertEqual(called("누리야 봐 줘", ["누리아", "누리"]), ["누리"])
+        let hits = Mention.matches("HARAM, check", wakeWords: ["Haram"])
+        XCTAssertEqual(hits.map(\.word), ["Haram"], "word 는 넘겨받은 글자 그대로")
+        XCTAssertEqual(called("HARAM, check", ["Haram"]), ["HARAM"], "자리는 원문의 글자")
+    }
 }

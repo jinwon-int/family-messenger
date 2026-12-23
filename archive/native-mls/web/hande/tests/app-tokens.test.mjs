@@ -44,7 +44,7 @@ const palette = (theme) => Object.fromEntries(inside(new RegExp(`static let ${th
 
 for (const theme of THEMES) {
   test(`iOS ${theme}: 색 55개의 이름과 값이 정본과 같다`, () => {
-    const { glow, isDay, ...colors } = palette(theme);
+    const { isDay, ...colors } = palette(theme);
     const expected = Object.entries(spec.role.color).map(([name, row]) => [camel(name), row[theme]]);
     assert.equal(expected.length, 55);
     assert.deepEqual(Object.fromEntries(Object.entries(colors).map(([name, expr]) => [name, token(expr)])), Object.fromEntries(expected));
@@ -78,9 +78,9 @@ test('iOS: 선 굵기, 위험 선, 묶음 테두리, 주 단추 눌림이 정본
   }
 });
 
-const RADII = { radiusS: 'radius-s', radiusM: 'radius-m', radius: 'radius', radiusL: 'radius-l' };
-/** 아직 앱에 값으로 없는 모양: 말풍선 둘은 방 묶음에서 옮기며 뺀다. 알약은 Capsule 이라 옮길 값이 없다. */
-const NOT_YET = ['bubble-radius', 'bubble-tail', 'pill-radius'];
+const RADII = { radiusS: 'radius-s', radiusM: 'radius-m', radius: 'radius', radiusL: 'radius-l', bubbleRadius: 'bubble-radius', bubbleTail: 'bubble-tail' };
+/** 앱에 값으로 없는 모양: 알약은 Capsule 이라 옮길 값이 없다. */
+const SHAPES = ['pill-radius'];
 
 test('iOS: 반지름이 정본과 같고, 대조하지 않는 모양은 까닭을 적어 둔 것뿐이다', () => {
   const sizes = inside(/enum Hande \{/);
@@ -88,11 +88,13 @@ test('iOS: 반지름이 정본과 같고, 대조하지 않는 모양은 까닭�
     const value = sizes.match(new RegExp(`static let ${name}: CGFloat = ([\\d.]+)\\s`))?.[1];
     for (const theme of THEMES) assert.equal(`${value}px`, spec.role.shape[role][theme], `${theme} ${name}`);
   }
-  assert.deepEqual([...Object.values(RADII), 'line-w', 'card-line-w', 'icon-w', 'agent-mark', 'motion', ...NOT_YET].sort(), Object.keys(spec.role.shape).sort());
+  assert.deepEqual([...Object.values(RADII), 'line-w', 'card-line-w', 'icon-w', 'agent-mark', 'motion', ...SHAPES].sort(), Object.keys(spec.role.shape).sort());
 });
 
 /** 웹에 아직 없는 선 아이콘(웹은 시트 묶음의 메뉴에서 쓴다). 웹에 생기면 웹 것과 대조하고, 이 줄은 지운다. */
 const AHEAD = { plus: { paths: ['M12 5v14M5 12h14'], strong: false } };
+/** iOS 에만 있는 기능의 아이콘: 「내 마지막 말」을 여는 단추, 밀어서 답장. */
+const ONLY_IOS = ['last-said', 'reply'];
 
 test('iOS: 선 아이콘과 둘레 표지의 불은 웹과 같은 그림이다', () => {
   const source = readFileSync(new URL('Views/HandeLineIcon.swift', APP), 'utf8');
@@ -102,6 +104,7 @@ test('iOS: 선 아이콘과 둘레 표지의 불은 웹과 같은 그림이다',
   assert.deepEqual(Object.keys(drawn).sort(), [...names].sort(), '이름마다 그림이 하나씩 있다');
   for (const name of names) {
     const id = name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+    if (ONLY_IOS.includes(id)) { assert.ok(!LINE_ICON_IDS.includes(id), `${id} 는 이제 웹에도 있다 — 대조한다`); continue; }
     const web = LINE_ICON_IDS.includes(id) ? lineIconSpec(id) : AHEAD[id] ?? assert.fail(`웹에 없는 아이콘: ${id}`);
     assert.deepEqual(drawn[name], web.paths, id);
     assert.equal(strong.includes(name), web.strong, `${id} 굵기`);

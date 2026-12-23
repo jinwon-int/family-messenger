@@ -49,7 +49,7 @@ struct HaltedRoomsView: View {
                     }
                     // 방마다 한 장 — 사유 한 문장 + 다음 할 일 + 보고·지우기·다시 참여 준비.
                     ForEach(model.haltedRooms, id: \.room) { record in
-                        HaltedRoomCard(room: record.room, reason: record.haltedReason ?? "", heading: model.personNames.roomLabel(record.room))
+                        HaltedRoomCard(room: record.room, reason: record.haltedReason ?? "", name: model.personNames.roomLabel(record.room))
                     }
                     .padding(.top, 8)
                 }
@@ -71,68 +71,137 @@ struct HaltedRoomsView: View {
     }
 }
 
-/// 한 방의 정지 안내 상자(디자인 2차 2f): 반경 16 면 5% + 선, 장작 아이콘 28 + 제목 16/600 + 본문 14 보조색 + 작은 주황 링크.
-/// 방 화면(입력창 자리)과 정지 목록이 같이 쓴다. 운영자가 닫은 방은 「운영자가 이 대화방을 닫았습니다」, 그 밖은 사유별 `haltGuidance`.
+/// 한 방의 정지 안내 상자: 방 이름 · 까닭 · 다음 할 일 · 할 수 있는 일. 멈춘 방 목록에서 방마다 한 장이다.
 struct HaltedRoomCard: View {
+    let room: RoomID
+    let reason: String
+    let name: String
+    @Environment(\.hande) private var p
+
+    private var closed: Bool { reason == SyncHaltReason.roomClosed }
+    private var guidance: Strings.HaltGuidance { Strings.haltGuidance(reason) }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            LogIcon(size: 28)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(name).font(.callout.weight(.semibold)).foregroundStyle(p.text)
+                Group {
+                    Text(guidance.what)
+                    Text(closed ? Strings.roomClosedBody : guidance.next)
+                }
+                .font(.subheadline)
+                .foregroundStyle(p.text2)
+                .fixedSize(horizontal: false, vertical: true)
+                HaltActions(room: room, reason: reason).padding(.top, 4)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .handeCard(fill: p.group)
+    }
+}
+
+/// 멈춘 방의 띠(방 머리 바로 아래): 까닭 한 줄. 다음 할 일 · 까닭 코드 · 할 수 있는 일은 「자세히」 안에 있다.
+struct HaltedStrip: View {
+    let room: RoomID
+    let reason: String
+    /// 「목록에서 지우기」 뒤 — 방 화면을 닫는다.
+    let onForgotten: () -> Void
+    @State private var open: Bool
+    @Environment(\.hande) private var p
+
+    /// `open`: 「자세히」를 펼친 채로 그린다(장면 촬영).
+    init(room: RoomID, reason: String, open: Bool = false, onForgotten: @escaping () -> Void) {
+        self.room = room
+        self.reason = reason
+        self.onForgotten = onForgotten
+        _open = State(initialValue: open)
+    }
+
+    var body: some View {
+        HandeStrip(title: Strings.haltedTitle, text: Strings.haltBannerBody(reason), open: $open) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(Strings.haltGuidance(reason).next)
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("\(Strings.haltedReasonLabel): \(reason)").font(.system(.footnote, design: .monospaced))
+                HaltActions(room: room, reason: reason, onForgotten: onForgotten)
+            }
+            .foregroundStyle(p.text2)
+        }
+    }
+}
+
+/// 멈춘 방의 입력줄: 쓸 수 없다는 말만 남은 점선 칸.
+struct HaltedComposer: View {
+    @Environment(\.hande) private var p
+
+    var body: some View {
+        let face = p.buttonFace(.secondary, pressed: false, enabled: false)
+        Text(Strings.composerHalted)
+            .font(.callout)
+            .foregroundStyle(face.text)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+            .overlay(RoundedRectangle(cornerRadius: 23).strokeBorder(face.stroke, style: face.strokeStyle))
+            .padding(10)
+    }
+}
+
+/// 운영자가 닫은 방의 입력줄 자리: 무슨 일인지와 할 수 있는 일.
+struct ClosedRoomNote: View {
+    let room: RoomID
+    let onForgotten: () -> Void
+    @Environment(\.hande) private var p
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(Strings.roomClosedTitle).font(.callout.weight(.bold)).foregroundStyle(p.text)
+                Text(Strings.roomClosedBody).font(.subheadline).foregroundStyle(p.text2)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+            HaltActions(room: room, reason: SyncHaltReason.roomClosed, onForgotten: onForgotten)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// 멈춘 방에서 할 수 있는 일: 다시 참여 준비 · 운영자에게 알리기(공유) · 목록에서 지우기. 되돌릴 수 없는 둘은 한 번 더 묻는다.
+/// 사유 토큰은 보고 본문에 들어간다. 방 화면과 멈춘 방 목록이 같이 쓴다.
+struct HaltActions: View {
     @EnvironmentObject private var model: AppModel
     let room: RoomID
     let reason: String
-    /// 「목록에서 지우기」 뒤에 부른다(방 화면은 닫힌다). 정지 목록은 목록에서 빠지는 것으로 충분하다.
-    var onForgotten: (() -> Void)? = nil
-    /// 정지 목록에서는 방 이름을 제목으로(어느 방인지), 방 화면에서는 사유 제목.
-    var heading: String? = nil
+    /// 정지 목록은 목록에서 빠지는 것으로 충분하다.
+    var onForgotten: () -> Void = {}
     @State private var confirmRejoin = false
     @State private var confirmForget = false
     @State private var busy = false
     @State private var message: String?
     @Environment(\.hande) private var p
 
-    private var guidance: Strings.HaltGuidance { Strings.haltGuidance(reason) }
-    private var closed: Bool { reason == SyncHaltReason.roomClosed }
-    private var title: String { heading ?? (closed ? Strings.roomClosedTitle : Strings.haltedTitle) }
-    private var body1: String { closed ? Strings.roomClosedBody : guidance.what }
-    private var body2: String? { closed ? nil : guidance.next }
-
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            LogIcon(size: 28)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(p.text)
-                Text(body1).font(.system(size: 14)).foregroundStyle(p.text2).lineSpacing(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let body2 {
-                    Text(body2).font(.system(size: 14)).foregroundStyle(p.text2).lineSpacing(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if let message {
-                    Text(message).font(.system(size: 13)).foregroundStyle(p.warnText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                // 작은 주황 링크 — 보고(공유) · 목록에서 지우기 · 다시 참여 준비. 사유 토큰은 보고 본문에만. 셋이 한 줄에 다 들어가지 않아 두 줄.
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 16) {
-                        ShareLink(item: Strings.haltReport(room: room, device: model.deviceId, reason: reason)) {
-                            Text(Strings.reportToOperator)
-                        }
-                        if AppModel.canForget(reason: reason) {
-                            Button(Strings.forgetRoomTitle) { confirmForget = true }.disabled(busy)
-                        }
-                    }
-                    if guidance.canPrepareRejoin {
-                        Button(Strings.rejoinPrepareTitle) { confirmRejoin = true }.disabled(busy)
-                    }
-                }
-                .font(.system(size: 15, weight: p.isDay ? .semibold : .regular))
-                .foregroundStyle(p.agentText)
-                .tint(p.agentText)
-                .underline(p.isDay)
-                .buttonStyle(.borderless)
-                .padding(.top, 4)
+        VStack(alignment: .leading, spacing: 8) {
+            if let message {
+                Text(message).font(.footnote).foregroundStyle(p.warnText).fixedSize(horizontal: false, vertical: true)
             }
+            WrapLayout(spacing: 8) {
+                if Strings.haltGuidance(reason).canPrepareRejoin {
+                    Button(Strings.rejoinPrepareTitle) { confirmRejoin = true }.disabled(busy)
+                }
+                ShareLink(item: Strings.haltReport(room: room, device: model.deviceId, reason: reason)) { Text(Strings.reportToOperator) }
+                if AppModel.canForget(reason: reason) {
+                    Button(Strings.forgetRoomTitle) { confirmForget = true }.disabled(busy)
+                }
+            }
+            .buttonStyle(RowButtonStyle())
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .handeCard(fill: p.group)
         .confirmationDialog(Strings.forgetRoomTitle, isPresented: $confirmForget, titleVisibility: .visible) {
             Button(Strings.forgetRoomTitle, role: .destructive) { Task { await forget() } }
             Button(Strings.close, role: .cancel) {}
@@ -152,7 +221,7 @@ struct HaltedRoomCard: View {
         defer { busy = false }
         do {
             try await model.forgetRoom(room: room)
-            onForgotten?()
+            onForgotten()
         } catch {
             message = Strings.forgetRoomFailed("\(error)")
         }

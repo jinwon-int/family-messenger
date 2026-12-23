@@ -45,6 +45,8 @@ enum ShotScenes {
         room("questions", large: true) { ShotTalks.questions() },
         room("approval", large: true) { ShotTalks.approval() },
         room("family", large: true) { ShotTalks.family() },
+        // 날짜 줄 · 링크 카드까지 다 보이는 긴 화면.
+        room("familyfull", height: 1_300) { ShotTalks.family() },
         room("group") { ShotTalks.group() },
         room("alerts") { ShotTalks.alerts() },
         room("news") { ShotTalks.news() },
@@ -55,8 +57,15 @@ enum ShotScenes {
             await model.send(room: room, text: "도착하면 연락할게요")                   // 연결되면 보냄
             await model.refresh()
         }),
+        sheet("lastsent", large: true, { ShotStage(rooms: [ShotTalks.work()]) }) { _ in
+            AnyView(NavigationStack { RoomView(room: ShotCast.Room.haram, lastSentShown: true) })
+        },
         room("stress") { ShotTalks.stress() },
-        room("halted") { ShotTalks.family().with { $0.halted = SyncHaltReason.removedFromRoom } },
+        room("halted", large: true) { ShotTalks.family().with { $0.halted = SyncHaltReason.removedFromRoom } },
+        // 멈춘 방 띠의 「자세히」 안. 방 화면에서는 눌러야 펼쳐지므로 띠만 그린다.
+        sheet("haltedmore", large: true, { ShotStage(rooms: [ShotTalks.haltedRoom()]) }) { _ in
+            AnyView(OnPage { HaltedStrip(room: ShotCast.Room.saeron, reason: SyncHaltReason.removedFromRoom, open: true, onForgotten: {}) })
+        },
         room("closed") { ShotTalks.family().with { $0.halted = SyncHaltReason.roomClosed } },
         room("emptyroom") { ShotTalks.empty() },
     ]
@@ -180,5 +189,20 @@ enum ShotScenes {
         }
         guard let timeline = tallest else { throw Missing.scrollView }
         timeline.setContentOffset(CGPoint(x: 0, y: -timeline.adjustedContentInset.top), animated: false)
+    }
+}
+
+/// 화면의 한 조각을 앱의 바탕 위에 놓는다.
+private struct OnPage<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.hande) private var p
+
+    var body: some View {
+        VStack(spacing: 0) {
+            content
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity)
+        .background(p.bg.ignoresSafeArea())
     }
 }

@@ -26,7 +26,7 @@ struct ComposerTextView: UIViewRepresentable {
         let view = HandeComposerTextView()
         view.delegate = context.coordinator
         view.backgroundColor = .clear
-        view.font = UIFont.preferredFont(forTextStyle: .body)
+        view.font = UIFont.preferredFont(forTextStyle: .callout)
         view.adjustsFontForContentSizeCategory = true
         view.textContainerInset = .zero
         view.textContainer.lineFragmentPadding = 0

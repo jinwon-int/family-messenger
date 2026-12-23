@@ -32,6 +32,7 @@ enum PhotoAlbumLoader {
 struct PhotoAlbumTile: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.hande) private var p
     let item: AppModel.TimelineItem
     var onLoaded: () -> Void = {}
     @State private var preview: AttachmentPreview?
@@ -45,12 +46,12 @@ struct PhotoAlbumTile: View {
 
     var body: some View {
         ZStack {
-            Color.primary.opacity(0.06)
+            p.surface2
             if let thumbnail = preview?.thumbnail {
                 Image(uiImage: thumbnail).resizable().scaledToFill()
             } else if failed || preview != nil {
                 // 읽지 못했거나 사진이 아니었다(힌트만 image/*) — 자리만 지킨다. 낱장으로 열면 말풍선이 사유·다시 시도를 보인다.
-                Image(systemName: "photo").font(.title2).foregroundStyle(.secondary)
+                HandeLineIcon(.photo, size: 26).foregroundStyle(p.text2)
             }
         }
         .clipped()

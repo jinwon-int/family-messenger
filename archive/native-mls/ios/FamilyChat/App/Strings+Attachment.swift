@@ -41,25 +41,27 @@ extension Strings {
     static func libraryPickerFull(_ limit: Int) -> String { "한 번에 \(limit)장까지 고를 수 있습니다." }
     static func libraryPickerSelected(_ number: Int) -> String { "선택됨, \(number)번째" }
     static let libraryPickerItemHint = "눌러서 고르기. 옆으로 끌면 여러 장을 한꺼번에 고릅니다."
-    /// 분리 첨부 file-v2(#499)를 받거나 열지 못했다(만료·권한·변조·네트워크) — 웹 `fileV2Failed` 와 같은 뜻.
-    static func fileV2Failed(_ bytes: Int) -> String {
-        "📎 첨부를 열 수 없음 · \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)) · 눌러서 다시 받기"
+    /// 받거나 열지 못했다(만료·권한·변조·네트워크) — 웹과 같은 말. 아래에 「다시 불러오기」.
+    static let photoFailed = "사진을 불러오지 못했습니다"
+    static let attachmentFailed = "첨부를 불러오지 못했습니다"
+    static let attachmentReload = "다시 불러오기"
+    /// 파일 줄과 PDF 카드의 이름(#851 · #1140): 보낸 쪽 이름 힌트(file-v2 `name`), 없으면 「파일」 · 「PDF 파일」.
+    static func attachmentName(_ name: String?, mime: String) -> String {
+        if let name, !name.isEmpty { return name }
+        return AttachmentFormat.isPDF(mime: mime) ? "PDF 파일" : "파일"
     }
-    /// 파일 말풍선(#851). 보낸 쪽 이름이 있으면 웹과 같은 「📎 이름 · 크기」, 없으면 「📎 파일 · 크기 · 종류」(종류는 내용으로 정한 것).
-    static func attachmentFile(_ bytes: Int, _ mime: String, name: String? = nil) -> String {
-        let size = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
-        if let name, !name.isEmpty { return "📎 \(name) · \(size)" }
-        return "📎 파일 · \(size) · \(AttachmentFormat.typeLabel(mime: mime))"
+    /// 이름을 쓰지 않는 한 줄(방 목록의 미리보기 · 「내 마지막 말」): 「사진」 · 「PDF 파일」 · 「파일」.
+    static func attachmentKind(mime: String) -> String {
+        AttachmentFormat.isImage(mime: mime) ? attachmentImage : attachmentName(nil, mime: mime)
     }
+    /// 이름 아래 작은 줄: 크기. PDF 는 종류를 앞에 붙이고, 이름을 모르는 파일은 종류(내용으로 정한 것)를 뒤에 붙인다.
+    static func attachmentDetail(_ bytes: Int, mime: String, name: String?) -> String {
+        if AttachmentFormat.isPDF(mime: mime) { return "PDF · \(fileSize(bytes))" }
+        if let name, !name.isEmpty { return fileSize(bytes) }
+        return "\(fileSize(bytes)) · \(AttachmentFormat.typeLabel(mime: mime))"
+    }
+    static func fileSize(_ bytes: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
     static let attachmentSave = "저장·공유"
-    /// PDF 카드(받은 바이트로 판별) — 첫 장 미리보기 + 아래 줄, 누르면 QuickLook 으로 바로 본다.
-    /// #1140: 보낸 쪽 이름 힌트(file-v2 `name`)가 있으면 웹과 같게 「이름 · PDF · 크기」, 없으면 「PDF · 크기」.
-    static func attachmentPDFSize(_ bytes: Int, name: String? = nil) -> String {
-        let size = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
-        if let name, !name.isEmpty { return "\(name) · PDF · \(size)" }
-        return "PDF · \(size)"
-    }
-    static let attachmentPDFLoading = "불러오는 중"
     static let attachmentPDFOpen = "PDF 보기"
     /// alert-refs-v1: 플릿 알림의 `#번호` 를 눌렀는데 원래 알림이 지금 불러온 화면에 없다.
     static let alertRefMissing = "원래 알림이 이 화면에 없습니다"
@@ -69,7 +71,8 @@ extension Strings {
     /// #960: 좌우 넘기기의 VoiceOver 접근성 동작 이름(세 손가락 밀기 대신).
     static let attachmentViewerNext = "다음 사진"
     static let attachmentViewerPrevious = "이전 사진"
-    static func attachmentLoading(_ bytes: Int) -> String { "📎 불러오는 중 · \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))" }
+    /// 아직 크기를 모르면(설명자를 읽기 전) 0 이다.
+    static func attachmentLoading(_ bytes: Int) -> String { bytes > 0 ? "불러오는 중 · \(fileSize(bytes))" : "불러오는 중" }
     static let attachHint = FileV2Format.sendDefault
         ? "사진과 파일을 보냅니다. 50 MiB까지 됩니다."
         : "사진과 파일을 보냅니다. 5 MiB까지 됩니다. 사진은 자동으로 줄여서 보냅니다."

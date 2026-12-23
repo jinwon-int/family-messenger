@@ -1,0 +1,224 @@
+// 보고서 카드(#954 → 「A 둘레」 #1174): 에이전트의 긴 답(Core `AgentMarkdown.isReport` — 제목 · 표 · 코드 또는 12줄 초과)과 알림 봇의 글(#998).
+// 대화 칸을 다 쓰는 카드 하나다. 에이전트의 보고서는 제목이 맨 위, 할 일(접기 · 복사 · 공유)이 맨 아래 줄이다 — 다 읽은 자리에 있어야 쓴다.
+// 접으면 제목 한 줄만 남고 줄 전체가 「펼치기」다. 보낸이 이름과 시각은 행(`MessageRow`)이 카드 위아래에 그린다(접힌 줄에만 시각이 들어 있다).
+import SwiftUI
+import FamilyMLSCore
+
+struct AgentReportCard<Extra: View>: View {
+    /// 스킬 줄(#834)을 뗀 본문(`AgentSkills.split(_:).body`). 알림 봇이면 복사 · 공유할 글(`AlertRefs.shareText`).
+    let text: String
+    var skills: [String] = []
+    /// 접힌 줄 오른쪽의 시각.
+    var time: Date?
+    /// 접힘(방이 글 seq 별로 들고 있다 — 이 방 화면이 열려 있는 동안만, 저장하지 않는다).
+    @Binding var collapsed: Bool
+    /// 「복사」·「공유」가 담을 글(꾹 누르기 메뉴의 「복사」·「공유」와 같은 글). nil 이면 두 단추 모두 없음.
+    var copyText: String?
+    /// 복사한 뒤 방 화면의 「복사했습니다」 알림.
+    var copied: () -> Void = {}
+    /// 직접 답변 카드가 열려 있으면 본문의 「직접 답변」 줄은 카드로 옮긴다(웹 `.turn-ask-open .md-ask` — 복사할 글은 그대로).
+    var hideAsk = false
+    /// 알림 봇의 본문(웹 `ui.js` `fleetReport`): 마크다운으로 풀지 않은 글 그대로 — 허용 링크와 `#번호` 이동만 걸려 있다. nil 이면 에이전트의 보고서.
+    var plain: AttributedString?
+    /// 카드 안 맨 아래(알림 봇 글의 링크 미리보기). 접으면 함께 숨는다.
+    @ViewBuilder var extra: () -> Extra
+    @Environment(\.hande) private var p
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// 접힌 카드의 한 줄: 첫 제목(없으면 첫 글줄). 알림 봇은 글의 첫 줄(`[<라벨>] #번호 …` — 웹 `reportText.split('\n', 1)[0]`)에서.
+    private var summary: String {
+        guard plain != nil else { return AgentMarkdown.reportSummary(text) }
+        return AgentMarkdown.reportSummary(String(text.unicodeScalars.prefix(while: { $0 != "\n" })))
+    }
+
+    /// 펼친 본문 블록 — 판정 상한(`maxSource`)을 넘는 긴 글은 블록으로 나누지 않고 한 문단(웹 `reportBody` 와 같다).
+    private var blocks: [AgentMarkdown.Block] {
+        if text.utf16.count > AgentMarkdown.maxSource { return [AgentMarkdown.Block.paragraph(text)] }
+        let parsed = AgentMarkdown.parse(text)
+        return hideAsk ? AgentMarkdown.withoutAsk(parsed) : parsed
+    }
+
+    var body: some View {
+        let shape = BubbleShape(mine: false)
+        Group {
+            if collapsed {
+                folded
+            } else if let plain {
+                alert(plain)
+            } else {
+                report
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(plain == nil ? p.text : p.onYou)
+        .environment(\.bubbleTone, plain == nil ? .agent : .other)
+        .background(shape.fill(plain == nil ? p.agentSoft : p.you))
+        .overlay(shape.strokeBorder(plain == nil ? p.agentLine : p.youLine, lineWidth: p.lineWidth))
+        .contentShape(.contextMenuPreview, shape)
+    }
+
+    // MARK: 에이전트의 보고서
+
+    private var report: some View {
+        var rest = blocks[...]
+        var title: String?
+        if case .heading(_, let text)? = rest.first {
+            title = text
+            rest = rest.dropFirst()
+        }
+        return VStack(alignment: .leading, spacing: 14) {
+            if let title {
+                InlineMarkdown(title).font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+            } else {
+                Text(Strings.reportLabel).font(.footnote.weight(.semibold)).foregroundStyle(p.text2)
+            }
+            if !rest.isEmpty { MarkdownBlocksView(blocks: Array(rest), report: true) }
+            if !skills.isEmpty { SkillChipsRow(skills: skills) }
+            extra()
+            // 큰 글자에서 세 단추가 한 줄에 안 들어가면 그림만 남긴다.
+            ViewThatFits(in: .horizontal) {
+                actions(labels: true)
+                actions(labels: false)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 4)
+            .overlay(alignment: .top) { Rectangle().fill(p.agentInner).frame(height: p.lineWidth) }
+            .padding(.horizontal, -8)
+            .padding(.vertical, -4)
+        }
+        .padding(EdgeInsets(top: 16, leading: 18, bottom: 14, trailing: 18))
+    }
+
+    private func actions(labels: Bool) -> some View {
+        HStack(spacing: 4) {
+            tool(.up, Strings.reportCollapse, labels, id: "report-toggle") { collapsed = true }
+            if let copyText {
+                tool(.copy, Strings.messageCopy, labels, id: "report-copy") { copy(copyText) }
+                // 꾹 누르기 메뉴와 같은 iOS 공유 시트 — 복사와 같은 글(스킬 줄을 뗀 본문). ShareLink 가 아니라 평범한 Button 이다
+                // (행마다 ShareLink 를 두면 접근성 순회가 무거워진다 — #927, `MessageCopy.share` 주석).
+                tool(.share, Strings.messageShare, labels, id: "report-share") { MessageCopy.share(copyText) }
+            }
+        }
+    }
+
+    private func tool(_ icon: HandeLine, _ name: String, _ labelled: Bool, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                HandeLineIcon(icon, size: 18)
+                if labelled { Text(name).font(.subheadline).fixedSize() }
+            }
+            .foregroundStyle(p.text2)
+            .padding(.horizontal, 10)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
+        .accessibilityIdentifier(id)
+    }
+
+    private func copy(_ text: String) {
+        MessageCopy.copy(text)
+        copied()
+    }
+
+    // MARK: 알림 봇의 글
+
+    /// 첫 줄이 제목이고 그 오른쪽에 「공유」와 「⋯」(접기, 복사). 본문은 글 그대로다.
+    private func alert(_ plain: AttributedString) -> some View {
+        let cut = plain.characters.firstIndex(of: "\n")
+        let head = cut.map { AttributedString(plain[..<$0]) } ?? plain
+        let rest = cut.map { AttributedString(plain[plain.characters.index(after: $0)...]) }
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 0) {
+                Text(head).font(.callout.weight(.bold))
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .accessibilityAddTraits(.isHeader)
+                if let copyText {
+                    Button { MessageCopy.share(copyText) } label: { HandeLineIcon(.share) }
+                        .buttonStyle(HandeToolStyle(color: p.text2))
+                        .accessibilityLabel(Strings.messageShare)
+                        .accessibilityIdentifier("report-share")
+                }
+                Menu {
+                    Button(Strings.reportCollapse) { collapsed = true }.accessibilityIdentifier("report-toggle")
+                    if let copyText {
+                        Button(Strings.messageCopy) { copy(copyText) }.accessibilityIdentifier("report-copy")
+                    }
+                } label: {
+                    HandeLineIcon(.more).modifier(HandeToolFace(color: p.text2))
+                }
+                .accessibilityLabel(Strings.alertMore)
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                if let rest, !rest.characters.isEmpty {
+                    Text(rest).font(.subheadline).lineSpacing(4)
+                }
+                extra()
+            }
+            .padding(.trailing, 10)
+        }
+        .tint(p.onYou)
+        .padding(EdgeInsets(top: 8, leading: 18, bottom: 14, trailing: 8))
+    }
+
+    // MARK: 접힌 줄
+
+    private var folded: some View {
+        let large = typeSize.isAccessibilitySize
+        return Button { collapsed = false } label: {
+            HStack(spacing: 10) {
+                HandeLineIcon(.doc).foregroundStyle(plain == nil ? p.agentText : p.text2)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(summary).font(.callout.weight(.bold)).lineLimit(large ? 3 : 1).truncationMode(.tail)
+                    if large { stamp }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !large { stamp.fixedSize() }
+                HStack(spacing: 4) {
+                    if !large { Text(Strings.reportExpand).font(.subheadline).fixedSize() }
+                    HandeLineIcon(.down, size: 16)
+                }
+                .foregroundStyle(p.text2)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(EdgeInsets(top: 4, leading: 17, bottom: 4, trailing: 14))
+            .frame(minHeight: 52)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([summary, time.map { Strings.messageTime($0) }].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityHint(Strings.reportExpand)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("report-summary")
+    }
+
+    @ViewBuilder private var stamp: some View {
+        if let time { Text(Strings.messageTime(time)).font(.footnote).foregroundStyle(p.text2) }
+    }
+}
+
+/// #834: 답이 쓴 스킬 이름 줄 — 에이전트 색, 본문보다 작은 글씨. 많으면 다음 줄로 넘긴다.
+struct SkillChipsRow: View {
+    let skills: [String]
+    @Environment(\.hande) private var p
+
+    var body: some View {
+        WrapLayout(spacing: 6) {
+            ForEach(skills, id: \.self) { name in
+                HStack(spacing: 5) {
+                    HandeLineIcon(.book, size: 15)
+                    Text(name).font(.footnote).lineLimit(1)
+                }
+                .foregroundStyle(p.agentText)
+                .padding(EdgeInsets(top: 4, leading: 7, bottom: 4, trailing: 9))
+                .background(Capsule().fill(p.chipBg))
+                .overlay(Capsule().strokeBorder(p.isDay ? p.agent : .clear, lineWidth: p.lineWidth))
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(Strings.skillsLabel): \(skills.joined(separator: ", "))")
+        .accessibilityIdentifier("skill-chips")
+    }
+}

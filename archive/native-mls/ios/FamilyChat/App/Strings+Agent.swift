@@ -16,8 +16,6 @@ extension Strings {
     static let reportExpand = "펼치기"
     /// 보고서 카드의 코드 블록(기본 접힘) 머리: 「코드 5줄」.
     static func reportCode(_ lines: Int) -> String { "코드 \(lines)줄" }
-    /// 카드 머리: 「보고서 · 오후 3:58」 — 시각을 숨기는 행이면 「보고서」만.
-    static func reportHead(_ time: Date?) -> String { time.map { "\(reportLabel) · \(messageTime($0))" } ?? reportLabel }
     static func approvalTitle(_ name: String) -> String { "\(name)\(subjectParticle(name)) 허락을 구합니다" }
     // subjectParticle 은 Strings.swift.
     /// 허락 카드 본문 줄 머리(디자인 1차: 대상·내용·영향 3줄 고정). 봇이 방 명령에 3줄을 보낸다(#619) — 그 밖의 요청은 「내용」 한 줄.
@@ -325,7 +323,7 @@ extension Strings {
     static let relayUnreachableBanner = "연결이 끊겼습니다. 연결되면 이어서 보냅니다."
     /// #654 방 목록 머리 아래: 릴레이에 닿지 않는 동안(`AppModel.reconnecting`) — 등록 화면 대신 목록을 보이며 연결을 기다린다.
     static let roomsReconnectingBanner = "연결 중입니다. 연결되면 새 글을 불러옵니다."
-    /// 운영자가 닫은 방(`SyncHaltReason.roomClosed`) — 입력창 자리의 안내 상자.
+    /// 운영자가 닫은 방(`SyncHaltReason.roomClosed`) — 입력창 자리의 안내.
     static let roomClosedTitle = "운영자가 이 대화방을 닫았습니다"
     static let roomClosedBody = "지난 글은 읽을 수 있습니다. 다시 열려면 운영자에게 말해 주세요."
 

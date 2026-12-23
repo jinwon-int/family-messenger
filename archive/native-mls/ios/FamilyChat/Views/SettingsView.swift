@@ -530,22 +530,13 @@ struct LockPreviewWarningBanner: View {
     }
 }
 
-/// 전역 배너(RootView 맨 위): 사유 한 줄 + "자세히" → 정지된 방 목록(HaltedRoomsView: 안내·보고·다시 참여 준비). 위험 면 + 아래 위험 선.
+/// 전역 배너(RootView 맨 위): 사유 한 줄 + 「자세히」 → 정지된 방 목록(HaltedRoomsView: 안내·보고·다시 참여 준비). 방 화면의 띠와 같은 모양이다.
 struct HaltedBanner: View {
     let reason: String
     @State private var showDetails = false
-    @Environment(\.hande) private var p
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(Strings.haltedTitle).font(.headline).foregroundStyle(p.text)
-            Text(Strings.haltBannerBody(reason)).font(.footnote).foregroundStyle(p.text2)
-            Button(Strings.haltedDetails) { showDetails = true }.buttonStyle(HandeLinkButtonStyle(size: 13))
-        }
-        .padding()
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(p.warnSoft)
-        .overlay(alignment: .bottom) { Rectangle().fill(p.warn).frame(height: p.warnLineWidth) }
-        .sheet(isPresented: $showDetails) { HaltedRoomsView() }
+        HandeStrip(title: Strings.haltedTitle, text: Strings.haltBannerBody(reason)) { showDetails = true }
+            .sheet(isPresented: $showDetails) { HaltedRoomsView() }
     }
 }
 

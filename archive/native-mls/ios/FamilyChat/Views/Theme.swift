@@ -1,6 +1,6 @@
 // 「한데」 모닥불 테마(#405 P2 → 디자인 1차 2026-10-31 → 「A 둘레」 2026-12-22, #1174): 불(주황) · 사람(크림색 점 ●) · 에이전트(파란 점 ●,
 // 낮불에서는 ◆). 밤 테마가 기본·고정(오너 결정)이고, 낮불(e-ink·밝은 곳)은 설정에서 고르는 별도 고대비 테마다 —
-// 밤을 그대로 밝게 뒤집은 라이트 모드가 아니다(그라데이션·반투명·빛남·그림자 0).
+// 밤을 그대로 밝게 뒤집은 라이트 모드가 아니다(그라데이션·반투명 0). 그림자와 빛남은 어느 테마에도 없다.
 // 토큰 정본: docs/design/hande-tokens.json (iOS·Android·한데 웹이 같은 값을 쓴다).
 import SwiftUI
 import FamilyMLSCore
@@ -53,7 +53,7 @@ struct HandeThemeHost: ViewModifier {
 /// 색 토큰 한 벌(밤 / 낮불 / 볕). 뷰는 `@Environment(\.hande)` 로 받는다.
 /// 이름과 값은 정본 docs/design/hande-tokens.json v3 `role.color` 55개 그대로다(`bg-pane` → `bgPane`). 바꿀 때는 정본부터 고친다 —
 /// 웹 시험 web/hande/tests/app-tokens.test.mjs 가 이름과 값을 하나씩 대조한다. 색이 같아도 쓰임이 다르면 다른 역할을 쓴다(낮불에서 갈라진다).
-/// `isDay` = 낮불(e-ink) 모양 규칙(점선 · ◆ · 굵은 선 · 움직임 0).
+/// `isDay` = 낮불(e-ink) 모양 규칙(◆ · 굵은 선 · 움직임 0).
 struct HandePalette: Equatable {
     // 바탕: 대화 칸과 시작 화면 · 목록 칸 · 목록 머리와 그 글자.
     let bg, bgPane, headBg, onHead: Color
@@ -79,8 +79,6 @@ struct HandePalette: Equatable {
     let warn, warnText, warnSoft: Color
     // 키보드로 움직일 때의 굵은 선 · 토스트의 면과 글자.
     let focus, toastBg, toastFg: Color
-    /// 빛남(그림자) 배율 — 밤 1 · 볕 0.4(작은 그림자 1단) · 낮불 0.
-    let glow: CGFloat
     let isDay: Bool
 
     // MARK: 모양(정본 `role.shape` 과 별칭) — 이것도 같은 시험이 대조한다.
@@ -97,8 +95,6 @@ struct HandePalette: Equatable {
     var paneEdge: Color { isDay ? line : .clear }
     /// 주 단추 눌림 `accent-press` — 낮불의 먹 단추는 더 어두워질 수 없어 그대로다.
     var accentPress: Color { isDay ? accent : primaryPress }
-    /// 낮불의 에이전트는 점선 — 회색 16단계에서도 모양으로 구별한다.
-    var agentDash: [CGFloat] { isDay ? [6, 4] : [] }
 
     enum ButtonKind: CaseIterable { case primary, send, secondary, danger }
 
@@ -136,7 +132,7 @@ struct HandePalette: Equatable {
         selLine: .clear,
         warn: Color(hande: 0xA8615A), warnText: Color(hande: 0xFFB3A3), warnSoft: Color(hande: 0x3A2529),
         focus: Color(hande: 0xF1DFBD), toastBg: Color(hande: 0x2B3348), toastFg: Color(hande: 0xF1EEE7),
-        glow: 1, isDay: false)
+        isDay: false)
 
     static let day = HandePalette(
         bg: Color(hande: 0xFFFFFF), bgPane: Color(hande: 0xFFFFFF), headBg: Color(hande: 0xFFFFFF), onHead: Color(hande: 0x111111),
@@ -157,7 +153,7 @@ struct HandePalette: Equatable {
         selLine: Color(hande: 0x111111),
         warn: Color(hande: 0x111111), warnText: Color(hande: 0x111111), warnSoft: Color(hande: 0xFFFFFF),
         focus: Color(hande: 0x111111), toastBg: Color(hande: 0x111111), toastFg: Color(hande: 0xFFFFFF),
-        glow: 0, isDay: true)
+        isDay: true)
 
     /// 볕: 밝은 곳의 일반 화면. 모양 규칙은 밤과 같다(● · 실선).
     static let sun = HandePalette(
@@ -179,7 +175,7 @@ struct HandePalette: Equatable {
         selLine: .clear,
         warn: Color(hande: 0xC4675D), warnText: Color(hande: 0xA3261B), warnSoft: Color(hande: 0xFBE8E5),
         focus: Color(hande: 0x1A212A), toastBg: Color(hande: 0x1A212A), toastFg: Color(hande: 0xFFFFFF),
-        glow: 0.4, isDay: false)
+        isDay: false)
 }
 
 /// 버튼 한 상태의 면·선·글자. `dash` 가 비어 있지 않으면 점선(꺼진 단추).
@@ -220,17 +216,9 @@ enum Hande {
     static let radius: CGFloat = 16
     /// 시트 · 질문 카드.
     static let radiusL: CGFloat = 20
-    /// 대화방 바 오른쪽 아이콘 묶음(오너 2026-11-19): 칸 폭 34 · 칸 사이 2 · 높이 44(누르는 영역, HIG 최소).
-    /// 따로 둔 ToolbarItem 들의 시스템 간격보다 좁아 오른쪽이 짧아진다.
-    static let toolbarIconWidth: CGFloat = 34
-    static let toolbarIconSpacing: CGFloat = 2
-}
-
-extension View {
-    /// 바 오른쪽 아이콘 한 칸(`Hande.toolbarIconWidth` × 44). 묶음 HStack 은 `Hande.toolbarIconSpacing` + `.imageScale(.large)`.
-    func handeToolbarIcon() -> some View {
-        frame(width: Hande.toolbarIconWidth, height: 44).contentShape(Rectangle())
-    }
+    /// 말풍선의 큰 모서리와, 말한 쪽을 가리키는 작은 모서리 하나(남의 말은 왼쪽 위, 내 말은 오른쪽 아래).
+    static let bubbleRadius: CGFloat = 20
+    static let bubbleTail: CGFloat = 6
 }
 
 /// 대화 목록의 배경: 목록 칸 바탕 + 밤에만 맨 아래에 깔리는 잉걸불(웹 폰과 같은 높이 64). 낮불 · 볕은 단색이다.
@@ -248,25 +236,26 @@ struct CampfireBackground: View {
     }
 }
 
-/// 자리 점 하나: 사람 ● / 에이전트 ●(밤, 빛남) · ◆(낮불 — 회색 16단계 e-ink 에서도 모양으로 구별).
+/// 자리 점 하나: 사람 ● / 에이전트 ● · 낮불의 에이전트는 ◆(회색 16단계 e-ink 에서도 모양으로 구별).
 struct SeatDot: View {
     var agent = false
+    /// 대기 중인 에이전트는 속이 비어 있다.
+    var hollow = false
     var size: CGFloat = 8
-    var dim = false
     @Environment(\.hande) private var p
+
+    private var diamond: Bool { agent && p.isDay }
+
     var body: some View {
         Group {
-            if agent && p.isDay {
-                Rectangle().fill(p.agent).frame(width: size * 0.8, height: size * 0.8).rotationEffect(.degrees(45))
-                    .frame(width: size, height: size)
-            } else if agent {
-                Circle().fill(p.agent).frame(width: size, height: size)
-                    .shadow(color: p.agent.opacity(0.8 * p.glow), radius: size / 3)
-            } else {
-                Circle().fill(p.person).frame(width: size, height: size)
+            switch (diamond, hollow) {
+            case (true, true): RoundedRectangle(cornerRadius: 1).strokeBorder(p.agent, lineWidth: 2).rotationEffect(.degrees(45))
+            case (true, false): RoundedRectangle(cornerRadius: 1).fill(p.agent).padding(0.5).rotationEffect(.degrees(45))
+            case (false, true): Circle().strokeBorder(p.agent, lineWidth: 2)
+            case (false, false): Circle().fill(agent ? p.agent : p.person)
             }
         }
-        .opacity(dim ? 0.5 : 1)
+        .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
 }
@@ -468,32 +457,112 @@ struct HandeSecondaryButtonStyle: ButtonStyle {
 // 위험 버튼 `HandeDangerButtonStyle`(46pt)과 정적 점 3개 `DotsRow(color:size:)` 는 온보딩 부품(OnboardingKit.swift)에 있다 —
 // 설정 「위험 구역」·배너·알림함도 같은 것을 쓴다. 상태별 값은 `HandePalette.buttonFace`.
 
-/// 한 줄 배너(방 화면 제목 아래 · 설정): 반경 12. info = 면 + 선, warn = 위험 면 + 위험 선(낮불 2, 글자 600), 앞에 작은 점 3개(정적).
-struct HandeBanner: View {
-    enum Kind: Equatable { case info, warn }
-    let kind: Kind
-    let text: String
+/// 머리 바로 아래에 화면 폭 전체로 깔리는 띠: 연결 끊김 · 기록 어긋남 · 멈춘 방. 느낌표와 글이 뜻을 전하고, 색은 거든다.
+/// 첫 문장(또는 제목)이 굵다. 「자세히」는 제자리에서 펼치거나(`details`) 다른 창을 연다(`more`).
+struct HandeStrip<Details: View>: View {
+    private let lead: String
+    private let rest: String
+    private let more: (() -> Void)?
+    /// 제자리에서 펼치는 띠만 값이 있다.
+    private let expanded: Bool?
+    private let details: Details
     @Environment(\.hande) private var p
 
-    init(kind: Kind, text: String) {
-        self.kind = kind
-        self.text = text
+    /// 굵은 제목과 그 아래 설명. 「자세히」를 누르면 띠 안에서 펼친다.
+    init(title: String, text: String, open: Binding<Bool>, @ViewBuilder details: () -> Details) {
+        lead = title
+        rest = "\n" + text
+        more = { open.wrappedValue.toggle() }
+        expanded = open.wrappedValue
+        self.details = details()
     }
 
-    private var warning: Bool { kind == .warn }
+    var body: some View {
+        Group {
+            // 펼치면 길어질 수 있는 띠만 높이를 묶는다 — 대화가 밀려나지 않게.
+            if expanded == nil { line } else { CappedScroll(limit: 300) { line } }
+        }
+        .background(p.warnSoft)
+        .overlay(alignment: .bottom) { Rectangle().fill(p.warn).frame(height: p.warnLineWidth) }
+    }
+
+    private var line: some View {
+        HStack(alignment: .top, spacing: 11) {
+            HandeLineIcon(.alert).foregroundStyle(p.warnText)
+            VStack(alignment: .leading, spacing: 0) {
+                (Text(lead).fontWeight(.semibold) + Text(rest))
+                    .font(.subheadline)
+                    .foregroundStyle(p.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let more {
+                    Button(action: more) {
+                        HStack(spacing: 6) {
+                            HandeLineIcon(expanded == true ? .down : .next, size: 16)
+                            Text(Strings.haltedDetails)
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(p.text2)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(expanded.map { $0 ? Strings.disclosureOpen : Strings.disclosureClosed } ?? "")
+                    if expanded == true { details.padding(.leading, 22).padding(.bottom, 8) }
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+}
+
+extension HandeStrip where Details == EmptyView {
+    /// 한 줄 안내. 문장이 둘 이상이면 첫 문장이 굵다.
+    init(_ text: String) {
+        if let gap = text.range(of: ". ") {
+            lead = text[..<gap.lowerBound] + "."
+            rest = " " + text[gap.upperBound...]
+        } else {
+            lead = ""
+            rest = text
+        }
+        more = nil
+        expanded = nil
+        details = EmptyView()
+    }
+
+    /// 굵은 제목과 그 아래 설명. 「자세히」를 누르면 다른 창을 연다.
+    init(title: String, text: String, more: @escaping () -> Void) {
+        lead = title
+        rest = "\n" + text
+        self.more = more
+        expanded = nil
+        details = EmptyView()
+    }
+}
+
+/// 내용만큼 자라다가 `limit` 에서 멈추고, 넘치면 그 안에서 위아래로 넘기는 칸.
+struct CappedScroll<Content: View>: View {
+    let limit: CGFloat
+    @ViewBuilder var content: Content
 
     var body: some View {
-        HStack(spacing: 10) {
-            if warning { DotsRow(color: p.warnText, size: 6) }
-            Text(text).font(.subheadline.weight(warning && p.isDay ? .semibold : .regular)).foregroundStyle(p.text)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
+        Cap(limit: limit) { ScrollView(.vertical) { content } }
+    }
+
+    /// 스크롤 칸은 받은 높이를 다 쓰므로, 내용의 높이를 물어 `limit` 과 견준 만큼만 준다.
+    private struct Cap: Layout {
+        let limit: CGFloat
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            let full = subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) ?? .zero
+            return CGSize(width: full.width, height: min(full.height, limit))
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .background(RoundedRectangle(cornerRadius: Hande.radiusM).fill(warning ? p.warnSoft : p.surface))
-        .overlay(RoundedRectangle(cornerRadius: Hande.radiusM).stroke(warning ? p.warn : p.line, lineWidth: warning ? p.warnLineWidth : p.lineWidth))
-        .accessibilityElement(children: .combine)
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+        }
     }
 }
 
@@ -509,7 +578,6 @@ struct HandeToast: View {
             .frame(minHeight: 40)
             .background(Capsule().fill(p.toastBg))
             .overlay(Capsule().stroke(p.lineStrong, lineWidth: p.lineWidth))
-            .shadow(color: Color.black.opacity(0.35 * p.glow), radius: 8, y: 4)
     }
 }
 
@@ -632,7 +700,7 @@ struct HandeThemePreview: View {
     }
 }
 
-/// 미리보기 한 칸: 머리줄(에이전트 표지 + 제목 막대) · 선 · 남의 말풍선 · 에이전트 말풍선(낮불 점선) · 내 말풍선 · 입력창.
+/// 미리보기 한 칸: 머리줄(에이전트 표지 + 제목 막대) · 선 · 남의 말풍선 · 에이전트 말풍선 · 내 말풍선 · 입력창.
 private struct HandeThemePreviewPane: View {
     let p: HandePalette
     var body: some View {
@@ -646,7 +714,7 @@ private struct HandeThemePreviewPane: View {
             HStack(spacing: 4) {
                 agentMark(size: 5)
                 Capsule().fill(p.agentSoft)
-                    .overlay(Capsule().stroke(p.agentLine, style: StrokeStyle(lineWidth: 1, dash: p.agentDash)))
+                    .overlay(Capsule().stroke(p.agentLine, lineWidth: 1))
                     .frame(width: 60, height: 9)
             }
             HStack {

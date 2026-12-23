@@ -41,6 +41,10 @@ struct RoomListView: View {
         ScrollViewReader { proxy in
             VStack(spacing: 0) {
                 header
+                // #654: 릴레이에 닿지 않는 동안의 띠(방 화면과 같은 모양) — 첫 확인이 실패해도 등록 화면 대신 이 목록이 보인다. 연결되면 사라진다.
+                if model.reconnecting && !orderEditing {
+                    HandeStrip(Strings.roomsReconnectingBanner).accessibilityIdentifier("rooms-reconnecting")
+                }
                 GeometryReader { area in list(height: area.size.height) }
             }
             .background(CampfireBackground())
@@ -147,12 +151,6 @@ struct RoomListView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(EdgeInsets(top: 8, leading: 18, bottom: 10, trailing: 18))
-                } else if model.reconnecting {
-                    // #654: 릴레이에 닿지 않는 동안 「연결 중」 한 줄(방 화면 배너와 같은 모양) — 첫 확인이 실패해도 등록 화면 대신 이 목록이
-                    // 보인다. 연결되면 사라진다.
-                    HandeBanner(kind: .warn, text: Strings.roomsReconnectingBanner)
-                        .padding(EdgeInsets(top: 8, leading: 16, bottom: 0, trailing: 16))
-                        .accessibilityIdentifier("rooms-reconnecting")
                 }
                 if let notice = model.notice {
                     ListNotice(text: notice) { model.clearNotice() }
@@ -313,7 +311,7 @@ extension RoomListView {
     }
 }
 
-/// 참여 요청만 했던 방을 지우기 전의 확인(#1180). 멈춘 방 · 닫힌 방의 확인은 `HaltedRoomCard` 에 있다.
+/// 참여 요청만 했던 방을 지우기 전의 확인(#1180). 멈춘 방 · 닫힌 방의 확인은 `HaltActions` 에 있다.
 private struct ForgetRequestDialog: ViewModifier {
     @EnvironmentObject private var model: AppModel
     @Binding var room: RoomID?

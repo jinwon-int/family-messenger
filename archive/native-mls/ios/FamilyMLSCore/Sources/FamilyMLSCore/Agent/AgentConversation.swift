@@ -17,6 +17,15 @@ public struct AgentRoster: Equatable {
 
     public func isAgent(_ record: MessageRecord) -> Bool { actors.contains(record.senderActor) }
 
+    public func isAgent(device: DeviceID) -> Bool { actors.contains(MessageRecord.actor(of: device)) }
+
+    /// 에이전트 기기 → 노드 이름. 옛 `bot-<node>` 는 둘째 마디, 새 `<node>-<suffix>` 는 actor(웹 `agentNode`).
+    public static func node(of device: DeviceID) -> String {
+        let parts = device.split(separator: "-").map(String.init)
+        guard parts.first == "bot" else { return parts.first ?? device }
+        return parts.count > 1 ? parts[1] : "bot"
+    }
+
     /// 에이전트 기기 → 보여 줄 이름. `bot-gongmyoung` → names["gongmyoung"] ?? "gongmyoung".
     /// 사람 기기는 actor 그대로(`owner-iphone-27a879` → names["owner"] ?? "owner").
     public static func displayName(device: DeviceID, names: [String: String]) -> String {

@@ -86,7 +86,7 @@ final class AttachmentPreviewCache {
 /// PDF 첫 장 미리보기(오너 요청 2026-11-06). 받은 PDF 를 앱이 직접 파싱하지 않고 iOS 썸네일 서비스(`QLThumbnailGenerator`,
 /// 앱 밖 프로세스)에 공유용 임시 파일을 넘겨 카드 크기 그대로 받는다. 암호 걸린·손상된 PDF 는 nil.
 enum PDFFirstPage {
-    /// PDF 카드(`PDFAttachmentCard`)의 폭과 미리보기 칸 높이(pt) — 로딩 전후 같은 틀(#647).
+    /// PDF 카드의 폭과 미리보기 칸 높이(pt) — 로딩 전후 같은 틀(#647).
     static let cardWidth: CGFloat = 240
     static let pageHeight: CGFloat = 300
 
@@ -106,8 +106,8 @@ enum AttachmentThumbnail {
     static let maxHeight: CGFloat = 360
     /// 축소 디코드의 긴 변(pt) = 위 둘 중 큰 값.
     static let maxPoints: CGFloat = 360
-    /// 사진 모서리 — 말풍선 곡률(BubbleShape 18pt) − 사진 말풍선 여백(3pt).
-    static let cornerRadius: CGFloat = 15
+    /// 사진 모서리 — 사진은 상자 없이 놓이므로 말풍선의 큰 모서리와 같다.
+    static let cornerRadius = Hande.bubbleRadius
     /// 크기를 모를 때의 자리(4:3 가로) — 종전 `AttachmentBubble.placeholderSize`.
     static let fallbackSize = CGSize(width: maxWidth, height: maxWidth * 3 / 4)
     /// 아주 긴 파노라마·띠 사진도 누를 수 있는 높이·폭(pt) — 그보다 얇으면 이 값으로 세우고 사진은 가운데를 채워 자른다.

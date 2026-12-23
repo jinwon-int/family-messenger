@@ -21,13 +21,16 @@ public enum RoomRing {
     /// 둘레에 찍는 점의 최대 수. 정확한 수는 방 머리의 「멤버 N」이 말한다.
     public static let maxSeats = 5
 
-    /// 나 → 에이전트 → 나머지 사람. 나는 말하지 않았어도 늘 있다. 다섯에서 잘릴 때 사람이나 에이전트가 통째로 빠지면 마지막 자리를
-    /// 그쪽에 준다(다른 사람이 있는 방이 나와 에이전트만 있는 방으로 보이지 않게).
+    /// 나 → 에이전트 → 나머지 사람. 나는 말하지 않았어도 늘 있다. 목록이 쓴다 — 방 머리는 명단을 알므로 `RoomRoster.seats`.
     public static func seats(_ glance: RoomGlance?, myDevice: DeviceID) -> [Seat] {
         let me = MessageRecord.actor(of: myDevice)
-        let agents = [Seat](repeating: .agent, count: glance?.agents.count ?? 0)
-        let people = [Seat](repeating: .person, count: glance?.people.filter { $0 != me }.count ?? 0)
-        let others = agents + people
+        return seats(agents: glance?.agents.count ?? 0, people: glance?.people.filter { $0 != me }.count ?? 0)
+    }
+
+    /// 나를 뺀 에이전트 · 사람 수 → 자리. 다섯에서 잘릴 때 사람이나 에이전트가 통째로 빠지면 마지막 자리를 그쪽에 준다(다른 사람이 있는 방이
+    /// 나와 에이전트만 있는 방으로 보이지 않게).
+    static func seats(agents: Int, people: Int) -> [Seat] {
+        let others = [Seat](repeating: .agent, count: agents) + [Seat](repeating: .person, count: people)
         var shown = Array(others.prefix(maxSeats - 1))
         if let missing = others.first(where: { !shown.contains($0) }) { shown[shown.count - 1] = missing }
         return [.person] + shown
