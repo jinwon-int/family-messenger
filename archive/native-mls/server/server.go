@@ -543,9 +543,9 @@ func (s *relay) failJSON(w http.ResponseWriter, err error) {
 	s.fail(w, http.StatusBadRequest, apiError{Error: "bad_request", Detail: err.Error()})
 }
 
-// failCommon maps the store errors shared by the room write routes (POST
-// /mute, /read, /typing); op names the route in the log line. A route's own
-// errors are matched before calling it.
+// failCommon maps the store errors shared by the room write routes (mute,
+// read, typing, event, close, key package consume); op names the route in the
+// log line. A route's own errors are matched before calling it.
 func (s *relay) failCommon(w http.ResponseWriter, op, room, device string, err error) {
 	switch {
 	case errors.Is(err, errNoRoom):
@@ -876,24 +876,10 @@ func (s *relay) handleConsumeKeyPackage(w http.ResponseWriter, req *http.Request
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusOK, pkg)
-	case errors.Is(err, errNoRoom):
-		s.fail(w, http.StatusNotFound, apiError{Error: "no_such_room"})
 	case errors.Is(err, errNoKeyPackage):
 		s.fail(w, http.StatusNotFound, apiError{Error: "no_live_key_package"})
-	case errors.Is(err, errClosed):
-		s.fail(w, http.StatusGone, apiError{Error: "room_closed"})
-	case errors.As(err, new(policyUnavailable)):
-		log.Printf("consume keypackage room=%s: %v", room, err)
-		s.fail(w, http.StatusInternalServerError, apiError{Error: "device_policy_unavailable", Detail: "device policy chain unreadable; writes fail closed"})
-	case errors.As(err, new(deviceNotAllowed)):
-		var na deviceNotAllowed
-		errors.As(err, &na)
-		s.fail(w, http.StatusForbidden, apiError{Error: "device_not_allowed", Detail: na.Error()})
-	case errors.Is(err, errNotMember):
-		s.fail(w, http.StatusForbidden, apiError{Error: "not_a_member"})
 	default:
-		log.Printf("consume keypackage room=%s device=%s: %v", room, device, err)
-		s.fail(w, http.StatusInternalServerError, apiError{Error: "internal"})
+		s.failCommon(w, "consume keypackage", room, device, err)
 	}
 }
 
@@ -1035,8 +1021,6 @@ func (s *relay) handlePostEvent(w http.ResponseWriter, req *http.Request) {
 				s.typing.clear(room, ev.device)
 			}
 		}
-	case errors.Is(err, errClosed):
-		s.fail(w, http.StatusGone, apiError{Error: "room_closed"})
 	case errors.As(err, new(casMismatch)):
 		var mm casMismatch
 		errors.As(err, &mm)
@@ -1057,13 +1041,6 @@ func (s *relay) handlePostEvent(w http.ResponseWriter, req *http.Request) {
 		var cap deviceBytesCap
 		errors.As(err, &cap)
 		s.fail(w, http.StatusRequestEntityTooLarge, apiError{Error: "device_bytes_cap", Used: cap.Used, Cap: cap.Cap})
-	case errors.As(err, new(policyUnavailable)):
-		log.Printf("post event room=%s: %v", room, err)
-		s.fail(w, http.StatusInternalServerError, apiError{Error: "device_policy_unavailable", Detail: "device policy chain unreadable; writes fail closed"})
-	case errors.As(err, new(deviceNotAllowed)):
-		var na deviceNotAllowed
-		errors.As(err, &na)
-		s.fail(w, http.StatusForbidden, apiError{Error: "device_not_allowed", Detail: na.Error()})
 	case errors.As(err, new(commitSenderNotMember)):
 		var sm commitSenderNotMember
 		errors.As(err, &sm)
@@ -1080,10 +1057,10 @@ func (s *relay) handlePostEvent(w http.ResponseWriter, req *http.Request) {
 		var am commitActorMismatch
 		errors.As(err, &am)
 		s.fail(w, http.StatusForbidden, apiError{Error: "commit_actor_mismatch", Detail: am.Error()})
-	case errors.Is(err, errNotMember):
-		// G-H1: application/welcome from an active device that is not a
-		// tracked member of a seeded room.
-		s.fail(w, http.StatusForbidden, apiError{Error: "not_a_member"})
+	case errors.Is(err, errClosed), errors.As(err, new(policyUnavailable)), errors.As(err, new(deviceNotAllowed)), errors.Is(err, errNotMember):
+		// errNotMember is G-H1: application/welcome from an active device that
+		// is not a tracked member of a seeded room.
+		s.failCommon(w, "post event", room, post.Device, err)
 	case errors.Is(err, errWelcomeTargets):
 		s.fail(w, http.StatusBadRequest, apiError{Error: "welcome_targets_required"})
 	default:
@@ -1225,20 +1202,10 @@ func (s *relay) handleCloseRoom(w http.ResponseWriter, req *http.Request) {
 	case err == nil:
 		writeJSON(w, http.StatusOK, map[string]bool{"closed": true})
 		s.changes.notify(room) // #424: waiting readers re-read and get 410
-	case errors.Is(err, errNoRoom):
-		s.fail(w, http.StatusNotFound, apiError{Error: "no_such_room"})
 	case errors.Is(err, errNotMember):
 		log.Printf("close room=%s device=%s: not a tracked member", room, device)
 		s.fail(w, http.StatusForbidden, apiError{Error: "not_a_member"})
-	case errors.As(err, new(policyUnavailable)):
-		log.Printf("close room=%s: %v", room, err)
-		s.fail(w, http.StatusInternalServerError, apiError{Error: "device_policy_unavailable", Detail: "device policy chain unreadable; writes fail closed"})
-	case errors.As(err, new(deviceNotAllowed)):
-		var na deviceNotAllowed
-		errors.As(err, &na)
-		s.fail(w, http.StatusForbidden, apiError{Error: "device_not_allowed", Detail: na.Error()})
 	default:
-		log.Printf("close room=%s device=%s: %v", room, device, err)
-		s.fail(w, http.StatusInternalServerError, apiError{Error: "internal"})
+		s.failCommon(w, "close", room, device, err)
 	}
 }
