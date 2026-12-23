@@ -7,7 +7,7 @@
 use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
-use crate::desktop::{Act, Clock, DeskError, Desktop, MouseButton, Picture, Window};
+use crate::desktop::{Act, Body, Clock, DeskError, Desktop, MouseButton, Picture, Window};
 use crate::geometry::{around, fit, visible_regions, Gist, Pixels, Point, Rect, View};
 use crate::policy::{self, AppRule, Chord, Danger, Element, Mode, Place, Refusal, Verdict};
 use crate::proto::{AppInfo, Command, Op, Reply, Shot, State, WindowInfo, DEFAULT_EDGE, MAX_EDGE, MIN_EDGE, VERSION};
@@ -444,7 +444,8 @@ impl Session {
         !w.own && !policy::is_private_title(&w.title) && policy::rule_for(&self.rules, &w.path).is_some()
     }
 
-    /// `area` 에서 보내도 되는 것만 남긴 그림과 그때의 창들. 앞뒤 배치에서 모두 보이는 자리만 남긴다.
+    /// `area` 에서 보내도 되는 것만 남긴 그림과 그때의 창들. 앞뒤 배치에서 모두 보이는 자리만 남긴다. 허용한 앱의 비치는 창은 뒤에 있는 것이
+    /// 보내도 되는 것일 때만 보인다.
     fn visible(&self, area: Rect, desk: &dyn Desktop) -> Result<(Pixels, Vec<Window>), Fail> {
         let places = |list: &[Window]| list.iter().map(|w| (w.id, w.area)).collect::<Vec<_>>();
         for _ in 0..STEADY_TRIES {
@@ -461,7 +462,7 @@ impl Session {
             layouts.push(after.clone());
             layouts.dedup();
             let masked = layouts.iter().fold(pixels, |left, list| {
-                let stack: Vec<(Rect, bool)> = list.iter().filter(|w| !w.own).map(|w| (w.area, self.shows(w))).collect();
+                let stack: Vec<(Rect, bool)> = list.iter().filter(|w| !w.own && (w.body == Body::Solid || !self.shows(w))).map(|w| (w.area, self.shows(w))).collect();
                 left.keep_only(area, &visible_regions(area, &stack))
             });
             return Ok((masked, after));
@@ -622,7 +623,7 @@ impl Session {
 
     /// 그 점의 창이 그림을 찍었을 때와 같고, 만져도 되는 앱인가.
     fn touchable(&self, at: Point, desk: &dyn Desktop) -> Result<(Window, String), Fail> {
-        let then = self.seen.as_ref().and_then(|s| s.windows.iter().find(|w| !w.own && w.area.contains(at)));
+        let then = self.seen.as_ref().and_then(|s| s.windows.iter().find(|w| !w.own && !(w.body == Body::Through && self.shows(w)) && w.area.contains(at)));
         let now = desk.window_at(at);
         let windows = desk.windows()?;
         let current = windows.into_iter().find(|w| Some(w.id) == now);

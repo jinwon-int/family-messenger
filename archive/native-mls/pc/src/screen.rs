@@ -45,6 +45,8 @@ pub struct Banner {
     pub text: String,
     /// 멈춰 있다: [멈춤] 대신 [계속].
     pub halted: bool,
+    /// [멈춤] 이나 [끝내기] 를 눌렀고 아직 멈추는 중이다.
+    pub stopping: bool,
 }
 
 pub fn view(paired: bool, shown: &Shown) -> View {
@@ -119,6 +121,7 @@ fn running(shown: &Shown, seconds: u64) -> View {
     let status = &shown.status;
     let left = format!("{}분 남음", seconds.div_ceil(60));
     let (headline, detail, banner) = match (status.halted, &status.asking, &status.standing) {
+        (None, ..) if shown.stopping => ("멈추는 중입니다", "하던 동작을 끊고 대화방에 알리고 있습니다.", "멈추는 중".to_string()),
         (Some(Halt::Here), ..) => ("멈췄습니다", "[계속]을 누르면 이어서 합니다.", "멈췄습니다".to_string()),
         (Some(Halt::Owner), ..) => {
             ("오너가 멈췄습니다", "오너가 대화방에 「조작 계속」이라고 쓰거나, 여기서 [계속]을 누르면 이어서 합니다.", "오너가 멈췄습니다".to_string())
@@ -134,7 +137,7 @@ fn running(shown: &Shown, seconds: u64) -> View {
         detail: detail.into(),
         action: None,
         can_begin: false,
-        banner: Some(Banner { text: format!("{banner} · {left}"), halted: status.halted.is_some() }),
+        banner: Some(Banner { text: format!("{banner} · {left}"), halted: status.halted.is_some(), stopping: shown.stopping }),
     }
 }
 
@@ -195,7 +198,7 @@ mod tests {
     use crate::agent::Status;
 
     fn at(standing: Standing) -> Shown {
-        Shown { status: Status { standing: Some(standing), ..Status::default() }, trouble: None }
+        Shown { status: Status { standing: Some(standing), ..Status::default() }, ..Shown::default() }
     }
 
     fn ready_with(owners: &[&str], unknown: &[&str]) -> Shown {
@@ -234,7 +237,10 @@ mod tests {
         let mut shown = ready_with(&["owner-phone"], &[]);
         shown.status.seconds_left = Some(61);
         let banner = |shown: &Shown| view(true, shown).banner.expect("a banner");
-        assert_eq!(banner(&shown), Banner { text: "한데가 이 PC를 조작하는 중 · 2분 남음".into(), halted: false });
+        assert_eq!(banner(&shown), Banner { text: "한데가 이 PC를 조작하는 중 · 2분 남음".into(), halted: false, stopping: false });
+        shown.stopping = true;
+        assert!(banner(&shown).text.starts_with("멈추는 중") && banner(&shown).stopping, "the press shows at once");
+        shown.stopping = false;
         shown.status.asking = Some("「결제하기」 누르기".into());
         assert!(banner(&shown).text.contains("허락을 기다리는 중: 「결제하기」 누르기"));
         shown.status.standing = Some(Standing::Offline("x".into()));

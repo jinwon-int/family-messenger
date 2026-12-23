@@ -3,19 +3,21 @@
 use std::collections::HashMap;
 
 use windows::core::{BOOL, HSTRING, PCWSTR, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
+use windows::Win32::Foundation::{CloseHandle, COLORREF, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS};
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTOPRIMARY};
 use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
 use windows::Win32::System::Threading::{
     GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumChildWindows, EnumWindows, GetWindowLongPtrW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, GWL_EXSTYLE,
-    WS_EX_LAYERED, WS_EX_TRANSPARENT,
+    EnumChildWindows, EnumWindows, GetLayeredWindowAttributes, GetWindowDisplayAffinity, GetWindowLongPtrW, GetWindowRect, GetWindowTextW,
+    GetWindowThreadProcessId, IsIconic, IsWindowVisible, GWL_EXSTYLE, LAYERED_WINDOW_ATTRIBUTES_FLAGS, LWA_ALPHA, LWA_COLORKEY, WS_EX_LAYERED,
+    WS_EX_TRANSPARENT,
 };
 
 use super::os_error;
-use crate::desktop::{DeskResult, Window};
+use crate::desktop::{Body, DeskResult, Window};
 use crate::geometry::Rect;
 use crate::policy::exe_name;
 
@@ -26,6 +28,7 @@ unsafe extern "system" fn collect(hwnd: HWND, out: LPARAM) -> BOOL {
     BOOL::from(true)
 }
 
+/// 알림·시작 메뉴처럼 윈도우가 직접 그리는 창은 매니페스트의 `disableWindowFiltering` 이 있어야 목록에 나온다. 빠지면 가리지 못한다.
 pub fn visible() -> DeskResult<Vec<Window>> {
     let mut handles: Vec<HWND> = Vec::new();
     unsafe { EnumWindows(Some(collect), LPARAM(&mut handles as *mut Vec<HWND> as isize)) }.map_err(os_error("windows"))?;
@@ -44,7 +47,14 @@ pub fn visible() -> DeskResult<Vec<Window>> {
             pid = inner_pid(hwnd, pid);
             path = if pid == 0 { String::new() } else { paths.entry(pid).or_insert_with(|| path_of(pid)).clone() };
         }
-        out.push(Window { id: hwnd.0 as usize as u64, path, title: title_of(hwnd), area, own: pid == ours });
+        let own = pid == ours;
+        // 제 창의 제목은 묻지 않는다: 창을 돌리는 스레드가 답해야 하는데, 그 스레드는 닫히면서 이쪽이 끝나기를 기다리고 있을 수 있다.
+        let title = if own { String::new() } else { title_of(hwnd) };
+        let body = body_of(hwnd);
+        if body == Body::Through && covers_monitor(hwnd, area) {
+            continue;
+        }
+        out.push(Window { id: hwnd.0 as usize as u64, path, title, area, own, body });
     }
     Ok(out)
 }
@@ -79,20 +89,42 @@ fn described(path: &str) -> Option<String> {
     unsafe { PCWSTR(text).to_string() }.ok()
 }
 
-/// 정말 화면에 그려지고 누를 수도 있는 창인가. 숨은 스토어 앱 창(cloaked)과 누르면 그대로 통과하는 투명 덮개는 뺀다 —
-/// 덮개를 넣으면 화면 전체를 덮은 것으로 계산돼 아무것도 보이지 않는다.
+/// 정말 화면에 그려지는 창인가. 숨은 스토어 앱 창(cloaked)은 뺀다.
 fn on_screen(hwnd: HWND) -> bool {
     if !unsafe { IsWindowVisible(hwnd) }.as_bool() || unsafe { IsIconic(hwnd) }.as_bool() {
         return false;
     }
     let mut cloaked = 0u32;
     let asked = unsafe { DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, (&mut cloaked as *mut u32).cast(), size_of::<u32>() as u32) };
-    if asked.is_ok() && cloaked != 0 {
-        return false;
-    }
+    !(asked.is_ok() && cloaked != 0)
+}
+
+fn body_of(hwnd: HWND) -> Body {
     let style = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32;
-    let see_through = WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0;
-    style & see_through != see_through
+    if style & WS_EX_LAYERED.0 != 0 {
+        if style & WS_EX_TRANSPARENT.0 != 0 {
+            return Body::Through;
+        }
+        let (mut color, mut alpha, mut flags) = (COLORREF(0), 0u8, LAYERED_WINDOW_ATTRIBUTES_FLAGS(0));
+        // 점마다 비치는 정도가 다른 창은 답하지 않는다.
+        let asked = unsafe { GetLayeredWindowAttributes(hwnd, Some(&mut color), Some(&mut alpha), Some(&mut flags)) };
+        if asked.is_err() || flags.0 & LWA_COLORKEY.0 != 0 || (flags.0 & LWA_ALPHA.0 != 0 && alpha < u8::MAX) {
+            return Body::Clear;
+        }
+    }
+    // 화면을 찍지 못하게 해 둔 창(은행·동영상)은 찍으면 검거나, 뒤 창이 대신 찍힌다.
+    let mut affinity = 0u32;
+    let asked = unsafe { GetWindowDisplayAffinity(hwnd, &mut affinity) };
+    if asked.is_ok() && affinity != 0 { Body::Clear } else { Body::Solid }
+}
+
+/// 누르면 통과하는 덮개(게임 표시, 필기 도구)가 화면 전체에 걸쳐 있으면 없는 것으로 친다 — 넣으면 화면 전체를 덮은 것으로 계산돼 아무것도
+/// 보이지 않는다.
+fn covers_monitor(hwnd: HWND, area: Rect) -> bool {
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let known = unsafe { GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY), &mut info) }.as_bool();
+    let m = info.rcMonitor;
+    known && area.left <= m.left && area.top <= m.top && area.right >= m.right && area.bottom >= m.bottom
 }
 
 /// 그림자를 뺀 실제 테두리. DWM 이 모르면 창 사각형.

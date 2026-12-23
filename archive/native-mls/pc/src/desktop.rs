@@ -19,6 +19,18 @@ pub struct Window {
     pub area: Rect,
     /// 이 프로그램 자신의 창(조작 중 띠·설정).
     pub own: bool,
+    pub body: Body,
+}
+
+/// 창이 뒤를 가리는가.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Body {
+    #[default]
+    Solid,
+    /// 뒤가 비치거나 찍히지 않는다: 그 자리를 찍으면 뒤 창의 모습이 섞인다.
+    Clear,
+    /// 비치면서, 누르면 뒤 창이 받는다.
+    Through,
 }
 
 /// 보낼 그림 한 장.
@@ -106,13 +118,13 @@ impl Brake {
     }
 }
 
-/// 우리 입력 바로 뒤에 찍힌 「마지막 입력」 시각은 사람이 아니라 우리 것이다.
-const OWN_INPUT_SLACK_MS: i32 = 120;
+/// 우리 입력의 시각이 조금 늦게 적히기도 한다. 이보다 늦은 것은 사람의 것이다.
+const OWN_INPUT_SLACK_MS: i32 = 20;
 
 /// 사람이 마지막으로 언제 만졌는가. 시각은 한 시계로 잰 밀리초이고 49일마다 0 으로 돌아온다 — 차이로만 견준다.
 #[derive(Debug, Default)]
 pub struct Touch {
-    /// 우리가 마지막으로 입력을 넣은 시각.
+    /// 우리가 마지막으로 넣은 입력에 찍힌 시각.
     ours: Option<u32>,
     /// 우리가 두었거나 마지막으로 본 마우스의 자리.
     cursor: Option<Point>,
@@ -120,9 +132,14 @@ pub struct Touch {
 }
 
 impl Touch {
-    /// 우리가 방금 입력을 넣었다.
-    pub fn injected(&mut self, now: u32, cursor: Option<Point>) {
-        (self.ours, self.cursor) = (Some(now), cursor);
+    /// 우리가 방금 넣은 입력에 이 시각이 찍혔다. 마우스 자리는 건드리지 않는다 — 글을 치는 동안 마우스가 움직였으면 사람이다.
+    pub fn injected(&mut self, stamp: u32) {
+        self.ours = Some(stamp);
+    }
+
+    /// 우리가 마우스를 여기에 두었다.
+    pub fn placed(&mut self, at: Point) {
+        self.cursor = Some(at);
     }
 
     /// 사람이 마지막으로 만진 뒤 지난 시간. `last` 는 누구의 것이든 마지막 입력의 시각이다.
@@ -158,7 +175,7 @@ pub trait Desktop {
     fn focused(&self) -> Option<Element>;
     /// 마우스를 그 점에 얹고, 화면이 따라 바뀔 시간을 준다(얹으면 단추의 이름이 바뀌거나 메뉴가 펴지기도 한다).
     fn hover(&self, at: Point) -> DeskResult<()>;
-    /// 한다. 마우스 단추를 누르기 바로 앞, 여러 번 누르는 사이, 끄는 도중마다 `may` 에 묻고, 거짓이면 거기서 그만둔다(누른 단추는 놓는다).
+    /// 한다. 마우스 단추나 글쇠를 누르기 바로 앞, 여러 번 누르는 사이, 끄는 도중마다 `may` 에 묻고, 거짓이면 거기서 그만둔다(누른 단추는 놓는다).
     /// 그만둔 까닭은 `may` 를 준 쪽이 안다.
     fn act(&self, act: &Act, may: &dyn Fn() -> bool) -> DeskResult<()>;
     fn open(&self, path: &str) -> DeskResult<()>;
@@ -188,13 +205,17 @@ mod tests {
         assert_eq!(touch.idle(1_000, None, at(1)), None);
         // 그 뒤에 마우스를 옮기고 자리를 비웠다. 한참 뒤에 물어도 방금 만진 것이 아니다.
         assert_eq!(ms(touch.idle(61_000, Some(1_500), at(50))), Some(59_500));
-        touch.injected(62_000, at(80));
+        touch.placed(Point { x: 80, y: 0 });
+        touch.injected(62_000);
         assert_eq!(ms(touch.idle(62_100, Some(62_010), at(80))), Some(60_600), "what we did ourselves does not count");
-        assert_eq!(ms(touch.idle(62_110, Some(62_010), at(81))), Some(0), "someone moved the mouse between two of our own inputs");
+        touch.injected(62_105);
+        assert_eq!(ms(touch.idle(62_110, Some(62_105), at(81))), Some(0), "someone moved the mouse while we were typing");
+        touch.injected(65_000);
+        assert_eq!(ms(touch.idle(65_050, Some(65_040), at(81))), Some(10), "a key pressed right between two of ours");
         assert_eq!(ms(touch.idle(70_000, Some(69_000), at(81))), Some(1_000));
         assert_eq!(ms(touch.idle(70_000, Some(70_016), at(81))), Some(0), "an input that came in while we were asking");
         // 시계가 한 바퀴 돌았다.
-        touch.injected(u32::MAX - 2_000, at(81));
+        touch.injected(u32::MAX - 2_000);
         assert_eq!(ms(touch.idle(500, Some(u32::MAX - 999), at(81))), Some(1_500));
     }
 }

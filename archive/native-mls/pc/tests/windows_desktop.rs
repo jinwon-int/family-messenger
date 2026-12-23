@@ -83,7 +83,8 @@ mod drive {
             println!("    선택된 칸 → {found:?}");
             found
         }
-        fn act(&self, act: &Act) -> DeskResult<()> { self.real.act(act) }
+        fn hover(&self, at: Point) -> DeskResult<()> { self.real.hover(at) }
+        fn act(&self, act: &Act, may: &dyn Fn() -> bool) -> DeskResult<()> { self.real.act(act, may) }
         fn open(&self, path: &str) -> DeskResult<()> { self.real.open(path) }
         fn focus(&self, window: u64) -> DeskResult<()> { self.real.focus(window) }
         fn human_idle(&self) -> Option<Duration> { self.real.human_idle() }

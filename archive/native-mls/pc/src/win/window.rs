@@ -7,7 +7,7 @@ use std::os::windows::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use windows::core::{w, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{COLORREF, HANDLE, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
@@ -61,6 +61,7 @@ const COLUMNS: [i32; 2] = [310, 84];
 
 const CALM: COLORREF = COLORREF(0x00cef4ff); // 옅은 노랑(BGR)
 const STOPPED: COLORREF = COLORREF(0x00d5d5fd); // 옅은 빨강
+const RESUME_AFTER: Duration = Duration::from_millis(1500);
 const SS_NOPREFIX: u32 = 0x80;
 const SS_ENDELLIPSIS: u32 = 0x4000;
 const CF_UNICODETEXT: u32 = 13;
@@ -107,6 +108,8 @@ struct Ui {
     /// 목록을 채우는 중이라 바뀐 표시를 사람이 누른 것으로 세지 않는다.
     filling: Cell<bool>,
     restart: Cell<bool>,
+    /// 단추의 글이 [계속] 으로 바뀐 때.
+    halted_at: Cell<Option<Instant>>,
 }
 
 thread_local!(static UI: RefCell<Option<Rc<Ui>>> = const { RefCell::new(None) });
@@ -241,7 +244,7 @@ impl Ui {
             calm: unsafe { CreateSolidBrush(CALM) },
             stopped: unsafe { CreateSolidBrush(STOPPED) },
             home, vault, paired: Cell::new(false), engine: RefCell::default(), trouble: RefCell::default(), choices: RefCell::new(before),
-            view: RefCell::default(), filling: Cell::new(false), restart: Cell::new(false),
+            view: RefCell::default(), filling: Cell::new(false), restart: Cell::new(false), halted_at: Cell::new(None),
         })
     }
 
@@ -256,10 +259,6 @@ impl Ui {
         let at = (area.left + (area.right - area.left - width) / 2, area.top + (area.bottom - area.top - height) / 2);
         let _ = unsafe { SetWindowPos(self.main, None, at.0, at.1.max(area.top), width, height, SWP_NOZORDER) };
         self.arrange(self.main, &self.main_parts);
-        let width = BANNER_SIZE.0 * dpi / 96;
-        let at = area.left + (area.right - area.left - width) / 2;
-        let _ = unsafe { SetWindowPos(self.banner, Some(HWND_TOPMOST), at, area.top, width, BANNER_SIZE.1 * dpi / 96, SWP_NOACTIVATE) };
-        self.arrange(self.banner, &self.banner_parts);
         let list = choices(&self.choices.borrow(), &windows_list::open_apps());
         self.choices.replace(list);
         self.fill();
@@ -276,6 +275,21 @@ impl Ui {
         if let Some(file) = file {
             self.adopt(&file);
         }
+    }
+
+    /// 띠를 `beside` 창이 있는 화면의 위 가운데(또는 `at`)에, 그 화면의 배율로 놓는다. 단추가 화면 밖에 있으면 멈출 수 없다.
+    fn place_banner(&self, beside: HWND, at: Option<(i32, i32)>) {
+        let area = work_area(beside);
+        if at.is_none() {
+            // 배율은 창이 그 화면에 올라간 뒤에야 바뀐다.
+            let _ = unsafe { SetWindowPos(self.banner, None, area.left, area.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
+        }
+        let dpi = unsafe { GetDpiForWindow(self.banner) } as i32;
+        let (width, height) = (BANNER_SIZE.0 * dpi / 96, BANNER_SIZE.1 * dpi / 96);
+        let (x, y) = at.unwrap_or((area.left + (area.right - area.left - width) / 2, area.top));
+        let (x, y) = (x.min(area.right - width).max(area.left), y.min(area.bottom - height).max(area.top));
+        let _ = unsafe { SetWindowPos(self.banner, Some(HWND_TOPMOST), x, y, width, height, SWP_NOACTIVATE) };
+        self.arrange(self.banner, &self.banner_parts);
     }
 
     /// 글자와 조각을 이 창이 놓인 화면의 배율에 맞춘다.
@@ -301,7 +315,10 @@ impl Ui {
     fn on(&self, window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
         match message {
             CHANGED => self.render(),
-            WM_COMMAND => self.pressed(wparam.0 & 0xffff, (wparam.0 >> 16) as u32),
+            WM_COMMAND => {
+                self.pressed(wparam.0 & 0xffff, (wparam.0 >> 16) as u32);
+                self.render(); // 누른 것이 바로 보이게
+            }
             WM_NOTIFY => self.listed(lparam),
             WM_ACTIVATE if window == self.main && wparam.0 & 0xffff != 0 => {
                 self.look_for_apps();
@@ -320,12 +337,21 @@ impl Ui {
             // 띠는 아무 데나 잡고 옮길 수 있고, 눌러도 쓰던 창이 앞에 남는다.
             WM_NCHITTEST if window == self.banner => return Some(LRESULT(HTCAPTION as isize)),
             WM_MOUSEACTIVATE if window == self.banner => return Some(LRESULT(MA_NOACTIVATE as isize)),
+            WM_DPICHANGED if window == self.banner => {
+                let to = unsafe { &*(lparam.0 as *const RECT) };
+                self.place_banner(self.banner, Some((to.left, to.top)));
+            }
+            // 모니터를 떼거나 해상도를 바꿨다.
+            WM_DISPLAYCHANGE if window == self.banner => {
+                let now = area_of(self.banner);
+                self.place_banner(self.banner, Some((now.left, now.top)));
+            }
             WM_DPICHANGED => {
                 let to = unsafe { &*(lparam.0 as *const RECT) };
                 let _ = unsafe {
                     SetWindowPos(window, None, to.left, to.top, to.right - to.left, to.bottom - to.top, SWP_NOZORDER | SWP_NOACTIVATE)
                 };
-                self.arrange(window, if window == self.main { &self.main_parts } else { &self.banner_parts });
+                self.arrange(window, &self.main_parts);
             }
             WM_CLOSE => self.close(),
             WM_ENDSESSION if wparam.0 != 0 => self.stop(),
@@ -373,8 +399,13 @@ impl Ui {
                 engine.begin(rules(&picked), MINUTES.get(at).copied().unwrap_or(DEFAULT_MINUTES));
             }
             (BEGIN | END, Some(_), Some(engine)) => engine.end(),
-            (HALT, Some(banner), Some(engine)) if banner.halted => engine.resume(),
-            (HALT, Some(_), Some(engine)) => engine.halt(),
+            // [멈춤] 을 두 번 누른 것이 [계속] 이 되지 않게, 단추의 글이 막 바뀐 동안은 듣지 않는다.
+            (HALT, Some(banner), Some(engine)) if banner.halted => {
+                if self.halted_at.get().is_none_or(|at| at.elapsed() >= RESUME_AFTER) {
+                    engine.resume();
+                }
+            }
+            (HALT, Some(banner), Some(engine)) if !banner.stopping => engine.halt(),
             _ => {}
         }
     }
@@ -516,6 +547,9 @@ impl Ui {
         let _ = unsafe { EnableWindow(self.begin, running || next.can_begin) };
 
         if let Some(banner) = &next.banner {
+            if banner.halted && !before.banner.as_ref().is_some_and(|b| b.halted) {
+                self.halted_at.set(Some(Instant::now()));
+            }
             set_text(self.says, "", &banner.text);
             set_text(self.halt, "", if banner.halted { "계속" } else { "멈춤" });
             let _ = unsafe { RedrawWindow(Some(self.banner), None, None, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN) };
@@ -523,6 +557,7 @@ impl Ui {
         match (before.banner.is_some(), running) {
             (false, true) => {
                 unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED) };
+                self.place_banner(self.main, None);
                 let _ = unsafe { ShowWindow(self.main, SW_MINIMIZE) };
                 let _ = unsafe { ShowWindow(self.banner, SW_SHOWNOACTIVATE) };
             }
@@ -641,6 +676,12 @@ fn work_area(window: HWND) -> RECT {
     let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
     let _ = unsafe { GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTOPRIMARY), &mut info) };
     info.rcWork
+}
+
+fn area_of(window: HWND) -> RECT {
+    let mut area = RECT::default();
+    let _ = unsafe { GetWindowRect(window, &mut area) };
+    area
 }
 
 /// 윈도우가 쓰는 글꼴과, 제목에 쓸 더 크고 굵은 것.

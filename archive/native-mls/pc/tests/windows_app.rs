@@ -282,7 +282,7 @@ mod play {
         }
 
         fn click(&self, x: i32, y: i32) {
-            self.desk.act(&Act::Click { at: Point { x, y }, button: MouseButton::Left, count: 1 }).unwrap();
+            self.desk.act(&Act::Click { at: Point { x, y }, button: MouseButton::Left, count: 1 }, &|| true).unwrap();
         }
 
         /// 사람이 하듯 마우스로 가운데를 누른다.
@@ -510,8 +510,8 @@ mod play {
         until("the file dialog", || find(DIALOG));
         std::thread::sleep(Duration::from_millis(1500));
         eyes.keep("파일 고르기");
-        eyes.desk.act(&Act::Text(file.to_str().unwrap().into())).unwrap();
-        eyes.desk.act(&Act::Key(Chord::parse("enter").unwrap())).unwrap();
+        eyes.desk.act(&Act::Text(file.to_str().unwrap().into()), &|| true).unwrap();
+        eyes.desk.act(&Act::Key(Chord::parse("enter").unwrap()), &|| true).unwrap();
         eyes.answer_box("출입증이 있어", 0);
         until("the pairing file is gone", || (!file.exists()).then_some(()));
 

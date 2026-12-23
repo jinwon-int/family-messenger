@@ -28,7 +28,7 @@ use windows::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CON
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetAncestor, GetCursorPos, GetForegroundWindow, IsIconic, SetForegroundWindow, ShowWindow, WindowFromPoint, GA_ROOT, SW_RESTORE, SW_SHOWNORMAL,
+    GetAncestor, GetCursorPos, GetForegroundWindow, IsIconic, SetForegroundWindow, ShowWindowAsync, WindowFromPoint, GA_ROOT, SW_RESTORE, SW_SHOWNORMAL,
 };
 
 use crate::desktop::{Act, Brake, DeskError, DeskResult, Desktop, Picture, Touch, Window};
@@ -49,7 +49,7 @@ pub(crate) fn id_of(hwnd: HWND) -> Option<u64> {
 
 /// 좌표를 화면의 실제 픽셀로 받는다. 창을 하나라도 만들기 전, 프로그램 맨 처음에 한 번 부른다.
 pub fn use_physical_pixels() {
-    // 이미 정해져 있으면(매니페스트 등) 실패한다 — 그대로 둔다.
+    // 매니페스트(`hande-pc.manifest`)가 이미 정했으면 실패한다 — 그대로 둔다. 매니페스트 없이 만든 시험 프로그램을 위한 것이다.
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
 }
 
@@ -74,11 +74,20 @@ impl WinDesktop {
         })
     }
 
-    fn inject(&self, run: impl FnOnce() -> DeskResult<()>) -> DeskResult<()> {
-        let result = run();
-        self.touch.borrow_mut().injected(unsafe { GetTickCount() }, cursor());
-        result
+    fn hand<'a>(&'a self, may: &'a dyn Fn() -> bool) -> input::Hand<'a> {
+        input::Hand { touch: &self.touch, may }
     }
+}
+
+/// 누구의 것이든 마지막 입력에 찍힌 시각.
+fn last_input() -> Option<u32> {
+    let mut info = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    unsafe { GetLastInputInfo(&mut info) }.as_bool().then_some(info.dwTime)
+}
+
+fn idle(touch: &RefCell<Touch>) -> Option<Duration> {
+    let last = last_input();
+    touch.borrow_mut().idle(unsafe { GetTickCount() }, last, cursor())
 }
 
 fn cursor() -> Option<Point> {
@@ -135,8 +144,12 @@ impl Desktop for WinDesktop {
         self.reader.focused()
     }
 
-    fn act(&self, act: &Act) -> DeskResult<()> {
-        self.inject(|| input::act(act))
+    fn hover(&self, at: Point) -> DeskResult<()> {
+        self.hand(&|| true).hover(at)
+    }
+
+    fn act(&self, act: &Act, may: &dyn Fn() -> bool) -> DeskResult<()> {
+        self.hand(may).act(act)
     }
 
     fn open(&self, path: &str) -> DeskResult<()> {
@@ -150,7 +163,8 @@ impl Desktop for WinDesktop {
     fn focus(&self, window: u64) -> DeskResult<()> {
         let target = hwnd(window);
         if unsafe { IsIconic(target) }.as_bool() {
-            let _ = unsafe { ShowWindow(target, SW_RESTORE) };
+            // 답하지 않는 앱을 기다리지 않는다.
+            let _ = unsafe { ShowWindowAsync(target, SW_RESTORE) };
         }
         for attempt in 0..2 {
             let _ = unsafe { SetForegroundWindow(target) };
@@ -162,17 +176,14 @@ impl Desktop for WinDesktop {
             }
             if attempt == 0 {
                 // 윈도우는 뒤에 있는 프로그램이 창을 앞으로 가져오는 것을 막는다. Alt 를 한 번 눌렀다 떼면 그 잠금이 풀린다.
-                self.inject(input::tap_alt)?;
+                self.hand(&|| true).tap_alt()?;
             }
         }
         Err(DeskError("focus".into()))
     }
 
     fn human_idle(&self) -> Option<Duration> {
-        let now = unsafe { GetTickCount() };
-        let mut info = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
-        let last = unsafe { GetLastInputInfo(&mut info) }.as_bool().then_some(info.dwTime);
-        self.touch.borrow_mut().idle(now, last, cursor())
+        idle(&self.touch)
     }
 
     fn clipboard_version(&self) -> u32 {

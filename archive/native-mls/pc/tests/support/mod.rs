@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use hande_pc::desktop::{Act, Brake, DeskError, DeskResult, Desktop, Picture, Window};
+use hande_pc::desktop::{Act, Body, Brake, DeskError, DeskResult, Desktop, Picture, Window};
 use hande_pc::geometry::{Pixels, Point, Rect};
 use hande_pc::policy::{AppRule, Element, Kind, Mode};
 
@@ -82,7 +82,7 @@ impl Fake {
 }
 
 pub fn app(id: u64, path: &str, title: &str, area: Rect, color: [u8; 4]) -> App {
-    App { window: Window { id, path: path.into(), title: title.into(), area, own: false }, color, parts: Vec::new() }
+    App { window: Window { id, path: path.into(), title: title.into(), area, own: false, body: Body::Solid }, color, parts: Vec::new() }
 }
 
 pub fn part(name: &str, kind: Kind) -> Element {
