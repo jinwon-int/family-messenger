@@ -237,7 +237,7 @@ class Bot:
         if watch_room:
             argv += [watch_room, '--watch']
         if jwt_file:
-            # Flag position is free (main.rs extracts it anywhere): the token
+            # Flag position is free (cli.rs extracts it anywhere): the token
             # file is re-read per request, so the harness can rotate it.
             argv += ['--access-jwt-file', str(jwt_file)]
         if state_file:

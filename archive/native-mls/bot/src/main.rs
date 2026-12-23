@@ -20,6 +20,7 @@ use native_mls_host::b64;
 mod archive;
 mod attachment;
 mod attachment_out;
+mod cli;
 mod debate;
 mod health;
 mod mention;
@@ -33,181 +34,14 @@ use std::process::ExitCode;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    // Caller auth (relay -access-mode required, review C1): CLI flag wins,
-    // then the token-file env, then a static token env. Without any of them
-    // the bot only works against -access-mode disabled relays (local dev).
-    let (access, args) = match extract_flag(&args, "--access-jwt-file") {
-        Some(path) => (api::Access::File(std::path::PathBuf::from(path)), strip_flag(&args, "--access-jwt-file")),
-        None => match std::env::var("NATIVE_MLS_BOT_ACCESS_JWT_FILE") {
-            Ok(path) if !path.trim().is_empty() => (api::Access::File(std::path::PathBuf::from(path)), args),
-            _ => match std::env::var("NATIVE_MLS_BOT_ACCESS_JWT") {
-                Ok(token) if !token.trim().is_empty() => (api::Access::Static(token), args),
-                _ => (api::Access::None, args),
-            },
-        },
-    };
-    // Persistent identity (M5 후속): `--state-file <path>` (any position).
-    let (state_file, args) = match extract_flag(&args, "--state-file") {
-        Some(path) => (Some(std::path::PathBuf::from(path)), strip_flag(&args, "--state-file")),
-        None => (None, args),
-    };
-    // Steward (#372 P2): `--identity-file <path>` (signer only) + `--rooms-dir <dir>`
-    // (one `<room>.state` per room, `cmd/`+`out/` command queue).
-    let (identity_file, args) = match extract_flag(&args, "--identity-file") {
-        Some(path) => (Some(std::path::PathBuf::from(path)), strip_flag(&args, "--identity-file")),
-        None => (std::env::var("NATIVE_MLS_BOT_IDENTITY_FILE").ok().filter(|v| !v.trim().is_empty()).map(std::path::PathBuf::from), args),
-    };
-    // #1094: `--archive-dir <abs dir>` + `--archive-recipient-file <path>` (env
-    // NATIVE_MLS_BOT_ARCHIVE_DIR / NATIVE_MLS_BOT_ARCHIVE_RECIPIENT_FILE): the
-    // steward keeps `archive` rooms there (see `archive.rs`). Both or neither.
-    let (archive_dir, args) = match extract_flag(&args, "--archive-dir") {
-        Some(path) => (Some(std::path::PathBuf::from(path)), strip_flag(&args, "--archive-dir")),
-        None => (std::env::var("NATIVE_MLS_BOT_ARCHIVE_DIR").ok().filter(|v| !v.trim().is_empty()).map(std::path::PathBuf::from), args),
-    };
-    let (archive_recipient, args) = match extract_flag(&args, "--archive-recipient-file") {
-        Some(path) => (Some(std::path::PathBuf::from(path)), strip_flag(&args, "--archive-recipient-file")),
-        None => (std::env::var("NATIVE_MLS_BOT_ARCHIVE_RECIPIENT_FILE").ok().filter(|v| !v.trim().is_empty()).map(std::path::PathBuf::from), args),
-    };
-    let (rooms_dir, args) = match extract_flag(&args, "--rooms-dir") {
-        Some(path) => (Some(std::path::PathBuf::from(path)), strip_flag(&args, "--rooms-dir")),
-        None => (std::env::var("NATIVE_MLS_BOT_ROOMS_DIR").ok().filter(|v| !v.trim().is_empty()).map(std::path::PathBuf::from), args),
-    };
-    // Agent mode (#354 A1): `--responder-argv-json '["python3","…/fleet_worker.py",…]'`
-    // (or env NATIVE_MLS_BOT_RESPONDER_ARGV_JSON) replaces the echo with a
-    // ccc-node turn per message; `--owner-actor` (env NATIVE_MLS_BOT_OWNER_ACTOR,
-    // default `owner`) names the actor whose `승인 n`/`거절 n` replies resolve approvals.
-    let (responder_json, args) = match extract_flag(&args, "--responder-argv-json") {
-        Some(json) => (Some(json), strip_flag(&args, "--responder-argv-json")),
-        None => (std::env::var("NATIVE_MLS_BOT_RESPONDER_ARGV_JSON").ok().filter(|v| !v.trim().is_empty()), args),
-    };
-    // `--responder-unix <socket>` (env NATIVE_MLS_BOT_RESPONDER_UNIX): connect to a
-    // service-manager-owned socket instead of spawning (the worker then runs as
-    // the account holding the AI credentials — see AGENT.md). Mutually exclusive.
-    let (responder_unix, args) = match extract_flag(&args, "--responder-unix") {
-        Some(path) => (Some(path), strip_flag(&args, "--responder-unix")),
-        None => (std::env::var("NATIVE_MLS_BOT_RESPONDER_UNIX").ok().filter(|v| !v.trim().is_empty()), args),
-    };
-    let (owner_actor, args) = match extract_flag(&args, "--owner-actor") {
-        Some(actor) => (actor, strip_flag(&args, "--owner-actor")),
-        None => (std::env::var("NATIVE_MLS_BOT_OWNER_ACTOR").ok().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| "owner".to_string()), args),
-    };
-    // #423: `--room-frames` (env NATIVE_MLS_BOT_ROOM_FRAMES=1) — several agent
-    // rooms on one responder; every turn frame names its room. Needs a bridge
-    // that accepts `room` (ccc-node hande transport); off = the single-room wire.
-    let (room_frames, args) = match args.iter().position(|a| a == "--room-frames") {
-        Some(_) => (true, args.iter().filter(|a| *a != "--room-frames").cloned().collect::<Vec<_>>()),
-        None => (std::env::var("NATIVE_MLS_BOT_ROOM_FRAMES").ok().is_some_and(|v| v.trim() == "1"), args),
-    };
-    // Typing keepalive (#562 bot side): on by default in agent mode — the bot
-    // keeps POST /typing fresh while a turn produces a reply. `--no-typing`
-    // (env NATIVE_MLS_BOT_TYPING=0) turns it off.
-    let (typing, args) = match args.iter().position(|a| a == "--no-typing") {
-        Some(_) => (false, args.iter().filter(|a| *a != "--no-typing").cloned().collect::<Vec<_>>()),
-        None => (std::env::var("NATIVE_MLS_BOT_TYPING").ok().is_none_or(|v| v.trim() != "0"), args),
-    };
-    // Relay watch (#755): on by default — between rounds the bot waits on the
-    // relay's GET /v2/watch and reads only the rooms it names (an older relay
-    // or an error falls back to plain polling by itself). `--no-relay-watch`
-    // (env NATIVE_MLS_BOT_RELAY_WATCH=0) keeps plain polling.
-    let (relay_watch, args) = match args.iter().position(|a| a == "--no-relay-watch") {
-        Some(_) => (false, args.iter().filter(|a| *a != "--no-relay-watch").cloned().collect::<Vec<_>>()),
-        None => (std::env::var("NATIVE_MLS_BOT_RELAY_WATCH").ok().is_none_or(|v| v.trim() != "0"), args),
-    };
-    // #422: `--agent-actors a,b` (env NATIVE_MLS_BOT_AGENT_ACTORS) — actors that are
-    // agents besides the `bot*` prefix (the clients' AGENT_ACTORS); their messages
-    // never become turns. Unset = the prefix rule alone.
-    let (agent_actors_raw, args) = match extract_flag(&args, "--agent-actors") {
-        Some(list) => (list, strip_flag(&args, "--agent-actors")),
-        None => (std::env::var("NATIVE_MLS_BOT_AGENT_ACTORS").unwrap_or_default(), args),
-    };
-    let Some(agent_actors) = responder::parse_agent_actors(&agent_actors_raw) else {
-        eprintln!("native-mls-bot: --agent-actors / NATIVE_MLS_BOT_AGENT_ACTORS must be comma-separated actors matching [A-Za-z0-9_]{{1,64}}");
-        return ExitCode::FAILURE;
-    };
-    let owner_ok = api::require_identifier("owner actor must match [A-Za-z0-9_-]{1,64}", &owner_actor).is_ok();
-    let responder = match (responder_json, responder_unix) {
-        (None, None) => None,
-        (Some(_), Some(_)) => {
-            eprintln!("native-mls-bot: give either --responder-argv-json or --responder-unix, not both");
-            return ExitCode::FAILURE;
-        }
-        (Some(json), None) => match serde_json::from_str::<Vec<String>>(&json) {
-            Ok(argv) if !argv.is_empty() && owner_ok => Some(responder::Config::new(responder::Transport::Argv(argv), owner_actor)),
-            _ => {
-                eprintln!("native-mls-bot: --responder-argv-json must be a non-empty JSON string array and --owner-actor an identifier");
+    let cli::Cli { access, state_file, identity_file, archive_dir, archive_recipient, rooms_dir, responder, relay_watch, args } =
+        match cli::parse_cli(args, &|name| std::env::var(name).ok()) {
+            Ok(cli) => cli,
+            Err(e) => {
+                eprintln!("native-mls-bot: {e}");
                 return ExitCode::FAILURE;
             }
-        },
-        (None, Some(path)) if owner_ok => Some(responder::Config::new(responder::Transport::Unix(std::path::PathBuf::from(path)), owner_actor)),
-        (None, Some(_)) => {
-            eprintln!("native-mls-bot: --owner-actor must be an identifier");
-            return ExitCode::FAILURE;
-        }
-    };
-    // Turn limits (defaults match the ccc-node Matrix frontend): env
-    // NATIVE_MLS_BOT_TURN_SECS (watchdog), NATIVE_MLS_BOT_TURN_AGE_NOTICE_MIN /
-    // NATIVE_MLS_BOT_TURN_AGE_RENOTICE_MIN (notify-only age line, 0 = off).
-    let env_u64 = |name: &str| std::env::var(name).ok().and_then(|v| v.trim().parse::<u64>().ok());
-    let turn_secs = env_u64("NATIVE_MLS_BOT_TURN_SECS").filter(|v| *v > 0);
-    // #477: whole-turn ceiling (default twice the silence watchdog).
-    let turn_max_secs = env_u64("NATIVE_MLS_BOT_TURN_MAX_SECS").filter(|v| *v > 0);
-    let age_notice_min = env_u64("NATIVE_MLS_BOT_TURN_AGE_NOTICE_MIN");
-    let age_renotice_min = env_u64("NATIVE_MLS_BOT_TURN_AGE_RENOTICE_MIN");
-    // #776: --responder-unix reconnect window after the bridge drops the
-    // socket (default 120 s, 0 = end the session at once as before).
-    let reconnect_secs = env_u64("NATIVE_MLS_BOT_RESPONDER_RECONNECT_SECS");
-    // #636: 「한데」 attachments as agent turns (docs/FLEET-WORKER.md "첨부 turn").
-    // Off unless NATIVE_MLS_BOT_AGENT_ATTACHMENTS=1; then NATIVE_MLS_BOT_ATTACHMENT_SPOOL
-    // (absolute, the bridge's `attachment_spool_dir`) is required and
-    // NATIVE_MLS_BOT_ATTACHMENT_MAX_BYTES caps the file (default 10,000,000, ≤ 50 MiB).
-    // #761: NATIVE_MLS_BOT_AGENT_ATTACHMENTS_OUT=1 (default off) — the agent's files
-    // out to the room (docs/FLEET-WORKER.md "나가는 첨부"). Same spool and cap.
-    let flag_on = |name: &str| std::env::var(name).ok().is_some_and(|v| v.trim() == "1");
-    let (attachments_in, attachments_out) = (flag_on("NATIVE_MLS_BOT_AGENT_ATTACHMENTS"), flag_on("NATIVE_MLS_BOT_AGENT_ATTACHMENTS_OUT"));
-    let spool = std::env::var("NATIVE_MLS_BOT_ATTACHMENT_SPOOL").ok().map(|v| std::path::PathBuf::from(v.trim())).filter(|p| p.is_absolute());
-    let max_bytes = env_u64("NATIVE_MLS_BOT_ATTACHMENT_MAX_BYTES")
-        .filter(|v| *v > 0)
-        .unwrap_or(attachment::DEFAULT_MAX_BYTES)
-        .min(attachment::MAX_FILE_V2);
-    if (attachments_in || attachments_out) && spool.is_none() {
-        eprintln!("native-mls-bot: NATIVE_MLS_BOT_AGENT_ATTACHMENTS=1 / NATIVE_MLS_BOT_AGENT_ATTACHMENTS_OUT=1 need an absolute NATIVE_MLS_BOT_ATTACHMENT_SPOOL");
-        return ExitCode::FAILURE;
-    }
-    let attachments_out = match (&spool, attachments_out) {
-        (Some(spool_dir), true) => Some(attachment_out::OutConfig {
-            spool_dir: spool_dir.clone(), max_bytes, per_turn: attachment_out::DEFAULT_ATTACHMENT_OUT_MAX,
-        }),
-        _ => None,
-    };
-    let attachments = if let (Some(spool_dir), true) = (spool, attachments_in) {
-        // Stage 2 caption window: NATIVE_MLS_BOT_ATTACHMENT_CAPTION_SECS (default 10, 0 = off, ≤ 120).
-        let caption_secs = env_u64("NATIVE_MLS_BOT_ATTACHMENT_CAPTION_SECS")
-            .unwrap_or(attachment::DEFAULT_CAPTION_SECS)
-            .min(attachment::MAX_CAPTION_SECS);
-        Some(attachment::AttachmentConfig { spool_dir, max_bytes, caption_secs })
-    } else {
-        None
-    };
-    let responder = responder.map(|mut config| {
-        config.room_frames = room_frames;
-        config.typing = typing;
-        config.agent_actors = agent_actors.clone();
-        config.attachments = attachments.clone();
-        config.attachments_out = attachments_out.clone();
-        if let Some(v) = turn_secs { config.turn_secs = v; config.turn_max_secs = v.saturating_mul(2); }
-        if let Some(v) = turn_max_secs { config.turn_max_secs = v; }
-        config.turn_max_secs = config.turn_max_secs.max(config.turn_secs);
-        if let Some(v) = age_notice_min { config.turn_age_notice_secs = v.saturating_mul(60); }
-        if let Some(v) = age_renotice_min { config.turn_age_renotice_secs = v.saturating_mul(60); }
-        if let Some(v) = reconnect_secs { config.reconnect_secs = v; }
-        config
-    });
-    // Review 2 L: every room/device/consumer argument must already be a relay
-    // identifier — nothing that needs encoding is ever interpolated into a path.
-    if let Err(e) = validate_identifiers(&args) {
-        eprintln!("native-mls-bot: {e}");
-        return ExitCode::FAILURE;
-    }
+        };
     let result = match args.as_slice() {
         [base, cmd] if cmd == "health" => cmd_health(base, &access),
         // #372 P2 — steward: one identity, many rooms, operator commands via the queue.
@@ -336,9 +170,6 @@ fn main() -> ExitCode {
     }
 }
 
-/// The positional identifiers of each subcommand (`publish <room> <device>`,
-/// `consume <room> <device> <consumer>`, `session <room> <device> [<watch>]`)
-/// must match the relay's `[A-Za-z0-9_-]{1,64}` rule.
 /// #1094: both archive settings or neither; a set pair must open (absolute
 /// directory, a recipient HPKE can seal to) before the steward touches a room.
 fn open_archive(dir: Option<&std::path::Path>, recipient: Option<&std::path::Path>) -> Result<Option<archive::Archive>, api::BotError> {
@@ -347,69 +178,6 @@ fn open_archive(dir: Option<&std::path::Path>, recipient: Option<&std::path::Pat
         (Some(dir), Some(recipient)) => archive::Archive::open(dir, recipient).map(Some).map_err(api::BotError::Detail),
         _ => Err(api::BotError::Local("give both --archive-dir and --archive-recipient-file, or neither")),
     }
-}
-
-fn validate_identifiers(args: &[String]) -> Result<(), api::BotError> {
-    let names: &[(&'static str, usize)] = match args.get(1).map(String::as_str) {
-        Some("publish") => &[
-            ("room must match [A-Za-z0-9_-]{1,64}", 2),
-            ("device must match [A-Za-z0-9_-]{1,64}", 3),
-        ],
-        Some("consume") => &[
-            ("room must match [A-Za-z0-9_-]{1,64}", 2),
-            ("device must match [A-Za-z0-9_-]{1,64}", 3),
-            ("consumer must match [A-Za-z0-9_-]{1,64}", 4),
-        ],
-        Some("session") => &[
-            ("room must match [A-Za-z0-9_-]{1,64}", 2),
-            ("device must match [A-Za-z0-9_-]{1,64}", 3),
-            ("watch-room must match [A-Za-z0-9_-]{1,64}", 4),
-        ],
-        _ => &[],
-    };
-    for (what, at) in names {
-        if let Some(value) = args.get(*at) {
-            if value == "--watch" {
-                continue;
-            }
-            api::require_identifier(what, value)?;
-        }
-    }
-    Ok(())
-}
-
-/// Pull `--access-jwt-file <path>` (or `--access-jwt-file=<path>`) out of the
-/// argument list without constraining its position relative to the subcommand.
-fn extract_flag(args: &[String], name: &str) -> Option<String> {
-    for i in 0..args.len() {
-        if args[i] == name {
-            return args.get(i + 1).map(|p| p.trim().to_string());
-        }
-        if let Some(value) = args[i].strip_prefix(&format!("{name}=")) {
-            return Some(value.trim().to_string());
-        }
-    }
-    None
-}
-
-fn strip_flag(args: &[String], name: &str) -> Vec<String> {
-    let mut out = Vec::with_capacity(args.len());
-    let mut skip_next = false;
-    for arg in args {
-        if skip_next {
-            skip_next = false;
-            continue;
-        }
-        if arg == name {
-            skip_next = true;
-            continue;
-        }
-        if arg.starts_with(&format!("{name}=")) {
-            continue;
-        }
-        out.push(arg.clone());
-    }
-    out
 }
 
 fn cmd_health(base: &str, access: &api::Access) -> Result<(), api::BotError> {
