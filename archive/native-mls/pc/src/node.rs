@@ -266,7 +266,7 @@ impl Node {
         for item in self.rooms.take(&self.pc.control) {
             match item {
                 Item::File { sender, blob, descriptor } if sender == self.pc.device => drop(self.files.insert(blob, descriptor)),
-                Item::Text { sender, text } if sender == self.pc.device => {
+                Item::Text { sender, text, stale: false } if sender == self.pc.device => {
                     if let Ok(reply) = serde_json::from_str::<Reply>(&text) {
                         self.keep(reply)?;
                     }
@@ -274,7 +274,7 @@ impl Node {
                 _ => {}
             }
         }
-        polled
+        polled.map(drop)
     }
 
     fn keep(&mut self, mut reply: Reply) -> Result<(), RoomError> {

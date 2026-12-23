@@ -246,7 +246,7 @@ fn from_pairing_to_a_payment_over_the_real_relay() {
     bring_in();
     begin();
     let said = read(&phone);
-    assert!(said.iter().any(|i| matches!(i, Item::Text { sender, text } if sender == "botpc-study" && text.contains("조작을 시작합니다"))), "{said:?}");
+    assert!(said.iter().any(|i| matches!(i, Item::Text { sender, text, .. } if sender == "botpc-study" && text.contains("조작을 시작합니다"))), "{said:?}");
     assert_eq!(house.done(&["status"])["state"]["phase"], json!("ready"));
 
     // 멈추면 아무것도 하지 않는다.

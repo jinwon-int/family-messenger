@@ -3,7 +3,8 @@
 //! 윈도우 구현은 `win` 모듈, 시험용 가짜는 `tests/support` 에 있다.
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime};
 
 use crate::geometry::{Pixels, Point, Rect};
 use crate::policy::{Chord, Element};
@@ -69,6 +70,15 @@ impl std::fmt::Display for DeskError {
 impl std::error::Error for DeskError {}
 
 pub type DeskResult<T> = Result<T, DeskError>;
+
+/// 지난 시간(밀리초)을 알려 주는 것.
+pub type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
+
+/// 지금부터 잰다. PC 가 잠든 시간을 세지 않는 시계도 있어, 벽시계와 견주어 더 많이 간 쪽을 믿는다.
+pub fn start_clock() -> Clock {
+    let (steady, wall) = (Instant::now(), SystemTime::now());
+    Arc::new(move || steady.elapsed().max(wall.elapsed().unwrap_or_default()).as_millis() as u64)
+}
 
 /// 멈춤 신호. 누른 수가 처리한 수보다 많으면 하던 동작을 그 자리에서 끊는다. 켜고 끄는 값 하나로 두지 않은 까닭은, 「계속」을 처리하는
 /// 바로 그 사이에 또 눌린 멈춤을 지우지 않으려는 것이다.

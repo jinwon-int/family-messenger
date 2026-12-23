@@ -401,7 +401,7 @@ mod play {
         until(&format!("{text:?} in the talk room"), || {
             phone.poll(TALK).unwrap();
             heard.extend(phone.take(TALK));
-            heard.iter().any(|i| matches!(i, Item::Text { sender, text: said } if sender == "botpc-study" && said.contains(text))).then_some(())
+            heard.iter().any(|i| matches!(i, Item::Text { sender, text: said, .. } if sender == "botpc-study" && said.contains(text))).then_some(())
         });
         heard
     }

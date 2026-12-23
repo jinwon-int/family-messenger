@@ -1,12 +1,12 @@
 //! 조작 세션 — 명령 하나를 받아 거르고, 필요하면 묻고, 시키고, 화면으로 답한다.
 //!
-//! 시각(`now`, 밀리초)과 운영체제([`Desktop`])는 밖에서 받는다: 시험이 결정적이고 리눅스에서도 돈다.
+//! 시계([`Clock`])와 운영체제([`Desktop`])는 밖에서 받는다: 시험이 결정적이고 리눅스에서도 돈다.
 //! 거르는 순서 — 세션 번호 → 허용 시간 → 멈춤 → 사람이 만지는 중 → 방금 본 그림인가 → 그 자리의 창이 그대로인가 → 허용한 앱인가 →
 //! 하지 않는 일인가 → 물어볼 일인가. 하나라도 걸리면 아무것도 누르지 않는다.
 
 use std::time::Duration;
 
-use crate::desktop::{Act, DeskError, Desktop, MouseButton, Picture, Window};
+use crate::desktop::{Act, Clock, DeskError, Desktop, MouseButton, Picture, Window};
 use crate::geometry::{around, fit, visible_regions, Pixels, Point, Rect, View};
 use crate::policy::{self, AppRule, Chord, Danger, Element, Mode, Place, Refusal, Verdict};
 use crate::proto::{AppInfo, Command, Op, Reply, Shot, State, WindowInfo, DEFAULT_EDGE, MAX_EDGE, MIN_EDGE, VERSION};
@@ -145,6 +145,7 @@ fn fail<T>(code: &'static str, note: &str) -> Result<T, Fail> {
 pub struct Session {
     sid: String,
     rules: Vec<AppRule>,
+    clock: Clock,
     until: u64,
     halted: Option<Halt>,
     seen: Option<Seen>,
@@ -154,44 +155,39 @@ pub struct Session {
     /// 한데 대화 화면이 있는 호스트들. 그 페이지 안은 허락이 있어도 만지지 않는다.
     our_sites: Vec<String>,
     shots: u64,
-    next_ask: u32,
 }
 
 impl Session {
-    /// `next_ask` = 다음 허락 번호. 재시작 뒤에도 이어 세어야 옛 「승인 3」이 새 3번에 걸리지 않는다.
-    /// `our_chat` = 한데 대화 화면이 있는 웹 주소들.
-    pub fn new(sid: String, rules: Vec<AppRule>, until: u64, next_ask: u32, our_chat: &[&str]) -> Session {
+    /// 지금부터 `lasts` 밀리초 동안. `our_chat` = 한데 대화 화면이 있는 웹 주소들.
+    pub fn new(sid: String, rules: Vec<AppRule>, lasts: u64, clock: Clock, our_chat: &[&str]) -> Session {
         let rules = rules.into_iter().filter(|r| !policy::never_allowed(&r.path)).collect();
         let our_sites = our_chat.iter().map(|url| policy::site_of(url)).filter(|site| !site.is_empty()).collect();
-        Session { sid, rules, until, halted: None, seen: None, pending: None, copied: None, our_sites, shots: 0, next_ask: next_ask.max(1) }
-    }
-
-    pub fn next_ask(&self) -> u32 {
-        self.next_ask
+        let until = clock().saturating_add(lasts);
+        Session { sid, rules, clock, until, halted: None, seen: None, pending: None, copied: None, our_sites, shots: 0 }
     }
 
     pub fn halted(&self) -> Option<Halt> {
         self.halted
     }
 
-    pub fn expired(&self, now: u64) -> bool {
-        now >= self.until
+    pub fn expired(&self) -> bool {
+        (self.clock)() >= self.until
     }
 
-    pub fn until(&self) -> u64 {
-        self.until
+    pub fn seconds_left(&self) -> u64 {
+        self.until.saturating_sub((self.clock)()) / 1000
     }
 
     pub fn rules(&self) -> &[AppRule] {
         &self.rules
     }
 
-    pub fn state(&self, now: u64) -> State {
-        let live = !self.expired(now);
+    pub fn state(&self) -> State {
+        let live = !self.expired();
         State {
             phase: if !live { "off" } else if self.halted.is_some() { "stopped" } else { "ready" }.into(),
             sid: live.then(|| self.sid.clone()),
-            seconds_left: self.until.saturating_sub(now) / 1000,
+            seconds_left: self.seconds_left(),
             apps: self.rules.iter().map(|r| AppInfo { app: r.label.clone(), view_only: r.mode == Mode::View }).collect(),
         }
     }
@@ -225,32 +221,33 @@ impl Session {
     }
 
     /// 답이 없거나 허용 시간이 끝난 허락 요청을 거둔다.
-    pub fn tick(&mut self, now: u64) -> Option<Dropped> {
-        let over = self.expired(now);
-        if !over && self.pending.as_ref().is_none_or(|p| now < p.deadline) {
+    pub fn tick(&mut self) -> Option<Dropped> {
+        let over = self.expired();
+        if !over && self.pending.as_ref().is_none_or(|p| (self.clock)() < p.deadline) {
             return None;
         }
         if over { self.withdraw("expired", EXPIRED) } else { self.withdraw("ask_expired", "답이 없어 취소했습니다") }
     }
 
-    pub fn run(&mut self, cmd: &Command, desk: &dyn Desktop, now: u64) -> Step {
-        match self.step(cmd, desk, now) {
+    /// `number` = 물어볼 일이면 붙일 번호. 한 번 쓴 번호를 다시 주지 않아야 옛 「승인」이 새 요청에 걸리지 않는다.
+    pub fn run(&mut self, cmd: &Command, desk: &dyn Desktop, number: u32) -> Step {
+        match self.step(cmd, desk, number) {
             Ok(step) => step,
             Err(Fail(code, note)) => Step::Done(Reply::failed(&cmd.id, code, note), None),
         }
     }
 
-    fn step(&mut self, cmd: &Command, desk: &dyn Desktop, now: u64) -> Result<Step, Fail> {
+    fn step(&mut self, cmd: &Command, desk: &dyn Desktop, number: u32) -> Result<Step, Fail> {
         if cmd.v != VERSION {
             return fail("unsupported_version", "");
         }
         if cmd.op == (Op::Hello {}) {
-            return Ok(Step::Done(Reply { state: Some(self.state(now)), ..Reply::done(&cmd.id) }, None));
+            return Ok(Step::Done(Reply { state: Some(self.state()), ..Reply::done(&cmd.id) }, None));
         }
         if cmd.sid.as_deref() != Some(self.sid.as_str()) {
             return fail("stale_session", "세션이 바뀌었습니다. hello 부터 다시 하세요");
         }
-        self.admit(now, desk)?;
+        self.admit(desk)?;
         let Plan { deed, target, app, title, verdict } = match &cmd.op {
             Op::Look { edge } => return self.look(&cmd.id, *edge, desk),
             Op::Cancel {} => {
@@ -271,28 +268,26 @@ impl Session {
             Verdict::Refuse(why) => fail(why.code(), refusal_note(why)),
             Verdict::Allow => self.perform(&cmd.id, &deed, &target, desk),
             Verdict::Ask(danger) => {
-                let number = self.next_ask;
-                self.next_ask = self.next_ask.checked_add(1).unwrap_or(1);
                 let what = describe(&deed, target.element.as_ref());
                 let picture = self.spot(&target, desk);
-                self.pending = Some(Pending { number, re: cmd.id.clone(), deed, target, deadline: now + ASK_TTL_MS });
+                self.pending = Some(Pending { number, re: cmd.id.clone(), deed, target, deadline: (self.clock)() + ASK_TTL_MS });
                 Ok(Step::Ask(Question { number, re: cmd.id.clone(), app, title: one_line(&title, 60), what, danger, picture }))
             }
         }
     }
 
     /// 오너의 답. 기다리던 번호가 아니면 `None`.
-    pub fn answer(&mut self, number: u32, allowed: bool, desk: &dyn Desktop, now: u64) -> Option<(Reply, Option<Picture>)> {
+    pub fn answer(&mut self, number: u32, allowed: bool, desk: &dyn Desktop) -> Option<(Reply, Option<Picture>)> {
         if self.pending.as_ref().map(|p| p.number) != Some(number) {
             return None;
         }
         let p = self.pending.take()?;
         let result = if !allowed {
             fail("denied", "오너가 거절했습니다")
-        } else if now >= p.deadline {
+        } else if (self.clock)() >= p.deadline {
             fail("ask_expired", "답이 늦어 취소했습니다")
         } else {
-            self.admit(now, desk).and_then(|()| self.return_to(&p.target, desk)).and_then(|()| self.perform(&p.re, &p.deed, &p.target, desk))
+            self.admit(desk).and_then(|()| self.return_to(&p.target, desk)).and_then(|()| self.perform(&p.re, &p.deed, &p.target, desk))
         };
         Some(match result {
             Ok(Step::Done(reply, picture)) => (reply, picture),
@@ -301,8 +296,8 @@ impl Session {
         })
     }
 
-    fn admit(&self, now: u64, desk: &dyn Desktop) -> Result<(), Fail> {
-        if self.expired(now) {
+    fn admit(&self, desk: &dyn Desktop) -> Result<(), Fail> {
+        if self.expired() {
             return fail("expired", EXPIRED);
         }
         // 멈춤이 방금 눌려 아직 `halt` 로 넘어오지 않았다.

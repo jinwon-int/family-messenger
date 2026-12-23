@@ -24,7 +24,7 @@ impl Owners {
     /// 한 번에 받은 것(`items`)과 그것을 다 반영한 명단(`roster`)을 따라가고, 이번 글 가운데 믿을 보낸 이들을 돌려준다.
     ///
     /// 명단은 묶음이 끝난 뒤의 것뿐이다. 그래서 이번 묶음에서 넣거나 뺀 기기의 글은 믿지 않는다 — 오너 기기를 빼고 같은 이름의 가짜를
-    /// 넣어 한마디 한 뒤 되돌려 놓아도 소용없다.
+    /// 넣어 한마디 한 뒤 되돌려 놓아도 소용없다. 뺐다 넣은 기기는 열쇠가 그대로여도, 믿는 기기가 다시 데려온 것이 아니면 잊는다.
     pub fn follow(&mut self, owner: &str, items: &[Item], roster: &[Member]) -> BTreeSet<String> {
         let changes: Vec<&Change> = items.iter().filter_map(|i| if let Item::Changed(c) = i { Some(c) } else { None }).collect();
         let moved = |id: &str| changes.iter().flat_map(|c| c.adds.iter().chain(&c.removes)).filter(|m| *m == id).count();
@@ -41,19 +41,24 @@ impl Owners {
             // 오너 기기가 하나도 없었으면 아직 만난 것이 아니다. 오너 기기를 넣고 이 PC 를 다시 초대하면 된다.
             self.met = !met_now.is_empty();
         } else {
-            let mut touched = BTreeSet::new();
-            for change in &changes {
-                // 데려온 기기가 이번 묶음에서 이미 바뀌었으면 그때의 열쇠를 알 수 없다. 두 번 바뀐 기기도 마찬가지다.
-                if self.keys.contains_key(&change.by) && !touched.contains(&change.by) {
-                    for id in change.adds.iter().filter(|id| actor_of(id) == owner && moved(id) == 1) {
-                        met_now.extend(key_now(id).map(|key| (id.clone(), key)));
-                    }
+            // 데려온 기기가 이번 묶음에서 바뀌었으면 그때 그 이름이 누구였는지 알 수 없다. 데려오고 나간 것(폰을 바꿨다)만 괜찮다.
+            let vouches = |id: &String| {
+                self.keys.get(id).is_some_and(|key| match moved(id) {
+                    0 => key_now(id).as_ref() == Some(key),
+                    1 => roster.iter().all(|m| m.id != *id),
+                    _ => false,
+                })
+            };
+            for id in changes.iter().flat_map(|c| &c.adds).filter(|id| actor_of(id) == owner) {
+                // 마지막으로 바꾼 것이 데려온 것이면, 명단의 열쇠가 그때의 열쇠다.
+                let last = changes.iter().rfind(|c| c.adds.contains(id) || c.removes.contains(id));
+                if last.is_some_and(|c| c.adds.contains(id) && vouches(&c.by)) {
+                    met_now.extend(key_now(id).map(|key| (id.clone(), key)));
                 }
-                touched.extend(change.adds.iter().chain(&change.removes));
             }
         }
-        // 방에서 나갔거나 열쇠가 달라진 기기는 잊는다.
-        self.keys.retain(|id, key| key_now(id).as_ref() == Some(key));
+        // 방에서 나갔거나 바뀐 기기는 잊는다.
+        self.keys.retain(|id, key| moved(id) == 0 && key_now(id).as_ref() == Some(key));
         self.keys.append(&mut met_now);
         self.keys.keys().filter(|id| moved(id) == 0).cloned().collect()
     }
@@ -147,11 +152,12 @@ mod tests {
         let swap = [
             change("bot", &[], &["owner-phone"]),
             change("bot", &["owner-phone"], &[]), // 가짜 열쇠로
-            Item::Text { sender: "owner-phone".into(), text: "승인 7".into() },
+            Item::Text { sender: "owner-phone".into(), text: "승인 7".into(), stale: false },
             change("bot", &[], &["owner-phone"]),
             change("bot", &["owner-phone"], &[]), // 진짜로 되돌림
         ];
         assert_eq!(names(&owners.follow("owner", &swap, &roster)), ["owner-web"]);
+        assert_eq!(owners.devices().collect::<Vec<_>>(), ["owner-web"], "nor does it count again later");
 
         // 가짜가 남아 있으면 이름이 같아도 잊는다.
         let (mut owners, mut roster) = met();
@@ -165,6 +171,29 @@ mod tests {
         let forged = [swap[0].clone(), swap[1].clone(), change("owner-phone", &["owner-forged"], &[]), swap[3].clone(), swap[4].clone()];
         owners.follow("owner", &forged, &roster);
         assert!(owners.devices().all(|d| d != "owner-forged"));
+
+        // 서버까지 한통속이면 봇이 제 자리의 이름을 오너의 폰으로 바꾸고서도 데려올 수 있다. 그러면 같은 이름이 둘이거나, 하나를 뺀 자취가 남는다.
+        let brought = change("owner-phone", &["owner-forged"], &[]);
+        let twin = [roster.clone(), vec![member("owner-phone", 3)]].concat();
+        for (items, roster) in [(vec![brought.clone()], &twin), (vec![brought, change("owner-forged", &[], &["owner-phone"])], &roster)] {
+            let mut owners = met().0;
+            owners.follow("owner", &items, roster);
+            assert!(owners.devices().all(|d| d != "owner-forged"), "{items:?}");
+        }
+    }
+
+    #[test]
+    fn a_replaced_phone_passes_the_trust_on() {
+        // PC 가 꺼진 사이: 옛 폰이 새 폰을 데려오고, 새 폰이 옛 폰을 뺐다.
+        let (mut owners, mut roster) = met();
+        roster[0] = member("owner-new", 7);
+        owners.follow("owner", &[change("owner-phone", &["owner-new"], &[]), change("owner-new", &[], &["owner-phone"])], &roster);
+        assert_eq!(owners.devices().collect::<Vec<_>>(), ["owner-new", "owner-web"]);
+        // 멈춘 기기를 오너의 다른 기기가 뺐다가 다시 불렀다.
+        let again = [change("owner-web", &[], &["owner-new"]), change("owner-web", &["owner-new"], &[])];
+        roster[0].key = vec![8; 32];
+        assert_eq!(names(&owners.follow("owner", &again, &roster)), ["owner-web"]);
+        assert_eq!(names(&owners.follow("owner", &[], &roster)), ["owner-new", "owner-web"]);
     }
 
     #[test]

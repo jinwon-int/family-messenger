@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use family_mls_ios_ffi::{HttpHeader, HttpResponse, HttpTransport, MlsInvite, MlsRemove, RoomError};
 use hande_pc::agent::Agent;
-use hande_pc::desktop::Brake;
+use hande_pc::desktop::{Brake, Clock};
 use hande_pc::engine::Engine;
 use hande_pc::link::{Event, Link, Standing};
 use hande_pc::node::{identity, Answer, Node, Setup};
@@ -85,23 +85,20 @@ impl Pc {
         let clock = Arc::new(AtomicU64::new(1000));
         let (ticking, brake) = (clock.clone(), Arc::new(Brake::default()));
         let wire = Arc::new(Wire { relay: relay.clone(), pc: None, patience: Duration::ZERO });
-        let link = Link::open(pairing.clone(), wire, store.clone(), brake.clone(), Arc::new(move || ticking.load(Ordering::SeqCst))).unwrap();
-        let agent = Agent::new(pairing.clone(), link.rooms(), store, brake.clone()).unwrap();
+        let ticking: Clock = Arc::new(move || ticking.load(Ordering::SeqCst));
+        let link = Link::open(pairing.clone(), wire, store.clone(), brake.clone(), ticking.clone()).unwrap();
+        let agent = Agent::new(pairing.clone(), link.rooms(), store, brake.clone(), ticking).unwrap();
         let desk = shop();
         desk.world().brake = Some(brake);
         Pc { link, agent, desk, clock, heard: Vec::new() }
     }
 
-    fn now(&self) -> u64 {
-        self.clock.load(Ordering::SeqCst)
-    }
-
     fn turn(&mut self) {
         for event in self.link.turn(0) {
             self.heard.push(event.clone());
-            self.agent.on(event, &self.desk, self.now());
+            self.agent.on(event, &self.desk);
         }
-        self.agent.tick(self.now());
+        self.agent.tick();
     }
 
     fn pass_time(&mut self, ms: u64) {
@@ -109,11 +106,11 @@ impl Pc {
     }
 
     fn standing(&self) -> Standing {
-        self.agent.status(self.now()).standing.expect("turned at least once")
+        self.agent.status().standing.expect("turned at least once")
     }
 
     fn begin(&mut self) {
-        self.agent.begin(rules(), 30, self.now()).unwrap();
+        self.agent.begin(rules(), 30).unwrap();
     }
 }
 
@@ -148,7 +145,7 @@ impl Person {
     fn read(&self) -> Vec<String> {
         self.0.poll(TALK).unwrap();
         let lines = self.0.take(TALK).into_iter().filter_map(|item| match item {
-            Item::Text { sender, text } => Some(format!("{sender}: {text}")),
+            Item::Text { sender, text, .. } => Some(format!("{sender}: {text}")),
             Item::File { sender, .. } => Some(format!("{sender}: [그림]")),
             _ => None,
         });
@@ -438,7 +435,7 @@ fn the_session_ends_when_its_rooms_change() {
     house.phone.drop_from(TALK, "botpc-study");
     assert_eq!(house.fails(LOOK), "off");
     assert_eq!(house.pc().standing(), Standing::Waiting { talk: true, control: false });
-    assert!(house.pc().agent.begin(rules(), 30, 0).is_err());
+    assert!(house.pc().agent.begin(rules(), 30).is_err());
     // 다시 부르면 이어진다. 처음 만난 기기는 열쇠가 그대로라 다시 믿는다.
     house.bot.bring(TALK, "botpc-study");
     house.pc().turn();
@@ -485,7 +482,7 @@ fn only_the_paired_tool_is_obeyed() {
     let mut pc = Pc::start(&other, &house.relay, house.pc_store.clone());
     pc.turn();
     assert_eq!(pc.standing(), Standing::Stranger);
-    assert!(pc.agent.begin(rules(), 30, 0).is_err());
+    assert!(pc.agent.begin(rules(), 30).is_err());
 
     let again = |name: &str, actor: &str| house.setup.clone().pair(name, actor, TALK, PUBLIC, None, &"ab".repeat(32)).map(|p| p.device);
     assert!(again("study", "botpc").is_err(), "an invited PC keeps its name");
@@ -507,7 +504,7 @@ fn a_room_without_the_owner_cannot_start() {
     house.bot.drop_from(TALK, "owner-phone");
     house.pc().turn();
     assert_eq!(house.pc().standing(), ready(&[], &[]));
-    let err = house.pc().agent.begin(rules(), 30, 0).unwrap_err();
+    let err = house.pc().agent.begin(rules(), 30).unwrap_err();
     assert!(err.contains("오너의 기기를 아직 모릅니다"), "{err}");
 
     // 새 폰을 봇이 데려왔다. PC 앞의 사람이 확인해야 믿고, 다시 켜도 기억한다.
@@ -516,7 +513,7 @@ fn a_room_without_the_owner_cannot_start() {
     new.0.enter(&[TALK]).unwrap();
     house.pc().turn();
     assert_eq!(house.pc().standing(), ready(&[], &["owner-new"]));
-    assert!(house.pc().agent.begin(rules(), 30, 0).is_err());
+    assert!(house.pc().agent.begin(rules(), 30).is_err());
     house.pc().link.trust_owners().unwrap();
     house.pc().turn();
     assert_eq!(house.pc().standing(), ready(&["owner-new"], &[]));
@@ -535,7 +532,7 @@ fn a_lost_connection_is_shown_and_mended() {
     // 끊긴 사이에 시간이 다 됐다. 알리지 못한 말은 이어진 뒤에 전한다.
     house.pc().pass_time(31 * MINUTE);
     house.pc().turn();
-    let status = house.pc().agent.status(0);
+    let status = house.pc().agent.status();
     assert_eq!((status.seconds_left, status.ended.as_deref()), (None, Some("허용한 시간이 끝났습니다")));
     house.relay.down.store(false, Ordering::SeqCst);
     house.pc().turn();
@@ -544,7 +541,7 @@ fn a_lost_connection_is_shown_and_mended() {
     assert_eq!(house.fails(LOOK), "off");
     let mut pc = house.pc();
     pc.begin();
-    assert_eq!(pc.agent.status(pc.now()).ended, None);
+    assert_eq!(pc.agent.status().ended, None);
 }
 
 #[test]

@@ -3,6 +3,7 @@
 //! 받은 것은 [`Rooms::poll`] 이 온 순서대로 모으고 [`Rooms::take`] 가 내준다. 보내기는 다른 스레드에서 해도 된다.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use family_mls_ios_ffi::{
@@ -14,14 +15,16 @@ use native_mls_host::policy::{parse_roster, Member};
 use native_mls_host::{b64, file_v2};
 use serde::{Deserialize, Serialize};
 
+use crate::pages::Pages;
 use crate::pairing::Registration;
 use crate::store::{load_json, save_json, Store};
 
 /// 방에서 받은 것 하나.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Item {
-    /// 다른 기기가 쓴 글.
-    Text { sender: String, text: String },
+    /// 다른 기기가 쓴 글. `stale` = 지난 세대의 열쇠로 잠근 글이라 누가 썼는지 믿을 수 없다. 코어는 보낸 이를 **지금** 명단의 자리로 찾는데,
+    /// 그 자리의 기기는 그때와 다를 수 있다. 릴레이는 글을 그때의 세대로만 받으므로, 제대로 보낸 글이면 늘 지금 것이다.
+    Text { sender: String, text: String, stale: bool },
     /// 다른 기기가 올린 첨부. `descriptor` 로 연다([`Rooms::open_file`]).
     File { sender: String, blob: String, descriptor: Vec<u8> },
     /// 이 기기가 방에 들어왔다.
@@ -66,6 +69,8 @@ struct DeviceFile {
 struct RoomFile {
     /// 이 방에 들어온 초대의 번호. 더 새 초대가 오면 그것으로 다시 들어간다.
     entered: i64,
+    /// [`Inbox::sealed`]
+    sealed: Option<u64>,
     state: String,
     cursor: i64,
     epoch: i64,
@@ -110,14 +115,26 @@ impl LobbyObserver for DeviceSlot {
 /// 방 하나의 저장과 받은 것 모으기. 방을 잠근 채 불리므로 여기서 방을 다시 부르지 않는다.
 struct Inbox {
     store: Arc<dyn Store>,
-    name: String,
+    pages: Arc<Pages>,
+    room: String,
     entered: i64,
+    /// 지금 글을 잠그는 세대. 들어온 뒤로 명단이 바뀐 적이 없으면 `None` — 그 전의 열쇠는 이 기기에 없으니 열리는 글은 모두 지금 것이다.
+    sealed: Mutex<Option<u64>>,
     items: Mutex<Vec<Item>>,
 }
 
 impl Inbox {
     fn push(&self, item: Item) {
         lock(&self.items).push(item);
+    }
+
+    /// `commit` 번이 명단을 바꿔 다음 세대가 됐다. 그 세대를 읽지 못했으면, 다음에 또 바뀔 때까지 어떤 글도 지금 것으로 치지 않는다.
+    fn moved(&self, commit: i64) {
+        *lock(&self.sealed) = Some(self.pages.epoch(&self.room, commit).map_or(u64::MAX, |epoch| epoch.saturating_add(1)));
+    }
+
+    fn stale(&self, seq: i64) -> bool {
+        lock(&self.sealed).is_some_and(|now| self.pages.epoch(&self.room, seq) != Some(now))
     }
 }
 
@@ -126,26 +143,35 @@ impl RoomObserver for Inbox {
         let invite = sync.pending_invite.map(|p| InviteFile { commit_seq: p.commit_seq, targets: p.targets, welcome: b64::encode(&p.welcome) });
         let RoomSyncState { cursor, epoch, joined, joinable, acked, ack_sent, ack_disabled, halted, sends, .. } = sync;
         let state = b64::encode(&state);
-        let file = RoomFile { entered: self.entered, state, cursor, epoch, joined, joinable, acked, ack_sent, ack_disabled, halted, sends, invite };
-        save_json(&*self.store, &self.name, &file)
+        let sealed = *lock(&self.sealed);
+        let file = RoomFile { entered: self.entered, sealed, state, cursor, epoch, joined, joinable, acked, ack_sent, ack_disabled, halted, sends, invite };
+        save_json(&*self.store, &room_name(&self.room), &file)
     }
 
     fn event(&self, event: RoomEvent) {
         match event {
-            RoomEvent::Joined { .. } => self.push(Item::Joined),
-            RoomEvent::CommitApplied { committer, adds, removes, .. } => self.push(Item::Changed(Change { by: committer, adds, removes })),
+            RoomEvent::Joined { .. } => {
+                *lock(&self.sealed) = None;
+                self.push(Item::Joined);
+            }
+            RoomEvent::CommitApplied { seq, committer, adds, removes, .. } => {
+                self.moved(seq);
+                self.push(Item::Changed(Change { by: committer, adds, removes }));
+            }
+            RoomEvent::OwnCommitMerged { seq, .. } => self.moved(seq),
             _ => {}
         }
     }
 
-    fn application(&self, _seq: i64, sender: String, client_id: String, plaintext: Vec<u8>, _created_at: i64) -> Result<(), RoomError> {
+    fn application(&self, seq: i64, sender: String, client_id: String, plaintext: Vec<u8>, _created_at: i64) -> Result<(), RoomError> {
+        let stale = self.stale(seq);
         if file_v2::is_client_id(&client_id) {
-            if let Ok(parsed) = file_v2::parse_descriptor(&plaintext) {
+            if let Some(parsed) = file_v2::parse_descriptor(&plaintext).ok().filter(|_| !stale) {
                 self.push(Item::File { sender, blob: parsed.blob, descriptor: plaintext });
             }
         } else if !file_v2::is_attachment_client_id(&client_id) && !file_v2::is_status_client_id(&client_id) {
             if let Ok(text) = String::from_utf8(plaintext) {
-                self.push(Item::Text { sender, text });
+                self.push(Item::Text { sender, text, stale });
             }
         }
         Ok(())
@@ -157,7 +183,7 @@ impl RoomObserver for Inbox {
     }
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
@@ -166,12 +192,14 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 struct Room {
     core: Arc<MlsRoom>,
     inbox: Arc<Inbox>,
+    /// 여기까지는 볼 것이 없다. 코어의 자리는 보여 준 글까지만 가서, 그것으로 새 소식을 기다리면 남에게 온 초대 하나에도 바로 돌아온다.
+    read: AtomicI64,
 }
 
 pub struct Rooms {
     device: String,
     base: String,
-    transport: Arc<dyn HttpTransport>,
+    transport: Arc<Pages>,
     store: Arc<dyn Store>,
     lobby: Arc<MlsLobby>,
     rooms: Mutex<BTreeMap<String, Arc<Room>>>,
@@ -180,7 +208,7 @@ pub struct Rooms {
 impl Rooms {
     /// 저장해 둔 신원과 방들로 시작한다. 처음이면 새 신원을 만든다.
     pub fn open(device: &str, base: &str, transport: Arc<dyn HttpTransport>, store: Arc<dyn Store>, rooms: &[&str]) -> Result<Rooms, RoomError> {
-        let slot = Arc::new(DeviceSlot(store.clone()));
+        let (transport, slot) = (Pages::over(transport), Arc::new(DeviceSlot(store.clone())));
         let (id, url) = (device.to_string(), base.to_string());
         let lobby = match load_json::<DeviceFile>(&*store, DEVICE)? {
             Some(file) => {
@@ -206,14 +234,15 @@ impl Rooms {
             room: room.into(), cursor: file.cursor, epoch: file.epoch, joined: file.joined, joinable: file.joinable, acked: file.acked,
             ack_sent: file.ack_sent, ack_disabled: file.ack_disabled, halted: file.halted, sends: file.sends, pending_invite,
         };
-        let inbox = self.inbox(room, file.entered);
+        let inbox = self.inbox(room, file.entered, file.sealed);
         let core = MlsRoom::import(self.device.clone(), room.into(), bytes_of(&file.state)?, sync, self.base.clone(), self.transport.clone(), inbox.clone())?;
-        lock(&self.rooms).insert(room.into(), Arc::new(Room { core, inbox }));
+        lock(&self.rooms).insert(room.into(), Arc::new(Room { core, inbox, read: AtomicI64::new(file.cursor) }));
         Ok(())
     }
 
-    fn inbox(&self, room: &str, entered: i64) -> Arc<Inbox> {
-        Arc::new(Inbox { store: self.store.clone(), name: room_name(room), entered, items: Mutex::default() })
+    fn inbox(&self, room: &str, entered: i64, sealed: Option<u64>) -> Arc<Inbox> {
+        let (store, pages) = (self.store.clone(), self.transport.clone());
+        Arc::new(Inbox { store, pages, room: room.into(), entered, sealed: Mutex::new(sealed), items: Mutex::default() })
     }
 
     fn room(&self, room: &str) -> Result<Arc<Room>, RoomError> {
@@ -264,10 +293,10 @@ impl Rooms {
             room: room.into(), cursor: after, epoch: 0, joined: false, joinable: true, acked: after, ack_sent: after, ack_disabled: false,
             halted: false, sends, pending_invite: None,
         };
-        let inbox = self.inbox(room, entered);
+        let inbox = self.inbox(room, entered, None);
         inbox.persist(seed.clone(), sync.clone())?;
         let core = MlsRoom::import(self.device.clone(), room.into(), seed, sync, self.base.clone(), self.transport.clone(), inbox.clone())?;
-        let made = Arc::new(Room { core, inbox });
+        let made = Arc::new(Room { core, inbox, read: AtomicI64::new(after) });
         lock(&self.rooms).insert(room.into(), made.clone());
         Ok(made)
     }
@@ -290,7 +319,7 @@ impl Rooms {
     pub fn wait(&self, rooms: &[&str], wait_ms: u32) -> Result<(), RoomError> {
         let mut rows = Vec::new();
         for name in rooms {
-            rows.push(MlsWatchRoom { room: name.to_string(), after: self.room(name)?.core.sync_state()?.cursor });
+            rows.push(MlsWatchRoom { room: name.to_string(), after: self.room(name)?.read.load(Ordering::SeqCst) });
         }
         if !rows.is_empty() {
             let news = self.lobby.watch(rows, wait_ms)?;
@@ -303,9 +332,14 @@ impl Rooms {
         Ok(())
     }
 
-    /// 새 것을 받는다. 도중에 끊겨도 그때까지 받은 것은 [`Rooms::take`] 에 남는다. 아직 들어가지 않은 방이면 아무것도 하지 않는다.
-    pub fn poll(&self, room: &str) -> Result<(), RoomError> {
-        self.room(room).map_or(Ok(()), |r| r.core.poll())
+    /// 새 것을 한 쪽 받고, 있었는지 알린다 — 있었으면 더 있을 수 있다. 도중에 끊겨도 그때까지 받은 것은 [`Rooms::take`] 에 남는다. 아직
+    /// 들어가지 않은 방이면 아무것도 하지 않는다.
+    pub fn poll(&self, room: &str) -> Result<bool, RoomError> {
+        let Ok(here) = self.room(room) else { return Ok(false) };
+        // 도중에 끊긴 쪽을 다 읽은 것으로 치면 남은 글을 놓친다 — 끝까지 처리한 뒤에만 옮긴다.
+        here.core.poll()?;
+        let to = here.core.sync_state()?.cursor.max(self.transport.scanned(room));
+        Ok(here.read.fetch_max(to, Ordering::SeqCst) < to)
     }
 
     pub fn take(&self, room: &str) -> Vec<Item> {

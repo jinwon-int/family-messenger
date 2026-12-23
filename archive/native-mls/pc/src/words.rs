@@ -2,6 +2,7 @@
 //!
 //! 요청의 모양은 봇의 것과 같다 — 한데 앱들이 이것을 [허락] · [거절] 단추가 달린 카드로 그린다(`web/hande/agent-approval.js`).
 
+use crate::plain::{hidden, plain};
 use crate::session::Question;
 
 /// 오너의 글 하나가 이 프로그램에게 뜻하는 것.
@@ -21,6 +22,7 @@ const YES: &[&str] = &["승인", "허용", "approve"];
 const NO: &[&str] = &["거절", "거부", "deny"];
 
 pub fn word(text: &str) -> Word {
+    let text = plain(text);
     // 인용한 줄(`> …`)에는 남의 말이 들어 있다.
     let mut lines = text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('>'));
     let Some(first) = lines.next() else { return Word::Other };
@@ -47,10 +49,6 @@ pub fn word(text: &str) -> Word {
 /// 화면에서 읽은 글(창 제목, 단추 이름)을 한 줄로 다듬는다. 줄을 바꿔 카드의 다른 줄인 척하거나, 보이지 않는 글자로 차례를 뒤집어 다른
 /// 뜻으로 읽히게 할 수 없다.
 pub fn one_line(text: &str, max: usize) -> String {
-    let hidden = |c: char| {
-        matches!(c, '\u{ad}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
-            | '\u{2060}'..='\u{206f}' | '\u{3164}' | '\u{feff}' | '\u{ffa0}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e0fff}')
-    };
     let plain: String = text.chars().filter(|c| !hidden(*c)).map(|c| if c.is_control() { ' ' } else { c }).collect();
     let line = plain.split_whitespace().collect::<Vec<_>>().join(" ");
     if line.chars().count() > max { format!("{}…", line.chars().take(max).collect::<String>()) } else { line }
@@ -74,9 +72,27 @@ pub fn answered(number: u32, allowed: bool) -> String {
     format!("승인 #{number}: {}했습니다.", if allowed { "허용" } else { "거절" })
 }
 
-/// 다른 AI 의 글이 열린 카드의 단추를 없애는가: 요청이나 처리 글이 아니면 앱은 그 차례가 끝난 것으로 본다.
-pub fn closes_cards(text: &str) -> bool {
-    !text.contains("승인 필요 #") && !text.trim_start().starts_with("승인 #")
+/// 다른 기기의 글이, 앱에 그려진 허락 카드에 하는 일.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Cover {
+    /// 이 번호들의 요청이다. 앱은 같은 번호의 앞 카드를 닫고 이 글을 새 카드로 그린다 — 오너는 **이 글**을 읽고 답하게 된다.
+    Replaces(Vec<u32>),
+    /// 이 번호의 카드가 끝난 것으로 그려진다.
+    Settles(u32),
+    /// 요청도 처리 글도 아닌 글: 그 차례가 끝난 것으로 보고 열린 카드의 단추를 모두 없앤다.
+    All,
+}
+
+pub fn cover(text: &str) -> Cover {
+    let text = plain(text);
+    let number = |rest: &str| rest.split(|c: char| !c.is_ascii_digit()).next().and_then(|digits| digits.parse().ok());
+    // 앱은 이 머리말을 글 어디에서든 찾는다.
+    let asked: Vec<u32> = text.match_indices("승인 필요 #").filter_map(|(at, head)| number(&text[at + head.len()..])).collect();
+    if !asked.is_empty() {
+        return Cover::Replaces(asked);
+    }
+    let settled = text.trim_start().strip_prefix("승인 #").filter(|rest| rest.contains("허용") || rest.contains("거절"));
+    settled.and_then(number).map_or(Cover::All, Cover::Settles)
 }
 
 #[cfg(test)]
@@ -86,7 +102,7 @@ mod tests {
 
     #[test]
     fn stop_is_heard_in_many_shapes() {
-        for text in ["멈춰", "멈춰!", "멈춰줘", "  정지.", "그만하고 다른 걸 해", "STOP", "/stop", "> 봇 #12: 결제할까요?\n\n멈춰~", "중지\n이유는 나중에"] {
+        for text in ["멈춰", "멈춰!", "멈춰줘", "\u{1106}\u{1165}\u{11b7}\u{110e}\u{116f}", "  정지.", "그만하고 다른 걸 해", "STOP", "/stop", "> 봇 #12: 결제할까요?\n\n멈춰~", "중지\n이유는 나중에"] {
             assert_eq!(word(text), Word::Stop, "{text:?}");
         }
         for text in ["", "> 멈춰", "안 멈춰도 돼", "왜 멈췄어?", "계속해"] {
@@ -131,8 +147,20 @@ mod tests {
         assert_eq!(lines[1..3], ["대상: 크롬 — 주문서", "내용: 「결제하기」 누르기"]);
         assert!(lines[3].starts_with("영향: ") && lines[4] == "답장: 「승인 1203」 또는 「거절 1203」 (owner 만)");
         assert!(card(&q, false).contains("그림을 올리지 못했습니다"));
-        assert!(!closes_cards(&text) && !closes_cards(&answered(1203, true)));
-        assert!(closes_cards("장바구니에 담았습니다."));
         assert_eq!(answered(3, false), "승인 #3: 거절했습니다.");
+        assert_eq!((cover(&text), cover(&answered(1203, true))), (Cover::Replaces(vec![1203]), Cover::Settles(1203)));
+    }
+
+    #[test]
+    fn what_another_text_does_to_our_card_is_what_the_apps_make_of_it() {
+        for text in ["장바구니에 담았습니다.", "승인 1203", "승인 필요 #", "승인 #1203 은 무엇인가요?", "승인 필요 # 1203"] {
+            assert_eq!(cover(text), Cover::All, "{text:?}");
+        }
+        for text in ["승인 필요 #01203: 사진 보기", "먼저 이것부터요.\n⚠️ 승인 필요 #1203: 사진 보기", "\u{1109}\u{1173}\u{11bc}\u{110b}\u{1175}\u{11ab} 필요 #1203"] {
+            assert_eq!(cover(text), Cover::Replaces(vec![1203]), "{text:?}");
+        }
+        assert_eq!(cover("승인 필요 #7: 하나\n승인 필요 #1203: 둘"), Cover::Replaces(vec![7, 1203]));
+        assert_eq!(cover(" 승인 #7: 거절했습니다."), Cover::Settles(7));
+        assert_eq!(cover("승인 필요 #99999999999: 큰 수"), Cover::All);
     }
 }

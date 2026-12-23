@@ -2,6 +2,8 @@
 
 mod support;
 
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use hande_pc::desktop::{MouseButton, Picture};
@@ -26,7 +28,8 @@ struct Bench {
     desk: Fake,
     session: Session,
     commands: u32,
-    now: u64,
+    next: u32,
+    clock: Arc<AtomicU64>,
 }
 
 impl Bench {
@@ -46,13 +49,24 @@ impl Bench {
         }
         let rule = |label: &str, path: &str, mode| AppRule { label: label.into(), path: path.into(), mode };
         let rules = vec![rule("가게", SHOP, Mode::Use), rule("사진첩", PHOTOS, Mode::View), rule("대화", CHAT, Mode::Use)];
-        Bench { desk, session: Session::new("s1".into(), rules, HOUR, 5, &["https://chat.example.org/"]), commands: 0, now: 1000 }
+        let clock = Arc::new(AtomicU64::new(1000));
+        let ticking = clock.clone();
+        let session = Session::new("s1".into(), rules, HOUR, Arc::new(move || ticking.load(Ordering::SeqCst)), &["https://chat.example.org/"]);
+        Bench { desk, session, commands: 0, next: 5, clock }
+    }
+
+    fn pass_time(&self, ms: u64) {
+        self.clock.fetch_add(ms, Ordering::SeqCst);
     }
 
     fn run(&mut self, op: Op) -> Step {
         self.commands += 1;
         let cmd = Command { v: VERSION, id: format!("c{}", self.commands), sid: Some("s1".into()), op };
-        self.session.run(&cmd, &self.desk, self.now)
+        let step = self.session.run(&cmd, &self.desk, self.next);
+        if let Step::Ask(q) = &step {
+            self.next = q.number + 1;
+        }
+        step
     }
 
     fn ok(&mut self, op: Op) -> Shot {
@@ -77,7 +91,7 @@ impl Bench {
     }
 
     fn answer(&mut self, number: u32, allowed: bool) -> Option<(Reply, Option<Picture>)> {
-        self.session.answer(number, allowed, &self.desk, self.now)
+        self.session.answer(number, allowed, &self.desk)
     }
 
     /// 허락한 뒤의 결과 코드(`None` = 했다).
@@ -299,7 +313,6 @@ fn a_risky_button_waits_for_the_owner() {
     assert_eq!(b.approve(5), None);
     assert_eq!(b.log(), ["click 결제하기 x1"]);
     assert!(b.answer(5, true).is_none(), "one approval, one press");
-    assert_eq!(b.session.next_ask(), 6, "numbers are never reused");
 }
 
 #[test]
@@ -330,9 +343,9 @@ fn denied_late_and_withdrawn_requests_do_nothing() {
 
     let op = b.click(PAY.0, PAY.1);
     let q = b.asks(op);
-    assert!(b.session.tick(b.now).is_none());
-    b.now += ASK_TTL_MS;
-    let Some(Dropped { number, reply }) = b.session.tick(b.now) else { panic!("it should have run out") };
+    assert!(b.session.tick().is_none());
+    b.pass_time(ASK_TTL_MS);
+    let Some(Dropped { number, reply }) = b.session.tick() else { panic!("it should have run out") };
     assert_eq!((number, reply.error.as_deref()), (q.number, Some("ask_expired")));
     assert!(b.answer(q.number, true).is_none());
 
@@ -493,7 +506,7 @@ fn only_listed_apps_open_and_come_forward() {
 #[test]
 fn a_shell_cannot_be_listed() {
     let shell = AppRule { label: "명령창".into(), path: r"C:\Windows\System32\cmd.exe".into(), mode: Mode::Use };
-    assert!(Session::new("s".into(), vec![shell], HOUR, 1, &[]).rules().is_empty());
+    assert!(Session::new("s".into(), vec![shell], HOUR, Arc::new(|| 0), &[]).rules().is_empty());
 }
 
 // ---- 세션 · 멈춤 · 시간 ----
@@ -503,16 +516,16 @@ fn commands_queued_for_an_earlier_session_are_void() {
     let mut b = Bench::new();
     for sid in [None, Some("s0".to_string())] {
         let cmd = Command { v: VERSION, id: "old".into(), sid, op: Op::Look { edge: None } };
-        let Step::Done(reply, None) = b.session.run(&cmd, &b.desk, b.now) else { panic!() };
+        let Step::Done(reply, None) = b.session.run(&cmd, &b.desk, 1) else { panic!() };
         assert_eq!(reply.error.as_deref(), Some("stale_session"));
     }
     let hello = Command { v: VERSION, id: "h".into(), sid: None, op: Op::Hello {} };
-    let Step::Done(reply, None) = b.session.run(&hello, &b.desk, b.now) else { panic!() };
+    let Step::Done(reply, None) = b.session.run(&hello, &b.desk, 1) else { panic!() };
     let state = reply.state.unwrap();
-    assert_eq!((state.phase.as_str(), state.sid.as_deref(), state.seconds_left), ("ready", Some("s1"), 3599));
+    assert_eq!((state.phase.as_str(), state.sid.as_deref(), state.seconds_left), ("ready", Some("s1"), 3600));
     assert_eq!(state.apps.iter().map(|a| (a.app.as_str(), a.view_only)).collect::<Vec<_>>(), [("가게", false), ("사진첩", true), ("대화", false)]);
     let next = Command { v: 2, id: "n".into(), sid: None, op: Op::Hello {} };
-    let Step::Done(reply, None) = b.session.run(&next, &b.desk, b.now) else { panic!() };
+    let Step::Done(reply, None) = b.session.run(&next, &b.desk, 1) else { panic!() };
     assert_eq!(reply.error.as_deref(), Some("unsupported_version"));
 }
 
@@ -524,7 +537,7 @@ fn a_stop_at_the_pc_outranks_the_chat() {
     let dropped = b.session.halt(Halt::Here).expect("the open request falls with it");
     assert_eq!((dropped.number, dropped.reply.error.as_deref()), (q.number, Some("stopped")));
     assert_eq!(b.fails(Op::Look { edge: None }), "stopped", "not even a picture");
-    assert_eq!(b.session.state(b.now).phase, "stopped");
+    assert_eq!(b.session.state().phase, "stopped");
     b.session.halt(Halt::Owner);
     assert!(!b.session.resume(Halt::Owner), "the chat cannot lift a stop made at the PC");
     assert!(b.session.resume(Halt::Here));
@@ -540,10 +553,10 @@ fn the_time_allowed_at_the_pc_is_the_end() {
     let mut b = Bench::new();
     let op = b.click(PAY.0, PAY.1);
     let q = b.asks(op);
-    b.now = HOUR;
-    let dropped = b.session.tick(b.now).expect("the request ends with the time");
+    b.pass_time(HOUR);
+    let dropped = b.session.tick().expect("the request ends with the time");
     assert_eq!((dropped.number, dropped.reply.error.as_deref()), (q.number, Some("expired")));
     assert_eq!(b.fails(Op::Look { edge: None }), "expired");
-    let state = b.session.state(b.now);
+    let state = b.session.state();
     assert_eq!((state.phase.as_str(), state.sid, state.seconds_left), ("off", None, 0));
 }

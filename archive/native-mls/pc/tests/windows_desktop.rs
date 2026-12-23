@@ -37,7 +37,7 @@ mod drive {
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
-    use hande_pc::desktop::{Act, Brake, DeskResult, Desktop, Picture, Window};
+    use hande_pc::desktop::{start_clock, Act, Brake, DeskResult, Desktop, Picture, Window};
     use hande_pc::geometry::{Pixels, Point, Rect, MASK};
     use hande_pc::policy::{AppRule, Danger, Element, Mode};
     use hande_pc::proto::{Command, Op, Reply, Shot, VERSION};
@@ -104,7 +104,6 @@ mod drive {
         desk: Recorder,
         session: Session,
         stop: Arc<Brake>,
-        clock: Instant,
         work: PathBuf,
         shots: PathBuf,
         name: String,
@@ -126,9 +125,8 @@ mod drive {
             let rules = apps.iter().map(|(label, path)| AppRule { label: (*label).into(), path: (*path).into(), mode: Mode::Use }).collect();
             Bench {
                 desk: Recorder { real, sent: RefCell::new(None) },
-                session: Session::new("test-session".into(), rules, 60 * 60 * 1000, 7, &[OUR_CHAT]),
+                session: Session::new("test-session".into(), rules, 60 * 60 * 1000, start_clock(), &[OUR_CHAT]),
                 stop,
-                clock: Instant::now(),
                 work: work.into(),
                 shots: shots.into(),
                 name: name.into(),
@@ -137,10 +135,6 @@ mod drive {
                 last: None,
                 screen,
             }
-        }
-
-        fn now(&self) -> u64 {
-            self.clock.elapsed().as_millis() as u64
         }
 
         fn keep(&mut self, name: &str, picture: Option<Picture>, reply: &Reply) {
@@ -159,7 +153,8 @@ mod drive {
             self.commands += 1;
             let sid = Some("test-session".to_string());
             let started = Instant::now();
-            let step = self.session.run(&Command { v: VERSION, id: format!("c{}", self.commands), sid, op }, &self.desk, self.now());
+            // 물어볼 일이면 명령의 번호가 허락의 번호가 된다.
+            let step = self.session.run(&Command { v: VERSION, id: format!("c{}", self.commands), sid, op }, &self.desk, self.commands);
             println!("  {name}: {} ms", started.elapsed().as_millis());
             step
         }
@@ -196,8 +191,7 @@ mod drive {
         }
 
         fn answer(&mut self, number: u32, allowed: bool) -> Option<(Reply, Option<Picture>)> {
-            let now = self.now();
-            self.session.answer(number, allowed, &self.desk, now)
+            self.session.answer(number, allowed, &self.desk)
         }
 
         /// 화면의 점 → 마지막 그림 위의 좌표.

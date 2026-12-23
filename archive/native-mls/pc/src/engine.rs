@@ -9,8 +9,8 @@ use std::time::Duration;
 use family_mls_ios_ffi::{HttpTransport, RoomError};
 
 use crate::agent::{Agent, Status};
-use crate::desktop::{Brake, DeskResult, Desktop};
-use crate::link::{start_clock, Clock, Event, Link, Standing};
+use crate::desktop::{start_clock, Brake, DeskResult, Desktop};
+use crate::link::{Event, Link, Standing};
 use crate::pairing::Pairing;
 use crate::policy::AppRule;
 use crate::session::Halt;
@@ -58,7 +58,7 @@ impl Engine {
         let brake = Arc::new(Brake::default());
         let clock = start_clock();
         let mut link = Link::open(pairing.clone(), transport, store.clone(), brake.clone(), clock.clone())?;
-        let mut agent = Agent::new(pairing, link.rooms(), store, brake.clone())?;
+        let mut agent = Agent::new(pairing, link.rooms(), store, brake.clone(), clock)?;
         let (jobs, inbox) = channel();
         let (quit, trust) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
         let shown = Arc::new(Mutex::new(Shown::default()));
@@ -76,7 +76,7 @@ impl Engine {
                 }
             };
             match desktop(brake_there) {
-                Ok(desk) => work(&mut agent, &desk, &inbox, &clock, show),
+                Ok(desk) => work(&mut agent, &desk, &inbox, show),
                 Err(err) => show(Shown { trouble: Some(format!("화면을 쓸 수 없습니다: {err}")), ..Shown::default() }),
             }
         });
@@ -152,22 +152,21 @@ fn listen(link: &mut Link, jobs: &Sender<Job>, quit: &AtomicBool, trust: &Atomic
     }
 }
 
-fn work(agent: &mut Agent, desk: &dyn Desktop, inbox: &Receiver<Job>, clock: &Clock, show: impl Fn(Shown)) {
+fn work(agent: &mut Agent, desk: &dyn Desktop, inbox: &Receiver<Job>, show: impl Fn(Shown)) {
     let mut trouble = None;
     loop {
         let job = match inbox.recv_timeout(TICK) {
             Err(RecvTimeoutError::Disconnected) => return,
             job => job.ok(),
         };
-        let now = clock();
         match job {
             Some(Job::Heard(event)) => {
                 if matches!(event, Event::Standing(_)) {
                     trouble = None;
                 }
-                agent.on(event, desk, now);
+                agent.on(event, desk);
             }
-            Some(Job::Begin(rules, minutes)) => trouble = agent.begin(rules, minutes, now).err(),
+            Some(Job::Begin(rules, minutes)) => trouble = agent.begin(rules, minutes).err(),
             Some(Job::Halt) => agent.halt(Halt::Here),
             Some(Job::Resume) => agent.resume(Halt::Here),
             Some(Job::End) => {
@@ -177,7 +176,7 @@ fn work(agent: &mut Agent, desk: &dyn Desktop, inbox: &Receiver<Job>, clock: &Cl
             Some(Job::Quit) => return,
             None => {}
         }
-        agent.tick(clock());
-        show(Shown { status: agent.status(clock()), trouble: trouble.clone() });
+        agent.tick();
+        show(Shown { status: agent.status(), trouble: trouble.clone() });
     }
 }

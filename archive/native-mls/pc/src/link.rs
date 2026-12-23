@@ -1,36 +1,28 @@
 //! 릴레이와 이어 두기: 등록되기를 기다리고, 두 방에 들어가고, 온 것을 [`Event`] 로 가려낸다. 한 스레드에서 혼자 돈다.
 
 use std::sync::Arc;
-use std::time::{Instant, SystemTime};
 
 use family_mls_ios_ffi::{HttpTransport, RoomError};
 use native_mls_host::api::actor_of;
 use native_mls_host::policy::Member;
 
-use crate::desktop::Brake;
+use crate::desktop::{Brake, Clock};
 use crate::pairing::{Pairing, Registration};
 use crate::rooms::{passing, reason, Item, Rooms};
 use crate::store::{load_json, save_json, Store};
 use crate::trust::{only_us, Owners};
-use crate::words::{closes_cards, word, Word};
+use crate::words::{cover, word, Cover, Word};
 
 /// 이만큼 릴레이를 못 본 뒤에 온 명령은 언제 보낸 것인지 알 수 없다.
 const LATE_MS: u64 = 60_000;
+/// 그 사이 쌓인 것을 한 바퀴에 읽는 한도(릴레이가 한 번에 주는 쪽의 수).
+const CATCH_UP_PAGES: usize = 50;
 /// 초대받을 준비를 해 두는 수. 방 둘에 하나씩 쓰인다.
 const INVITES_READY: u32 = 2;
 const RESTOCK_MS: u64 = 60 * 60 * 1000;
 /// 초대를 기다리는 동안 묻는 간격.
 const INVITE_WAIT_MS: u32 = 5_000;
 const OWNERS: &str = "owners";
-
-/// 지난 시간(밀리초)을 알려 주는 것.
-pub type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
-
-/// 지금부터 잰다. PC 가 잠든 시간을 세지 않는 시계도 있어, 벽시계와 견주어 더 많이 간 쪽을 믿는다.
-pub fn start_clock() -> Clock {
-    let (steady, wall) = (Instant::now(), SystemTime::now());
-    Arc::new(move || steady.elapsed().max(wall.elapsed().unwrap_or_default()).as_millis() as u64)
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -40,8 +32,8 @@ pub enum Event {
     Command { body: String, late: bool },
     /// 오너의 기기가 대화방에 쓴 말. `trusted` 가 아니면 멈춤만 듣는다.
     Owner { device: String, word: Word, trusted: bool },
-    /// 다른 이의 글이 와서 앱이 허락 카드의 단추를 없앴을 수 있다.
-    Covered,
+    /// 다른 기기의 글이 와서, 앱에 그려진 허락 카드가 달라졌을 수 있다.
+    Covered(Cover),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -139,10 +131,17 @@ impl Link {
         } else {
             self.rooms.wait(&pick(true), if outside.is_empty() { wait_ms } else { wait_ms.min(INVITE_WAIT_MS) })?;
         }
+        // 릴레이는 한 번에 한 쪽만 준다. 끊겼다 이어졌으면 새 것이 없을 때까지 읽어야, 그 뒤에 오는 명령이 방금 보낸 것이다. 한도까지 읽고도
+        // 남았으면 다음 바퀴에 잇는다.
         let late = self.contact.is_none_or(|at| (self.clock)().saturating_sub(at) > LATE_MS);
-        self.hear_talk(events)?;
-        self.hear_control(late, events)?;
-        self.contact = Some((self.clock)());
+        for _ in 0..CATCH_UP_PAGES {
+            let talk = self.hear_talk(events)?;
+            let control = self.hear_control(late, events)?;
+            if !late || !(talk || control) {
+                self.contact = Some((self.clock)());
+                break;
+            }
+        }
         Ok(self.where_we_are())
     }
 
@@ -153,31 +152,31 @@ impl Link {
     }
 
     /// 새로 온 것과, 그것을 다 반영한 명단. 도중에 끊겨도 받은 데까지는 돌려준다.
-    fn hear(&self, room: &str, roster: Option<Vec<Member>>) -> (Vec<Item>, Option<Vec<Member>>, Result<(), RoomError>) {
+    fn hear(&self, room: &str, roster: Option<Vec<Member>>) -> (Vec<Item>, Option<Vec<Member>>, Result<bool, RoomError>) {
         let polled = self.rooms.poll(room);
         let items = self.rooms.take(room);
         let same = roster.is_some() && self.rooms.works(room) && !items.iter().any(|i| matches!(i, Item::Joined | Item::Changed(_)));
         (items, if same { roster } else { self.members(room) }, polled)
     }
 
-    fn hear_talk(&mut self, events: &mut Vec<Event>) -> Result<(), RoomError> {
+    fn hear_talk(&mut self, events: &mut Vec<Event>) -> Result<bool, RoomError> {
         let roster = self.talk.take();
         let (items, roster, polled) = self.hear(&self.pairing.talk, roster);
         self.talk = roster;
-        let mut trusted = Default::default();
+        let (mut trusted, mut noted) = (Default::default(), Ok(()));
         // 이 PC 가 방 밖에 있는 동안에는 적어 둔 것을 건드리지 않는다. 다시 들어왔을 때 열쇠가 그대로인 기기만 남는다.
         if let Some(roster) = &self.talk {
             let before = self.owners.clone();
             trusted = self.owners.follow(&self.pairing.owner, &items, roster);
             if self.owners != before {
-                save_json(&*self.store, OWNERS, &self.owners)?;
+                noted = save_json(&*self.store, OWNERS, &self.owners);
             }
         }
-        let mut covered = false;
+        // 온 차례 그대로 넘긴다: 우리 카드를 다른 글로 바꿔 놓은 뒤에 온 「승인」은 그 글을 보고 한 것이다.
         for item in items {
-            let Item::Text { sender: device, text } = item else { continue };
+            let Item::Text { sender: device, text, stale } = item else { continue };
             if actor_of(&device) != self.pairing.owner {
-                covered |= closes_cards(&text);
+                events.push(Event::Covered(cover(&text)));
                 continue;
             }
             let word = word(&text);
@@ -185,24 +184,22 @@ impl Link {
                 self.brake.press();
             }
             if word != Word::Other {
-                events.push(Event::Owner { trusted: trusted.contains(&device), device, word });
+                events.push(Event::Owner { trusted: !stale && trusted.contains(&device), device, word });
             }
         }
-        if covered {
-            events.push(Event::Covered);
-        }
-        polled
+        // 적어 두지 못했어도 받은 것은 다 넘긴 뒤에 알린다 — 그 가운데 「멈춰」가 있을 수 있다.
+        noted.and(polled)
     }
 
-    fn hear_control(&mut self, late: bool, events: &mut Vec<Event>) -> Result<(), RoomError> {
+    fn hear_control(&mut self, late: bool, events: &mut Vec<Event>) -> Result<bool, RoomError> {
         let roster = self.control.take();
         let (items, roster, polled) = self.hear(&self.pairing.control, roster);
         self.control = roster;
         if self.just_us() {
             for item in items {
-                if let Item::Text { sender, text } = item {
+                if let Item::Text { sender, text: body, stale: false } = item {
                     if sender == self.pairing.hands.device {
-                        events.push(Event::Command { body: text, late });
+                        events.push(Event::Command { body, late });
                     }
                 }
             }
