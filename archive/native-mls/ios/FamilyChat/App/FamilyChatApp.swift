@@ -72,6 +72,8 @@ struct RootView: View {
     @State private var openingMinimumElapsed = false
 
     private var theme: HandeThemeMode { HandeThemeMode.from(themeRaw) }
+    /// 오프닝에서 다음 화면으로 넘어가는 움직임. 낮불(e-ink)에는 없다.
+    private var ease: Animation? { theme == .day ? nil : .easeOut(duration: 0.35) }
 
     var body: some View {
         // 전역 배너는 화면 위에 겹치지 않고 자리를 차지한다 — 겹치면 방 목록의 단추와 방의 뒤로 가기를 가리고 누르지도 못한다.
@@ -79,8 +81,8 @@ struct RootView: View {
             banners
             screen
         }
-        .animation(.easeOut(duration: 0.35), value: model.settled)
-        .animation(.easeOut(duration: 0.35), value: holdingOpening)
+        .animation(ease, value: model.settled)
+        .animation(ease, value: holdingOpening)
         // 4차 후속: 첫 화면이 뜬 때부터 최소 시간을 잰다(RootView 는 실행마다 한 번 — 백그라운드 복귀에는 다시 잡지 않는다).
         // 알림으로 연 실행은 붙잡지 않는다.
         .task {
@@ -176,16 +178,6 @@ extension RootView {
         openingMinimumElapsed = true
         model.consumeRequestedRoom()
         navigator.open(room)
-    }
-}
-
-struct FatalView: View {
-    let reason: String
-    var body: some View {
-        VStack(spacing: 12) {
-            Text(Strings.fatalTitle).font(.headline)
-            Text(reason).font(.footnote).multilineTextAlignment(.center)
-        }.padding()
     }
 }
 

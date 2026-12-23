@@ -1,7 +1,5 @@
-// 디자인 2차-A(2026-10-31) 온보딩·새 기기 승인 공용 조각(docs/design/HANDE-DESIGN-SYSTEM.md §A1~A2):
-// 진행 막대 4칸(3px) · 화면 틀(배경 + 제목 28/600 + 아래 주 버튼) · 입력 칸 52pt/반경 14 · 카드 반경 16 · 「자세히」 접힘 · 지문 1열(행 42pt,
-// 번호 13 + 모노 19, 승인 쪽은 표시 원 22pt) · 크림 면/위험 버튼 · 자리 점 순차 밝아짐(reduce motion 이면 전부 켜짐).
-// 색은 전부 `@Environment(\.hande)` 토큰이다(낮불에서도 그대로 동작).
+// 시작 화면의 틀과 조각(「A 둘레」, #1174): 서버 → 이름 → 로그인 → 등록, 그리고 불을 피우는 중 · 열지 못함. 치수는 웹 styles.css 「시작 화면」의 폰 값이다.
+// 틀은 하나다: 단계 막대 → 제목과 한 줄 → 밀리는 본문 → 맨 아래에 붙은 단추. 긴 설명은 접힌 줄(`SheetFold`)에 두고, 움직임은 없다.
 import SwiftUI
 import FamilyMLSCore
 #if canImport(UIKit)
@@ -26,28 +24,33 @@ enum FingerprintRows {
     }
 }
 
-/// 상단 진행 막대: 4칸. 지난 칸은 굵기 4 · 강조색, 남은 칸은 2(낮불 1.5) · 진한 선 — 낮불은 두 색이 같은 먹이라 굵기로 구별한다.
+/// 단계 막대: 「1 서버」 「2 이름」 「3 로그인」 「4 등록」. 지난 칸과 지금 칸은 굵고 남은 칸은 가늘다 — 색이 아니어도 갈린다(낮불은 두 색이 같은 먹이다).
 struct StepBar: View {
     let step: Int
-    let total: Int
     @Environment(\.hande) private var p
 
-    init(step: Int, of total: Int = Strings.onboardingSteps) {
-        self.step = step
-        self.total = total
-    }
-
     var body: some View {
-        HStack(alignment: .top, spacing: 6) {
-            ForEach(0..<max(total, 0), id: \.self) { index in
-                Capsule()
-                    .fill(index < step ? p.accent : p.lineStrong)
-                    .frame(height: Self.thickness(done: index < step, p))
+        HStack(alignment: .top, spacing: 8) {
+            ForEach(Array(Strings.onboardingSteps.enumerated()), id: \.offset) { index, name in
+                let done = index < step
+                VStack(alignment: .leading, spacing: 8) {
+                    Rectangle()
+                        .fill(done ? p.accent : p.lineStrong)
+                        .frame(height: Self.thickness(done: done, p))
+                        .frame(height: Self.thickness(done: true, p), alignment: .top)
+                    Text(verbatim: "\(index + 1) \(name)")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(done ? p.text : p.text2)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .frame(height: Self.thickness(done: true, p), alignment: .top)
+        // 네 칸이 폭을 나눠 쓴다. 더 키우면 글자가 잘리므로 여기서 멈춘다 — 화면 읽기에는 아래 한 줄로 알린다.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Strings.onboardingStep(step, of: total))
+        .accessibilityLabel(Strings.onboardingStep(step, of: Strings.onboardingSteps.count))
     }
 
     static func thickness(done: Bool, _ p: HandePalette) -> CGFloat {
@@ -56,81 +59,66 @@ struct StepBar: View {
     }
 }
 
-/// 온보딩 화면 틀: 단색 바탕 + 진행 막대 + (뒤로 44pt) + (워드마크 30) + 제목 28/600 + 내용 + 아래 주 버튼 칸(12/24/하단).
-struct OnboardingScreen<Content: View, Footer: View>: View {
-    let step: Int
-    let title: String?
-    let wordmark: Bool
-    let onBack: (() -> Void)?
-    let content: Content
-    let footer: Footer
+/// 시작 화면 하나. 열지 못한 화면만 단계 막대가 없다.
+struct OnboardingScreen<Content: View, Foot: View>: View {
+    private let step: Int?
+    private let title: String
+    private let line: String?
+    private let content: Content
+    private let foot: Foot
     @Environment(\.hande) private var p
 
-    init(step: Int, title: String?, wordmark: Bool = false, onBack: (() -> Void)? = nil,
-         @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
+    init(step: Int?, title: String, line: String? = nil, @ViewBuilder content: () -> Content, @ViewBuilder foot: () -> Foot) {
         self.step = step
         self.title = title
-        self.wordmark = wordmark
-        self.onBack = onBack
+        self.line = line
         self.content = content()
-        self.footer = footer()
+        self.foot = foot()
     }
 
     var body: some View {
-        ZStack {
-            p.bg.ignoresSafeArea()
-            VStack(spacing: 0) {
-                StepBar(step: step)
-                    .padding(.horizontal, 24)
-                    .padding(.top, 10)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        if let onBack {
-                            Button(action: onBack) {
-                                Image(systemName: "chevron.left")
-                                    .font(.system(size: 22, weight: .semibold))
-                                    .foregroundStyle(p.text)
-                                    .frame(width: 44, height: 44)
-                            }
-                            .buttonStyle(.plain)
-                            .padding(.leading, -12)
-                            .accessibilityLabel(Strings.onboardingBack)
-                        }
-                        if wordmark { HandeWordmark(size: 30) }
-                        if let title { OnboardingTitle(title) }
-                        content
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 24)
-                    .padding(.top, 28)
-                    .padding(.bottom, 16)
-                }
-                .scrollDismissesKeyboard(.interactively)
-                footer
-                    .padding(.horizontal, 24)
-                    .padding(.top, 12)
-                    .padding(.bottom, 12)
+        VStack(spacing: 0) {
+            if let step {
+                StepBar(step: step).padding(EdgeInsets(top: 12, leading: 22, bottom: 8, trailing: 22))
             }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(title).font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
+                        if let line { Text(line).foregroundStyle(p.text2).lineSpacing(3) }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    content
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(EdgeInsets(top: step == nil ? 28 : 12, leading: 22, bottom: 12, trailing: 22))
+            }
+            .scrollDismissesKeyboard(.interactively)
+            VStack(spacing: 10) { foot }
+                .padding(EdgeInsets(top: 12, leading: 22, bottom: 12, trailing: 22))
         }
+        .font(.callout)
+        .foregroundStyle(p.text)
+        .background(p.bg.ignoresSafeArea())
     }
 }
 
-/// 화면 제목 28/600(`.title` 동적 글꼴).
-struct OnboardingTitle: View {
-    let text: String
-    @Environment(\.hande) private var p
-    init(_ text: String) { self.text = text }
+/// 단추 아래의 글자 단추 줄. 한 줄에 다 못 서면 위아래로 놓는다.
+struct StartMore<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
     var body: some View {
-        Text(text)
-            .font(.title.weight(.semibold))
-            .foregroundStyle(p.text)
-            .lineSpacing(4)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityAddTraits(.isHeader)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { content() }
+            VStack(spacing: 0) { content() }
+        }
+        .frame(maxWidth: .infinity)
+        .multilineTextAlignment(.center)
+        .buttonStyle(TextButtonStyle())
     }
 }
 
-/// 입력 칸 위 라벨 13/500 보조색.
+/// 입력칸 위의 이름표.
 struct FieldLabel: View {
     let text: String
     @Environment(\.hande) private var p
@@ -141,7 +129,7 @@ struct FieldLabel: View {
 }
 
 /// 입력칸: 높이 50 · 반지름 `radiusM` · 입력칸 면에 굵은 쪽 선. 포커스와 오류는 2 짜리 선이고, 꺼지면 면이 없어지고 점선이 된다.
-/// 오류의 까닭은 호출부가 `HandeFieldHelper` 로 밑에 둔다.
+/// 오류의 까닭은 `HandeFieldHelper` 가 밑에 적는다.
 struct HandeField: View {
     let placeholder: String
     @Binding var text: String
@@ -187,85 +175,18 @@ struct HandeField: View {
     }
 }
 
-/// 입력 칸 아래 오류 도움말 한 줄(12.5, 위험 글자색).
+/// 입력칸 밑의 까닭: 느낌표와 글. 칸의 굵은 선과 함께 선다 — 색만으로 알리지 않는다.
 struct HandeFieldHelper: View {
     let text: String
     @Environment(\.hande) private var p
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text)
-            .font(.system(size: 12.5))
-            .foregroundStyle(p.warnText)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 4)
-    }
-}
-
-/// 카드: 반경 16 · 면, 테두리는 낮불만(오류 카드는 위험 면과 선을, 시트 안에서는 `group` 면을 넘긴다).
-struct HandeCard<Content: View>: View {
-    var padding: CGFloat = 14
-    var fill: Color? = nil
-    var stroke: Color? = nil
-    var lineWidth: CGFloat? = nil
-    let content: Content
-    @Environment(\.hande) private var p
-
-    init(padding: CGFloat = 14, fill: Color? = nil, stroke: Color? = nil, lineWidth: CGFloat? = nil, @ViewBuilder content: () -> Content) {
-        self.padding = padding
-        self.fill = fill
-        self.stroke = stroke
-        self.lineWidth = lineWidth
-        self.content = content()
-    }
-
-    var body: some View {
-        content
-            .padding(padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Hande.radius).fill(fill ?? p.surface))
-            .overlay(RoundedRectangle(cornerRadius: Hande.radius).stroke(stroke ?? p.paneEdge, lineWidth: lineWidth ?? p.lineWidth))
-            .clipShape(RoundedRectangle(cornerRadius: Hande.radius))
-    }
-}
-
-/// 1줄 안내 + 「자세히」(글자 단추) → 누르면 아래 카드(14pt 보조색)가 펼쳐진다. 설명은 1줄 + 자세히 규칙(2차-A).
-struct DetailDisclosure: View {
-    var hint: String? = nil
-    var hintSize: CGFloat = 14
-    var label: String = Strings.onboardingMore
-    let text: String
-    @State private var expanded = false
-    @Environment(\.hande) private var p
-
-    init(hint: String? = nil, hintSize: CGFloat = 14, label: String = Strings.onboardingMore, text: String) {
-        self.hint = hint
-        self.hintSize = hintSize
-        self.label = label
-        self.text = text
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                if let hint {
-                    Text(hint).font(.system(size: hintSize)).foregroundStyle(p.text2).lineSpacing(3)
-                }
-                Button {
-                    withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() }
-                } label: {
-                    Text(label)
-                }
-                .buttonStyle(HandeLinkButtonStyle(size: hintSize))
-                .accessibilityAddTraits(expanded ? [.isSelected] : [])
-            }
-            .padding(.horizontal, 4)
-            if expanded {
-                HandeCard(padding: 12) {
-                    Text(text).font(.system(size: 14)).foregroundStyle(p.text2).lineSpacing(4)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
+        HStack(alignment: .top, spacing: 6) {
+            HandeLineIcon(.alert, size: 18).padding(.top, 1)
+            Text(text).font(.subheadline.weight(.semibold)).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
         }
+        .foregroundStyle(p.warnText)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -342,73 +263,50 @@ struct DotsRow: View {
     }
 }
 
-/// 자리 점이 차례로 밝아진다(오프닝 준비 중 · 불을 피우는 중). `agents[i]` = 그 자리가 에이전트(파랑)인지. reduce motion 이면 전부 켜진 채 고정.
-struct SeatLoader: View {
-    let agents: [Bool]
-    var size: CGFloat = 8
-    var interval: Double = 0.4
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        if reduceMotion || agents.isEmpty {
-            row(lit: nil)
-        } else {
-            TimelineView(.periodic(from: .now, by: interval)) { timeline in
-                let phase = Int(timeline.date.timeIntervalSinceReferenceDate / interval) % agents.count
-                row(lit: phase)
-                    .animation(.easeInOut(duration: interval * 0.6), value: phase)
-            }
-        }
-    }
-
-    private func row(lit: Int?) -> some View {
-        HStack(spacing: size * 0.8) {
-            ForEach(Array(agents.enumerated()), id: \.offset) { index, agent in
-                SeatDot(agent: agent, size: size)
-                    .opacity(lit == nil || lit == index ? 1 : 0.3)
-            }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-/// 「불을 피우는 중…」(키 생성 중, §A2 ④ 상태 1): 진행 막대 4/4 + 자리 점 4개(크림·크림·파랑·크림, 12pt) 순차 + 22/600 + 15 보조.
+/// 「불을 피우는 중…」: 이름을 정한 뒤 암호 키를 만들고 처음 연결하는 동안. 둘러앉은 큰 둘레와 글뿐이고 움직임은 없다.
 struct KindlingView: View {
     @Environment(\.hande) private var p
+
     var body: some View {
-        ZStack {
-            p.bg.ignoresSafeArea()
-            VStack(spacing: 0) {
-                StepBar(step: Strings.onboardingSteps)
-                    .padding(.horizontal, 24)
-                    .padding(.top, 10)
-                Spacer()
-                SeatLoader(agents: [false, false, true, false], size: 12, interval: 0.4)
-                Text(Strings.kindlingTitle)
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(p.text)
-                    .padding(.top, 18)
-                Text(Strings.kindlingBody)
-                    .font(.system(size: 15))
-                    .foregroundStyle(p.text2)
-                    .padding(.top, 8)
-                Spacer()
+        VStack(spacing: 26) {
+            BigRingArt()
+            VStack(spacing: 8) {
+                Text(Strings.kindlingTitle).font(.title2.weight(.bold)).foregroundStyle(p.text)
+                Text(Strings.kindlingBody).font(.callout).foregroundStyle(p.text2)
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Strings.kindlingTitle + " " + Strings.kindlingBody)
+        .multilineTextAlignment(.center)
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(p.bg.ignoresSafeArea())
+        .accessibilityElement(children: .combine)
     }
 }
 
-/// 글자 링크(시작 화면의 「등록 확인」·「다른 서버 선택」·「자세히」): 글자 단추 색 `agentText`, 낮불은 밑줄 + 600 을 더한다(색 대신 기호).
-struct HandeLinkButtonStyle: ButtonStyle {
+/// 열지 못함. 까닭의 첫 문단은 읽는 글이고, 빈 줄 뒤는 운영자에게 보낼 기록이라 고정폭 칸에 담는다(길게 누르면 고를 수 있다).
+struct FatalView: View {
+    let reason: String
     @Environment(\.hande) private var p
-    var size: CGFloat = 15
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: size, weight: p.isDay ? .semibold : .medium))
-            .foregroundStyle(p.agentText)
-            .underline(p.isDay)
-            .opacity(configuration.isPressed ? 0.6 : 1)
+
+    var body: some View {
+        let parts = reason.components(separatedBy: "\n\n")
+        let record = parts.dropFirst().joined(separator: "\n\n")
+        let box = RoundedRectangle(cornerRadius: Hande.radiusM)
+        OnboardingScreen(step: nil, title: Strings.fatalTitle, line: parts[0]) {
+            if !record.isEmpty {
+                Text(verbatim: record)
+                    .font(.system(.footnote, design: .monospaced))
+                    .lineSpacing(4)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
+                    .background(box.fill(p.surface))
+                    .overlay(box.strokeBorder(p.paneEdge, lineWidth: p.lineWidth))
+            }
+        } foot: {
+            EmptyView()
+        }
     }
 }

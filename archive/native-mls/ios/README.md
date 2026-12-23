@@ -68,7 +68,7 @@ App Store Connect 쪽 답(App Privacy·심사 노트·수출 규정)은 [`docs/h
 
    ASC 는 업로드 뒤 바이너리의 심볼을 보고 빠진 범주를 **ITMS-91053** 메일로 알린다 — 메일이 오면 그 범주를 표·두 파일·테스트에 추가한다(릴리스 워크플로의 아카이브 검증 단계는 두 파일이 번들 루트에 있는지만 본다).
 2. **App Store 빌드 입력** — 「온보딩 — 서버 선택」 5(`distribution` 입력).
-3. **온보딩 문구(가이드라인 4.2 대비, `Strings+Server.swift`·`Strings.swift`)** — 서버 선택 화면 상단에 「한데는 가족 운영자의 서버에 연결하는 종단간 암호화 메신저」 안내 + 안내서(`PolicyLinks.site` = `https://jinwon-int.github.io/family-messenger/hande/`)·개인정보처리방침 링크; 이름(`actorHint`)·로그인(`loginHint`) 화면은 「회원가입 없음·운영자가 등록」을 먼저 말한다. 대화방 목록 빈 상태(`Strings.emptyRoomsHint`·`invitesInBellPlain`)는 이미 있다.
+3. **온보딩 문구(가이드라인 4.2 대비, `Strings+Onboarding.swift`)** — 서버 찾기 화면의 제목 밑에 「한데에는 회원가입이 없습니다. 가족 운영자가 등록해 줍니다.」(`serverDeclaration`), 맨 아래에 안내서(`PolicyLinks.site` = `https://jinwon-int.github.io/family-messenger/hande/`)·개인정보처리방침 링크; 이름 칸은 「운영자가 정해 준 영문 이름」, 로그인 화면은 「운영자가 허용해 둔 Google 계정으로 들어갑니다.」라고 먼저 말한다. 대화방 목록 빈 상태(`Strings.emptyRoomsHint`·`invitesInBellPlain`)는 이미 있다.
 4. **설정 정책 링크(`Strings+Policy.swift`·`SettingsView`)** — 「정보」 칸: 「개인정보처리방침」 → `…/hande/privacy/`, 「데이터 삭제 안내」 → `…/hande/delete-account/`(SwiftUI `Link` = Safari), 「버전」(`CFBundleShortVersionString (CFBundleVersion)`). 「이 기기 지우기」(앱 내 삭제 경로)는 「기기」 칸의 맨 끝 줄이다. 주소를 바꾸면 Android `BuildConfig`/repo variables·스토어 콘솔을 함께.
 5. **테스트** — `FamilyChatTests/PrivacyManifestTests`(두 매니페스트를 `#filePath` 기준 저장소 경로에서 읽어 수집 유형·API 범주·사유를 정확히 비교, 호스트 앱에서 돌 때는 번들 루트·`PlugIns/FamilyChatNSE.appex` 에 복사됐는지, 정책 URL 정본). Linux 스모크 복사 목록에는 넣지 않는다(복사하면 상대 경로가 깨진다) — macOS `native-mls-ios.yml` ios-build 가 돌린다.
 

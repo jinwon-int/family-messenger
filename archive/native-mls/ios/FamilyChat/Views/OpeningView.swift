@@ -7,6 +7,9 @@ import SwiftUI
 import FamilyMLSCore
 
 struct OpeningView: View {
+    /// 바깥에서 고른 테마. 그림 안쪽은 늘 밤 팔레트다.
+    @Environment(\.hande) private var chosen
+
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .bottom) {
@@ -31,7 +34,7 @@ struct OpeningView: View {
                         .font(.footnote)
                         .foregroundStyle(OpeningArt.tagline)
                         .padding(.top, 10)
-                    LoadingEmbers().padding(.top, 22)
+                    LoadingEmbers(still: chosen.isDay).padding(.top, 22)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.bottom, 64)
@@ -47,11 +50,29 @@ struct OpeningView: View {
     }
 }
 
-/// 준비 중 표시(디자인 2차-A §A3): 페이지 표시가 아니라 자리 점 — 사람 2 + 에이전트 1이 차례로 밝아지며 "자리에 모이는 중".
-/// reduce motion 이면 세 점 모두 켜진 채 고정(SeatLoader).
+/// 준비 중 표시: 사람 둘과 에이전트 하나의 자리 점이 차례로 밝아진다. 낮불(e-ink)과 움직임 줄이기에서는 셋 다 켜진 채 멈춰 있다.
 private struct LoadingEmbers: View {
+    let still: Bool
+    private static let interval = 0.45
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        SeatLoader(agents: [false, false, true], size: 8, interval: 0.45)
+        if still || reduceMotion {
+            row(lit: nil)
+        } else {
+            TimelineView(.periodic(from: .now, by: Self.interval)) { timeline in
+                let lit = Int(timeline.date.timeIntervalSinceReferenceDate / Self.interval) % 3
+                row(lit: lit).animation(.easeInOut(duration: Self.interval * 0.6), value: lit)
+            }
+        }
+    }
+
+    private func row(lit: Int?) -> some View {
+        HStack(spacing: 6) {
+            ForEach(0..<3, id: \.self) { index in
+                SeatDot(agent: index == 2).opacity(lit == nil || lit == index ? 1 : 0.3)
+            }
+        }
     }
 }
 

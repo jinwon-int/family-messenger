@@ -387,7 +387,7 @@ struct FlameIcon: View {
     }
 }
 
-/// hande 워드마크(오프닝 · 시작 화면 · 목록 머리 공용): Questrial 윤곽(HandeWordmarkArt) · 머리 글자색 `onHead`.
+/// hande 워드마크(오프닝 · 목록 머리 공용): Questrial 윤곽(HandeWordmarkArt) · 머리 글자색 `onHead`.
 /// `size` 는 글자 크기(1em)와 같다 — 높이는 어센더까지 약 0.71em. 오프닝은 그림에 맞춘 크림색을 `color` 로 준다.
 struct HandeWordmark: View {
     var size: CGFloat = 32
@@ -409,38 +409,6 @@ struct HandeWordmarkShape: Shape {
         let scale = min(rect.width / HandeWordmarkArt.width, rect.height / HandeWordmarkArt.height)
         return OpeningArt.path(HandeWordmarkArt.d)
             .applying(CGAffineTransform(scaleX: scale, y: scale).translatedBy(x: rect.minX / scale, y: rect.minY / scale))
-    }
-}
-
-/// 주 버튼: 48pt(로그인은 52) · 반경 16 · 강조 채움(밤 · 볕 불색, 낮불 먹) + 그 위 글자. 한 화면에 큰 강조 면은 1~2개.
-/// 꺼지면 바탕 없이 점선(`HandePalette.buttonFace`).
-struct HandePrimaryButtonStyle: ButtonStyle {
-    var minHeight: CGFloat = 48
-    @Environment(\.hande) private var p
-    @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration: Configuration) -> some View {
-        let face = p.buttonFace(.primary, pressed: configuration.isPressed, enabled: enabled)
-        return configuration.label
-            .font(.body.weight(p.isDay ? .bold : .semibold))
-            .foregroundStyle(face.text)
-            .frame(maxWidth: .infinity, minHeight: minHeight)
-            .background(RoundedRectangle(cornerRadius: Hande.radius).fill(face.fill))
-            .overlay(RoundedRectangle(cornerRadius: Hande.radius).stroke(face.stroke, style: face.strokeStyle))
-    }
-}
-
-/// 보조 버튼(선만, 반경 16): 눌림은 `press` 면, 꺼지면 점선.
-struct HandeSecondaryButtonStyle: ButtonStyle {
-    @Environment(\.hande) private var p
-    @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration: Configuration) -> some View {
-        let face = p.buttonFace(.secondary, pressed: configuration.isPressed, enabled: enabled)
-        return configuration.label
-            .font(.body.weight(.medium))
-            .foregroundStyle(face.text)
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .background(RoundedRectangle(cornerRadius: Hande.radius).fill(face.fill))
-            .overlay(RoundedRectangle(cornerRadius: Hande.radius).stroke(face.stroke, style: face.strokeStyle))
     }
 }
 

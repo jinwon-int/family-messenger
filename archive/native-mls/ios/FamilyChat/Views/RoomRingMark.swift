@@ -16,7 +16,7 @@ struct RoomRingMark: View {
 
     /// 가운데 불(24 격자) — 웹 `icons.js` RING_FIRE.
     static let fire = "M12 2.5c4.3 4 6.6 7.2 6.6 11a6.6 6.6 0 0 1-13.2 0c0-2.4 1.1-4.2 2.6-5.8.5 1.3 1.2 2 2.1 2.3-.4-2.9.2-5.4 1.9-7.5z"
-    private static let firePath = OpeningArt.path(fire)
+    static let firePath = OpeningArt.path(fire)
 
     /// 44 격자 → 화면.
     private var k: CGFloat { size / 44 }
@@ -73,23 +73,40 @@ struct RoomRingMark: View {
     }
 }
 
-/// 빈 목록의 큰 고리: 점선 둘레에 내 자리 하나. 웹 `bigRing({ seats: ['p'], dashed: true, size: 132 })` — 220 격자에서 여백 10 을 잘라 200 을 132 로 그린다.
-struct EmptyRingArt: View {
+/// 큰 둘레 그림(웹 `bigRing` — 220 격자에서 여백 10 을 잘라 200 으로 그린다). 불이 켜지면 실선 고리에 둘러앉은 여섯이고,
+/// 꺼지면 점선 고리다(빈 목록과 빈 방은 내 자리 하나).
+struct BigRingArt: View {
+    var seats: [RoomRing.Seat] = [.person, .agent, .person, .agent, .person, .person]
+    var lit = true
+    var size: CGFloat = 200
     @Environment(\.hande) private var p
-
-    var size: CGFloat = 132
 
     var body: some View {
         let k = size / 200
+        let points = RoomRing.points(count: seats.count, center: 100, radius: 78)
         ZStack {
             Circle()
-                .stroke(p == .sun ? p.ringLine : p.lineStrong, style: StrokeStyle(lineWidth: 1.5 * k, dash: [4 * k, 6 * k]))
+                .stroke(lit || p == .sun ? p.ringLine : p.lineStrong, style: StrokeStyle(lineWidth: 1.5 * k, dash: lit ? [] : [4 * k, 6 * k]))
                 .frame(width: 156 * k, height: 156 * k)
-            Circle().fill(p.person)
-                .frame(width: 22 * k, height: 22 * k)
-                .offset(y: 78 * k)
+            if lit {
+                RoomRingMark.firePath
+                    .applying(CGAffineTransform(scaleX: k, y: k).translatedBy(x: 64, y: 60).scaledBy(x: 3, y: 3))
+                    .fill(p.flame)
+            }
+            ForEach(seats.indices, id: \.self) { index in
+                seat(seats[index], k).position(x: points[index].x * k, y: points[index].y * k)
+            }
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+
+    /// 표지와 달리 테두리가 없다.
+    @ViewBuilder private func seat(_ seat: RoomRing.Seat, _ k: CGFloat) -> some View {
+        if seat == .agent && p.isDay {
+            Rectangle().fill(p.agent).frame(width: 18 * k, height: 18 * k).rotationEffect(.degrees(45))
+        } else {
+            Circle().fill(seat == .agent ? p.agent : p.person).frame(width: 22 * k, height: 22 * k)
+        }
     }
 }

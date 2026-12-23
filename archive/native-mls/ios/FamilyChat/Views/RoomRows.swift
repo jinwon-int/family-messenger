@@ -319,7 +319,7 @@ struct EmptyRooms: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            EmptyRingArt()
+            BigRingArt(seats: [.person], lit: false, size: 132)
             Text(Strings.campfireEmpty).font(.title3.weight(.bold)).foregroundStyle(p.text)
                 .padding(.top, 12)
             if hasInvites {

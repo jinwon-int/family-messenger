@@ -5,15 +5,9 @@ import FamilyMLSCore
 
 extension Strings {
     // 등록 화면(EnrollView) — 모드별 안내(AppModel.enrollment)
-    static let enrollSiblingTitle = "다른 기기에서 승인해 주세요"
-    static let enrollSiblingBody = "이미 쓰고 있는 내 기기의 한데에서 알림을 열면 「새 기기 승인」 카드가 있습니다. 그 화면의 지문을 아래 여덟 줄과 한 줄씩 맞춰 보고 승인하세요. 승인되면 그 기기가 있는 대화방에 자동으로 초대됩니다."
-    static func enrollSiblingExpires(_ at: Date) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "ko_KR"); f.dateFormat = "HH:mm"
-        return "요청은 \(f.string(from: at))까지 유효하며 그 전에 자동으로 다시 올립니다."
-    }
-    static let enrollIdTakenTitle = "이 기기 이름은 다시 쓸 수 없습니다"
-    static let enrollIdTakenBody = "이 기기 이름은 이미 등록되어 있습니다. 한 번 쓴 이름은 다시 쓸 수 없으니, 「이 기기 지우기」로 지우고 새로 시작하세요."
-    static let enrollOperatorBody = "아래 지문과 등록 정보를 가족 운영자에게 보내면 운영자가 이 기기를 등록합니다. 이미 쓰는 기기가 있으면 그 기기의 「새 기기 승인」에서 지문을 맞춰 보고 승인합니다."
+    static let enrollSiblingBody = "이미 쓰고 있는 내 기기의 한데에서 알림을 열면 「새 기기 승인」 카드가 있습니다. 그 화면의 지문을 이 화면의 여덟 줄과 한 줄씩 맞춰 보고 승인하세요. 승인되면 그 기기가 있는 대화방에 자동으로 초대됩니다."
+    static let enrollIdTakenBody = "이 기기 이름은 이미 등록되어 있습니다. 한 번 쓴 이름은 다시 쓸 수 없으니, 이 기기를 지우고 새로 시작하세요."
+    static let enrollOperatorBody = "이 지문과 등록 정보를 가족 운영자에게 보내면 운영자가 이 기기를 등록합니다. 이미 쓰는 기기가 있으면 그 기기의 「새 기기 승인」에서 지문을 맞춰 보고 승인합니다."
 
     // 새 기기 승인(CandidateNotice · CandidateApprovalView)
     static let candidatesSectionTitle = "새 기기 승인"

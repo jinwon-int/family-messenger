@@ -1,5 +1,5 @@
 // 단추와 고르는 칸 한 벌(「A 둘레」, #1174). 상태별 색과 선은 `HandePalette.buttonFace` 하나가 정하고, 여기서는 놓이는 자리마다 크기만 다르다.
-// 아이콘만 있는 단추는 `HandeToolStyle`, 말풍선 안의 작은 단추는 `RowButtonStyle` 이다. 시작 화면은 아직 옛 `HandePrimaryButtonStyle` 들을 쓴다.
+// 아이콘만 있는 단추는 `HandeToolStyle`, 말풍선 안의 작은 단추는 `RowButtonStyle` 이다.
 import SwiftUI
 
 struct HandeButtonStyle: ButtonStyle {
@@ -32,7 +32,7 @@ struct HandeButtonStyle: ButtonStyle {
 }
 
 extension ButtonStyle where Self == HandeButtonStyle {
-    /// 시트 맨 아래의 단추(48).
+    /// 시트와 시작 화면 맨 아래의 단추(48).
     static func sheet(_ kind: HandePalette.ButtonKind) -> HandeButtonStyle { HandeButtonStyle(kind: kind) }
 
     /// 시트 속 카드의 단추(44).

@@ -1,10 +1,8 @@
-// 첫 화면(#584 PR 2, Matrix 홈서버 방식): 서버 주소 입력 → 탐색(`.well-known/hande` → `/v2/health`) → 이름·주소 확인 →
-// 「이 서버로 계속」 → 기존 로그인 흐름(LoginView). 판정은 Core `ServerDiscoverer`(순수), 상태는 AppModel(`serverCandidate`·`discovering`·
-// `lastError`) — 이 화면은 얇다. 빌드 기본값(`FC_RELAY_URL`)이 있으면 미리 채운다.
-// 디자인 2차-A(§A2 ①): 진행 막대 1/4 + 워드마크 30 + 제목 + 「회원가입이 없습니다」 선언 카드(불 8%·선 35%) + 모노 입력 칸 + 1줄 안내·「자세히」 →
-// 찾으면 자리 점 + 이름 + 모노 주소 + 「찾았어요」 카드, 아래 버튼이 「서버 찾기」→「이 서버로 계속」. 오류는 카드 자리에 warn 선 + 1줄.
-// QR 스캔: 이 프로젝트에는 카메라 권한(NSCameraUsageDescription)이 없어 넣지 않았다 — 웹 설정 화면의 `hande://server?url=…` 링크를
-// 붙여넣거나 열면(onOpenURL, CFBundleURLTypes `hande`) 같은 경로로 탐색한다. TODO(#584 후속): 카메라 권한과 함께 DataScannerViewController.
+// 서버 찾기(#584 PR 2, Matrix 홈서버 방식): 주소 입력 → 탐색(`.well-known/hande` → `/v2/health`) → 이름과 주소 확인 → 「이 서버로 계속」 → 이름 · 로그인.
+// 판정은 Core `ServerDiscoverer`(순수), 상태는 AppModel(`serverCandidate` · `discovering` · `lastError`)이고 이 화면은 얇다. 빌드 기본값(`FC_RELAY_URL`)이 있으면 미리 채운다.
+// App Store 가이드라인 4.2(#584 PR 4): 서버 주소가 없는 사람도 이 앱이 무엇인지 알 수 있게, 제목 밑의 한 줄과 맨 아래의 안내서 · 개인정보처리방침 링크를 늘 보인다.
+// QR 스캔은 없다(카메라 권한이 없다). 웹 설정 화면의 `hande://server?url=…` 링크를 붙여넣거나 열면(onOpenURL, CFBundleURLTypes `hande`) 같은 길로 탐색한다.
+// TODO(#584 후속): 카메라 권한과 함께 DataScannerViewController.
 import SwiftUI
 import FamilyMLSCore
 
@@ -16,80 +14,26 @@ struct ServerSelectView: View {
     private var trimmed: String { input.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        OnboardingScreen(step: 1, title: Strings.serverStepTitle, wordmark: true) {
-            // #584 PR 4(가이드라인 4.2 대비): 서버 주소가 없어도 앱이 무엇인지 알 수 있는 선언 — 첫 화면 맨 위 카드.
-            HandeCard {
-                Text(Strings.serverDeclaration)
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(p.text)
-                    .lineSpacing(4)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .accessibilityIdentifier("server-intro")
-
-            VStack(alignment: .leading, spacing: 8) {
-                FieldLabel(Strings.serverAddressLabel)
-                HandeField(placeholder: Strings.serverAddressPlaceholder, text: $input, mono: true,
-                           invalid: model.lastError != nil, keyboard: .URL, contentType: .URL, onSubmit: find)
-                    .accessibilityLabel(Strings.serverField)
-                    .accessibilityIdentifier("server-input")
-                DetailDisclosure(hint: Strings.serverAddressHint, text: Strings.serverAddressDetail)
-                // 안내서·개인정보처리방침 링크(Safari) — 심사관도 서버 없이 앱이 무엇인지 알 수 있게.
-                HStack(spacing: 16) {
-                    Link(Strings.serverHelp, destination: PolicyLinks.site)
-                    Link(Strings.privacyPolicy, destination: PolicyLinks.privacy)
-                }
-                .font(.system(size: 13, weight: .medium))
-                .tint(p.agentText)
-                .padding(.horizontal, 4)
-            }
-
-            if let error = model.lastError {
-                HandeCard(fill: p.warnSoft, stroke: p.warn, lineWidth: p.warnLineWidth) {
-                    Text(error)
-                        .font(.system(size: 14))
-                        .foregroundStyle(p.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            } else if let found = model.serverCandidate {
-                HandeCard {
-                    HStack(spacing: 12) {
-                        SeatDots(people: 2, agents: 1, size: 8)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(found.name ?? Strings.serverNoName)
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(p.text)
-                            Text(found.baseURL.host ?? found.baseURL.absoluteString)
-                                .font(.system(size: 13, design: .monospaced))
-                                .foregroundStyle(p.text2)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 8)
-                        Text(Strings.serverFound)
-                            .font(.system(size: 13))
-                            .foregroundStyle(p.text2)
-                    }
-                }
-                .accessibilityElement(children: .combine)
-            }
-        } footer: {
-            if let found = model.serverCandidate, model.lastError == nil {
+        OnboardingScreen(step: 1, title: Strings.serverStepTitle, line: Strings.serverDeclaration) {
+            SheetField(label: Strings.serverAddressLabel, placeholder: Strings.serverAddressPlaceholder, text: $input,
+                       problem: model.lastError, mono: true, keyboard: .URL, contentType: .URL, testID: "server-input", onSubmit: find)
+            SheetFold(Strings.serverAddressHint, testID: "server-about") { Text(Strings.serverAddressDetail) }
+                .padding(.vertical, -10)
+            if let found = model.serverCandidate { card(found) }
+        } foot: {
+            if let found = model.serverCandidate {
                 Button(Strings.serverContinue) { Task { await model.selectServer(found) } }
-                    .buttonStyle(HandePrimaryButtonStyle())
-                    .disabled(model.discovering)
+                    .buttonStyle(.sheet(.primary))
                     .accessibilityIdentifier("server-continue")
             } else {
-                Button {
-                    find()
-                } label: {
-                    HStack(spacing: 8) {
-                        if model.discovering { ProgressView().tint(p.disabledFg) }
-                        Text(model.discovering ? Strings.serverSearching : Strings.serverFind)
-                    }
-                }
-                .buttonStyle(HandePrimaryButtonStyle())
-                .disabled(model.discovering || trimmed.isEmpty)
-                .accessibilityIdentifier("server-find")
+                Button(model.discovering ? Strings.serverSearching : Strings.serverFind) { find() }
+                    .buttonStyle(.sheet(.primary))
+                    .disabled(model.discovering || trimmed.isEmpty)
+                    .accessibilityIdentifier("server-find")
+            }
+            StartMore {
+                Link(Strings.serverHelp, destination: PolicyLinks.site)
+                Link(Strings.privacyPolicy, destination: PolicyLinks.privacy)
             }
         }
         .onAppear {
@@ -102,30 +46,45 @@ struct ServerSelectView: View {
         }
     }
 
+    /// 찾은 서버. 이름과 주소를 눈으로 확인한 뒤 「이 서버로 계속」을 누른다.
+    private func card(_ found: ServerInfo) -> some View {
+        SheetCard {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(found.name ?? Strings.serverNoName).font(.callout.weight(.semibold))
+                    Text(verbatim: found.baseURL.host ?? found.baseURL.absoluteString)
+                        .font(.system(.footnote, design: .monospaced))
+                        .foregroundStyle(p.text2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(Strings.serverFound).font(.subheadline).foregroundStyle(p.text2)
+            }
+            .padding(.vertical, 12)
+            .sheetRule()
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("server-found")
+    }
+
     private func find() {
         let raw = input
         Task { await model.discoverServer(raw) }
     }
 }
 
-/// 로그인·이름 선택 화면 아래 한 줄: 「지금 서버 · 이름」(보조색) + 「다른 서버 선택」(불 색 링크, #584) — 빌드 기본 서버가 자동으로 잡힌 설치가
-/// 다른 서버로 가는 길. 「서버 바꾸기」(설정)와 같은 `AppModel.changeServer`.
+/// 이름 · 로그인 화면의 맨 아래 줄: 지금 서버와 「다른 서버 선택」(#584). 빌드 기본 서버가 저절로 잡힌 설치가 다른 서버로 가는 길이다.
+/// 설정의 「서버 바꾸기」와 같은 `AppModel.changeServer`.
 struct ServerSwitchSection: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.hande) private var p
 
     var body: some View {
         if let server = model.server {
-            HStack(spacing: 10) {
-                Text(Strings.serverCurrentLine(server.displayName))
-                    .font(.system(size: 13))
-                    .foregroundStyle(p.text2)
-                    .lineLimit(1)
+            StartMore {
+                Text(Strings.serverCurrentLine(server.displayName)).font(.subheadline).foregroundStyle(p.text2)
                 Button(Strings.serverOther) { Task { await model.changeServer() } }
-                    .buttonStyle(HandeLinkButtonStyle(size: 13))
                     .accessibilityIdentifier("server-other")
             }
-            .padding(.horizontal, 4)
         }
     }
 }
