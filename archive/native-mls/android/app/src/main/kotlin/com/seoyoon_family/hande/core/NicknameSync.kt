@@ -68,7 +68,7 @@ class NicknameSync(
     /** 지금 봇 주인 표(v1.1, 봇 actor → 주인 actor). 시작할 때는 이 기기에 둔 마지막 표, v1 릴레이면 빈 표. */
     val owners: Map<String, String> get() = cachedOwners
 
-    /** 릴레이가 닉네임을 아는가(404 를 보기 전까지 true) — 설정의 「바꾸기」·안내 문구가 고른다. */
+    /** 릴레이가 닉네임을 아는가(404 를 보기 전까지 true) — 설정의 「이름 바꾸기」·안내 문구가 고른다. */
     val supported: Boolean get() = !disabled
 
     /** 허브 틱이 본다: 404 전이고 60초가 지났는가(처음이면 바로). 네트워크 없음. */

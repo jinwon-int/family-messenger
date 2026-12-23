@@ -1,8 +1,9 @@
-// 누르는 것 한 벌(「A 둘레」, #1174): 누르는 반응 · 글자 단추([ButtonKind] 셋과 글자만 있는 것) · 고르는 줄 · 아이콘만 있는 도구 단추 · 펼치는 메뉴. 웹 styles.css · iOS `HandeButtons.swift` 와 같은 모양이다.
+// 누르는 것 한 벌(「A 둘레」, #1174): 누르는 반응 · 글자 단추([ButtonKind] 넷과 글자만 있는 것) · 고르는 줄과 그 표시 · 아이콘만 있는 도구 단추 · 펼치는 메뉴. 웹 styles.css · iOS `HandeButtons.swift` 와 같은 모양이다.
 // M3 단추(HandeKit)는 알약 모양에 리플이 번진다. 아직 옮기지 않은 화면이 쓰고, 화면을 옮기는 묶음마다 이것으로 바꾼다.
 package com.seoyoon_family.hande.ui.theme
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,7 +31,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -38,6 +44,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -102,43 +109,52 @@ enum class ButtonKind {
 
     /** 둘째 단추: 바탕 없이 선. */
     SECONDARY,
+
+    /** 되돌릴 수 없는 일: 위험 면 · 선 · 글자. 낮불에서는 더 굵은 선(2)이 둘째 단추와 가른다. */
+    DANGER,
 }
 
 /** 단추의 면과 선. 꺼지면 어느 것이든 바탕 없이 점선이다(투명도로 흐리지 않는다). */
 internal fun Modifier.handeButton(
     colors: HandeColors, shape: Shape, kind: ButtonKind, enabled: Boolean = true, hint: String? = null, onClick: () -> Unit,
 ): Modifier {
-    val line = when {
-        !enabled -> Modifier.dashedBorder(colors.lineWidth, colors.lineStrong, shape)
-        kind == ButtonKind.PRIMARY -> Modifier
-        else -> Modifier.border(colors.lineWidth, if (kind == ButtonKind.SEND) colors.primaryLine else colors.lineStrong, shape)
+    val line = if (!enabled) {
+        Modifier.dashedBorder(colors.lineWidth, colors.lineStrong, shape)
+    } else when (kind) {
+        ButtonKind.PRIMARY -> Modifier
+        ButtonKind.SEND -> Modifier.border(colors.lineWidth, colors.primaryLine, shape)
+        ButtonKind.SECONDARY -> Modifier.border(colors.lineWidth, colors.lineStrong, shape)
+        ButtonKind.DANGER -> Modifier.border(colors.warnLineWidth, colors.warn, shape)
     }
     val fill = when (kind) {
         ButtonKind.PRIMARY -> colors.accent
         ButtonKind.SEND -> colors.primary
         ButtonKind.SECONDARY -> Color.Transparent
+        ButtonKind.DANGER -> colors.warnSoft
     }
     val press = when (kind) {
         ButtonKind.PRIMARY -> colors.accentPress
         ButtonKind.SEND -> colors.primaryPress
-        ButtonKind.SECONDARY -> colors.press
+        ButtonKind.SECONDARY, ButtonKind.DANGER -> colors.press
     }
     return then(line).handeClickable(colors, shape, if (enabled) fill else Color.Transparent, press, enabled, hint, onClick)
 }
 
 /**
- * 글자 단추. 글자가 커지면 높이도 자란다. [label] = 보이는 글과 다르게 읽어 줄 이름, [hint] = 누르면 무슨 일이 생기는지(보조기기에 읽힌다).
+ * 글자 단추. 글자가 커지면 높이도 자란다. [label] = 보이는 글과 다르게 읽어 줄 이름, [hint] = 누르면 무슨 일이 생기는지(보조기기에 읽힌다),
+ * [ink] = 종류가 정한 것과 다른 글자색.
  */
 @Composable
 fun HandeButton(
     text: String, modifier: Modifier = Modifier, kind: ButtonKind = ButtonKind.PRIMARY, enabled: Boolean = true, minHeight: Dp = 44.dp,
-    radius: Dp = Hande.radiusM, insetX: Dp = 18.dp, fontSize: TextUnit = 15.sp, label: String? = null, hint: String? = null, onClick: () -> Unit,
+    radius: Dp = Hande.radiusM, insetX: Dp = 18.dp, fontSize: TextUnit = 15.sp, label: String? = null, hint: String? = null, ink: Color? = null, onClick: () -> Unit,
 ) {
     val colors = LocalHandeColors.current
-    val ink = when (kind) {
+    val words = ink ?: when (kind) {
         ButtonKind.PRIMARY -> colors.onAccent
         ButtonKind.SEND -> colors.onPrimary
         ButtonKind.SECONDARY -> colors.text
+        ButtonKind.DANGER -> colors.warnText
     }
     Box(
         modifier
@@ -149,8 +165,8 @@ fun HandeButton(
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text, color = if (enabled) ink else colors.disabledFg, fontSize = fontSize, lineHeight = fontSize * 4 / 3,
-            fontWeight = if (kind == ButtonKind.SECONDARY) FontWeight.SemiBold else FontWeight.Bold, textAlign = TextAlign.Center,
+            text, color = if (enabled) words else colors.disabledFg, fontSize = fontSize, lineHeight = fontSize * 4 / 3,
+            fontWeight = if (kind == ButtonKind.PRIMARY || kind == ButtonKind.SEND) FontWeight.Bold else FontWeight.SemiBold, textAlign = TextAlign.Center,
         )
     }
 }
@@ -167,16 +183,62 @@ internal fun Modifier.handeChoosable(
     }
 }
 
-/** 글자만 있는 단추: 면도 선도 없이 글자색으로 말하고, 누르는 동안만 면을 깐다. */
+/**
+ * 고르는 칸: 하나만([round]) 고르면 동그라미에 점, 여러 개면 네모에 체크. 글자를 따라 자라고, 잠기면([off]) 점선이다. [side] = 한 변(질문 카드 22 ·
+ * 시트의 네모 24 · 동그라미 18), [paper] = 칸 속의 색(기본은 밤에는 질문 카드와 같은 면, 볕과 낮불에는 흰 면). 읽어 주는 일은 줄([handeChoosable])이 한다.
+ */
 @Composable
-fun HandeTextButton(text: String, modifier: Modifier = Modifier, color: Color = LocalHandeColors.current.agentText, onClick: () -> Unit) {
+internal fun PickMark(round: Boolean, picked: Boolean, off: Boolean = false, side: TextUnit = 22.sp, paper: Color? = null) {
+    val colors = LocalHandeColors.current
+    val face = paper ?: if (colors.edgeGlow == null) colors.surface else colors.agentSoft
+    Canvas(Modifier.size(with(LocalDensity.current) { side.toDp() })) {
+        val whole = size.width
+        val unit = whole / side.value
+        val edge = Stroke(2f * unit, pathEffect = if (off) PathEffect.dashPathEffect(floatArrayOf(4f * unit, 3f * unit)) else null)
+        val line = if (picked) colors.accent else colors.lineStrong
+        if (round) {
+            drawCircle(face)
+            drawCircle(line, radius = whole / 2f - unit, style = edge)
+            if (picked) drawCircle(colors.accent, radius = whole / 2f - 6f * unit)
+        } else if (picked) {
+            drawRoundRect(colors.accent, cornerRadius = CornerRadius(5f * unit))
+            drawPath(checkMark(inset = 2f * unit, side = whole - 4f * unit), face)
+        } else {
+            drawRoundRect(face, cornerRadius = CornerRadius(5f * unit))
+            drawRoundRect(line, Offset(unit, unit), Size(whole - 2f * unit, whole - 2f * unit), CornerRadius(4f * unit), edge)
+        }
+    }
+}
+
+private fun checkMark(inset: Float, side: Float): Path = Path().apply {
+    CHECK_CORNERS.forEachIndexed { i, (x, y) -> if (i == 0) moveTo(inset + side * x, inset + side * y) else lineTo(inset + side * x, inset + side * y) }
+    close()
+}
+
+private val CHECK_CORNERS = listOf(0.12f to 0.50f, 0.24f to 0.38f, 0.42f to 0.56f, 0.76f to 0.18f, 0.88f to 0.30f, 0.42f to 0.80f)
+
+/** 글자만 있는 단추: 면도 선도 없이 글자색으로 말하고, 누르는 동안만 면을 깐다. [label] = 「열기」처럼 짧은 글을 무엇을 여는지까지 읽어 줄 이름. */
+@Composable
+fun HandeTextButton(
+    text: String, modifier: Modifier = Modifier, color: Color = LocalHandeColors.current.agentText, enabled: Boolean = true, insetX: Dp = 12.dp,
+    label: String? = null, onClick: () -> Unit,
+) {
+    val colors = LocalHandeColors.current
+    val shape = RoundedCornerShape(Hande.radiusS)
     Box(
         modifier
             .heightIn(min = 44.dp)
-            .handeClickable(LocalHandeColors.current, RoundedCornerShape(Hande.radiusS), onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .then(if (enabled) Modifier else Modifier.dashedBorder(colors.lineWidth, colors.lineStrong, shape))
+            .handeClickable(colors, shape, enabled = enabled, onClick = onClick)
+            .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)
+            .padding(horizontal = insetX, vertical = 6.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = color, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
+    ) {
+        Text(
+            text, color = if (enabled) color else colors.disabledFg, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+        )
+    }
 }
 
 /**

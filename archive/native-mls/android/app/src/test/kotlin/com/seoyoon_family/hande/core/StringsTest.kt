@@ -63,7 +63,7 @@ class StringsTest {
     /** #1077 이름 바꾸기 — 웹 strings.js `nickname` · `settings2.myName…` 과 같은 말, 저장 실패 갈래는 웹 app.js `failure` 와 같다. */
     @Test fun nicknameLines() {
         assertEquals("이름", Strings.settingsMyName)
-        assertEquals("가족에게 보이는 이름", Strings.nicknameLabel)
+        assertEquals("이름 바꾸기", Strings.nicknameEdit)
         assertEquals("이름 바꾸기", Strings.nicknameTitle)
         assertEquals("이름을 바꿨습니다: 엄마", Strings.nicknameSaved("엄마"))
         assertEquals("기본 이름으로 되돌렸습니다: 진원", Strings.nicknameResetDone("진원"))
@@ -85,7 +85,7 @@ class StringsTest {
     /** #1077 v1.1 「내 에이전트」 — 웹 strings.js `settings2.myBots…` · `nickname.botTitle`·`botHint`·`botPlaceholder`·`botSaved`·`notOwner` 와 같은 말. */
     @Test fun botNicknameLines() {
         assertEquals("내 에이전트", Strings.settingsMyBots)
-        assertEquals("내가 주인인 에이전트입니다. 가족 모두에게 이 이름으로 보입니다.", Strings.myBotsHint)
+        assertEquals("나와 내 에이전트의 이름입니다. 가족 모두에게 이 이름으로 보입니다.", Strings.myBotsHint)
         assertEquals("「알림봇」 이름 바꾸기", Strings.botNicknameTitle("알림봇"))
         assertEquals(
             "1~20자. 한글, 영문, 이모지를 쓸 수 있습니다. 가족 모두에게 이 이름으로 보이고, 에이전트의 영문 이름은 바뀌지 않습니다.",
@@ -266,7 +266,7 @@ class StringsTest {
         assertEquals("코드 5줄", Strings.reportCode(5))
     }
 
-    /** #1031 B: 이름 안내가 실제 동작과 맞고(등록 전 「이름 다시 입력」), 확인 창은 웹 `strings.rechoose` · iOS 와 같은 문장. */
+    /** #1031 B: 이름 안내가 실제 동작과 맞고(등록 전 「이름 다시 입력」), 확인 시트는 웹 `strings.rechoose` · iOS 와 같은 문장. */
     @Test fun actorDetailAndRechooseCopyMatchTheBehaviour() {
         assertTrue(Strings.actorStepDetail.contains("「${Strings.rechooseButton}」"))
         assertTrue(Strings.actorStepDetail.contains("「이 기기 지우기」로 지우고 새 기기로 다시 등록"), "Android 의 지우기는 이름까지 지운다")
@@ -274,10 +274,28 @@ class StringsTest {
         assertEquals("이름 다시 입력", Strings.rechooseButton)
         assertEquals(
             "지금 이름(mother)을 지우고 이름 입력 화면으로 돌아갑니다.\n• 이 기기는 아직 등록되지 않아 잃는 대화가 없습니다.\n" +
-                "• 기기 이름과 지문이 새로 만들어집니다. 운영자에게 등록 정보를 이미 보냈다면 새 등록 정보를 다시 보내세요.\n계속할까요?",
+                "• 기기 이름과 지문이 새로 만들어집니다. 운영자에게 등록 정보를 이미 보냈다면 새 등록 정보를 다시 보내세요.",
             Strings.rechooseDialogBody("mother"),
         )
         assertFalse(Strings.rechooseUnavailable.contains("\n"))
+    }
+
+    /** 「이 기기 지우기」 확인 시트: 첫 문단이 경고 상자(굵은 말로 시작), 나머지는 목록 두 줄이 된다. */
+    @Test fun wipeBodySplitsIntoAWarningAndAList() {
+        val parts = Strings.wipeDialogBody.split("\n• ")
+        assertEquals(3, parts.size)
+        assertTrue(parts.first().startsWith(Strings.wipeForever))
+        assertTrue(parts.none { "\n" in it })
+        assertTrue(parts.last().contains("「${Strings.deleteAccount}」"), "서버의 기록을 어디에 요청하는지")
+    }
+
+    /** 기기의 종류는 이름의 둘째 마디로 안다. 모르는 종류는 「새 기기」. */
+    @Test fun deviceOwnerNamesTheKind() {
+        assertEquals("아이폰", Strings.deviceKind("mom-iphone-27a879"))
+        assertNull(Strings.deviceKind("mom"))
+        assertEquals("엄마의 안드로이드", Strings.deviceOwner("엄마", "mom-android-27a879"))
+        assertEquals("엄마의 새 기기", Strings.deviceOwner("엄마", "mom-toaster-27a879"))
+        assertEquals("엄마의 아이폰. 17:11까지 승인할 수 있습니다.", Strings.candidateBody("엄마", "mom-iphone-27a879", "17:11"))
     }
 
     // #1128: 말풍선 시각 · 날짜 구분선 · 보고서 머리 — iOS `Strings.messageTime`(ko_KR `a h:mm`) · `Strings.dayLabel` 과 같은 말.

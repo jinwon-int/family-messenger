@@ -5,7 +5,6 @@
 // 큰 글자(150% 이상)에서는 옆으로 놓던 것을 위아래로 놓는다: 알약과 종류, 「권장」과 선택지 글, 두 단추, 허락의 이름과 값.
 package com.seoyoon_family.hande.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -27,13 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -57,6 +50,7 @@ import com.seoyoon_family.hande.ui.theme.Hande
 import com.seoyoon_family.hande.ui.theme.HandeButton
 import com.seoyoon_family.hande.ui.theme.HandeType
 import com.seoyoon_family.hande.ui.theme.LocalHandeColors
+import com.seoyoon_family.hande.ui.theme.PickMark
 import com.seoyoon_family.hande.ui.theme.handeChoosable
 import com.seoyoon_family.hande.ui.theme.handeClickable
 
@@ -279,37 +273,6 @@ private fun ChoiceRow(number: Int, text: String, recommended: Boolean, picked: B
         if (!big && recommended) pill()
     }
 }
-
-/** 고르는 칸 22: 하나만이면 동그라미에 점, 여러 개면 네모에 체크. 글자를 따라 자라고, 잠기면 점선이다. */
-@Composable
-private fun PickMark(round: Boolean, picked: Boolean, off: Boolean) {
-    val colors = LocalHandeColors.current
-    // 칸 안은 밤에는 카드와 같은 면, 볕과 낮불에는 흰 면이다.
-    val paper = if (colors.edgeGlow == null) colors.surface else colors.agentSoft
-    Canvas(Modifier.size(with(LocalDensity.current) { 22.sp.toDp() })) {
-        val unit = size.width / 22f
-        val edge = Stroke(2f * unit, pathEffect = if (off) PathEffect.dashPathEffect(floatArrayOf(4f * unit, 3f * unit)) else null)
-        val line = if (picked) colors.accent else colors.lineStrong
-        if (round) {
-            drawCircle(paper)
-            drawCircle(line, radius = 10f * unit, style = edge)
-            if (picked) drawCircle(colors.accent, radius = 5f * unit)
-        } else if (picked) {
-            drawRoundRect(colors.accent, cornerRadius = CornerRadius(5f * unit))
-            drawPath(checkMark(inset = 2f * unit, side = 18f * unit), paper)
-        } else {
-            drawRoundRect(paper, cornerRadius = CornerRadius(5f * unit))
-            drawRoundRect(line, Offset(unit, unit), Size(20f * unit, 20f * unit), CornerRadius(4f * unit), edge)
-        }
-    }
-}
-
-private fun checkMark(inset: Float, side: Float): Path = Path().apply {
-    CHECK_CORNERS.forEachIndexed { i, (x, y) -> if (i == 0) moveTo(inset + side * x, inset + side * y) else lineTo(inset + side * x, inset + side * y) }
-    close()
-}
-
-private val CHECK_CORNERS = listOf(0.12f to 0.50f, 0.24f to 0.38f, 0.42f to 0.56f, 0.76f to 0.18f, 0.88f to 0.30f, 0.42f to 0.80f)
 
 /** 답한 질문의 말풍선 아래 한 줄: 「✓ 2번 선택 — 보류」 · 「— 답변 안 함」. [elsewhere] = 그 답을 내 다른 기기에서 보냈다. */
 @Composable

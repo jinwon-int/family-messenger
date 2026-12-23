@@ -1,19 +1,14 @@
 // 화면 3 + 1(#338 B1 골격): 처음 설정 · 등록 대기/세션 · 대화방 목록(`RoomListScreen.kt`) · 대화. 꾸밈 없이 코어 동작을 눌러 볼 수 있는 최소 UI — C 단계가 다듬는다.
-// #574 PR 4: 등록 대기의 형제 승인 모드(큰 지문·만료) · 「내 기기」(registrar 부여/해제).
+// #574 PR 4: 등록 대기의 형제 승인 모드(큰 지문·만료).
 // #584 PR 3: 처음 설정의 서버 주소는 도메인만 — 「서버 찾기」(`.well-known/hande`) 가 서버 이름·주소를 보여 준 뒤 저장.
 // #584 Play 출시: 「설정」(정보 · 개인정보처리방침 · 계정 및 데이터 삭제 링크 · 「이 기기 지우기」) — 등록 대기·로그인·목록·오류 화면 어디서나 연다(Play 정책: 앱 안 링크 + 앱 내 삭제 경로).
 //   Android 16(targetSdk 36)은 edge-to-edge 강제(adjustResize 무효) → 입력 화면은 `imePadding`/`safeDrawingPadding`, 뒤로가기는 `BackHandler`(predictive back 기본 켜짐).
-// 한데 디자인 1차(2026-10-31, docs/design/HANDE-DESIGN-SYSTEM.md): 토큰은 `ui/theme/HandeTheme.kt`(`LocalHandeColors`), 투명 Scaffold/앱바 ·
-//   설정 「화면」(밤/낮불). 대화방은 뼈대와 동작만 여기에 있고 조각은 RoomHeader.kt · RoomBubbles.kt · MessageRow.kt · TurnCards.kt · TurnDock.kt · Composer.kt 에 있다(「A 둘레」, #1174).
-// 한데 디자인 2차-A(§A1~A6, iOS 전 화면의 M3 판 — 조각은 `ui/theme/HandeKit.kt`): 온보딩 4단계(진행 막대 · ① 서버 찾기 → ② 이름 → ③ 가족 로그인 → ④ 이 기기 등록) ·
-//   새 기기 승인 전체 화면(`ApproveScreen`: 8행을 모두 눌러 표시해야 「승인」) · 꺼진 자리 안내 상자 · 설정 재배치(자주 → 드물게 → 위험).
-//   Android 에 데이터가 없는 것(알림함·오프닝·로그아웃·서버 바꾸기·전송 상태·입력 중·폐기)은 그리지 않는다. 허브 호출·단계 매핑은 그대로.
-// 한데 디자인 3차-A(Android Material 3 관용구): 투명 TopAppBar(64dp, 제목 왼쪽, 아이콘 버튼) · M3 OutlinedTextField(떠 있는 라벨 · isError + supportingText) · M3 Button/OutlinedButton/TextButton(알약) ·
-//   설정 「화면」 = SingleChoiceSegmentedButtonRow · 「이 기기 지우기」 확인 = AlertDialog(반경 28, surfaceContainerHigh) — 바텀시트 없음 · 「등록 정보 공유」 = OutlinedButton + share ·
-//   정책 링크 행은 open_in_new. 아이콘은 `ui/theme/HandeIcons.kt`(2차-B 아이콘 세트 + Material Symbols 짝 글리프, 라이브러리 의존 없음).
-// 2차-B 낮불 세부: 꺼진 자리 = 흐림 대신 점선 1.5 회색 테두리 + 회색 글자 · 승인 표시 = 먹 채움 + 종이 ✓ · 위험 구역 2px · 토스트 먹 면.
+// 「A 둘레」(#1174, docs/design/HANDE-DESIGN-SYSTEM.md): 대화방은 뼈대와 동작만 여기에 있고 조각은 RoomHeader.kt · RoomBubbles.kt · MessageRow.kt · TurnCards.kt · TurnDock.kt ·
+//   Composer.kt 에 있다. 설정 · 내 기기 · 새 기기 승인 · 지우기 확인 · 글 선택은 화면 위에 겹치는 시트다(SheetFrame.kt · SettingsSheet.kt · DevicesSheet.kt · ConfirmSheet.kt · SelectTextSheet.kt).
+//   처음 설정 네 단계(① 서버 찾기 → ② 이름 → ③ 가족 로그인 → ④ 이 기기 등록)는 아직 앞 디자인의 조각(`ui/theme/HandeKit.kt`)을 쓴다.
+//   Android 에 데이터가 없는 것(알림함·오프닝·로그아웃·서버 바꾸기·입력 중·폐기)은 그리지 않는다.
 //   전송 상태 말풍선(#837): 보내는 즉시 「보내는 중…」, 실패하면 「보내지 못함 · 다시 보내기」(`RoomUi.outgoing` → `OutgoingRow`). 「연결되면」은 없다(대기열 글도 보내는 중).
-// #833 하드웨어 키보드 단축키(iOS 규칙 전체, End = Esc): 대화방(작성창 · 대화 읽기 · 선택 모드 + 「선택해서 복사」 창) ·
+// #833 하드웨어 키보드 단축키(iOS 규칙 전체, End = Esc): 대화방(작성창 · 대화 읽기 · 선택 모드 + 「선택해서 복사」 시트) ·
 //   선택지 Alt+숫자 — 판정은 `core/HardwareKeys`·`AgentChoiceKeys`, 키 읽기는 `ui/HardwareKeyInput.kt`. 방별 초안은 `SaveableStateHolder`.
 package com.seoyoon_family.hande.ui
 
@@ -35,7 +30,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -54,7 +48,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -69,17 +62,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -110,13 +96,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isAltPressed
-import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.isMetaPressed
-import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreInterceptKeyBeforeSoftKeyboard
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -135,7 +115,6 @@ import com.seoyoon_family.hande.core.AttachmentFiles
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
@@ -162,7 +141,6 @@ import com.seoyoon_family.hande.core.RoomListSlot
 import com.seoyoon_family.hande.core.RoomNotice
 import com.seoyoon_family.hande.core.AppLogin
 import com.seoyoon_family.hande.core.BottomFollow
-import com.seoyoon_family.hande.core.CandidateUi
 import com.seoyoon_family.hande.core.DeviceHub
 import com.seoyoon_family.hande.core.FingerprintRows
 import com.seoyoon_family.hande.core.HardwareKeys
@@ -193,8 +171,6 @@ import com.seoyoon_family.hande.ui.theme.DangerButton
 import com.seoyoon_family.hande.ui.theme.DetailDisclosure
 import com.seoyoon_family.hande.ui.theme.DotsRow
 import com.seoyoon_family.hande.ui.theme.FieldLabel
-import com.seoyoon_family.hande.ui.theme.FingerprintList
-import com.seoyoon_family.hande.ui.theme.Hande
 import com.seoyoon_family.hande.ui.theme.HandeCard
 import com.seoyoon_family.hande.ui.theme.HandeIcons
 import com.seoyoon_family.hande.ui.theme.HandeOutlinedField
@@ -208,13 +184,11 @@ import com.seoyoon_family.hande.ui.theme.SeatDot
 import com.seoyoon_family.hande.ui.theme.SecondaryButton
 import com.seoyoon_family.hande.ui.theme.SectionRow
 import com.seoyoon_family.hande.ui.theme.StepBar
-import com.seoyoon_family.hande.ui.theme.WarnBox
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.time.LocalDate
@@ -239,9 +213,8 @@ val LocalNicknameOwners = compositionLocalOf<Map<String, String>> { AgentActors.
 internal fun roomTitle(room: String): String = AgentActors.roomLabel(room, LocalNicknames.current, LocalNicknameOwners.current)
 
 /**
- * 뿌리: 바탕(`bg`) 위에 화면 하나 — 대화 목록은 제 배경(`campfireBackground`), 설정 · 승인 · 내 기기는 시트의 면(`surfaceRaised`)을 스스로 깐다. `themeMode`/`onThemeMode` 는 설정의 「화면」(밤/낮불) —
- * `MainActivity` 가 `HandeTheme` 모드를 바꾸고 `Settings.theme` 에 적는다(기본값은 다른 호출처가 그대로 컴파일되게 둔 것).
- * `approveId`(2차-A): 목록 카드의 「지문 맞춰 보기」가 고른 후보 — 전체 화면 `ApproveScreen` 으로 연다(Ready 단계에서만).
+ * 뿌리: 바탕(`bg`) 위에 화면 하나, 그 위에 시트가 겹친다 — 설정 → 내 기기 → 새 기기 승인 차례로 쌓이고 닫으면 아래 것이 그대로 있다. 대화 목록은 제
+ * 배경(`campfireBackground`)을 스스로 깐다. `themeMode`/`onThemeMode` 는 설정의 테마 — `MainActivity` 가 `HandeTheme` 모드를 바꾸고 `Settings.theme` 에 적는다.
  */
 @Composable
 fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, onThemeMode: (HandeThemeMode) -> Unit = {}) {
@@ -260,19 +233,20 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
     // 목록 밖(여기)에 두고 저장해서, 방에서 나오면(앱의 뒤로·시스템 뒤로 모두) 들어가기 전 위치 그대로 돌아온다(프로세스 복원 포함).
     val roomListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     var arrowStep by remember { mutableStateOf(HardwareKeys.ArrowScrollStep.from(hub.settings.arrowScrollStep)) }
+    val ready = ui.phase is Phase.Ready
     val settingsOpen = showSettings && ui.phase !is Phase.Setup
-    val approveTarget = approveId
-    val approveOpen = !settingsOpen && approveTarget != null && ui.phase is Phase.Ready
+    val devicesOpen = showDevices && ready
+    val approveTarget = approveId?.takeIf { ready }
+    // 알림 한 줄은 맨 위에 있는 것 하나만 보인다(뒤의 화면이 먼저 지우지 않게).
+    val covered = settingsOpen || devicesOpen || approveTarget != null
+    val page = remember(ui, covered) { if (covered) ui.copy(notice = null) else ui }
     // 가로 화면 2단(오너 요청 2026-12-04): 가로로 돌리면 왼쪽 대화 목록 + 오른쪽 대화창. 회전해도 열린 방·초안·목록 위치는 그대로다
     // (openRoom · roomStates · roomListState 가 모두 rememberSaveable). 판단은 core/TwoPane(가로 + 폭 560dp 이상).
     val configuration = LocalConfiguration.current
     val twoPane = TwoPane.enabled(configuration.orientation == Configuration.ORIENTATION_LANDSCAPE, configuration.screenWidthDp)
 
-    // 시스템 뒤로가기(predictive back 포함): 설정 → 승인 → 대화 → 내 기기 순으로 한 단계씩. 아무것도 열려 있지 않으면 기본 동작(앱 나가기).
-    BackHandler(enabled = settingsOpen) { showSettings = false }
-    BackHandler(enabled = approveOpen) { approveId = null }
-    BackHandler(enabled = !settingsOpen && !approveOpen && openRoom != null) { openRoom = null }
-    BackHandler(enabled = !settingsOpen && !approveOpen && openRoom == null && showDevices) { showDevices = false }
+    // 시스템 뒤로가기(predictive back 포함): 시트가 떠 있으면 그 창이 받고, 아니면 대화에서 목록으로. 열린 것이 없으면 기본 동작(앱 나가기).
+    BackHandler(enabled = openRoom != null) { openRoom = null }
 
     // 「이 기기 지우기」: 설정 화면과 등록 대기(409 `device_exists`, #574 후속)의 버튼이 같은 동작 — 열린 화면을 닫고 허브가 지운 뒤 처음 설정으로.
     val wipe: () -> Unit = { showSettings = false; openRoom = null; showDevices = false; approveId = null; hub.wipeDevice() }
@@ -280,49 +254,12 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
     // #1077: 닉네임 표를 화면 전체에 — 보낸 이 이름이 표가 바뀌면 다시 그려진다(`LocalNicknames`). v1.1: 봇 주인 표도(`LocalNicknameOwners`).
     CompositionLocalProvider(LocalNicknames provides ui.nicknames, LocalNicknameOwners provides ui.nicknameOwners) {
     Box(Modifier.fillMaxSize().background(LocalHandeColors.current.bg)) {
-        if (settingsOpen) {
-            val onDevices: (() -> Unit)? = if (ui.phase is Phase.Ready) ({ showSettings = false; openRoom = null; showDevices = true }) else null
-            // #1077 「내 이름」: 이름(actor)이 정해진 기기만. 저장·되돌리기는 세션이 확인된 뒤(Ready)에만 — 그 전에는 「바꾸기」 없음.
-            val myActor = hub.settings.actor
-            val myName = myActor?.let { MyNameUi(AgentActors.personName(it, ui.nicknames, ui.nicknameOwners), custom = it in ui.nicknames, supported = ui.nicknameSupported) }
-            val onSaveNickname: (suspend (String) -> String?)? = if (ui.phase is Phase.Ready) hub::changeNickname else null
-            val onResetNickname: (suspend () -> String?)? = if (ui.phase is Phase.Ready) hub::resetNickname else null
-            // #1077 v1.1 「내 에이전트」: 내가 주인인 에이전트(릴레이 owners)만. 릴레이가 닉네임을 모르면(404) 칸 없음(웹과 같다). 저장은 Ready 에서만.
-            val myBots: List<BotNameUi> = if (myActor != null && ui.nicknameSupported) {
-                Nicknames.ownedBots(ui.nicknameOwners, myActor).map { actor ->
-                    BotNameUi(
-                        actor, name = AgentActors.botName(actor, ui.nicknames, ui.nicknameOwners), defaultName = AgentActors.botDefaultName(actor),
-                        custom = actor in ui.nicknames,
-                    )
-                }
-            } else {
-                emptyList()
-            }
-            val onSaveBotNickname: (suspend (String, String) -> String?)? = if (ui.phase is Phase.Ready) hub::changeBotNickname else null
-            val onResetBotNickname: (suspend (String) -> String?)? = if (ui.phase is Phase.Ready) hub::resetBotNickname else null
-            SettingsScreen(
-                ui, onBack = { showSettings = false }, onWipe = wipe, onNoticeShown = hub::clearNotice, themeMode = themeMode, onThemeMode = onThemeMode,
-                relayHost = hub.settings.relayUrl?.substringAfter("://")?.substringBefore('/'), onDevices = onDevices,
-                onSiblingRescan = if (ui.phase is Phase.Ready) hub::setSiblingRescan else null,
-                arrowStep = arrowStep, onArrowStep = { arrowStep = it; hub.settings.arrowScrollStep = it.raw },
-                myName = myName, onSaveNickname = onSaveNickname, onResetNickname = onResetNickname,
-                myBots = myBots, onSaveBotNickname = onSaveBotNickname, onResetBotNickname = onResetBotNickname,
-            )
-            return@Box
-        }
-        if (approveOpen && approveTarget != null) {
-            ApproveScreen(
-                ui, deviceId = approveTarget, onApprove = { hub.approve(it) }, onIgnore = { hub.dismissCandidate(it) },
-                onClose = { approveId = null }, onNoticeShown = hub::clearNotice,
-            )
-            return@Box
-        }
         when (val phase = ui.phase) {
             Phase.Setup -> SetupScreen(hub.settings, hub::discover) { hub.start() }
-            is Phase.WaitingEnrollment -> EnrollScreen(ui, phase, onSettings = { showSettings = true }, onWipe = wipe, onRechoose = { hub.rechooseActor() }) { hub.retryEnrollment() }
+            is Phase.WaitingEnrollment -> EnrollScreen(page, phase, onSettings = { showSettings = true }, onWipe = wipe, onRechoose = { hub.rechooseActor() }) { hub.retryEnrollment() }
             Phase.NeedsLogin -> {
                 val context = LocalContext.current
-                LoginScreen(hub.settings, ui, onGoogle = { hub.beginLogin(context) }, onSaved = { hub.reconfigure() }, onSettings = { showSettings = true }, onNoticeShown = hub::clearNotice)
+                LoginScreen(hub.settings, page, onGoogle = { hub.beginLogin(context) }, onSaved = { hub.reconfigure() }, onSettings = { showSettings = true }, onNoticeShown = hub::clearNotice)
             }
             is Phase.Fatal -> MessageScreen(Strings.fatalTitle, phase.message, action = { LinkButton(Strings.settingsButton) { showSettings = true } })
             Phase.Starting -> MessageScreen(Strings.appName, Strings.starting)
@@ -332,7 +269,7 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
                 val live = phase is Phase.Ready
                 val room = openRoom?.let { name -> ui.rooms.firstOrNull { it.room == name } }
                 // 목록에 보일 방 — 닫힌 방은 뺀다(2026-12-07 오너). 열려 있는 방은 위 `room` 이 원본에서 찾으므로 그대로 보인다.
-                val listedUi = remember(ui) { ui.copy(rooms = RoomListSlot.listed(ui.rooms) { it.halted }) }
+                val listedUi = remember(page) { page.copy(rooms = RoomListSlot.listed(page.rooms) { it.halted }) }
                 if (room != null) {
                     // 보고 있는 방의 읽음 위치(#571 후속): 열 때 한 번, 그 뒤 마지막 seq 가 움직일 때마다(새 글·내 전송) · 세션이 확인될 때(#766 B).
                     LaunchedEffect(room.room, room.messages.lastOrNull()?.seq, live) { hub.markRead(room.room) }
@@ -340,7 +277,7 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
                 val roomPane: @Composable (RoomUi) -> Unit = { r ->
                     roomStates.SaveableStateProvider(r.room) {
                     RoomScreen(
-                        r, ui, onBack = { openRoom = null }, onSend = { text -> hub.send(r.room, text) }, onNoticeShown = hub::clearNotice,
+                        r, page, onBack = { openRoom = null }, onSend = { text -> hub.send(r.room, text) }, onNoticeShown = hub::clearNotice,
                         onRetrySend = { id -> hub.retrySend(r.room, id) },
                         onLoadOlder = { hub.loadOlder(r.room) },
                         previews = if (live) hub.linkPreviews else null,
@@ -356,7 +293,6 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
                     )
                     }
                 }
-                // 「내 기기」는 설정 → 기기 관리에서 연다.
                 val listPane: @Composable () -> Unit = {
                     RoomListScreen(
                         listedUi, onOpen = { openRoom = it },
@@ -369,10 +305,7 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
                         paned = twoPane,
                     )
                 }
-                if (showDevices && live && room == null) {
-                    LaunchedEffect(Unit) { hub.refreshDevices() }
-                    DevicesScreen(ui, onBack = { showDevices = false }, onGrant = { hub.setRoles(it, true) }, onRelease = { hub.setRoles(it, false) }, onNoticeShown = hub::clearNotice)
-                } else if (twoPane) {
+                if (twoPane) {
                     TwoPaneLayout(list = listPane, detail = { if (room != null) roomPane(room) else PickRoomPlaceholder() })
                 } else if (room != null) {
                     roomPane(room)
@@ -380,6 +313,44 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
                     listPane()
                 }
             }
+        }
+        // ---- 시트(아래에서 위로) ----
+        if (settingsOpen) {
+            // #1077 「내 이름」: 이름(actor)이 정해진 기기만. 저장·되돌리기는 세션이 확인된 뒤(Ready)에만 — 그 전에는 「이름 바꾸기」 없음.
+            val myActor = hub.settings.actor
+            val myName = myActor?.let { MyNameUi(AgentActors.personName(it, ui.nicknames, ui.nicknameOwners), custom = it in ui.nicknames, supported = ui.nicknameSupported) }
+            // #1077 v1.1 「내 에이전트」: 내가 주인인 에이전트(릴레이 owners)만. 릴레이가 닉네임을 모르면(404) 없음(웹과 같다).
+            val myBots: List<BotNameUi> = if (myActor != null && ui.nicknameSupported) {
+                Nicknames.ownedBots(ui.nicknameOwners, myActor).map { actor ->
+                    BotNameUi(
+                        actor, name = AgentActors.botName(actor, ui.nicknames, ui.nicknameOwners), defaultName = AgentActors.botDefaultName(actor),
+                        custom = actor in ui.nicknames,
+                    )
+                }
+            } else {
+                emptyList()
+            }
+            SettingsSheet(
+                if (devicesOpen || approveTarget != null) page else ui, onClose = { showSettings = false }, onWipe = wipe, onNoticeShown = hub::clearNotice,
+                themeMode = themeMode, onThemeMode = onThemeMode,
+                relayHost = hub.settings.relayUrl?.let(::hostOf), onDevices = if (ready) ({ showDevices = true }) else null,
+                onSiblingRescan = if (ready) hub::setSiblingRescan else null,
+                arrowStep = arrowStep, onArrowStep = { arrowStep = it; hub.settings.arrowScrollStep = it.raw },
+                myName = myName, onSaveNickname = if (ready) hub::changeNickname else null, onResetNickname = if (ready) hub::resetNickname else null,
+                myBots = myBots, onSaveBotNickname = if (ready) hub::changeBotNickname else null, onResetBotNickname = if (ready) hub::resetBotNickname else null,
+            )
+        }
+        if (devicesOpen) {
+            LaunchedEffect(Unit) { hub.refreshDevices() }
+            DevicesSheet(
+                if (approveTarget != null) page else ui, onClose = { showDevices = false }, onCompare = { approveId = it }, onIgnore = { hub.dismissCandidate(it) },
+                onGrant = { hub.setRoles(it, true) }, onRelease = { hub.setRoles(it, false) }, onNoticeShown = hub::clearNotice,
+            )
+        }
+        if (approveTarget != null) {
+            ApproveSheet(
+                ui, approveTarget, onApprove = { hub.approve(it) }, onIgnore = { hub.dismissCandidate(it) }, onClose = { approveId = null }, onNoticeShown = hub::clearNotice,
+            )
         }
     }
     }
@@ -451,40 +422,6 @@ private fun shareText(context: Context, text: String, onFailed: () -> Unit) {
     } catch (_: ActivityNotFoundException) {
         onFailed()
     }
-}
-
-/**
- * 「이 기기 지우기」 확인 — 설정 화면과 등록 대기(ID 사용 불가)에서 같은 문구·같은 동작(#574 후속). 3차-A: 바텀시트 대신 M3 `AlertDialog`(안정 API) —
- * 시트의 면(`surfaceRaised`) · 제목 24/500 · 본문 15 · TextButton 「취소」/「지우기」(위험 글자색). 「지우기」가 기본 포커스를 받지 않는다.
- */
-@Composable
-internal fun WipeConfirmDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) =
-    DangerConfirmDialog(Strings.wipeDialogTitle, Strings.wipeDialogBody, Strings.wipeDialogConfirm, onConfirm, onDismiss)
-
-/** #1031 B: 등록 대기 화면의 「이름 다시 입력」 확인 — 「이 기기 지우기」와 같은 모양(웹 `strings.rechoose` 와 같은 문장). */
-@Composable
-internal fun RechooseConfirmDialog(actor: String, onConfirm: () -> Unit, onDismiss: () -> Unit) =
-    DangerConfirmDialog(Strings.rechooseDialogTitle, Strings.rechooseDialogBody(actor), Strings.rechooseDialogConfirm, onConfirm, onDismiss)
-
-/** 되돌릴 수 없는 일의 확인(3차-A: M3 `AlertDialog` · TextButton 「취소」/위험 색 확인). */
-@Composable
-private fun DangerConfirmDialog(title: String, body: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    val colors = LocalHandeColors.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = MaterialTheme.shapes.extraLarge,
-        containerColor = colors.surfaceRaised,
-        titleContentColor = colors.text,
-        textContentColor = colors.text2,
-        title = { Text(title, fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium) },
-        text = { Text(body, fontSize = 15.sp, lineHeight = 23.sp) },
-        confirmButton = {
-            TextButton(onClick = onConfirm, colors = ButtonDefaults.textButtonColors(contentColor = colors.warnText)) { Text(confirm) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = colors.agentText)) { Text(Strings.cancel) }
-        },
-    )
 }
 
 // ---- 온보딩 4단계(2차-A §A2) ----
@@ -689,7 +626,7 @@ fun LoginScreen(settings: Settings, ui: HubUi, onGoogle: () -> Unit, onSaved: ()
  * 이 기기 등록(#574 → 2차-A ④): 1줄 + 「자세히」(모드별 긴 안내) + 지문 1열 8행(승인 화면과 같은 행·번호) + 기기 이름 모노 +
  * 「운영자 승인을 기다리는 중」/「다른 기기의 승인을 기다리는 중 · HH:mm까지」(점 3개 고정, 만료는 시각만) + 「등록 정보 공유」(시스템 공유; 못 열면 클립보드) + 「등록 확인」.
  * 운영자 JSON 은 「운영자 등록 정보 보기」로 접어 둔다(복사 버튼 포함). 옛 문구의 기술값 「(403 device_subject_mismatch)」는 화면에서 뺐다.
- * ID_TAKEN(409 `device_exists`, #574 후속)에는 「지우고 새로 시작」 — 설정 화면의 「이 기기 지우기」와 같은 확인 대화상자·같은 동작(`onWipe`).
+ * ID_TAKEN(409 `device_exists`, #574 후속)에는 「지우고 새로 시작」 — 설정 화면의 「이 기기 지우기」와 같은 확인 시트·같은 동작(`onWipe`).
  */
 @Composable
 fun EnrollScreen(ui: HubUi, phase: Phase.WaitingEnrollment, onSettings: () -> Unit, onWipe: () -> Unit, onRechoose: () -> Unit, onRetry: () -> Unit) {
@@ -739,7 +676,7 @@ fun EnrollScreen(ui: HubUi, phase: Phase.WaitingEnrollment, onSettings: () -> Un
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 FieldLabel(Strings.fingerprintLabel)
-                FingerprintList(rows)
+                FingerprintList(rows, Strings.fingerprintLabel)
             }
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 DotsRow(colors.person)
@@ -754,176 +691,9 @@ fun EnrollScreen(ui: HubUi, phase: Phase.WaitingEnrollment, onSettings: () -> Un
             SecondaryButton(Strings.copyRegistration, height = 44.dp) { copyJson() }
         }
     }
-    if (confirmWipe) WipeConfirmDialog(onConfirm = { confirmWipe = false; onWipe() }, onDismiss = { confirmWipe = false })
-    if (confirmRechoose) RechooseConfirmDialog(
-        actor = ui.deviceId?.substringBefore('-') ?: "", onConfirm = { confirmRechoose = false; onRechoose() }, onDismiss = { confirmRechoose = false },
-    )
-}
-
-// ---- 새 기기 승인(2차-A §A1) ----
-
-/** 승인할 기기의 정보: 15 보조 + 기기 이름 모노 18 + 「HH:mm에 요청했고 HH:mm에 끝납니다.」 14(아는 시각만). */
-@Composable
-private fun CandidateInfo(c: CandidateUi) {
-    val colors = LocalHandeColors.current
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(Strings.candidateIncoming, color = colors.text2, fontSize = 15.sp)
-        Text(c.deviceId, color = colors.text, fontSize = 18.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Strings.candidateTimes(c.createdAt?.let(::clock), c.expiresAt?.let(::clock))?.let { Text(it, color = colors.text2, fontSize = 14.sp) }
-    }
-}
-
-/**
- * 지문 맞춰 보기 → 승인, 전체 화면(iOS CandidateApprovalView · 웹 approve 시트 relay 모드). 「대충 승인」을 막는 세 겹(§A1):
- * 등록 화면과 같은 1열·같은 번호, 행마다 직접 눌러 표시(8행 전부 표시 전엔 「승인」 꺼짐 — 「8줄을 모두 맞춰 보세요」), 「한 줄이라도 다르면…」 경고 + 같은 높이의 「다릅니다」.
- * 승인은 기존 `DeviceHub.approve`(코어가 지문을 다시 계산해 다르면 거부). 결과 판정: 누른 뒤 후보가 목록에서 사라지면 승인됨(허브가 승인 뒤 제거),
- * 바쁨이 끝났는데 남아 있으면 실패(사유는 `message`). 「다릅니다」 = 후보를 무시(`dismissCandidate`) + 「승인하지 않았습니다」 + 진단 기록 복사.
- * 표시 상태는 회전하면 비워진다(`remember`) — 다시 맞춰 보게 하는 쪽이 안전하다.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ApproveScreen(ui: HubUi, deviceId: String, onApprove: (String) -> Unit, onIgnore: (String) -> Unit, onClose: () -> Unit, onNoticeShown: () -> Unit) {
-    val colors = LocalHandeColors.current
-    val clipboard = LocalClipboardManager.current
-    val candidate = ui.candidates.firstOrNull { it.deviceId == deviceId }
-    val first = remember { candidate }
-    val info = candidate ?: first
-    var ticked by remember { mutableStateOf(emptySet<Int>()) }
-    var submitted by remember { mutableStateOf(false) }
-    var sawBusy by remember { mutableStateOf(false) }
-    var outcome by rememberSaveable { mutableStateOf<String?>(null) } // "approved" | "rejected"
-    var toast by remember { mutableStateOf<String?>(null) }
-    val rows = remember(info?.fingerprint) { FingerprintRows.make(info?.fingerprint ?: "") }
-    val allTicked = rows.isNotEmpty() && ticked.size == rows.size
-    val busy = candidate?.busy == true
-
-    LaunchedEffect(candidate, submitted) {
-        if (outcome != null) return@LaunchedEffect
-        if (!submitted) {
-            if (candidate == null) onClose() // 만료·다른 기기의 승인 등으로 사라졌다 — 비교할 것이 없다
-            return@LaunchedEffect
-        }
-        when {
-            candidate == null -> outcome = "approved"
-            candidate.busy -> sawBusy = true
-            sawBusy -> { submitted = false; sawBusy = false } // 바쁨이 끝났는데 남아 있다 = 실패(사유는 카드의 message)
-        }
-    }
-
-    fun diagnostics(): String = buildString {
-        appendLine("hande new-device candidate — rejected by user (fingerprint mismatch)")
-        appendLine("candidate: ${info?.deviceId ?: deviceId}")
-        appendLine("actor: ${info?.actor ?: "?"}")
-        appendLine("fingerprint: ${info?.fingerprint ?: "?"}")
-        appendLine("created_at: ${info?.createdAt?.let(::clock) ?: "?"} · expires_at: ${info?.expiresAt?.let(::clock) ?: "?"}")
-        appendLine("last_message: ${info?.message ?: "-"}")
-        appendLine("this_device: ${ui.deviceId ?: "?"} · server: ${ui.server ?: "?"}")
-    }
-
-    Scaffold(
-        containerColor = colors.surfaceRaised, contentColor = colors.text,
-        topBar = {
-            HandeTopBar(title = { Text(Strings.candidatesTitle) }, navigationIcon = { CloseButton(onClose) })
-        },
-        snackbarHost = { NoticeHost(ui.notice?.text ?: toast) { toast = null; onNoticeShown() } },
-    ) { pad ->
-        when (outcome) {
-            "approved" -> ResultColumn(pad, footer = { PrimaryButton(Strings.approveConfirmButton, onClick = onClose) }) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { SeatDot(agent = false, size = 12.dp); SeatDot(agent = false, size = 12.dp); SeatDot(agent = false, size = 12.dp) }
-                Text(Strings.approvedTitle(deviceId), color = colors.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                Text(Strings.approvedBody, color = colors.text2, fontSize = 16.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
-            }
-            "rejected" -> ResultColumn(pad, footer = {
-                SecondaryButton(Strings.copyDiagnosticsButton) { clipboard.setText(AnnotatedString(diagnostics())); toast = Strings.copiedToast }
-                PrimaryButton(Strings.close, onClick = onClose)
-            }) {
-                Box(Modifier.size(12.dp).clip(CircleShape).background(colors.disabledFg))
-                Text(Strings.rejectedTitle, color = colors.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                Text(Strings.rejectedBody(deviceId), color = colors.text2, fontSize = 16.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
-            }
-            else -> Column(Modifier.padding(pad).fillMaxSize()) {
-                Column(
-                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    if (info != null) HandeCard(fill = colors.group) { CandidateInfo(info) }
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(Strings.approveCompareTitle, Modifier.padding(horizontal = 4.dp), color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        FingerprintList(rows, ticked = ticked, enabled = !busy) { i -> ticked = if (i in ticked) ticked - i else ticked + i }
-                        Text(
-                            if (allTicked) Strings.approveAllMatched else Strings.approveProgress(ticked.size, rows.size),
-                            Modifier.padding(horizontal = 4.dp), color = colors.text2, fontSize = 14.sp,
-                        )
-                    }
-                    WarnBox(Strings.approveWarning)
-                    candidate?.message?.let { Text(it, Modifier.padding(horizontal = 4.dp), color = colors.warnText, fontSize = 14.sp) }
-                }
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    val gateLabel = Strings.approveDisabledAccessibility(rows.size)
-                    PrimaryButton(
-                        Strings.approveConfirm,
-                        if (allTicked) Modifier else Modifier.semantics { contentDescription = gateLabel },
-                        enabled = allTicked && !busy && rows.isNotEmpty(),
-                        disabledText = if (busy) Strings.approving else Strings.approveDisabled(rows.size),
-                    ) { submitted = true; sawBusy = false; onApprove(deviceId) }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        DangerButton(Strings.approveMismatchButton, Modifier.weight(1f), enabled = !busy) { outcome = "rejected"; onIgnore(deviceId) }
-                        SecondaryButton(Strings.approveLaterButton, Modifier.weight(1f), enabled = !busy, height = 46.dp, onClick = onClose)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** 결과 화면 틀(승인했습니다 / 승인하지 않았습니다): 가운데 글자(성공 표시는 글자로만, 체크 배지 없음) + 아래 버튼. */
-@Composable
-private fun ResultColumn(pad: PaddingValues, footer: @Composable ColumnScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.padding(pad).fillMaxSize()) {
-        Column(
-            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
-            content = content,
-        )
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = footer)
-    }
-}
-
-/** 「내 기기」(#574 E5): 체인의 내 기기 전부(이 기기 먼저) — 「승인 담당」 · 「폐기됨」 알약·지문, 허용될 때만 지정/해제 링크. 폐기(revoke)는 Android 에 API 가 없어 없다. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun DevicesScreen(ui: HubUi, onBack: () -> Unit, onGrant: (String) -> Unit, onRelease: (String) -> Unit, onNoticeShown: () -> Unit) {
-    val colors = LocalHandeColors.current
-    Scaffold(
-        containerColor = colors.surfaceRaised, contentColor = colors.text,
-        topBar = { HandeTopBar(title = { Text(Strings.devicesTitle) }, navigationIcon = { BackButton(onBack) }) },
-        snackbarHost = { NoticeHost(ui.notice?.text, onNoticeShown) },
-    ) { pad ->
-        val view = ui.devices
-        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (view == null || view.devices.isEmpty()) {
-                HandeCard(fill = colors.group) { Text(Strings.devicesEmpty, color = colors.text2, fontSize = 14.sp) }
-            } else {
-                for (d in view.devices) {
-                    val active = d.status == SelfService.STATUS_ACTIVE
-                    HandeCard(fill = colors.group) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(d.deviceId, Modifier.weight(1f, fill = false), color = if (active) colors.text else colors.text2, fontSize = 15.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (d.isSelf) Pill(Strings.thisDevice, colors.text2, stroke = colors.lineStrong)
-                            if (d.registrar) Pill(Strings.registrarPill, colors.surfaceRaised, fill = colors.text)
-                            if (!active) Pill(Strings.statusRevoked, colors.text2, stroke = colors.lineStrong)
-                        }
-                        Text(SelfService.groupedFingerprint(d.fingerprint), Modifier.padding(top = 4.dp), color = colors.text2, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-                        when {
-                            d.grant -> LinkButton(Strings.grantButton) { onGrant(d.deviceId) }
-                            d.release -> LinkButton(Strings.releaseButton) { onRelease(d.deviceId) }
-                            d.lastRegistrar -> Text(Strings.lastRegistrarNote, Modifier.padding(top = 6.dp), color = colors.text2, fontSize = 13.sp)
-                        }
-                    }
-                }
-            }
-            Text(Strings.devicesHint, Modifier.padding(horizontal = 4.dp), color = colors.text2, fontSize = 13.sp, lineHeight = 18.sp)
-        }
+    if (confirmWipe) WipeSheet(onConfirm = { confirmWipe = false; onWipe() }, onClose = { confirmWipe = false })
+    if (confirmRechoose) {
+        RechooseSheet(ui.deviceId?.substringBefore('-') ?: "", onConfirm = { confirmRechoose = false; onRechoose() }, onClose = { confirmRechoose = false })
     }
 }
 
@@ -1360,7 +1130,7 @@ fun RoomScreen(
     // 앞에서 처리한 키(Down·Up 모두)는 뒤로 오지 않는다.
     val onRoomKeyBeforeIme: (KeyEvent) -> Boolean = { event -> roomKey(event) }
     val onRoomKeyAfterIme: (KeyEvent) -> Boolean = { event -> !composerFocused && roomKey(event) }
-    selectCopyText?.let { text -> SelectCopyDialog(text, onClose = { selectCopyText = null }) }
+    selectCopyText?.let { text -> SelectTextSheet(text, onClose = { selectCopyText = null }) }
 
     val paned = !showBack
     Scaffold(
@@ -1594,64 +1364,6 @@ private const val PHOTO_SLIDE_MS = 280
 private val PhotoEdgeBounce = spring<Float>(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow)
 /** 넘기지 않고 놓았을 때 — 조용히 제자리로. */
 private val PhotoSettle = spring<Float>(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium)
-
-/**
- * 「선택해서 복사」 창(#833, iOS `SelectableTextSheet` 의 Android 판): 선택 모드 Enter 로 연다. 글 칸은 읽기 전용 입력칸이라 하드웨어 키보드로
- * 커서를 옮기고 Shift+방향키로 블록을 잡을 수 있다(글은 바뀌지 않는다) — Ctrl+C = 잡은 블록 복사(「복사했습니다」) · 「전체 복사」 = 글 전체 복사 후 닫기 ·
- * Esc(시스템 「뒤로」)·「닫기」 = 닫기(대화방 선택 모드는 그대로). 받은 글은 링크로 만들지 않는다.
- */
-@Composable
-private fun SelectCopyDialog(text: String, onClose: () -> Unit) {
-    val colors = LocalHandeColors.current
-    val clipboard = LocalClipboardManager.current
-    val context = LocalContext.current
-    val focus = remember { FocusRequester() }
-    var field by remember(text) { mutableStateOf(TextFieldValue(text, TextRange(0))) }
-    val copied: () -> Unit = { android.widget.Toast.makeText(context, Strings.copiedToast, android.widget.Toast.LENGTH_SHORT).show() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    Dialog(onDismissRequest = onClose) {
-        val shape = RoundedCornerShape(Hande.radiusL)
-        Column(
-            Modifier.fillMaxWidth().clip(shape).background(colors.surfaceRaised).border(colors.lineWidth, colors.paneEdge, shape).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(Strings.messageSelectCopy, color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
-            OutlinedTextField(
-                field,
-                onValueChange = { if (it.text == text) field = it }, // 읽기 전용 — 커서·선택만 바뀐다
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp)
-                    .focusRequester(focus)
-                    .onPreviewKeyEvent { event ->
-                        // Ctrl+C: 잡은 블록을 복사하고 알린다(입력칸 기본 복사도 같은 글이지만 알림이 없다). 잡은 것이 없으면 그대로 둔다.
-                        val sel = field.selection
-                        val ctrlC = event.type == KeyEventType.KeyDown && event.key == Key.C && event.isCtrlPressed &&
-                            !event.isAltPressed && !event.isMetaPressed && !event.isShiftPressed
-                        if (ctrlC && !sel.collapsed) {
-                            clipboard.setText(AnnotatedString(text.substring(sel.min.coerceIn(0, text.length), sel.max.coerceIn(0, text.length))))
-                            copied()
-                            true
-                        } else {
-                            false
-                        }
-                    },
-                readOnly = true,
-                textStyle = MaterialTheme.typography.bodyLarge,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = colors.focus, unfocusedBorderColor = colors.lineStrong,
-                    focusedContainerColor = colors.fieldBg, unfocusedContainerColor = colors.fieldBg,
-                    cursorColor = colors.accentText, focusedTextColor = colors.text, unfocusedTextColor = colors.text,
-                ),
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                val link = ButtonDefaults.textButtonColors(contentColor = colors.agentText)
-                TextButton(onClick = onClose, colors = link) { Text(Strings.close) }
-                TextButton(onClick = { clipboard.setText(AnnotatedString(text)); copied(); onClose() }, colors = link) { Text(Strings.messageCopyAll) }
-            }
-        }
-    }
-}
 
 /** 카드에 보일 체크: ONE 카드(「하나만」)는 옛 복수 선택 기억을 버린다 — 카드 탭과 Alt+숫자(#833)가 같은 값을 쓴다. */
 private fun choicePicked(card: AgentChoices.Card, remembered: List<Int>): List<Int> =

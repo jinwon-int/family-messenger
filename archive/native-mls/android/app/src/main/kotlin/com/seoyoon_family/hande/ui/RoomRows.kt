@@ -289,18 +289,18 @@ private fun StepButton(line: HandeLine, label: String, enabled: Boolean, onClick
 // ---- 새 기기 카드 · 빈 목록 ----
 
 /**
- * 목록 위의 새 기기 승인 카드(#574): 누구의 어떤 기기이고 언제까지인지 + 「지문 맞춰 보기」(전체 화면 `ApproveScreen`) · 「무시」(프로세스가 다시 떠도
+ * 목록과 「내 기기」 위의 새 기기 승인 카드(#574): 누구의 어떤 기기이고 언제까지인지 + 「지문 맞춰 보기」(승인 시트) · 「무시」(프로세스가 다시 떠도
  * 숨기고, 후보는 제 시간에 끝난다). 실패한 까닭은 카드 안에 보인다.
  */
 @Composable
-internal fun CandidateCard(c: CandidateUi, modifier: Modifier = Modifier, onCompare: () -> Unit, onIgnore: () -> Unit) {
+internal fun CandidateCard(c: CandidateUi, modifier: Modifier = Modifier, fill: Color? = null, onCompare: () -> Unit, onIgnore: () -> Unit) {
     val colors = LocalHandeColors.current
     val owner = AgentActors.personName(c.actor, LocalNicknames.current, LocalNicknameOwners.current)
     val compare: @Composable (Modifier) -> Unit = { place ->
         HandeButton(if (c.busy) Strings.approving else Strings.candidateCompareButton, place, enabled = !c.busy, onClick = onCompare)
     }
     val ignore: @Composable (Modifier) -> Unit = { place -> HandeButton(Strings.ignoreButton, place, ButtonKind.SECONDARY, enabled = !c.busy, onClick = onIgnore) }
-    HandeCard(modifier, padding = 0.dp) {
+    HandeCard(modifier, padding = 0.dp, fill = fill) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(Strings.candidateIncoming, color = colors.text, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)
