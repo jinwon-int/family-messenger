@@ -74,6 +74,8 @@ struct Target {
     /// 물어볼 때의 창 제목과 둘레의 모습.
     title: String,
     gist: Option<Gist>,
+    /// 자리를 고른 그림이 찍은 모니터.
+    area: Option<Rect>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -85,7 +87,7 @@ struct Landing {
 
 impl Target {
     fn window(window: u64) -> Target {
-        Target { window, at: None, element: None, drop: None, title: String::new(), gist: None }
+        Target { window, at: None, element: None, drop: None, title: String::new(), gist: None, area: None }
     }
 
     /// 창이 그 자리에 그대로 있는가. 싸게 확인할 수 있어 동작 바로 앞에서도 부른다.
@@ -204,7 +206,12 @@ impl Guard<'_> {
         if self.desk.human_idle().is_some_and(|idle| idle < self.quiet) {
             return fail("user_active", "사람이 PC를 만져서 그만뒀습니다");
         }
-        if !(self.moves && self.begun.get()) && !self.target.in_place(self.desk) {
+        let there = match &self.target.drop {
+            // 창을 끌면 그 창이 놓을 자리에 와 있다.
+            Some(drop) if self.moves && self.begun.get() => self.desk.window_at(drop.at).is_some_and(|w| w == drop.window || w == self.target.window),
+            _ => self.target.in_place(self.desk),
+        };
+        if !there {
             return fail("screen_changed", "누르기 직전에 다른 창이 나타났습니다. look 으로 다시 보세요");
         }
         self.begun.set(true);
@@ -352,6 +359,7 @@ impl Session {
             Verdict::Ask(danger) => {
                 let what = describe(&deed, target.element.as_ref());
                 let content = content(&deed, target.element.as_ref());
+                let target = Target { area: target.at.and(self.seen.as_ref().map(|s| s.view.area)), ..target };
                 let (gist, picture) = self.spot(&target, desk).unzip();
                 let target = Target { gist, title: steady(&title), ..target };
                 self.pending = Some(Pending { number, re: cmd.id.clone(), deed, target, deadline: (self.clock)() + ASK_TTL_MS });
@@ -472,10 +480,10 @@ impl Session {
 
     /// 대상 둘레(글쇠면 그 창)를 `look` 과 같은 규칙으로 가려 오린 것.
     fn around(&self, target: &Target, desk: &dyn Desktop) -> Option<Pixels> {
-        // 자리는 마지막 그림 위에서 골랐다 — 그사이 앞에 나온 창이 다른 모니터에 있을 수 있다.
-        let area = match (target.at, &self.seen) {
-            (Some(_), Some(seen)) => seen.view.area,
-            _ => desk.screen().ok()?,
+        // 그사이 앞에 나온 창이나 새로 본 화면이 다른 모니터일 수 있다.
+        let area = match target.area {
+            Some(area) => area,
+            None => desk.screen().ok()?,
         };
         let (masked, windows) = self.visible(area, desk).ok()?;
         let part = match target.at {
@@ -489,8 +497,8 @@ impl Session {
     fn spot(&self, target: &Target, desk: &dyn Desktop) -> Option<(Gist, Picture)> {
         let mut picture = self.around(target, desk)?;
         let gist = picture.gist();
-        if let (Some(at), Some(seen)) = (target.at, &self.seen) {
-            let part = around(at, seen.view.area, SPOT.0, SPOT.1);
+        if let (Some(at), Some(area)) = (target.at, target.area) {
+            let part = around(at, area, SPOT.0, SPOT.1);
             picture.ring(at.x - part.left, at.y - part.top);
         }
         let (width, height) = fit(picture.width, picture.height, SPOT_EDGE);

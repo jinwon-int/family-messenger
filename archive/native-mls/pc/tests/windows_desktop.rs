@@ -17,7 +17,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
         Some("--window") => target::run(&args[2..]),
-        Some("--poke") => target::poke(),
+        Some("--poke") => target::poke(&args[2]),
         _ if std::env::var("HANDE_PC_DRIVE_THIS_DESKTOP").as_deref() == Ok("1") => drive::run(),
         _ => println!("windows_desktop: HANDE_PC_DRIVE_THIS_DESKTOP=1 이 아니라 건너뜀"),
     }
@@ -56,8 +56,10 @@ mod drive {
         ("엣지", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
     ];
 
-    /// 한데 대화 화면이 있는 곳으로 칠 주소. 시험 페이지는 같은 서버를 `localhost` 라는 다른 이름으로 연다.
+    /// 한데 대화 화면이 있는 곳으로 칠 주소. 시험 페이지는 같은 서버를 다른 이름([`SITE`])으로 연다.
     const OUR_CHAT: &str = "http://127.0.0.1/";
+    /// 브라우저에게 이 컴퓨터라고 알려 준 이름. 집 안 망의 주소는 열지 않으므로 바깥 사이트처럼 보이는 것을 쓴다.
+    const SITE: &str = "shop.example.org";
 
     /// 진짜 윈도우에 시키면서, 보내기 직전의 그림(가린 뒤)을 옆에 남긴다.
     struct Recorder {
@@ -333,7 +335,7 @@ mod drive {
         press("escape");
         let toast = "[void][Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime];\
             $x=[Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent(1);\
-            [void]$x.GetElementsByTagName('text')[0].AppendChild($x.CreateTextNode('hande-pc test'));\
+            [void]$x.GetElementsByTagName('text').Item(0).AppendChild($x.CreateTextNode('hande-pc test'));\
             [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show([Windows.UI.Notifications.ToastNotification]::new($x))";
         let shown = Process::new("powershell").args(["-NoProfile", "-Command", toast]).status().expect("powershell");
         println!("  알림: {shown}");
@@ -488,15 +490,22 @@ mod drive {
 
         step("사람이 만지면 비킨다");
         b.ok("look", Op::Look { edge: None });
-        let field = b.click(window, target::NOTE);
-        b.ok("note", field);
-        let hand = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(1200));
-            assert!(Process::new(&me).arg("--poke").status().unwrap().success());
-        });
-        let note = b.refused("touched while typing", Op::Type { text: "나".repeat(1500) }, "user_active");
-        hand.join().unwrap();
-        println!("  {note}");
+        for touch in ["keys", "mouse"] {
+            let field = b.click(window, target::NOTE);
+            b.ok("note", field);
+            let me = me.clone();
+            let hand = std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(1200));
+                assert!(Process::new(&me).args(["--poke", touch]).status().unwrap().success());
+            });
+            let note = b.refused("touched while typing", Op::Type { text: "나".repeat(1500) }, "user_active");
+            hand.join().unwrap();
+            println!("  {touch}: {note}");
+            if touch == "keys" {
+                std::thread::sleep(Duration::from_millis(10_300));
+                b.ok("look", Op::Look { edge: None });
+            }
+        }
         let save = b.click(window, target::SAVE);
         b.refused("someone is using it", save, "user_active");
         std::thread::sleep(Duration::from_millis(10_300));
@@ -605,6 +614,8 @@ addEventListener('mousemove', e => {{ at = '@' + (e.screenX - e.clientX) + ',' +
                 "--no-first-run",
                 "--no-default-browser-check",
                 "--disable-sync",
+                &format!("--host-resolver-rules=MAP {SITE} 127.0.0.1"),
+                "--disable-features=HttpsUpgrades,HttpsFirstBalancedModeAutoEnable",
                 "--window-position=30,10",
                 "--window-size=900,730",
                 &format!("file:///{}", file.to_str().unwrap().replace('\\', "/")),
@@ -673,16 +684,20 @@ addEventListener('mousemove', e => {{ at = '@' + (e.screenX - e.clientX) + ',' +
 
         step("주소 칸으로 설정이나 스크립트를 열지 못한다");
         b.ok("address bar", Op::Key { keys: "ctrl+l".into() });
-        for address in ["chrome://settings/passwords", "javascript:alert(1)", "file:///C:/"] {
+        for address in ["chrome://settings/passwords", "javascript:alert(1)", "file:///C:/", "http://localhost:8080/", "192.168.0.1"] {
             b.refused(address, Op::Type { text: address.into() }, "blocked_address");
         }
+        b.ok("half an address", Op::Type { text: "about".into() });
+        b.refused("the other half", Op::Type { text: ":version\n".into() }, "blocked_address");
+        b.ok("leave it", Op::Key { keys: "escape".into() });
         b.refused("devtools", Op::Key { keys: "ctrl+shift+i".into() }, "blocked_key");
         b.refused("devtools", Op::Key { keys: "f12".into() }, "blocked_key");
         let (_, title) = b.wait_window(label, "시험 페이지");
         assert!(!title.contains("BAD"), "nothing that should have been asked about was pressed: {title}");
 
         step("나란히 띄운 한데 화면은 만지지 않는다");
-        let site = format!("http://localhost:{}/", serve());
+        let port = serve();
+        let site = format!("http://{SITE}:{port}/");
         b.go(&site);
         b.wait_window(label, "나란히");
         let plain = b.click_screen((left + 100, top + 28));
@@ -731,11 +746,18 @@ addEventListener('mousemove', e => {{ at = '@' + (e.screenX - e.clientX) + ',' +
             assert!(start.elapsed() < Duration::from_secs(10), "notepad did not save the file");
             std::thread::sleep(Duration::from_millis(100));
         }
+        step("링크가 든 글도 웹 페이지로 보지 않는다");
+        b.ok("look", Op::Look { edge: None });
+        b.ok("a link", Op::Type { text: "https://example.com/a 참고".into() });
+        b.ok("one more word", Op::Type { text: "하세요".into() });
         std::thread::sleep(Duration::from_millis(300));
         let bytes = std::fs::read(&file).unwrap();
         let saved = String::from_utf8(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes).to_vec()).expect("utf-8");
         assert_eq!(saved.replace("\r\n", "\n"), list);
         println!("저장된 파일이 친 글과 같음({}바이트), 그림 {}장, 명령 {}개", bytes.len(), b.pictures, b.commands);
-        b.ok("close", Op::Key { keys: "alt+f4".into() });
+        let number = b.asks("close", Op::Key { keys: "alt+f4".into() }, "「Text Editor」 에서 Alt+F4 누르기", Danger::Unsure);
+        let (reply, _) = b.answer(number, true).expect("the pending question");
+        assert!(reply.ok, "{reply:?}");
+        b.wait_dialog("메모장", window); // 저장할지 묻는다
     }
 }

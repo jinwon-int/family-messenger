@@ -258,7 +258,7 @@ impl Ui {
         let (width, height) = (size.right - size.left, size.bottom - size.top);
         let at = (area.left + (area.right - area.left - width) / 2, area.top + (area.bottom - area.top - height) / 2);
         let _ = unsafe { SetWindowPos(self.main, None, at.0, at.1.max(area.top), width, height, SWP_NOZORDER) };
-        self.arrange(self.main, &self.main_parts);
+        self.arrange(self.main, &self.main_parts, unsafe { GetDpiForWindow(self.main) } as i32);
         let list = choices(&self.choices.borrow(), &windows_list::open_apps());
         self.choices.replace(list);
         self.fill();
@@ -284,19 +284,19 @@ impl Ui {
             // 배율은 창이 그 화면에 올라간 뒤에야 바뀐다.
             let _ = unsafe { SetWindowPos(self.banner, None, area.left, area.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
         }
-        let dpi = unsafe { GetDpiForWindow(self.banner) } as i32;
+        // 세워 둔 모니터처럼 좁으면 줄여서라도 단추를 다 넣는다.
+        let dpi = (unsafe { GetDpiForWindow(self.banner) } as i32).min((area.right - area.left) * 96 / BANNER_SIZE.0);
         let (width, height) = (BANNER_SIZE.0 * dpi / 96, BANNER_SIZE.1 * dpi / 96);
         let (x, y) = at.unwrap_or((area.left + (area.right - area.left - width) / 2, area.top));
         let (x, y) = (x.min(area.right - width).max(area.left), y.min(area.bottom - height).max(area.top));
         let _ = unsafe { SetWindowPos(self.banner, Some(HWND_TOPMOST), x, y, width, height, SWP_NOACTIVATE) };
-        self.arrange(self.banner, &self.banner_parts);
+        self.arrange(self.banner, &self.banner_parts, dpi);
     }
 
-    /// 글자와 조각을 이 창이 놓인 화면의 배율에 맞춘다.
-    fn arrange(&self, window: HWND, parts: &[Part]) {
-        let dpi = unsafe { GetDpiForWindow(window) };
-        let (body, head) = fonts(dpi);
-        let scaled = |v: i32| v * dpi as i32 / 96;
+    /// 글자와 조각을 배율에 맞춘다.
+    fn arrange(&self, window: HWND, parts: &[Part], dpi: i32) {
+        let (body, head) = fonts(dpi as u32);
+        let scaled = |v: i32| v * dpi / 96;
         for part in parts {
             let [x, y, width, height] = part.at.map(scaled);
             let _ = unsafe { SetWindowPos(part.window, None, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE) };
@@ -351,7 +351,7 @@ impl Ui {
                 let _ = unsafe {
                     SetWindowPos(window, None, to.left, to.top, to.right - to.left, to.bottom - to.top, SWP_NOZORDER | SWP_NOACTIVATE)
                 };
-                self.arrange(window, &self.main_parts);
+                self.arrange(window, &self.main_parts, unsafe { GetDpiForWindow(window) } as i32);
             }
             WM_CLOSE => self.close(),
             WM_ENDSESSION if wparam.0 != 0 => self.stop(),

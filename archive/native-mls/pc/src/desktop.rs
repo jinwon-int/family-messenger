@@ -118,9 +118,6 @@ impl Brake {
     }
 }
 
-/// 우리 입력의 시각이 조금 늦게 적히기도 한다. 이보다 늦은 것은 사람의 것이다.
-const OWN_INPUT_SLACK_MS: i32 = 20;
-
 /// 사람이 마지막으로 언제 만졌는가. 시각은 한 시계로 잰 밀리초이고 49일마다 0 으로 돌아온다 — 차이로만 견준다.
 #[derive(Debug, Default)]
 pub struct Touch {
@@ -146,7 +143,7 @@ impl Touch {
     pub fn idle(&mut self, now: u32, last: Option<u32>, cursor: Option<Point>) -> Option<Duration> {
         let moved = matches!((self.cursor, cursor), (Some(left), Some(at)) if left != at);
         self.cursor = cursor;
-        let ours = |at: u32| self.ours.is_some_and(|mine| at.wrapping_sub(mine) as i32 <= OWN_INPUT_SLACK_MS);
+        let ours = |at: u32| self.ours.is_some_and(|mine| at.wrapping_sub(mine) as i32 <= 0);
         match last {
             Some(at) if !ours(at) => self.human = Some(at),
             // 우리 입력 사이에 끼어든 움직임은 「마지막 입력」 시각에 남지 않는다. 마우스가 우리가 둔 자리에 없으면 사람이 옮긴 것이다.
@@ -207,11 +204,11 @@ mod tests {
         assert_eq!(ms(touch.idle(61_000, Some(1_500), at(50))), Some(59_500));
         touch.placed(Point { x: 80, y: 0 });
         touch.injected(62_000);
-        assert_eq!(ms(touch.idle(62_100, Some(62_010), at(80))), Some(60_600), "what we did ourselves does not count");
+        assert_eq!(ms(touch.idle(62_100, Some(62_000), at(80))), Some(60_600), "what we did ourselves does not count");
         touch.injected(62_105);
         assert_eq!(ms(touch.idle(62_110, Some(62_105), at(81))), Some(0), "someone moved the mouse while we were typing");
         touch.injected(65_000);
-        assert_eq!(ms(touch.idle(65_050, Some(65_040), at(81))), Some(10), "a key pressed right between two of ours");
+        assert_eq!(ms(touch.idle(65_050, Some(65_016), at(81))), Some(34), "a key pressed right between two of ours");
         assert_eq!(ms(touch.idle(70_000, Some(69_000), at(81))), Some(1_000));
         assert_eq!(ms(touch.idle(70_000, Some(70_016), at(81))), Some(0), "an input that came in while we were asking");
         // 시계가 한 바퀴 돌았다.

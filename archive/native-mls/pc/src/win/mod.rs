@@ -90,6 +90,11 @@ fn idle(touch: &RefCell<Touch>) -> Option<Duration> {
     touch.borrow_mut().idle(unsafe { GetTickCount() }, last, cursor())
 }
 
+fn window_at(at: Point) -> Option<u64> {
+    let hit = unsafe { WindowFromPoint(POINT { x: at.x, y: at.y }) };
+    if hit.0.is_null() { None } else { id_of(unsafe { GetAncestor(hit, GA_ROOT) }) }
+}
+
 fn cursor() -> Option<Point> {
     let mut at = POINT::default();
     unsafe { GetCursorPos(&mut at) }.ok().map(|()| Point { x: at.x, y: at.y })
@@ -121,11 +126,7 @@ impl Desktop for WinDesktop {
     }
 
     fn window_at(&self, at: Point) -> Option<u64> {
-        let hit = unsafe { WindowFromPoint(POINT { x: at.x, y: at.y }) };
-        if hit.0.is_null() {
-            return None;
-        }
-        id_of(unsafe { GetAncestor(hit, GA_ROOT) })
+        window_at(at)
     }
 
     fn capture(&self, area: Rect) -> DeskResult<Pixels> {

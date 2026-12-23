@@ -13,6 +13,7 @@ use windows::Win32::UI::Accessibility::{
     CUIAutomation8, IUIAutomation, IUIAutomation2, IUIAutomationElement, IUIAutomationTreeWalker, IUIAutomationValuePattern, UIA_ButtonControlTypeId,
     UIA_CheckBoxControlTypeId,
     UIA_ComboBoxControlTypeId, UIA_CustomControlTypeId, UIA_DataItemControlTypeId, UIA_DocumentControlTypeId, UIA_EditControlTypeId,
+    UIA_GroupControlTypeId,
     UIA_HeaderItemControlTypeId, UIA_HyperlinkControlTypeId, UIA_ImageControlTypeId, UIA_InvokePatternId, UIA_ListItemControlTypeId,
     UIA_MenuItemControlTypeId, UIA_PaneControlTypeId, UIA_RadioButtonControlTypeId, UIA_SplitButtonControlTypeId, UIA_TabItemControlTypeId,
     UIA_TreeItemControlTypeId, UIA_ValuePatternId, UIA_WindowControlTypeId, UIA_CONTROLTYPE_ID,
@@ -94,7 +95,7 @@ impl Reader {
     fn describe(&self, first: &IUIAutomationElement) -> Read<(Element, bool)> {
         let seen = read(first)?;
         let (sites, page) = self.pages(first)?;
-        let done = |element: Element| Ok((Element { sites, page, ..element }, seen.web_page));
+        let done = |element: Element| Ok((Element { sites: sites.clone(), page: page.clone(), ..element }, seen.web_page));
         if seen.web_page || draws_itself(first, &seen)? {
             return done(element(first, Kind::Unknown, String::new())?);
         }
@@ -122,7 +123,12 @@ impl Reader {
             }
             here = parent;
         }
-        let Some(button) = clickable else { return done(element(first, own_kind, seen.name)?) };
+        let Some(button) = clickable else {
+            // 안을 스스로 그리면서 제 창도 이름도 없는 자리(Qt·자바 앱). 빈 바탕일 수도 있지만 알 수 없다.
+            let area = matches!(seen.role, UIA_PaneControlTypeId | UIA_WindowControlTypeId | UIA_CustomControlTypeId | UIA_GroupControlTypeId);
+            let blind = area && seen.name.is_empty() && page.is_empty();
+            return done(element(first, if blind { Kind::Unknown } else { own_kind }, seen.name)?);
+        };
         let name = if seen.name.is_empty() { self.words_inside(&button)? } else { seen.name };
         done(element(first, Kind::Button, name)?)
     }
@@ -232,7 +238,7 @@ fn read(element: &IUIAutomationElement) -> Read<Seen> {
     let web_page = match role {
         UIA_PaneControlTypeId => in_browser_engine(element)?,
         // 「인터넷 익스플로러 모드」와 앱 속의 옛 웹 화면은 문서의 값이 주소다. 글을 치는 문서(워드, 메모장)는 그렇지 않다.
-        UIA_DocumentControlTypeId => in_browser_engine(element)? || value(element)?.is_some_and(|v| v.contains("://")),
+        UIA_DocumentControlTypeId => in_browser_engine(element)? || value(element)?.is_some_and(|v| v.contains("://") && !v.contains(char::is_whitespace)),
         _ => false,
     };
     Ok(Seen { role, name, web_page })

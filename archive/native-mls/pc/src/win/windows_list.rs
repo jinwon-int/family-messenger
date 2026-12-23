@@ -16,9 +16,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_EX_TRANSPARENT,
 };
 
-use super::os_error;
+use super::{os_error, window_at};
 use crate::desktop::{Body, DeskResult, Window};
-use crate::geometry::Rect;
+use crate::geometry::{Point, Rect};
 use crate::policy::exe_name;
 
 unsafe extern "system" fn collect(hwnd: HWND, out: LPARAM) -> BOOL {
@@ -34,7 +34,8 @@ pub fn visible() -> DeskResult<Vec<Window>> {
     unsafe { EnumWindows(Some(collect), LPARAM(&mut handles as *mut Vec<HWND> as isize)) }.map_err(os_error("windows"))?;
     let ours = unsafe { GetCurrentProcessId() };
     let mut paths: HashMap<u32, String> = HashMap::new();
-    let mut out = Vec::new();
+    let mut out: Vec<Window> = Vec::new();
+    let mut whole = Vec::new();
     for hwnd in handles {
         if !on_screen(hwnd) {
             continue;
@@ -51,12 +52,39 @@ pub fn visible() -> DeskResult<Vec<Window>> {
         // 제 창의 제목은 묻지 않는다: 창을 돌리는 스레드가 답해야 하는데, 그 스레드는 닫히면서 이쪽이 끝나기를 기다리고 있을 수 있다.
         let title = if own { String::new() } else { title_of(hwnd) };
         let body = body_of(hwnd);
-        if body == Body::Through && covers_monitor(hwnd, area) {
-            continue;
+        if covers_monitor(hwnd, area) {
+            if body == Body::Through {
+                continue;
+            }
+            whole.push(out.len());
         }
         out.push(Window { id: hwnd.0 as usize as u64, path, title, area, own, body });
     }
+    // 뒤에서부터 빼야 앞의 번호가 그대로다.
+    for at in whole.into_iter().rev() {
+        if lets_through(&out, at) {
+            out.remove(at);
+        }
+    }
     Ok(out)
+}
+
+/// 화면 전체에 걸쳐 있지만 비어 있는 창인가(한글 입력기나 그림 문자 판을 띄울 자리로 윈도우가 깔아 두는 것). 그 창 위의 어디를 짚어도 그 창이
+/// 아니고, 한 곳에서라도 뒤에 있는 창이 짚이면 그렇다. 그냥 다른 창에 다 가려진 창은 뒤의 것이 짚이지 않는다.
+fn lets_through(list: &[Window], at: usize) -> bool {
+    const ACROSS: i32 = 16;
+    const DOWN: i32 = 9;
+    let area = list[at].area;
+    let mut behind = false;
+    for (i, j) in (0..ACROSS).flat_map(|i| (0..DOWN).map(move |j| (i, j))) {
+        let p = Point { x: area.left + area.width() * (2 * i + 1) / (2 * ACROSS), y: area.top + area.height() * (2 * j + 1) / (2 * DOWN) };
+        match window_at(p) {
+            Some(hit) if hit == list[at].id => return false,
+            Some(hit) => behind |= list[at + 1..].iter().any(|w| w.id == hit),
+            None => {}
+        }
+    }
+    behind
 }
 
 /// 지금 열려 있는 앱: 실행 파일의 경로와 사람이 알아볼 이름.

@@ -56,20 +56,25 @@ impl Hand<'_> {
                 }
                 let (down, up) = flags(MouseButton::Left);
                 self.send(&[mouse(down, 0)])?;
-                let mut moved = Ok(());
-                for i in 1..=DRAG_STEPS {
-                    sleep(BETWEEN_KEYS);
-                    if !(self.may)() {
-                        break;
+                let pull = || -> DeskResult<bool> {
+                    for i in 1..=DRAG_STEPS {
+                        sleep(BETWEEN_KEYS);
+                        if !(self.may)() {
+                            return Ok(false);
+                        }
+                        let step = |a: i32, b: i32| a + (b - a) * i / DRAG_STEPS;
+                        self.move_to(Point { x: step(from.x, to.x), y: step(from.y, to.y) })?;
                     }
-                    let step = |a: i32, b: i32| a + (b - a) * i / DRAG_STEPS;
-                    moved = self.move_to(Point { x: step(from.x, to.x), y: step(from.y, to.y) });
-                    if moved.is_err() {
-                        break;
-                    }
+                    self.ready_at(*to)
+                };
+                let pulled = pull();
+                if !matches!(pulled, Ok(true)) {
+                    // 놓으면 지나던 자리에 떨어진다. Esc 는 끌던 것을 제자리로 돌려놓는다.
+                    let _ = self.press(&Chord::plain(Key::Escape));
+                    sleep(BETWEEN_CLICKS);
                 }
                 // 중간에 그만둬도 단추는 반드시 놓는다 — 눌린 채 남으면 PC 앞의 사람이 쓸 수 없다.
-                self.send(&[mouse(up, 0)]).and(moved)
+                self.send(&[mouse(up, 0)]).and(pulled).map(drop)
             }
             Act::Scroll { at, down, right } => {
                 self.move_to(*at)?;

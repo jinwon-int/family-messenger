@@ -10,7 +10,9 @@ use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::CreateSolidBrush;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_MOVE, MOUSEINPUT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, MOUSEEVENTF_MOVE, MOUSEINPUT, VK_SHIFT,
+};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub const SAVE: (i32, i32) = (90, 45);
@@ -124,8 +126,16 @@ fn text_of(edit: HWND) -> String {
     String::from_utf16_lossy(&text[..len])
 }
 
-/// 다른 프로그램이 마우스를 움직인다 — 시험 대상에게는 「사람이 만졌다」와 같다.
-pub fn poke() {
+/// 다른 프로그램이 마우스를 움직이거나(`mouse`) 글쇠를 몇 번 누른다(`keys`) — 시험 대상에게는 「사람이 만졌다」와 같다.
+pub fn poke(what: &str) {
+    if what == "keys" {
+        for _ in 0..8 {
+            let key = |flags| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VK_SHIFT, dwFlags: flags, ..Default::default() } } };
+            assert_eq!(unsafe { SendInput(&[key(KEYBD_EVENT_FLAGS(0)), key(KEYEVENTF_KEYUP)], size_of::<INPUT>() as i32) }, 2);
+            std::thread::sleep(Duration::from_millis(70));
+        }
+        return;
+    }
     let nudge = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 3, dy: 3, dwFlags: MOUSEEVENTF_MOVE, ..Default::default() } } };
     assert_eq!(unsafe { SendInput(&[nudge], size_of::<INPUT>() as i32) }, 1);
 }
