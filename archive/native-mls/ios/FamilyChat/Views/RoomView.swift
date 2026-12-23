@@ -411,7 +411,7 @@ struct RoomView: View {
                 Text(model.personNames.roomLabel(room)).font(.headline).foregroundStyle(p.text).lineLimit(1)
             }
             // 오너 2026-11-19: 우측 아이콘(💬 · 🔔 · 초대)은 **한 항목 안의 좁은 HStack** — 따로 둔 ToolbarItem 셋은 시스템 간격이 넓어
-            // 오른쪽이 길어지고, 그만큼 제목(방 이름)이 가운데에서 밀렸다. 칸 규격은 `Hande.toolbarIconWidth`·`toolbarIconSpacing`(목록과 같음).
+            // 오른쪽이 길어지고, 그만큼 제목(방 이름)이 가운데에서 밀렸다. 칸 규격은 `Hande.toolbarIconWidth`·`toolbarIconSpacing`.
             ToolbarItem(placement: .primaryAction) {
                 HStack(spacing: Hande.toolbarIconSpacing) {
                     // 「내 마지막 말」 여닫기 — 🔔 왼쪽. 이 방에 내가 한 말이 있을 때만.
@@ -1521,6 +1521,8 @@ struct MessageRow: View {
             ApprovalCard(name: name, request: request, state: approval ?? .closed, enabled: canAnswer, time: time) { allow in
                 decide(request.number, allow)
             }
+            // 열린 허락 요청도 「내 차례」다 — 카드가 화면 밖이면 도크가 부른다(차례가 아닌 카드의 보고는 `turnCardMoved` 가 버린다).
+            .reportTurnCardSpan(turnSpan)
         } else if AgentApproval.resolution(in: message.body) != nil {
             // 처리 결과(「승인 #1: 허용했습니다.」)는 카드 대신 한 줄 — 위 승인 카드가 이미 결과를 보여 준다.
             HStack(spacing: 6) {

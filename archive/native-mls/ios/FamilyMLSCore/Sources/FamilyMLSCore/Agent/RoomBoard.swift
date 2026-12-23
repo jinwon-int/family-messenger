@@ -1,14 +1,14 @@
-// 리디자인 4차 1a 목록 관제판(#954 조각 ⑤) — 방 행 왼쪽 표지(누구 방인지) · 오른쪽 상태 열 한 칸 · 맨 위 「내 차례」 모음.
-// 웹 `ui.js` roomStatusKind · roomInitial · turnRooms, `app.js` 방 종류(kind)와 같은 판정. 순수 로직(Linux `swift test`).
+// 방 목록의 판정(#954 조각 ⑤ → 「A 둘레」 #1174) — 방 종류 · 이름 줄 끝의 상태 한 칸 · 맨 위 「내 차례」 줄. 둘레 표지의 자리는 RoomRing.
+// 웹 `ui.js` roomStatusKind · turnRooms, `app.js` 방 종류(kind)와 같은 판정. 순수 로직(Linux `swift test`).
 import Foundation
 
 public enum RoomBoard {
-    /// 행 왼쪽 표지 종류: 에이전트와 둘이 쓰는 방 = 파랑 ● · 사람 방 = 크림 ● · 서비스 봇 방 = 네모.
+    /// 방 종류: 에이전트와 둘이 쓰는 방 · 사람들이 있는 방 · 알림만 오는 방(표지가 둘레가 아니라 종). 보조기기에는 말로 알린다.
     public enum Kind: String, Equatable, CaseIterable {
         case agent, person, service
     }
 
-    /// 행 오른쪽 상태 열 — 하나만: 상태 알약(정지·닫힘) > 답변 필요 > 작업 중 > 새 글 > 대기 중 > 시각.
+    /// 이름 줄 끝의 상태 — 하나만: 정지 · 닫힘 > 답변 필요 > 작업 중 > 새 글 > 대기 중 > 시각.
     public enum Status: String, Equatable, CaseIterable {
         case state, answer, unread, working, waiting, time
     }
@@ -34,28 +34,8 @@ public enum RoomBoard {
         return .time
     }
 
-    /// 표지 글자(웹 `roomInitial` — 「누구 방인지만」): 이름의 첫 글자(문자·숫자). 앞의 공백·이모지·계정 마커(✳️·🍎 등)는 건너뛴다.
-    /// 영문은 대문자. 없으면 「?」.
-    public static func initial(_ name: String?) -> String {
-        for scalar in (name ?? "").unicodeScalars where isLetterOrNumber(scalar) {
-            return String(Character(scalar)).uppercased()
-        }
-        return "?"
-    }
-
     /// 「내 차례」 모음(웹 `turnRooms`): 답을 기다리는 방만, 목록 순서 그대로. 순서 편집 중에는 없다.
     public static func turnRooms<Room>(_ rooms: [Room], editing: Bool, needsAnswer: (Room) -> Bool) -> [Room] {
         editing ? [] : rooms.filter(needsAnswer)
-    }
-
-    /// 웹 `/[\p{L}\p{N}]/u`.
-    private static func isLetterOrNumber(_ scalar: Unicode.Scalar) -> Bool {
-        switch scalar.properties.generalCategory {
-        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
-             .decimalNumber, .letterNumber, .otherNumber:
-            return true
-        default:
-            return false
-        }
     }
 }

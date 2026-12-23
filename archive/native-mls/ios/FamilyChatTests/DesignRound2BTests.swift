@@ -109,6 +109,5 @@ final class DesignRound2BTests: XCTestCase {
         XCTAssertEqual(night.warnLineWidth, night.lineWidth)
         XCTAssertEqual(HandeButtonFace(fill: .clear, stroke: .clear, text: .clear, lineWidth: 1.5, dash: [5, 4]).strokeStyle.dash, [5, 4])
         _ = HandeFieldHelper(Strings.actorStepInvalid)
-        XCTAssertEqual(Strings.unreadPill, "새 글")
     }
 }

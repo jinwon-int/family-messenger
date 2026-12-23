@@ -58,19 +58,23 @@ struct ActivityLineRow: View {
     }
 }
 
-/// 활동 점: 에이전트색 ● · 사람색 ● · 대기 중 에이전트색 ○(목록 상태 열과 같은 점).
+/// 활동 점: 에이전트색 ●(낮불 ◆) · 사람색 ● · 대기 중에는 속이 빈 에이전트 점(목록의 상태 칸과 같은 점).
 struct ActivityDot: View {
     let agent: Bool
     var hollow = false
     var size: CGFloat = 8
     @Environment(\.hande) private var p
 
+    /// 낮불의 에이전트는 색이 없어도 갈리게 마름모다.
+    private var diamond: Bool { agent && p.isDay }
+
     var body: some View {
         Group {
-            if hollow {
-                Circle().strokeBorder(p.agent, lineWidth: 1.5)
-            } else {
-                Circle().fill(agent ? p.agent : p.person)
+            switch (diamond, hollow) {
+            case (true, true): RoundedRectangle(cornerRadius: 1).strokeBorder(p.agent, lineWidth: 2).rotationEffect(.degrees(45))
+            case (true, false): RoundedRectangle(cornerRadius: 1).fill(p.agent).padding(0.5).rotationEffect(.degrees(45))
+            case (false, true): Circle().strokeBorder(p.agent, lineWidth: 2)
+            case (false, false): Circle().fill(agent ? p.agent : p.person)
             }
         }
         .frame(width: size, height: size)

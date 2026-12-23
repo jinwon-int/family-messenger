@@ -18,7 +18,9 @@ struct OpeningView: View {
                     .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
                 VStack(spacing: 0) {
+                    // 불빛 번짐은 오프닝의 워드마크에만 있다.
                     HandeWordmark(size: 42, color: OpeningArt.wordmark)
+                        .shadow(color: HandePalette.night.flame.opacity(0.18), radius: 14)
                     Text(Strings.openingKorean)
                         .font(.footnote.weight(.medium))
                         .kerning(8)
@@ -54,7 +56,7 @@ private struct LoadingEmbers: View {
 }
 
 /// 오프닝 · 워드마크가 함께 쓰는 색과 path 도우미. 4차부터 오프닝 장면은 그림 파일이라 여기서 그리지 않는다
-/// (3차까지의 Canvas 장면 코드는 git 이력에 있다). `path` 는 Theme(워드마크·자리 점)과 RoomListView(빈 상태 장작)가 쓴다.
+/// (3차까지의 Canvas 장면 코드는 git 이력에 있다). `path` 는 Theme(워드마크 · 아이콘) · HandeLineIcon · RoomRingMark 가 쓴다.
 enum OpeningArt {
     static let ground = rgb(0x0b0d17)
     static let wordmark = rgb(0xf8ead3), koreanMark = rgb(0xe8b678), tagline = rgb(0xcdb8a0)

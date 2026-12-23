@@ -51,6 +51,9 @@ public enum AgentApproval {
 
         /// 구조화 줄이 하나라도 있는가 — 카드가 3줄(대상·내용·영향)로 그리는가.
         public var isStructured: Bool { target != nil || detail != nil || impact != nil }
+
+        /// 방 목록 「답변 필요」와 도크 한 줄의 내용(웹 `approvalLabel`): `내용:` 줄, 없으면 머리줄 요약. 둘 다 없으면 빈 글.
+        public var label: String { detail ?? summary }
     }
 
     public enum State: Equatable {
@@ -126,6 +129,20 @@ public enum AgentApproval {
 
     /// 봇의 "끝까지 확인하지 못했습니다" 안내 — 그 turn 의 열린 요청은 닫힌다.
     static func isUncertainNotice(_ body: String) -> Bool { body.contains("끝까지 확인하지 못했습니다") }
+
+    /// 아직 답을 기다리는 요청(`records` 색인, 오래된 것 먼저) — 방 목록이 방마다 부른다.
+    /// 요청도 처리 글도 아닌 에이전트 글은 그 앞의 열린 요청을 모두 닫으므로(`states`) 마지막 그런 글의 뒤만 훑어도 결과가 같다.
+    static func openRequests(_ records: [MessageRecord], roster: AgentRoster) -> [(index: Int, request: Request)] {
+        let ended = records.lastIndex { record in
+            record.kind == .text && roster.isAgent(record) && request(in: record.body) == nil && resolution(in: record.body) == nil
+        }
+        let start = ended.map { $0 + 1 } ?? 0
+        let current = states(Array(records[start...]), roster: roster)
+        return records.indices[start...].compactMap { index -> (index: Int, request: Request)? in
+            guard current[records[index].seq] == .open, let request = request(in: records[index].body) else { return nil }
+            return (index: index, request: request)
+        }
+    }
 
     /// 요청 메시지 seq → 상태.
     public static func states(_ records: [MessageRecord], roster: AgentRoster) -> [Int64: State] {

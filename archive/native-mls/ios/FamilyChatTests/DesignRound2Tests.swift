@@ -10,13 +10,12 @@ final class DesignRound2Tests: XCTestCase {
         XCTAssertEqual(Strings.campfireEmpty, "아직 피운 모닥불이 없습니다")
         XCTAssertEqual(Strings.emptyRoomsHint, "운영자가 초대하면 여기에 자리가 생겨요.")
         XCTAssertFalse(Strings.invitesInBellPlain.contains(where: \.isNumber), "건수 숫자 없이 「있어요」")
-        XCTAssertEqual(Strings.orderModeTitle, "순서 바꾸기")
+        XCTAssertEqual(Strings.kindleRoom, "불 피우기", "빈 목록의 단추에는 모닥불 말을 남긴다")
+        XCTAssertEqual(Strings.orderEditLabel, "순서 바꾸기")
         // 순서는 서버에 사람 단위로 맞춘다(#715) — 서버가 모르는 옛 판일 때만 이 기기에 남는다. 안내도 그 사실을 따른다.
         XCTAssertEqual(Strings.orderHint(synced: true), "끌거나 위아래 단추로 옮기세요. 내 다른 기기에도 같은 순서로 보입니다.")
         XCTAssertEqual(Strings.orderHint(synced: false), "끌거나 위아래 단추로 옮기세요. 이 기기에만 저장됩니다.")
         XCTAssertEqual(Strings.orderDone, "완료")
-        XCTAssertEqual(Strings.orderPinnedNote, "맨 위 고정")
-        XCTAssertNotNil(SVGPathData.parse(EmptyCampfireArt.logs), "빈 상태 장작 path 가 끝까지 읽힌다")
     }
 
     /// 2d: 전송 상태는 글자로 남고(색만이 아니라), 새 메시지 알약은 개수 없이, 연결 배너는 사람 말.

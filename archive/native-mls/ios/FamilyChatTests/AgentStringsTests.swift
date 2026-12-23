@@ -27,10 +27,9 @@ final class AgentStringsTests: XCTestCase {
         XCTAssertEqual(Strings.choiceSendA11y([]), "보내기")
     }
 
-    /// #954: 방 목록 직접 답변 미리보기(웹 strings.rooms.askPreview) · 보고서 카드 문구(웹 strings.chat.report*)와 같은 말.
+    /// #954: 도크의 직접 답변 줄 · 보고서 카드 문구(웹 strings.chat.report*)와 같은 말.
     func testAskPreviewAndReportStrings() {
         XCTAssertEqual(Strings.askNeededPreview("서버 주소는?"), "직접 답변 · 서버 주소는?")
-        XCTAssertEqual(Strings.askNeededListAccessibility("서버 주소는?"), "답변 필요, 직접 답변 · 서버 주소는?")
         XCTAssertEqual(Strings.reportLabel, "보고서")
         XCTAssertEqual(Strings.reportCollapse, "접기")
         XCTAssertEqual(Strings.reportExpand, "펼치기")
@@ -70,6 +69,7 @@ final class AgentStringsTests: XCTestCase {
         XCTAssertEqual(Strings.turnDockChoice(AgentChoices.RoomAnswer(mode: .one, count: 2, number: 1, label: "(권장) 웹부터 구현")),
                        "하나만 선택 · 1. (권장) 웹부터 구현")
         XCTAssertEqual(Strings.turnDockSummary(.ask(seq: 7, question: "서버 주소는?")), "직접 답변 · 서버 주소는?")
+        XCTAssertEqual(Strings.turnDockSummary(.approval(seq: 8, number: 3, label: "기기를 방에 초대")), "허락 요청 #3 · 기기를 방에 초대")
         XCTAssertEqual(Strings.turnDockJump, "질문으로 가기")
     }
 
@@ -210,13 +210,22 @@ final class AgentStringsTests: XCTestCase {
         XCTAssertEqual(Strings.typingLabel(["jinon86"]), "jinon86 입력 중")
     }
 
-    /// 리디자인 4차 1a(#954 ⑤⑥): 목록 관제판 · 활동 줄 문구 — 웹 strings.rooms.working · waiting · turnTitle · turnHint · kindLabel,
+    /// 방 목록의 미리보기는 무엇을 묻는지 말한다(AGENT-CHOICES §7.3). 내용 없는 허락 요청은 번호로 부른다.
+    func testTurnPreviewSaysWhatIsAsked() {
+        XCTAssertEqual(Strings.turnPreview(.ask(seq: 7, question: "서버 주소는?"), in: []), "서버 주소는?")
+        XCTAssertEqual(Strings.turnPreview(.approval(seq: 8, number: 3, label: ""), in: []), "허락 요청 #3")
+        XCTAssertEqual(Strings.approvalPreview(number: 3, label: "기기를 방에 초대"), "허락 요청 #3 · 기기를 방에 초대")
+    }
+
+    /// 리디자인 4차 1a(#954 ⑤⑥) → 「A 둘레」(#1174): 방 목록 · 활동 줄 문구 — 웹 strings.rooms.working · waiting · unreadBadge · turnTitle · turnWait · kindLabel,
     /// strings.chat.activity 와 같은 말. 활동 줄의 낭독 글은 칸 사이 실제 공백(웹 스모크 「mom 입력 중」).
     func testBoardAndActivityStrings() {
         XCTAssertEqual(Strings.roomWorking, "작업 중")
         XCTAssertEqual(Strings.roomWaiting, "대기 중")
         XCTAssertEqual(Strings.roomTurnTitle, "내 차례, 답을 기다리는 방")
-        XCTAssertEqual(Strings.roomTurnHint, "답을 기다리는 방")
+        XCTAssertEqual("하람✴️" + Strings.roomTurnWait("하람✴️"), "하람✴️이 답을 기다립니다")
+        XCTAssertEqual("누리" + Strings.roomTurnWait("누리"), "누리가 답을 기다립니다")
+        XCTAssertEqual(Strings.roomUnread, "새 글")
         XCTAssertEqual(Strings.turnPill, "내 차례")
         XCTAssertEqual(RoomBoard.Kind.allCases.map { Strings.roomKindLabel($0) }, ["에이전트 방", "대화방", "알림만 오는 방"])
         XCTAssertEqual(StatusActivity.Kind.allCases.map { Strings.activityLabel($0) }, ["입력 중", "생각하는 중", "작업 중", "대기 중"])

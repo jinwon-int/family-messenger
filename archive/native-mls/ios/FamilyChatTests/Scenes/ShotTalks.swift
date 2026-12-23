@@ -254,8 +254,8 @@ enum ShotTalks {
     // MARK: 방 목록
 
     /// 목록의 방들 — 순서 · 이름 · 마지막 글이 웹 `ROWS` 와 같다. 시각은 앱의 말(「2분 전」)로 나오도록 지금에서 거꾸로 센다.
-    /// 앱은 그 방에서 말한 사람으로 방의 종류를 정하므로 에이전트 방마다 내 말을 하나씩 둔다.
-    static func list() -> [ShotRoom] {
+    /// 앱은 그 방에서 말한 사람으로 방의 종류를 정하므로 에이전트 방마다 내 말을 하나씩 둔다. `asking` 이면 라온이 허락을 기다린다(웹 장면에는 없다).
+    static func list(asking: Bool = false) -> [ShotRoom] {
         func line(_ minutesAgo: Int, _ who: DeviceID, _ body: String) -> ShotLine {
             ShotLine(at: ShotClock.ago(minutesAgo), sender: who, content: .text(body))
         }
@@ -279,7 +279,7 @@ enum ShotTalks {
         let ledger = ShotRoom(ShotCast.Room.ledger, ShotCast.with(ShotCast.ledgerBot), [
             line(223, ShotCast.ledgerBot, "편의점 4,800원"),
         ]).with { $0.muted = true }
-        let raon = agentRoom(ShotCast.Room.raon, ShotCast.raon, 325, "주간 가계부 요약을 올렸습니다")
+        let raon = agentRoom(ShotCast.Room.raon, ShotCast.raon, 325, asking ? receiptRequest : "주간 가계부 요약을 올렸습니다")
         let trip = ShotRoom(ShotCast.Room.trip, ShotCast.family, [
             line(1_569, ShotCast.me, "숙소는 어디로 할까요?"),
             line(1_565, ShotCast.mom, "바다가 보이면 좋겠다"),
@@ -288,6 +288,14 @@ enum ShotTalks {
         let maru = agentRoom(ShotCast.Room.maru, ShotCast.maru, 1_800, "휴대폰 백업을 확인했어요")
         return [haram, nuri, family, daon, alerts, ledger, raon, trip, maru]
     }
+
+    private static let receiptRequest = """
+    ⚠️ 승인 필요 #7: 영수증 사진 24장을 휴지통으로 옮기기
+    대상: 가계부 2026년 11월
+    내용: 금액을 옮겨 적은 영수증 사진 24장을 휴지통으로 옮김
+    영향: 30일 안에는 되돌릴 수 있고, 그 뒤에는 지워짐
+    답장: 「승인 7」 또는 「거절 7」 (owner 만)
+    """
 
     /// 이 기기가 내보내진 방. 앱은 멈춘 방이 하나라도 있으면 어느 화면에서나 맨 위에 알림을 띄우므로 따로 둔 장면에만 넣는다.
     static func haltedRoom() -> ShotRoom {
