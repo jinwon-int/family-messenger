@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use family_mls_ios_ffi::{HttpHeader, HttpResponse, HttpTransport, RoomError};
 use hande_pc::desktop::MouseButton;
-use hande_pc::node::{identity, Answer, Node, Setup};
+use hande_pc::node::{identity, Answer, Node, Setup, PC_ACTORS};
 use hande_pc::pairing::Pass;
 use hande_pc::proto::{Op, Reply};
 use hande_pc::store::{private, Folder, Store};
@@ -169,9 +169,10 @@ fn me(setup: &Setup, store: Arc<dyn Store>) -> Result<Value, Failure> {
 fn pair(mut args: Args, mut setup: Setup, store: Arc<dyn Store>) -> Result<Value, Failure> {
     let (talk, relay, out) = (args.need("talk")?, args.need("pc-relay")?, PathBuf::from(args.need("out")?));
     let pass = args.flag("pass-env").map(|path| read_pass(Path::new(&path))).transpose()?;
+    let actor = args.flag("actor").unwrap_or_else(|| PC_ACTORS[0].into());
     let [name] = args.done()?;
     let (fingerprint, _) = identity(&setup, wire(&setup), store.clone())?;
-    let pairing = setup.pair(&name, &talk, &relay, pass, &fingerprint).map_err(|why| Failure::Failed("tool", why))?;
+    let pairing = setup.pair(&name, &actor, &talk, &relay, pass, &fingerprint).map_err(|why| Failure::Failed("tool", why))?;
     // 출입증이 든 파일이다. 있던 파일은 덮어쓰지 않는다.
     let text = serde_json::to_vec_pretty(&pairing).map_err(|err| Failure::Failed("tool", err.to_string()))?;
     private().create_new(true).open(&out).and_then(|mut file| file.write_all(&text)).map_err(at(&out))?;

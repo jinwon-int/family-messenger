@@ -65,4 +65,6 @@ hande-pc-ctl pair <PC 이름> --talk <대화방> --pc-relay https://<한데 주�
 hande-pc-ctl invite <PC 이름> <PC 의 등록 기록.json>
 ```
 
+둘째와 셋째 PC 는 `pair` 에 `--actor botpc2` · `--actor botpc3` 을 붙인다.
+
 설정과 열쇠, 받은 그림(최근 20장)은 `~/.local/state/hande-pc` 에 있다(`--home` 또는 `HANDE_PC_HOME` 으로 바꾼다).

@@ -206,7 +206,7 @@ mod tests {
     #[test]
     fn each_step_of_setting_up_says_what_to_do_next() {
         assert_eq!(view(false, &Shown::default()).action, Some(Action::OpenPairing));
-        let record = Registration { device_id: "bot-study".into(), actor: "bot".into(), subject: "s".into(), signing_key: "ab".repeat(32) };
+        let record = Registration { device_id: "botpc-study".into(), actor: "botpc".into(), subject: "s".into(), signing_key: "ab".repeat(32) };
         assert_eq!(view(true, &at(Standing::Unregistered(record.clone()))).action, Some(Action::CopyRecord(record)));
         let waiting = view(true, &at(Standing::Waiting { talk: true, control: false }));
         assert!(waiting.detail.contains("대화방") && !waiting.detail.contains("조작 통로"), "{waiting:?}");

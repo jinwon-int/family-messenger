@@ -168,7 +168,7 @@ mod play {
 
     fn pairing(relay: &str, secret: &str) -> Pairing {
         let text = serde_json::json!({
-            "v": 1, "relay": relay, "pass": { "id": "pc.access", "secret": secret }, "device": "bot-study", "owner": "owner",
+            "v": 1, "relay": relay, "pass": { "id": "pc.access", "secret": secret }, "device": "botpc-study", "owner": "owner",
             "hands": { "device": "hands-1", "fingerprint": "ab".repeat(32) }, "talk": TALK, "control": "pc-control",
         });
         Pairing::read(&text.to_string()).unwrap()
@@ -401,7 +401,7 @@ mod play {
         until(&format!("{text:?} in the talk room"), || {
             phone.poll(TALK).unwrap();
             heard.extend(phone.take(TALK));
-            heard.iter().any(|i| matches!(i, Item::Text { sender, text: said } if sender == "bot-study" && said.contains(text))).then_some(())
+            heard.iter().any(|i| matches!(i, Item::Text { sender, text: said } if sender == "botpc-study" && said.contains(text))).then_some(())
         });
         heard
     }
@@ -489,7 +489,7 @@ mod play {
         let (fingerprint, record) = identity(&setup, wire.clone(), store.clone()).unwrap();
         enroll(&relay, &record.expect("not registered yet"));
         let pass = Pass { id: "pc.access".into(), secret: secret.lock().unwrap().clone() };
-        let mut pairing = setup.pair("study", TALK, &base, Some(pass), &fingerprint).unwrap();
+        let mut pairing = setup.pair("study", "botpc", TALK, &base, Some(pass), &fingerprint).unwrap();
         let file = work.join("짝짓기.json");
         std::fs::write(&file, serde_json::to_string(&pairing).unwrap()).unwrap();
         let data = work.join("자료");
@@ -521,7 +521,7 @@ mod play {
         eyes.press_button(MAIN, "등록 기록 복사");
         eyes.answer_box("복사했습니다", 0);
         let record: Registration = serde_json::from_str(&clipboard_text()).unwrap();
-        assert_eq!(record.device_id, "bot-study");
+        assert_eq!(record.device_id, "botpc-study");
         enroll(&relay, &record);
 
         step("두 방에 초대받는다");
@@ -530,7 +530,7 @@ mod play {
         setup.pcs.get_mut("study").unwrap().fingerprint = Some(node.invite(&record).unwrap());
         drop(node);
         let mut node = Node::open(&setup, "study", wire, store).unwrap();
-        bring(&bot, TALK, "bot-study");
+        bring(&bot, TALK, "botpc-study");
         eyes.reads(MAIN, "시작할 수 있습니다");
         eyes.reads(MAIN, "owner-phone");
 
@@ -631,7 +631,7 @@ mod play {
                 } else if path.file_name().unwrap() != "lock" {
                     files += 1;
                     let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).to_string();
-                    assert!(!["secret", "owner", "bot-study", APP].iter().any(|word| text.contains(word)), "{path:?}");
+                    assert!(!["secret", "owner", "botpc-study", APP].iter().any(|word| text.contains(word)), "{path:?}");
                 }
             }
         }

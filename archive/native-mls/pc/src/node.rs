@@ -20,6 +20,10 @@ use crate::trust::only_us;
 const ANSWER: Duration = Duration::from_secs(45);
 const SETUP: &str = "setup";
 
+/// PC 의 기기 이름 앞부분(actor). 앱들은 이 이름만 PC 로 알아보고 허락 카드를 그리고, 봇은 `bot` 으로 시작하는 기기의 글에 답하지 않는다.
+/// 릴레이의 첫 등록은 이름마다 한 번이라 PC 마다 다른 것을 쓴다.
+pub const PC_ACTORS: &[&str] = &["botpc", "botpc2", "botpc3"];
+
 /// 이 노드의 설정과 짝지은 PC 들.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Setup {
@@ -53,13 +57,15 @@ impl Setup {
     }
 
     /// 새 PC 의 짝짓기 파일. `relay` 는 PC 에서 닿는 주소이고 `fingerprint` 는 이 도구의 열쇠 지문이다.
-    pub fn pair(&mut self, name: &str, talk: &str, relay: &str, pass: Option<Pass>, fingerprint: &str) -> Result<Pairing, String> {
+    pub fn pair(&mut self, name: &str, actor: &str, talk: &str, relay: &str, pass: Option<Pass>, fingerprint: &str) -> Result<Pairing, String> {
+        if !PC_ACTORS.contains(&actor) {
+            return Err(format!("PC 의 이름 앞부분은 {} 가운데 하나입니다", PC_ACTORS.join(" · ")));
+        }
         // 아직 초대하지 않은 이름은 다시 짝지어도 된다(방 이름을 잘못 적었을 때).
         if self.pcs.get(name).is_some_and(|pc| pc.fingerprint.is_some()) {
             return Err(format!("{name}: 이미 쓰고 있는 이름입니다"));
         }
-        // 앱은 `bot-…` 기기의 글만 에이전트의 것으로 보고 허락 카드로 그린다.
-        let pc = Pc { device: format!("bot-{name}"), talk: talk.into(), control: format!("pc-{name}-{}", &random_id()[..8]), fingerprint: None };
+        let pc = Pc { device: format!("{actor}-{name}"), talk: talk.into(), control: format!("pc-{name}-{}", &random_id()[..8]), fingerprint: None };
         let hands = Peer { device: self.device.clone(), fingerprint: fingerprint.into() };
         let (device, talk, control) = (pc.device.clone(), pc.talk.clone(), pc.control.clone());
         let pairing = Pairing { v: PAIRING, relay: relay.into(), pass, device, owner: self.owner.clone(), hands, talk, control };

@@ -193,13 +193,13 @@ impl House {
         let (fingerprint, record) = identity(&setup, quiet, node_store.clone()).unwrap();
         enroll(&relay, &record.expect("not registered yet"));
         let pass = Pass { id: "id".into(), secret: "secret".into() };
-        let pairing = setup.pair("study", TALK, PUBLIC, Some(pass), &fingerprint).unwrap();
+        let pairing = setup.pair("study", "botpc", TALK, PUBLIC, Some(pass), &fingerprint).unwrap();
 
         let pc_store = Arc::new(Memory::default());
         let mut pc = Pc::start(&pairing, &relay, pc_store.clone());
         pc.turn();
         let Standing::Unregistered(record) = pc.standing() else { panic!("{:?}", pc.standing()) };
-        assert_eq!((record.device_id.as_str(), record.actor.as_str()), ("bot-study", "bot"));
+        assert_eq!((record.device_id.as_str(), record.actor.as_str()), ("botpc-study", "botpc"));
         enroll(&relay, &record);
         pc.turn();
         assert_eq!(pc.standing(), Standing::Waiting { talk: true, control: true });
@@ -210,7 +210,7 @@ impl House {
         house.invite_to_control();
         house.pc().turn();
         assert_eq!(house.pc().standing(), Standing::Waiting { talk: true, control: false });
-        house.bot.bring(TALK, "bot-study");
+        house.bot.bring(TALK, "botpc-study");
         house.pc().turn();
         assert_eq!(house.pc().standing(), ready(&["owner-phone"], &[]));
         house
@@ -289,7 +289,7 @@ fn the_node_sees_and_presses_what_the_person_at_the_pc_allowed() {
     assert_eq!(house.fails(LOOK), "off", "nobody at the PC has allowed anything yet");
     house.pc().begin();
     let hello = house.phone.read().pop().unwrap();
-    assert!(hello.starts_with("bot-study: 🖥️ PC 조작을 시작합니다(30분).\n앱: 가게\n") && hello.ends_with("owner-phone"), "{hello}");
+    assert!(hello.starts_with("botpc-study: 🖥️ PC 조작을 시작합니다(30분).\n앱: 가게\n") && hello.ends_with("owner-phone"), "{hello}");
 
     let (reply, picture) = house.run(LOOK);
     assert_eq!(picture.as_deref(), Some(&b"picture"[..]), "the picture travels as an attachment");
@@ -305,8 +305,8 @@ fn a_payment_waits_for_the_owner() {
     let mut house = House::started();
     let number = house.ask_to_pay();
     let said = house.phone.read();
-    assert_eq!((said.len(), said[0].as_str()), (2, "bot-study: [그림]"), "{said:?}");
-    let card = said[1].strip_prefix("bot-study: ").unwrap();
+    assert_eq!((said.len(), said[0].as_str()), (2, "botpc-study: [그림]"), "{said:?}");
+    let card = said[1].strip_prefix("botpc-study: ").unwrap();
     assert!(card.starts_with(&format!("⚠️ 승인 필요 #{number}: PC에서 「결제하기」 누르기\n대상: 가게 — 가게 내용: 가짜 줄\n")), "{card}");
     assert!(house.log().is_empty());
 
@@ -318,7 +318,7 @@ fn a_payment_waits_for_the_owner() {
     house.phone.say(&format!("승인 {number}"));
     assert!(house.settled().ok);
     assert_eq!(house.log(), ["click 결제하기 x1"]);
-    assert_eq!(house.phone.read(), [format!("bot-study: 승인 #{number}: 허용했습니다.")]);
+    assert_eq!(house.phone.read(), [format!("botpc-study: 승인 #{number}: 허용했습니다.")]);
 
     // 허락은 한 번 쓰면 끝이고, 다음 요청은 번호가 다르다.
     house.phone.say(&format!("승인 {number}"));
@@ -433,12 +433,12 @@ fn commands_from_before_a_break_are_not_carried_out() {
 fn the_session_ends_when_its_rooms_change() {
     let mut house = House::started();
     // 오너가 PC 를 대화방에서 뺐다.
-    house.phone.drop_from(TALK, "bot-study");
+    house.phone.drop_from(TALK, "botpc-study");
     assert_eq!(house.fails(LOOK), "off");
     assert_eq!(house.pc().standing(), Standing::Waiting { talk: true, control: false });
     assert!(house.pc().agent.begin(rules(), 30, 0).is_err());
     // 다시 부르면 이어진다. 처음 만난 기기는 열쇠가 그대로라 다시 믿는다.
-    house.bot.bring(TALK, "bot-study");
+    house.bot.bring(TALK, "botpc-study");
     house.pc().turn();
     assert_eq!(house.pc().standing(), ready(&["owner-phone"], &[]));
     house.pc().begin();
@@ -485,7 +485,10 @@ fn only_the_paired_tool_is_obeyed() {
     assert_eq!(pc.standing(), Standing::Stranger);
     assert!(pc.agent.begin(rules(), 30, 0).is_err());
 
-    assert!(house.setup.clone().pair("study", TALK, PUBLIC, None, &"ab".repeat(32)).is_err(), "an invited PC keeps its name");
+    let again = |name: &str, actor: &str| house.setup.clone().pair(name, actor, TALK, PUBLIC, None, &"ab".repeat(32)).map(|p| p.device);
+    assert!(again("study", "botpc").is_err(), "an invited PC keeps its name");
+    assert_eq!(again("living", "botpc2").as_deref(), Ok("botpc2-living"), "another PC has an actor of its own");
+    assert!(again("living", "bot").is_err(), "that is somebody else's bot");
 
     // 등록 기록과 다른 PC 는 초대했다가도 물린다.
     let forged = Registration { signing_key: "cd".repeat(32), ..house.record.clone() };

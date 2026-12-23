@@ -98,7 +98,7 @@ mod tests {
 
     /// 폰과 웹, 봇, 이 PC 가 있는 방에 들어온 뒤.
     fn met() -> (Owners, Vec<Member>) {
-        let roster = vec![member("owner-phone", 1), member("owner-web", 2), member("bot", 3), member("bot-pc", 4)];
+        let roster = vec![member("owner-phone", 1), member("owner-web", 2), member("bot", 3), member("botpc-1", 4)];
         let mut owners = Owners::default();
         assert_eq!(names(&owners.follow("owner", &[Item::Joined], &roster)), ["owner-phone", "owner-web"]);
         (owners, roster)
@@ -121,13 +121,13 @@ mod tests {
     #[test]
     fn a_room_without_the_owner_is_not_a_meeting() {
         let mut owners = Owners::default();
-        assert!(owners.follow("owner", &[Item::Joined], &[member("bot", 3), member("bot-pc", 4)]).is_empty());
+        assert!(owners.follow("owner", &[Item::Joined], &[member("bot", 3), member("botpc-1", 4)]).is_empty());
         // 오너 기기를 넣고 이 PC 를 다시 초대했다.
-        let roster = [member("owner-phone", 1), member("bot", 3), member("bot-pc", 4)];
+        let roster = [member("owner-phone", 1), member("bot", 3), member("botpc-1", 4)];
         assert!(owners.follow("owner", &[change("bot", &["owner-phone"], &[])], &roster).is_empty(), "being added later is not enough");
         assert_eq!(names(&owners.follow("owner", &[Item::Joined], &roster)), ["owner-phone"]);
         // 기기를 모두 바꾼 오너는 PC 앞에서 새로 정한다.
-        let moved = [member("owner-new", 8), member("bot", 3), member("bot-pc", 4)];
+        let moved = [member("owner-new", 8), member("bot", 3), member("botpc-1", 4)];
         assert!(owners.follow("owner", &[Item::Joined], &moved).is_empty());
         owners.renew("owner", &moved);
         assert_eq!(owners.devices().collect::<Vec<_>>(), ["owner-new"]);
@@ -186,11 +186,11 @@ mod tests {
 
     #[test]
     fn the_control_channel_is_for_two() {
-        let pair = [member("bot-pc", 4), member("hands-1", 7)];
+        let pair = [member("botpc-1", 4), member("hands-1", 7)];
         let key = ref_hex(&[7; 32]);
-        assert!(only_us(&pair, "bot-pc", "hands-1", &key));
-        assert!(!only_us(&pair, "bot-pc", "hands-1", &ref_hex(&[8; 32])), "the same name with another key");
-        assert!(!only_us(&pair[..1], "bot-pc", "hands-1", &key));
-        assert!(!only_us(&[pair[0].clone(), pair[1].clone(), member("bot", 3)], "bot-pc", "hands-1", &key));
+        assert!(only_us(&pair, "botpc-1", "hands-1", &key));
+        assert!(!only_us(&pair, "botpc-1", "hands-1", &ref_hex(&[8; 32])), "the same name with another key");
+        assert!(!only_us(&pair[..1], "botpc-1", "hands-1", &key));
+        assert!(!only_us(&[pair[0].clone(), pair[1].clone(), member("bot", 3)], "botpc-1", "hands-1", &key));
     }
 }

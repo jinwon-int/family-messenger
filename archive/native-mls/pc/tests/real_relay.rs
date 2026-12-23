@@ -203,7 +203,7 @@ fn from_pairing_to_a_payment_over_the_real_relay() {
     let ready = Some(Standing::Ready { owners: vec!["owner-phone".into()], unknown: Vec::new() });
     let bring_in = || {
         read(&phone);
-        assert!(matches!(phone.invite(TALK, "bot-study").unwrap(), MlsInvite::Invited { .. }));
+        assert!(matches!(phone.invite(TALK, "botpc-study").unwrap(), MlsInvite::Invited { .. }));
         until("the talk room", || standing(&engine) == ready);
     };
     bring_in();
@@ -241,12 +241,12 @@ fn from_pairing_to_a_payment_over_the_real_relay() {
 
     // 방에서 뺐다가 다시 부른 PC 의 글도 릴레이가 받는다.
     read(&phone);
-    assert!(matches!(phone.remove(TALK, "bot-study").unwrap(), MlsRemove::Removed { .. }));
+    assert!(matches!(phone.remove(TALK, "botpc-study").unwrap(), MlsRemove::Removed { .. }));
     until("out of the room", || matches!(standing(&engine), Some(Standing::Waiting { talk: true, .. })));
     bring_in();
     begin();
     let said = read(&phone);
-    assert!(said.iter().any(|i| matches!(i, Item::Text { sender, text } if sender == "bot-study" && text.contains("조작을 시작합니다"))), "{said:?}");
+    assert!(said.iter().any(|i| matches!(i, Item::Text { sender, text } if sender == "botpc-study" && text.contains("조작을 시작합니다"))), "{said:?}");
     assert_eq!(house.done(&["status"])["state"]["phase"], json!("ready"));
 
     // 멈추면 아무것도 하지 않는다.

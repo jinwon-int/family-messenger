@@ -104,7 +104,7 @@ mod tests {
 
     fn sample() -> serde_json::Value {
         serde_json::json!({
-            "v": 1, "relay": "https://chat.example.org", "pass": { "id": "a.access", "secret": "s" }, "device": "bot-study", "owner": "owner",
+            "v": 1, "relay": "https://chat.example.org", "pass": { "id": "a.access", "secret": "s" }, "device": "botpc-study", "owner": "owner",
             "hands": { "device": "hands-1", "fingerprint": "ab".repeat(32) }, "talk": "pc-talk", "control": "pc-control",
         })
     }
@@ -112,7 +112,7 @@ mod tests {
     #[test]
     fn a_pairing_file_is_read_whole_or_not_at_all() {
         let good = Pairing::read(&format!("\u{feff}{}", sample())).unwrap();
-        assert_eq!((good.device.as_str(), good.owner.as_str()), ("bot-study", "owner"));
+        assert_eq!((good.device.as_str(), good.owner.as_str()), ("botpc-study", "owner"));
         assert!(!format!("{good:?}").contains("access"), "the pass never shows up in a log");
         for (field, bad) in [
             ("v", serde_json::json!(2)),
