@@ -2,9 +2,11 @@
 // android.* 없이 JVM 에서 돈다.
 package com.seoyoon_family.hande.core
 
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.fail
 
 class RoomBoardTest {
     @Test fun activityOfSplitsWorkingAndWaiting() {
@@ -44,6 +46,24 @@ class RoomBoardTest {
         assertEquals(RoomBoard.Status.WORKING, kind(working = "⏳ Working | Bash: ls"))
         assertEquals(RoomBoard.Status.WAITING, kind(working = "⏳ 대기 중 · PR #1 CI"))
         assertEquals(RoomBoard.Status.TIME, kind())
+    }
+
+    /** 가운데 불(#1233): 웹 · iOS 와 같은 공유 벡터 tests/fixtures/room-fire-vectors.json. */
+    @Test fun sharedRoomFireVectors() {
+        val file = generateSequence(File(".").absoluteFile) { it.parentFile }
+            .map { File(it, "archive/native-mls/tests/fixtures/room-fire-vectors.json") }.firstOrNull { it.isFile }
+            ?: fail("room-fire-vectors.json not found above ${File(".").absolutePath}")
+        val vectors = MiniJson(file.readText(Charsets.UTF_8)).parse() as Map<*, *>
+        assertEquals(vectors["settle_ms"], RoomBoard.FIRE_SETTLE_MS)
+        val cases = vectors["cases"] as List<*>
+        assertEquals(17, cases.size)
+        val now = 1_800_000_000_000L
+        for (c in cases) {
+            c as Map<*, *>
+            val status = RoomBoard.Status.valueOf((c["status"] as String).uppercase())
+            val at = (c["age_ms"] as Long?)?.let { now - it }
+            assertEquals(c["wait_ms"] as Long?, RoomBoard.fireWaitMs(status, c["agent"] as Boolean, c["waiting"] as Boolean, at, now), c["name"] as String)
+        }
     }
 
     /** 웹 app.js `kind`: 서비스 봇 방 · 에이전트 1:1 · 그 밖(같은 사람의 PC·폰은 한 명). */

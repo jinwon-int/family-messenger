@@ -199,7 +199,7 @@ fun RoomListScreen(
                             r, me, first = i == 0, last = i == ui.rooms.lastIndex, onTop = { onMoveRoomToTop(r.room) }, onStep = { onMoveRoom(r.room, it) },
                         )
                     } else {
-                        RoomRow(r, me, time, paned, open = r.room == selectedRoom, marked = i == highlighted) { onOpen(r.room) }
+                        RoomRow(r, me, time, read, paned, open = r.room == selectedRoom, marked = i == highlighted) { onOpen(r.room) }
                     }
                 }
             }

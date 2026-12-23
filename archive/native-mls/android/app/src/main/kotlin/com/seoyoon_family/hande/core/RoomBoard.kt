@@ -18,6 +18,25 @@ object RoomBoard {
         }
     }
 
+    /**
+     * 에이전트의 글 뒤 이만큼 「작업 중」이 다시 오지 않으면 말을 다 한 것으로 본다(#1233). 일하는 중간에 보낸 글은 status 줄을 지우고,
+     * 봇은 곧바로(잰 값: 95% 2.2초, 99% 10초) 다시 보낸다. 마지막 글 뒤에는 오지 않는다.
+     */
+    const val FIRE_SETTLE_MS = 10_000L
+
+    /**
+     * 둘레 표지의 가운데 불(#1233, 오너 2026-12-23): 답변 필요이거나, 새 글이고 상대가 말을 다 했을 때 켠다. 사람의 글은 보내면 끝난 말이다.
+     * 이 기기 시계가 글 시각보다 10초 넘게 늦으면 잴 수 없으므로 기다리지 않는다. 웹 `fireWait` 와 같은 판정(공유 벡터 `room-fire`).
+     * 반환: 0 = 켠다 · 양수 = 그만큼(ms) 뒤에 켠다 · null = 켜지 않는다.
+     */
+    fun fireWaitMs(status: Status, agent: Boolean, waiting: Boolean, at: Long?, now: Long): Long? {
+        if (status == Status.ANSWER) return 0
+        if (status != Status.UNREAD) return null
+        if (!agent || waiting || at == null) return 0
+        val wait = at + FIRE_SETTLE_MS - now
+        return if (wait > 2 * FIRE_SETTLE_MS) 0 else maxOf(0, wait)
+    }
+
     /** 방 표지의 종류: 나와 에이전트 하나뿐인 방 · 그 밖의 방 · 알림만 오는 방(둥근 네모에 종). */
     enum class RoomKind { AGENT, PERSON, SERVICE }
 

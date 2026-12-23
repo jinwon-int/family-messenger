@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { roomPreviewSlot, roomStatusKind } from '../ui.js';
-import { activityOf } from '../status-v1.js';
+import { nextFireWait, roomPreviewSlot, roomStatusKind } from '../ui.js';
+import { activityOf, fireWait, FIRE_SETTLE_MS } from '../status-v1.js';
 import { ringSeats, strings } from '../strings.js';
 
 test('activityOf: Working 은 작업 중 + 도구 줄, 결과 대기는 대기 중 + 대상', () => {
@@ -41,6 +41,25 @@ test('roomStatusKind: 하나만 — 상태 알약 > 답변 필요 > 작업 중 >
   assert.equal(kind({ state: 'joined', time: '방금' }), 'time');
 });
 
+test('가운데 불: 공유 벡터 room-fire(iOS · Android 와 같다)', () => {
+  const vectors = JSON.parse(readFileSync(new URL('../../../tests/fixtures/room-fire-vectors.json', import.meta.url), 'utf8'));
+  assert.equal(vectors.settle_ms, FIRE_SETTLE_MS);
+  assert.equal(vectors.cases.length, 17);
+  const now = 1_800_000_000_000;
+  for (const c of vectors.cases) {
+    assert.equal(fireWait({ status: c.status, agent: c.agent, waiting: c.waiting, at: c.age_ms === null ? null : now - c.age_ms }, now), c.wait_ms, c.name);
+  }
+});
+
+test('nextFireWait: 가장 먼저 켜질 불까지, 기다리는 방이 없으면 null', () => {
+  const now = 1_800_000_000_000;
+  const room = (age, extra = {}) => ({ state: 'joined', preview: 'p', unread: true, lastAgent: true, lastAt: now - age, ...extra });
+  assert.equal(nextFireWait([room(2000), room(7000), room(60_000)], now), 3000);
+  assert.equal(nextFireWait([room(2000, { working: '⏳ Working | Bash: ls' }), room(2000, { unread: false }), room(2000, { lastAgent: false }), room(2000, { state: 'halted' })], now), null);
+  assert.equal(nextFireWait([], now), null);
+  assert.match(app, /const fireIn = ui\.nextFireWait\(rows\);\n\s+if \(fireIn !== null\) app\.fireTimer = setTimeout\(render, fireIn \+ 50\);/);
+});
+
 // 표지는 방 이름의 첫 글자가 아니라 「누가 있는 방인가」를 보인다. 사람 'p' · 에이전트 'a', 나는 늘 맨 앞(표지의 맨 아래 자리).
 const ME = { device: 'owner-web-1a2b3c', actor: 'owner' };
 const AGENTS = ['haram', 'nuri', 'daon', 'raon', 'maru', 'saeron'].map((name) => `bot-${name}`);   // 지어낸 이름
@@ -76,7 +95,9 @@ const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 test('행: 왼쪽은 둘레 표지(불 세기 아님), 첫 줄 끝은 상태 한 칸', () => {
   const start = ui.indexOf('function roomListItem(');
   const body = ui.slice(start, ui.indexOf('\n}\n', start));
-  assert.match(body, /const mark = roomRing\(room, \{ kind, status: order \? null : status, size: order \? 36 : 42 \}\);/, '순서를 바꾸는 동안에는 상태 글자가 없으므로 불도 켜지 않는다');
+  assert.match(body, /const lit = !order && roomFireWait\(room, slot, status, Date\.now\(\)\) === 0;/, '순서를 바꾸는 동안에는 상태 글자가 없으므로 불도 켜지 않는다');
+  assert.match(body, /slot\.text, status, lit,/, '불만 바뀌어도 행을 다시 그린다');
+  assert.match(body, /const mark = roomRing\(room, \{ kind, lit, size: order \? 36 : 42 \}\);/);
   assert.doesNotMatch(body, /fireMark\(/, '오늘의 불 세기는 목록 행에서 뺀다(1e)');
   assert.match(body, /roomStatusCell\(status, room\)/);
 });

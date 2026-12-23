@@ -34,6 +34,21 @@ public enum RoomBoard {
         return .time
     }
 
+    /// 에이전트의 글 뒤 이만큼 「작업 중」이 다시 오지 않으면 말을 다 한 것으로 본다(#1233). 일하는 중간에 보낸 글은 status 줄을 지우고,
+    /// 봇은 곧바로(잰 값: 95% 2.2초, 99% 10초) 다시 보낸다. 마지막 글 뒤에는 오지 않는다.
+    public static let fireSettle: TimeInterval = 10
+
+    /// 둘레 표지의 가운데 불(#1233, 오너 2026-12-23): 답변 필요이거나, 새 글이고 상대가 말을 다 했을 때 켠다. 사람의 글은 보내면 끝난 말이다.
+    /// 이 기기 시계가 글 시각보다 10초 넘게 늦으면 잴 수 없으므로 기다리지 않는다. 웹 `fireWait` 와 같은 판정(공유 벡터 `room-fire`).
+    /// - Returns: 0 = 켠다 · 양수 = 그만큼(초) 뒤에 켠다 · nil = 켜지 않는다.
+    public static func fireWait(status: Status, agent: Bool, waiting: Bool, at: Date?, now: Date) -> TimeInterval? {
+        if status == .answer { return 0 }
+        guard status == .unread else { return nil }
+        guard agent, !waiting, let at else { return 0 }
+        let wait = at.timeIntervalSince(now) + fireSettle
+        return wait > 2 * fireSettle ? 0 : max(0, wait)
+    }
+
     /// 「내 차례」 모음(웹 `turnRooms`): 답을 기다리는 방만, 목록 순서 그대로. 순서 편집 중에는 없다.
     public static func turnRooms<Room>(_ rooms: [Room], editing: Bool, needsAnswer: (Room) -> Bool) -> [Room] {
         editing ? [] : rooms.filter(needsAnswer)

@@ -99,7 +99,7 @@ const ringFire = (doc, transform) => shape(doc, 'path', { class: 'ring-fire', d:
 /**
  * 방 앞의 둘레 표지 <svg>(44 격자, 목록에서 42). 장식이라 화면 읽기에는 숨긴다 — 이름과 상태가 곁에 글자로 있다.
  * @param {{seats?: ('p'|'a')[], lit?: boolean, state?: 'joined'|'pending'|'out', kind?: 'person'|'agent'|'service', size?: number, doc?: Document}} options
- *   seats = 둘러앉은 이(나를 맨 앞에, strings.js ringSeats) · lit = 볼 것이 있다(답변 필요 · 새 글) → 가운데 불
+ *   seats = 둘러앉은 이(나를 맨 앞에, strings.js ringSeats) · lit = 답변 필요이거나 다 말한 새 글이 있다(status-v1.js fireWait) → 가운데 불
  *   state = pending(초대 대기: 점선 고리, 점 없음) · out(멈춘 방 · 닫힌 방: 속이 빈 점, 불 없음)
  *   kind = service(알림만 오는 방: 둥근 네모에 종)
  */

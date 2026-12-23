@@ -1,0 +1,23 @@
+{
+  "description": "둘레 표지 가운데 불(#1233): status = 상태 한 칸, agent = 마지막 글이 에이전트의 글, waiting = 「대기 중」 줄이 보임, age_ms = 지금 - 글 시각(null = 모름). wait_ms: 0 = 켠다, 양수 = 그만큼 뒤에 켠다, null = 켜지 않는다.",
+  "settle_ms": 10000,
+  "cases": [
+    {"name": "답변 필요는 바로 켠다", "status": "answer", "agent": true, "waiting": false, "age_ms": 0, "wait_ms": 0},
+    {"name": "답변 필요는 글 시각을 몰라도 켠다", "status": "answer", "agent": true, "waiting": false, "age_ms": null, "wait_ms": 0},
+    {"name": "사람의 새 글은 바로 켠다", "status": "unread", "agent": false, "waiting": false, "age_ms": 0, "wait_ms": 0},
+    {"name": "에이전트의 새 글은 10초를 기다린다", "status": "unread", "agent": true, "waiting": false, "age_ms": 0, "wait_ms": 10000},
+    {"name": "중간 글 뒤 4초", "status": "unread", "agent": true, "waiting": false, "age_ms": 4000, "wait_ms": 6000},
+    {"name": "10초가 되기 1밀리초 전", "status": "unread", "agent": true, "waiting": false, "age_ms": 9999, "wait_ms": 1},
+    {"name": "10초가 되면 켠다", "status": "unread", "agent": true, "waiting": false, "age_ms": 10000, "wait_ms": 0},
+    {"name": "오래된 새 글은 켜져 있다", "status": "unread", "agent": true, "waiting": false, "age_ms": 3600000, "wait_ms": 0},
+    {"name": "대기 중이면 턴이 끝났다", "status": "unread", "agent": true, "waiting": true, "age_ms": 0, "wait_ms": 0},
+    {"name": "글 시각을 모르면 기다리지 않는다", "status": "unread", "agent": true, "waiting": false, "age_ms": null, "wait_ms": 0},
+    {"name": "기기 시계가 조금 늦으면 그만큼 더 기다린다", "status": "unread", "agent": true, "waiting": false, "age_ms": -3000, "wait_ms": 13000},
+    {"name": "기기 시계가 10초 늦은 데까지 기다린다", "status": "unread", "agent": true, "waiting": false, "age_ms": -10000, "wait_ms": 20000},
+    {"name": "기기 시계가 더 늦으면 기다리지 않는다", "status": "unread", "agent": true, "waiting": false, "age_ms": -10001, "wait_ms": 0},
+    {"name": "작업 중에는 켜지 않는다", "status": "working", "agent": true, "waiting": false, "age_ms": 60000, "wait_ms": null},
+    {"name": "새 글이 없는 대기 중은 켜지 않는다", "status": "waiting", "agent": true, "waiting": true, "age_ms": 60000, "wait_ms": null},
+    {"name": "새 글이 없으면 켜지 않는다", "status": "time", "agent": true, "waiting": false, "age_ms": 60000, "wait_ms": null},
+    {"name": "멈춘 방은 켜지 않는다", "status": "state", "agent": true, "waiting": false, "age_ms": 60000, "wait_ms": null}
+  ]
+}

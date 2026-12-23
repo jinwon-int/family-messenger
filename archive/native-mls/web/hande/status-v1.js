@@ -110,6 +110,26 @@ export function activityLineOf(text) {
 }
 
 /**
+ * 에이전트의 글 뒤 이만큼 「작업 중」이 다시 오지 않으면 말을 다 한 것으로 본다(#1233). 일하는 중간에 보낸 글은 그 보낸이의 status 를 지우고,
+ * 봇은 곧바로(잰 값: 95% 2.2초, 99% 10초) 다시 보낸다. 마지막 글 뒤에는 오지 않는다.
+ */
+export const FIRE_SETTLE_MS = 10_000;
+
+/**
+ * 둘레 표지의 가운데 불(#1233, 오너 2026-12-23): 답변 필요이거나, 새 글이고 상대가 말을 다 했을 때 켠다. 사람의 글은 보내면 끝난 말이다.
+ * 이 기기 시계가 글 시각보다 10초 넘게 늦으면 잴 수 없으므로 기다리지 않는다. iOS · Android `RoomBoard` 와 같은 판정(공유 벡터 `room-fire`).
+ * @param {{status: string, agent?: boolean, waiting?: boolean, at?: number|null}} room 상태 한 칸 · 마지막 글이 에이전트의 글인가 · 「대기 중」 줄이 보이는가 · 그 글의 시각(ms)
+ * @returns {number|null} 0 = 켠다 · 양수 = 그만큼(ms) 뒤에 켠다 · null = 켜지 않는다
+ */
+export function fireWait({status, agent = false, waiting = false, at = null}, now = Date.now()) {
+  if (status === 'answer') return 0;
+  if (status !== 'unread') return null;
+  if (!agent || waiting || !Number.isFinite(at)) return 0;
+  const wait = at + FIRE_SETTLE_MS - now;
+  return wait > 2 * FIRE_SETTLE_MS ? 0 : Math.max(0, wait);
+}
+
+/**
  * 밀린 status 건너뛰기(#978 A): 한 번에 받은 이벤트 페이지에서 **복호화하지 않아도 되는** status 의 seq 를 고른다.
  * 주말처럼 오래 닫혀 있던 기기는 에이전트가 5초마다 보낸 status(턴당 최대 720건)를 한꺼번에 받는데, 화면에는
  * 보낸이별 가장 새 status 하나만, 그것도 5분 안의 것만 보인다(위 applyStatus·STATUS_TTL_MS). 나머지를 하나씩

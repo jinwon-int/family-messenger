@@ -15,7 +15,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -56,6 +60,7 @@ import com.seoyoon_family.hande.ui.theme.LocalHandeColors
 import com.seoyoon_family.hande.ui.theme.SeatDot
 import com.seoyoon_family.hande.ui.theme.handeButton
 import com.seoyoon_family.hande.ui.theme.handeClickable
+import kotlinx.coroutines.delay
 
 /** 옆으로 놓으면 글이 몇 자밖에 남지 않는 글자 크기인가. */
 @Composable
@@ -73,10 +78,11 @@ internal fun RoomMark(r: RoomUi, seats: List<RoomRing.Seat>, size: Dp, lit: Bool
 
 /**
  * 방 한 줄: 둘레 표지 42 · 이름과 상태 · 미리보기. 한 화면씩일 때는 화면 끝까지 닿고, 가로 2단([paned])에서는 양옆을 8 띄운 둥근 줄이다.
- * [open] = 2단에서 옆에 열려 있는 방 · [marked] = 하드웨어 키보드로 표시해 둔 방(#833, 열지 않는다) · [me] = 이 기기 · [now] = 지금(ms).
+ * [open] = 2단에서 옆에 열려 있는 방 · [marked] = 하드웨어 키보드로 표시해 둔 방(#833, 열지 않는다) · [me] = 이 기기.
+ * [now] = 「5분 전」에 쓰는 지금(ms, 30초마다 바뀐다) · [clock] = 불을 켤 때를 재는 지금(ms, 부를 때마다 읽는다).
  */
 @Composable
-internal fun RoomRow(r: RoomUi, me: String, now: Long, paned: Boolean, open: Boolean, marked: Boolean, onOpen: () -> Unit) {
+internal fun RoomRow(r: RoomUi, me: String, now: Long, clock: () -> Long, paned: Boolean, open: Boolean, marked: Boolean, onOpen: () -> Unit) {
     val colors = LocalHandeColors.current
     // 열린 질문은 마지막 글이 아니어도 답할 때까지 남는다(#1009 §9.4). 여럿이면 미리보기는 가장 오래된 것(묻힌 것이 먼저 보이게),
     // 알약은 「답변 필요 N」이다(#1039 §10.6). 글이 바뀔 때만 다시 센다 — 줄은 30초마다 다시 그려진다.
@@ -87,6 +93,19 @@ internal fun RoomRow(r: RoomUi, me: String, now: Long, paned: Boolean, open: Boo
         ask = (turn as? AgentChoices.Turn.Ask)?.ask, approval = turn as? AgentChoices.Turn.Approval,
     )
     val status = RoomBoard.statusKind(slot, r.unread)
+    // #1233: 에이전트가 말을 다 했을 때 불을 켠다. 다른 일이 없어도 제때 켜지게 그 순간에 한 번 다시 잰다.
+    val last = r.messages.lastOrNull()
+    var fireChecks by remember { mutableIntStateOf(0) }
+    val fireWait = remember(last, status, slot, fireChecks) {
+        val agent = last != null && !last.mine && AgentActors.isAgentDevice(last.sender)
+        RoomBoard.fireWaitMs(status, agent, waiting = slot == RoomListSlot.Kind.WAITING, at = last?.receivedAtMs, now = clock())
+    }
+    LaunchedEffect(fireWait, fireChecks) {
+        if (fireWait != null && fireWait > 0) {
+            delay(fireWait + 50)
+            fireChecks++
+        }
+    }
     val out = status == RoomBoard.Status.STATE
     val fresh = r.unread && !out
     val strong = fresh || status == RoomBoard.Status.ANSWER
@@ -110,7 +129,7 @@ internal fun RoomRow(r: RoomUi, me: String, now: Long, paned: Boolean, open: Boo
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         // 불만으로 알리지 않는다: 켜질 때는 오른쪽에 「답변 필요」나 「새 글」이 늘 같이 있다. 그래서 「작업 중」이 보이는 방의 새 글에는 켜지 않는다.
-        RoomMark(r, seats, 42.dp, lit = status == RoomBoard.Status.ANSWER || status == RoomBoard.Status.UNREAD)
+        RoomMark(r, seats, 42.dp, lit = fireWait == 0L)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val name: @Composable (Modifier) -> Unit = { place ->
                 Text(

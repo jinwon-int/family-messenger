@@ -53,6 +53,31 @@ final class StatusActivityTests: XCTestCase {
         XCTAssertEqual(RoomBoard.status(out: false, answer: false, unread: false, activity: nil), .time)
     }
 
+    /// 가운데 불(#1233): 웹 · Android 와 같은 공유 벡터 tests/fixtures/room-fire-vectors.json.
+    func testSharedRoomFireVectors() throws {
+        var dir = URL(fileURLWithPath: #filePath)
+        var found: [String: Any]?
+        for _ in 0..<10 where found == nil {
+            dir.deleteLastPathComponent()
+            let file = dir.appendingPathComponent("archive/native-mls/tests/fixtures/room-fire-vectors.json")
+            guard FileManager.default.fileExists(atPath: file.path) else { continue }
+            found = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]
+        }
+        let vectors = try XCTUnwrap(found, "room-fire-vectors.json not found")
+        XCTAssertEqual((vectors["settle_ms"] as? NSNumber)?.doubleValue, RoomBoard.fireSettle * 1000)
+        let cases = try XCTUnwrap(vectors["cases"] as? [[String: Any]])
+        XCTAssertEqual(cases.count, 17)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        for item in cases {
+            let name = try XCTUnwrap(item["name"] as? String)
+            let status = try XCTUnwrap(RoomBoard.Status(rawValue: XCTUnwrap(item["status"] as? String)), name)
+            let age = (item["age_ms"] as? NSNumber)?.doubleValue
+            let got = RoomBoard.fireWait(status: status, agent: try XCTUnwrap(item["agent"] as? Bool), waiting: try XCTUnwrap(item["waiting"] as? Bool),
+                                         at: age.map { now.addingTimeInterval(-$0 / 1000) }, now: now)
+            XCTAssertEqual(got.map { Int(($0 * 1000).rounded()) }, (item["wait_ms"] as? NSNumber)?.intValue, name)
+        }
+    }
+
     func testTurnRoomsKeepListOrderAndHideWhileEditing() {
         let rooms = ["a", "b", "c", "d"]
         let waiting: Set<String> = ["c", "a"]
@@ -71,8 +96,10 @@ final class StatusActivityTests: XCTestCase {
         let services: Set<String> = ["fleet"]
         let agent = RoomGlance.make([rec(1, "owner-iphone-1"), rec(2, "bot-gongmyoung")], roster: roster)
         XCTAssertEqual(RoomBoard.kind(agent, serviceActors: services), .agent)
+        XCTAssertTrue(agent.lastFromAgent)
         let group = RoomGlance.make([rec(1, "owner-iphone-1"), rec(2, "bot-gongmyoung"), rec(3, "mom-iphone-2")], roster: roster)
         XCTAssertEqual(RoomBoard.kind(group, serviceActors: services), .person, "an agent in a group room is a person room")
+        XCTAssertFalse(group.lastFromAgent)
         let family = RoomGlance.make([rec(1, "owner-iphone-1"), rec(2, "mom-iphone-2")], roster: roster)
         XCTAssertEqual(RoomBoard.kind(family, serviceActors: services), .person)
         let service = RoomGlance.make([rec(1, "fleet-alerts"), rec(2, "bot-gongmyoung")], roster: roster)

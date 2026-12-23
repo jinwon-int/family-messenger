@@ -22,7 +22,7 @@ import {outgoingText} from './keyboard.js';
 import {lineIcon, ringMark, bigRing} from './icons.js';
 import {choiceLayout, choiceToggle, plainLabel, questionAnswer, shownLabel, turnQuestion} from './agent-choices.js';
 import {approvalReply} from './agent-approval.js';
-import {activityOf, activityLineOf} from './status-v1.js';
+import {activityOf, activityLineOf, fireWait} from './status-v1.js';
 
 // ---- DOM 도우미 ----
 
@@ -361,6 +361,18 @@ export function roomStatusKind(room, slot) {
   return 'time';
 }
 
+/** 이 방의 불을 언제 켜는가(status-v1.js fireWait 의 값 그대로). `lastAgent` · `lastAt` = 마지막 글이 에이전트의 글인가와 그 시각. */
+const roomFireWait = (room, slot, status, now) => fireWait({ status, agent: room.lastAgent, waiting: slot.kind === 'waiting', at: room.lastAt }, now);
+
+/**
+ * 가장 먼저 켜질 불까지 남은 시간(ms). 기다리는 방이 없으면 null. app.js 가 그때 한 번 다시 그린다.
+ * @param {object[]} rooms
+ */
+export function nextFireWait(rooms, now = Date.now()) {
+  const waits = rooms.map((room) => { const slot = roomPreviewSlot(room); return roomFireWait(room, slot, roomStatusKind(room, slot), now); }).filter((ms) => ms > 0);
+  return waits.length ? Math.min(...waits) : null;
+}
+
 /** 첫 줄 끝의 상태 한 칸: 답변 필요 = 불 채움 알약 · 새 글 = 「새 글」과 시각 · 작업 중 = 파랑 ● 과 글자 · 대기 중 = 파랑 ○ 과 글자 · 그 밖 = 시각. */
 function roomStatusCell(status, room) {
   const r = strings.rooms;
@@ -380,12 +392,12 @@ function roomStatusCell(status, room) {
 const ringKind = (room) => (room.kind === 'agent' || room.kind === 'service' ? room.kind : 'person');
 
 /**
- * 방 앞의 둘레 표지(icons.js ringMark): 누가 있는 방인가. 볼 것이 있으면(답변 필요 · 새 글) 가운데 불이 켜진다.
+ * 방 앞의 둘레 표지(icons.js ringMark): 누가 있는 방인가. 답변 필요이거나 다 말한 새 글이 있으면(fireWait) 가운데 불이 켜진다.
  * 불만으로 알리지 않는다 — 켜질 때는 오른쪽에 「답변 필요」나 「새 글」 글자가 늘 같이 있다. 그래서 「작업 중」이 보이는 방의 새 글에는 켜지 않는다.
  */
-function roomRing(room, { kind, status, size }) {
+function roomRing(room, { kind, lit, size }) {
   const state = room.state === 'pending' ? 'pending' : room.state === 'halted' || room.state === 'closed' ? 'out' : 'joined';
-  return ringMark({ kind, state, size, lit: status === 'answer' || status === 'unread', seats: room.seats ?? (kind === 'agent' ? ['p', 'a'] : ['p']) });
+  return ringMark({ kind, state, size, lit, seats: room.seats ?? (kind === 'agent' ? ['p', 'a'] : ['p']) });
 }
 
 /**
@@ -405,11 +417,12 @@ function roomListItem(room, onSelect, active, order = null) {
   const answer = slot.kind === 'answer';
   const working = slot.kind === 'working' || slot.kind === 'waiting';
   const status = roomStatusKind({ ...room, unread }, slot);
-  const signature = JSON.stringify([room.roomId, room.name, kind, room.seats ?? null, slot.kind, slot.text, status, room.answer?.total ?? null, room.time, unread, muted, room.state, room.members ?? 0, active, order ? [order.index, order.count] : null]);
+  // 순서를 바꾸는 동안에는 상태 글자가 없으므로 불도 켜지 않는다(불만으로 알리지 않는다).
+  const lit = !order && roomFireWait(room, slot, status, Date.now()) === 0;
+  const signature = JSON.stringify([room.roomId, room.name, kind, room.seats ?? null, slot.kind, slot.text, status, lit, room.answer?.total ?? null, room.time, unread, muted, room.state, room.members ?? 0, active, order ? [order.index, order.count] : null]);
   const classes = ['room-item', `state-${room.state}`, unread ? 'unread' : '', working ? 'working' : '', answer ? 'answer-needed' : ''].filter(Boolean).join(' ');
   const name = room.name || room.roomId;
-  // 순서를 바꾸는 동안에는 상태 글자가 없으므로 불도 켜지 않는다(불만으로 알리지 않는다).
-  const mark = roomRing(room, { kind, status: order ? null : status, size: order ? 36 : 42 });
+  const mark = roomRing(room, { kind, lit, size: order ? 36 : 42 });
   const kindLabel = el('span', { class: 'visually-hidden' }, strings.rooms.kindLabel[kind]);   // 표지는 장식이다 — 종류는 글로
   const content = order ? [lineIcon('grip', { size: 18 }), mark, kindLabel, el('span', { class: 'room-name' }, name)] : [
     mark,
