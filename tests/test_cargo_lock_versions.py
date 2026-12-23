@@ -14,6 +14,7 @@ KNOWN = {
     'crypto-common': '0.1.7 0.2.2',
     'digest': '0.10.7 0.11.3',
     'find-msvc-tools': '0.1.12 0.1.14',
+    'getrandom': '0.2.17 0.4.3',
     'hybrid-array': '0.4.14 0.4.15',
     'libc': '0.2.189 0.2.190',
     'rand': '0.10.2 0.10.3',
