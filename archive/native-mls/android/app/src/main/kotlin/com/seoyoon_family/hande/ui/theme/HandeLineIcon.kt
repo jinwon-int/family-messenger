@@ -1,7 +1,6 @@
 // 선으로 그린 아이콘 한 벌(「A 둘레」, #1174): 24 격자, 굵기 `icon-w`, 둥근 끝. 색은 놓인 자리의 글자색이다.
 // 모양은 웹 `icons.js` LINE_ICONS 의 path 그대로다 — 웹 시험 web/hande/tests/app-tokens.test.mjs 가 이름과 path 를 하나씩 대조한다.
-// 웹에 없는 것은 셋이다: 「맨 위로 고정」의 핀(iOS 는 시스템 핀을 쓴다) · 답장(iOS 와 같은 그림) · 「선택해서 복사」의 글자 커서. 화면을 옮기는 묶음마다 그 화면이 쓰는 것만 더한다.
-// 옛 한 벌(`HandeIcons`, 굵기 1.6)은 아직 옮기지 않은 화면이 쓴다.
+// 웹에 없는 것은 셋이다: 「맨 위로 고정」의 핀(iOS 는 시스템 핀을 쓴다) · 답장(iOS 와 같은 그림) · 「선택해서 복사」의 글자 커서.
 package com.seoyoon_family.hande.ui.theme
 
 import androidx.compose.foundation.Canvas

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -267,15 +266,4 @@ fun SeatDot(agent: Boolean, size: Dp = 8.dp, modifier: Modifier = Modifier, holl
             .then(if (diamond) Modifier.rotate(45f) else Modifier)
             .then(if (hollow) Modifier.border(2.dp, color, shape) else Modifier.padding(if (diamond) 0.5.dp else 0.dp).background(color, shape)),
     )
-}
-
-/**
- * 「오늘의 불 세기」 1~3단 불꽃(숫자 없음) — 2차-B 아이콘 `flame-1/2/3`(`HandeIcons.flame`). 1단 = 가운데 불꽃만, 2단 = 가운데+왼쪽, 3단 = 셋 다.
- * 켜진 갈래 = 채움, 꺼진 갈래 = 선만. `dim`(꺼진 자리)이면 켜진 갈래도 `disabledFg`. 접근성 문구는 `contentDescription` 으로(조용함/보통/활발).
- */
-@Composable
-fun FlameIcon(level: Int, dim: Boolean, size: Dp = 26.dp, contentDescription: String? = null, modifier: Modifier = Modifier) {
-    val colors = LocalHandeColors.current
-    val icon = remember(colors, level, dim) { HandeIcons.flame(level, colors, dim) }
-    Icon(imageVector = icon, contentDescription = contentDescription, modifier = modifier.size(size), tint = Color.Unspecified)
 }

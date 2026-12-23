@@ -45,8 +45,9 @@ class StringsTest {
         assertEquals("1번, 1a2b 3c4d", Strings.fingerprintRowLabel(1, "1a2b 3c4d", ticked = null), "표시가 없는 등록 화면")
         assertEquals("8줄을 모두 맞춰 보세요", Strings.approveDisabled(8))
         assertEquals("3 / 8", Strings.approveProgress(3, 8))
-        assertEquals("다른 기기의 승인을 기다리는 중 · 21:40까지", Strings.enrollWaitingSiblingUntil("21:40"))
+        assertEquals("21:40까지", Strings.enrollUntil("21:40"))
         assertEquals("4단계 중 2단계", Strings.onboardingStep(2, 4))
+        assertEquals(4, Strings.onboardingSteps.size)
     }
 
     /** #887 3단계: 스킬 칩 줄 접근성 문구 — 웹 `skillsLabel` 과 같은 머리말. */
