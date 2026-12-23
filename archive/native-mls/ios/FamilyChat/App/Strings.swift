@@ -72,8 +72,6 @@ enum Strings {
     // 방
     // 용어(2026-12-05 · 12-22 오너): 대화방 · 새 대화방 · 입력 중 · 새 메시지. 모닥불 말은 오프닝, 빈 목록, 온보딩(「불을 피우는 중…」)에만 남긴다.
     // 안내와 오류는 「합니다」, 단추는 누르면 일어나는 일. 웹 strings.js · Android Strings.kt 와 같은 말을 쓴다.
-    static let roomsTitle = "대화방"
-    static let noRooms = "아직 대화방이 없습니다. 오른쪽 위 + 로 참여를 요청하고, 운영자가 초대하면 여기 나타납니다."
     static let composerPlaceholder = "메시지 입력"
     static let sendButton = "보내기"
     static let undecryptable = "이 글은 이 기기에서 읽을 수 없습니다"
@@ -84,14 +82,6 @@ enum Strings {
     /// #1006: 409 `cas_mismatch` 가 재동기화 · 재암호화 뒤에도 났다(`SyncError.casRetryExhausted`). 어긋난 방이면 방 위 안내와 같은
     /// 글(`relayDiverged` — 「동기화 뒤 다시 시도」로는 풀리지 않는다), 아니면 웹 `sendFailed("409 cas_mismatch")` 와 같은 글.
     static func sendCasExhausted(diverged: Bool) -> String { diverged ? relayDiverged : sendRejected("409 cas_mismatch") }
-    /// 방 화면 제목 아래: 릴레이에 닿지 않는 동안(`AppModel.reconnecting`).
-    static let connecting = "연결 중입니다…"
-    /// #562 방 화면 제목 옆: 다른 사람이 글을 쓰는 중(1:1 방 — 이름 없이). AppModel 과 같은 Linux 스모크 복사 파일에 둔다.
-    static let typing = "입력 중"
-    /// 여럿이 있는 방: 「정인 입력 중」 · 「쩡이🍎, 진원 입력 중」. 이름이 없으면 `typing` 만(웹 strings.chat.typing 과 같은 말).
-    static func typingLabel(_ names: [String]) -> String {
-        names.isEmpty ? typing : names.joined(separator: ", ") + " " + typing
-    }
     /// 이름 뒤 주격 조사 — 웹 한데 `subjectParticle` 과 같은 규칙: 꼬리의 이모지·기호를 건너뛰고 마지막 한글 음절의 받침으로,
     /// 한글이 없으면(영문 ID) 「이」. 목록 맨 위 「내 차례」 줄(`roomTurnWait`)이 쓴다.
     static func typingParticle(_ name: String) -> String {
@@ -108,7 +98,6 @@ enum Strings {
     static let outgoingAttachment = "사진·파일 보내는 중"
     /// #497: 위로 읽는 동안 아래에 새 글이 왔다(누르면 최하단).
     static let newMessagesBelow = "새 메시지"
-    static let sendQueued = "서버에 닿지 않아 보관했습니다. 연결되면 같은 내용 그대로 다시 보냅니다."
     static let notReady = "아직 준비되지 않았습니다. 잠시 뒤 다시 보내 주세요."
     static let notJoined = "아직 이 대화방에 참여하지 않았습니다. 초대를 기다려 주세요."
     /// 단축어 「에이전트에게 보내기」(SendToAgentIntent) 결과 — AppModel.sendFromShortcut 이 쓰므로 여기(Linux 스모크 복사 파일)에 둔다.
@@ -143,8 +132,7 @@ enum Strings {
     static let close = "닫기"
     static let roomActions = "대화방"
 
-    // #549 대화 목록 고정 순서(웹 한데 strings.js `orderEdit`/`orderDone`/`orderHint` 와 같은 뜻)
-    static let orderEdit = "순서"
+    // #549 대화 목록 고정 순서(웹 한데 strings.js `orderEditLabel`/`orderDone`/`orderHint` 와 같은 뜻)
     static let orderEditLabel = "순서 바꾸기"
     static let orderDone = "완료"
     static let orderDoneLabel = "순서 바꾸기 완료"

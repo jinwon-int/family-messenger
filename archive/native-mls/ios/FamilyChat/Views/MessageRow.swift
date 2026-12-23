@@ -254,7 +254,7 @@ struct MessageRow: View {
                     personText(answer.text)
                 } else {
                     ForEach(Array(answer.picks.enumerated()), id: \.offset) { _, pick in
-                        Text(verbatim: pick).fontWeight(.semibold)
+                        Text(verbatim: AgentChoices.plainLabel(pick)).fontWeight(.semibold)
                     }
                 }
             }
@@ -503,7 +503,7 @@ struct MessageRow: View {
         if case .choices(let card)? = shape.turn {
             switch card.state {
             case .answered(let numbers):
-                ChoiceResult(text: Strings.choiceAnswered(numbers, labels: numbers.map { AgentChoices.shownLabel(card.choices.label(of: $0) ?? "") }),
+                ChoiceResult(text: Strings.choiceAnswered(numbers, labels: numbers.map { AgentChoices.plainLabel(card.choices.label(of: $0) ?? "") }),
                              testID: "choice-answered", elsewhere: choiceElsewhere)
             case .dismissed:
                 ChoiceResult(text: Strings.choiceDismissed, testID: "choice-dismissed", elsewhere: choiceElsewhere)

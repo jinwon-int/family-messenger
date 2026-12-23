@@ -6,7 +6,7 @@
 
 **누가 둘러앉은 방인지 먼저 보이는, 가장 익숙한 메신저.**
 
-- 진행: [#1174](https://github.com/jinwon-int/family-messenger/issues/1174). 웹 → iOS → Android 순서로 나눠 옮긴다. 아직 옮기지 않은 화면은 옛 모양이고, 어디까지 옮겼는지는 그 이슈의 확인 목록에 있다.
+- 진행: [#1174](https://github.com/jinwon-int/family-messenger/issues/1174). 2026-12-23에 웹 · iOS · Android의 모든 화면을 옮겼다.
 - 색과 치수의 정본: [`hande-tokens.json`](hande-tokens.json) v3. 여기에는 색 값을 다시 적지 않는다. 아래의 `--이름`은 그 파일의 이름이다.
 - 화면 확인: `archive/native-mls/web/hande/tools/shoot.mjs`. 지어낸 대화로 장면 40개를 테마 넷과 크기 둘로 찍고, 대비 · 넘침 · 누르는 크기를 잰다. iOS는 `archive/native-mls/ios/FamilyChatTests/SceneShotsTests.swift`가 장면 50개를 테마 셋으로, 그중 20개를 큰 글자로도 찍는다. 시트는 목록 위에 실제로 띄워 찍는다. CI 산출물 `hande-ios-scenes`로 받는다.
 
@@ -366,7 +366,7 @@ iOS의 전역 배너(멈춤 · 잠금화면 미리보기 경고)는 화면에 �
 
 ## B2. 한데 고유 UI 아이콘 세트 → `docs/design/icons/ui/`(14종 SVG + README·매핑표)
 24 뷰박스 · 선 1.6 둥근 끝 · `currentColor` · 역할색 채움 `data-role`(ember/ember-deep/person/agent/ink; 낮불은 agent 외 전부 먹). 불지기 = 사람 실루엣 + ◆ 불티(로봇 금지) · 지문 = 8행 묶음 모양(자물쇠·방패·생체지문 곡선 금지) · 자리 = 작은 불 + 점 5(크림·파랑 교대) · 덮어 두기 = 불 위 뚜껑.
-iOS: `HandeIconView`(Core `SVGPathData`에 호(`A/a`) 지원 추가) · Android: `HandeIcons` ImageVector(2026-12-23에 지움, 쓰는 화면이 없다) · 웹: `icons.js`.
+2026-12-23부터 이 한 벌을 쓰는 화면은 없다. 세 앱의 코드에서 지웠고 SVG만 기록으로 남긴다. 지금의 아이콘은 A절의 선 아이콘 한 벌이고, 모양의 정본은 웹 `icons.js`다.
 
 ## B3. 컴포넌트 상태표(기본/눌림/비활성/오류 · 밤/낮불) — 코드 반영 값
 | 컴포넌트 | 밤 | 낮불 |

@@ -27,5 +27,4 @@ test('설정의 테마 다섯: 밤 · 볕 · 낮불 · office · 시스템 순�
   assert.match(strings, /themeChipSun: '볕'/);
   assert.match(strings, /themeOfficeBadge: '웹 전용'/);
   assert.match(strings, /themeAutoDesc: 'OS가 라이트면 볕, 아니면 밤'/);
-  assert.match(strings, /themeAutoHint: '시스템이 라이트 모드면 볕, 아니면 밤으로 바뀝니다\.'/);
 });

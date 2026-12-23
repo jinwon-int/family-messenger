@@ -48,7 +48,6 @@
   --space-6: 24px;
   --space-8: 32px;
   --touch: 44px;                   /* 폰에서 누르는 것의 최소 크기 */
-  --column: 600px;                 /* 한 열 화면의 최대 폭 */
   --list-width: 375px;             /* 목록 칸(오너 2026-12-07 — 300 에서는 방 이름과 미리보기가 잘렸다) */
   --box-width: 320px;              /* 파일 칸 */
   --chat-width: 760px;             /* 대화와 입력줄이 함께 쓰는 가운데 한 열 */
@@ -130,8 +129,6 @@
   --ic-seat-diamond: none;
   --agent-dot-radius: calc(50% - var(--agent-mark) * (50% - 1px));
   --agent-dot-rotate: calc(var(--agent-mark) * 45deg);
-  --warn-dot-size: 8px;
-  --warn-dot-radius: 50%;
 }
 
 /* 2층 — 낮불: e-ink · 강한 햇빛. 흰 바탕에 먹, 선 1.5px 이상, 그라데이션 · 반투명 · 그림자 · 움직임 없음. 주황은 보내기와 답 쓰기에만 */
@@ -358,8 +355,6 @@ html[data-theme="day"] {
   --pane-edge-w: var(--line-w);
   --ic-seat-circle: none;
   --ic-seat-diamond: inline;
-  --warn-dot-size: 9px;
-  --warn-dot-radius: 0;
 }
 
 /* 3층 예외 — 볕: 잉걸불은 밤에만 둔다(2026-12-22 — 전에는 볕에도 옅은 불빛이 있었다). */
@@ -1614,16 +1609,6 @@ html[data-theme="office"] .start-log { background: var(--group); }
 /* 토스트 「복사했어요」(2초): 시트 안 하단 · 높이 40. */
 .toast-brief { position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; min-height: 40px; display: flex; align-items: center; padding: 0 16px; border-radius: var(--pill-radius); background: var(--toast-bg); border: var(--line-w) solid var(--line-strong); color: var(--toast-fg); font-size: var(--text-s); z-index: 30; white-space: nowrap; }
 
-/* ---------- 한데 고유 아이콘(icons.js) ----------
- * 선 1.6 currentColor. 채움(data-role)은 역할 색. 꺼진 불꽃 갈래(unlit)는 선만. 낮불 · office 의 seat 는 에이전트 점이 ◆(.seat-diamond)다. */
-.ic { display: inline-block; vertical-align: middle; flex: none; }
-.ic [data-role="ember"] { fill: var(--flame); }
-.ic [data-role="ember-deep"] { fill: var(--accent-press); }
-.ic [data-role="person"] { fill: var(--person); }
-.ic [data-role="agent"] { fill: var(--agent); }
-.ic [data-role="ink"] { fill: var(--text); }
-.ic .seat-circle { display: var(--ic-seat-circle); }
-.ic .seat-diamond { display: var(--ic-seat-diamond); }
 /* 선 아이콘 한 벌(icons.js lineIcon): 24 격자에 선만, 글자색을 따른다. 굵기 1.75(낮불 2), 방향을 가리키는 꺾쇠와 손잡이는 늘 2. */
 .ln { display: block; flex: none; fill: none; stroke: currentColor; stroke-width: var(--icon-w); stroke-linecap: round; stroke-linejoin: round; }
 .ln-strong { stroke-width: 2; }

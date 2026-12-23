@@ -302,6 +302,13 @@ test('답한 뒤: 보통 말풍선으로 돌아가고 시각 다음에 고른 �
   assert.equal(mine.textContent, 'Q301둥근 로고', '인용 줄과 번호는 보이지 않는다');
 });
 
+test('답한 뒤: 링크가 든 선택지는 글만 보인다 — 결과 줄과 내가 고른 답 모두', (t) => {
+  const option = '(권장) [사진 정리](https://example.com/a) **먼저**';
+  const find = draw(t, talk(['haram', `무엇을 할까요?\n\n**[답변 필요]** 하나만 선택\n1. ${option}\n2. 나중에`], ['me', `> 하람✴️ #301: [답변 필요] 하나만 선택 · 2개\n\n1. ${option}`]));
+  assert.equal(testid(find('k301'), 'choice-answered').textContent, c.answered([1], ['사진 정리 먼저']));
+  assert.deepEqual(texts(find('k302'), '.answer-pick'), ['사진 정리 먼저']);
+});
+
 test('답한 뒤: 「답변 안 함」 · 내 다른 기기에서 답함 · 손으로 쓴 답', (t) => {
   const quote = '> 하람✴️ #301: [답변 필요] 하나만 선택 · 3개\n\n';
   const closed = draw(t, talk(['haram', ONE], ['phone', `${quote}답변 안 함`]));

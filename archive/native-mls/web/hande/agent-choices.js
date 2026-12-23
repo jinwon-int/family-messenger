@@ -212,6 +212,9 @@ function choiceQuestionOf(entry) {
 /** 화면에 보일 선택지 글: 앞의 「(권장)」은 알약이 대신한다. 보내는 글은 라벨 그대로다. */
 export const shownLabel = (label) => (label.startsWith(RECOMMENDED_PREFIX) ? label.slice(RECOMMENDED_PREFIX.length).trim() || EMPTY_LABEL : label);
 
+/** 답한 뒤에 보일 선택지 글(결과 줄 · 내가 고른 답): 「(권장)」과 서식 기호를 빼고, `[글](주소)`는 글만 남긴다. */
+export const plainLabel = (label) => plainOf(shownLabel(label));
+
 /**
  * 「내 차례」 하나를 화면에서 한 줄로 부르는 글(규격 §7.3): 「하나만 선택 · 3개」 같은 설명이 아니라 **질문 글**이다.
  *   직접 답변 → 질문 · 허락 요청 → 요청 글(`label`, 없으면 '') · 선택 카드 → 질문 문장, 글에 질문 문장이 없으면 대표 선택지(권장이 먼저, 「(권장)」은 뺀다).

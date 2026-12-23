@@ -241,27 +241,6 @@ export function participantName(device) {
 }
 
 /**
- * 입력 중인 참여자 이름(#562): 릴레이 `typing` 기기 목록에서 내 기기(같은 actor)를 빼고 한 사람의 여러 기기를
- * 하나로 묶는다. 1:1 방이면 이름이 군더더기라 `[]`(문구는 「입력중…」만). 아무도 없으면 `[]`.
- * @param {string[]} devices 릴레이가 준 기기 ID 목록
- * @param {{device: string, actor: string, roster: string[]}} me 내 기기·actor·방 로스터
- */
-export function typingNames(devices, { device, actor, roster }) {
-  const list = Array.isArray(devices) ? devices.filter(Boolean) : [];
-  const others = list.filter((d) => !isMine(d, { device, actor }));
-  if (others.length === 0 || isOneToOne(roster)) return [];
-  const seen = new Set();
-  const names = [];
-  for (const d of others) {
-    const who = participantOf(d);
-    if (seen.has(who)) continue;
-    seen.add(who);
-    names.push(participantName(d));
-  }
-  return names;
-}
-
-/**
  * 주격 조사 이/가: 마지막 한글 음절의 받침으로 고른다. 이름 끝의 이모지·계정 마커(✳️·🍎)는 건너뛰고 본다.
  * 한글이 없으면(영문 ID 등) 「이」(디자인 표기 「정인이 타닥타닥…」을 따른다).
  */
@@ -284,10 +263,9 @@ function endsWithoutFinal(name) {
   return false;
 }
 
-/** 방 머리글의 입력 중 문구: 다른 사람이 아무도 입력 중이 아니면 ''(표시 없음). */
 /**
  * 활동 줄의 입력 중(리디자인 4차 1a · #954 ⑥): 내 것이 아닌 입력 중 기기 → 사람 단위 [{sender, name}](같은 사람의 PC·폰은 하나).
- * 1:1 방에서도 이름을 준다 — 활동 줄은 「쩡이 입력 중」처럼 누가인지 늘 쓴다(머리글 typingLabel 과 다름).
+ * 1:1 방에서도 이름을 준다 — 활동 줄은 「쩡이 입력 중」처럼 누가인지 늘 쓴다.
  * @param {string[]} devices
  * @param {{device: string, actor: string}} me
  * @returns {{sender: string, name: string}[]}
@@ -304,12 +282,6 @@ export function typingPeople(devices, me) {
     out.push({sender: d, name: participantName(d)});
   }
   return out;
-}
-
-export function typingLabel(devices, me) {
-  const list = Array.isArray(devices) ? devices.filter(Boolean) : [];
-  if (!list.some((d) => !isMine(d, me))) return '';
-  return strings.chat.typing(typingNames(list, me));
 }
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -339,13 +311,6 @@ export function relativeTime(ts, now, labels = strings.rooms) {
   const startOfToday = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime();
   if (ts >= startOfToday - 24 * 60 * minute) return labels.yesterday;
   return `${d.getMonth() + 1}.${d.getDate()}.`;
-}
-
-/** 동기화 상태줄 HH:MM:SS. */
-export function formatClock(ms) {
-  if (!Number.isFinite(ms) || ms <= 0) return '';
-  const d = new Date(ms);
-  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
 }
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -453,9 +418,6 @@ export const strings = {
   retry: '다시 시도',
 
   actor: {
-    title: '이 기기 사용자',
-    field: '이름(영문 소문자)',
-    hint: '가족 운영자가 정해 준 영문 이름을 입력하세요(예: mom, dad, jiyu). 소문자로 시작하는 영문 소문자·숫자 2~16자입니다. 기기 이름은 이 영문 이름으로 시작합니다. 잘못 넣었으면 등록되기 전까지는 다음 화면의 「이름 다시 입력」으로 고칠 수 있고, 등록된 뒤에는 바꿀 수 없습니다(「이 기기 지우기」를 해도 이름은 그대로입니다).',
     button: '확인',
     invalid: '이름이 맞지 않습니다. 영문 소문자로 시작해 소문자와 숫자로 2~16자까지 적습니다(하이픈·공백 불가).',
     busy: '만드는 중…',
@@ -479,7 +441,6 @@ export const strings = {
     subjectUnknown: '아직 모릅니다. 운영자가 CF Access sub로 채웁니다.',
     registrationLabel: '등록 정보(운영자에게 전달)',
     copyRegistration: '등록 정보 복사',
-    waiting: '운영자 등록 대기 중 (403 device_subject_mismatch)',
     notWaiting: '서버 확인 중…',
     lastChecked: (t) => `마지막 확인 ${t}`,
     checkNow: '지금 확인',
@@ -490,10 +451,7 @@ export const strings = {
     // #1031: 같은 로그인의 활성 기기가 모두 다른 이름일 때(그 기기들로는 승인할 수 없다) — 「이름 다시 입력」이 함께 보일 때만.
     actorMismatch: (actor, names) => `지금 이름(${actor})이 이미 쓰는 기기의 이름(${names.join(', ')})과 다릅니다. 이름이 같아야 승인할 수 있습니다. 틀렸으면 「이름 다시 입력」을 누르세요.`,
     // 셀프서비스(#574): 이미 가진 기기가 있으면 릴레이 우편함에 올리고 그 기기의 승인을 기다린다.
-    siblingTitle: '다른 기기에서 승인해 주세요',
     siblingBody: '이미 쓰고 있는 한데 기기(폰·PC)를 열면 「새 기기 승인」 카드가 뜹니다. 그 화면의 지문을 이 화면의 여덟 줄과 한 줄씩 맞춰 보고 승인하세요. 승인되면 이 화면이 저절로 넘어갑니다.',
-    waitingSibling: '다른 기기의 승인 대기 중',
-    siblingExpires: (t) => `승인 요청 유효 ${t}까지 (만료 전에 자동 갱신)`,
     operatorDetails: '다른 기기가 없나요? 운영자 등록 정보',
     // #869: 「다른 기기가 이미 썼습니다」는 /v2/me 의 기록 지문이 이 기기 지문과 실제로 다를 때만(app.js takenReason).
     idTaken: '이 기기 이름은 이미 등록되어 있습니다. 한 번 쓴 이름은 다시 쓸 수 없으니, 이 기기를 지우고 새로 시작하세요.',
@@ -524,7 +482,6 @@ export const strings = {
     officeTitle: '업무 연락',
     title: '대화방',
     empty: '아직 피운 모닥불이 없습니다',
-    noRooms: '아직 대화방이 없습니다. 메뉴에서 참여를 요청하고, 운영자가 초대하면 여기 나타납니다.',
     closedPreview: '닫힌 방 · 운영자가 닫음',
     noMessages: '아직 아무도 말하지 않았어요',
     selectHint: '왼쪽 목록에서 모닥불을 고르세요.',
@@ -533,14 +490,12 @@ export const strings = {
     unreadLabel: '새 메시지',
     // 알림을 끈 방(mute.go): 이름 옆 종 아이콘. 보조기기에는 mutedLabel 을 읽는다.
     mutedLabel: '알림 꺼짐',
-    // #870(AGENT-CHOICES §7): 답할 질문이 열린 방 — 첫 줄 끝의 알약 + 미리보기 자리에 질문 글(§7.3, agent-choices.js turnQuestion).
-    answerBadge: '답변 필요',
-    // #1039(§10.6): 열린 질문이 여럿이면 「답변 필요 N」.
+    // #870(AGENT-CHOICES §7): 답할 질문이 열린 방 — 첫 줄 끝의 알약 + 미리보기 자리에 질문 글(§7.3, agent-choices.js turnQuestion). 열린 질문이 여럿이면 「답변 필요 N」(#1039 §10.6).
     answerBadgeCount: (n) => (n >= 2 ? `답변 필요 ${n}` : '답변 필요'),
     answerLabel: '답변이 필요한 질문이 있음',
     // #954 4번 · #1058: 허락 요청을 한 줄로 부르는 글 — 「허락 요청 #3 · 기기를 방에 초대」. 목록과 도크는 내용이 없는 요청만 이 글(번호)로 부른다.
     approvalPreview: ({number, label}) => (label ? `허락 요청 #${number} · ${label}` : `허락 요청 #${number}`),
-    // 4차 1a(#954 ⑤): 첫 줄 끝의 상태 · 맨 위 「내 차례」 줄 · 방 종류(보조기기용).
+    // 4차 1a(#954 ⑤): 첫 줄 끝의 상태 · 맨 위 「내 차례」 줄 · 방 종류(보조기기용). ui.js 는 상태 이름으로 찾아 쓴다(`r[status]`).
     working: '작업 중',
     waiting: '대기 중',
     turnTitle: '내 차례, 답을 기다리는 방',
@@ -552,8 +507,6 @@ export const strings = {
     yesterday: '어제',
     photoPreview: '[사진]',
     filePreview: '[파일]',
-    orderEditIcon: '↕',
-    orderEdit: '순서',
     orderEditLabel: '순서 바꾸기',
     orderDone: '완료',
     orderDoneLabel: '순서 바꾸기 완료',
@@ -622,11 +575,8 @@ export const strings = {
     mutedDone: '이 방 알림을 껐습니다 (내 모든 기기)',
     unmutedDone: '이 방 알림을 켰습니다',
     muteFailed: '알림 설정을 바꾸지 못했습니다. 잠시 뒤 다시 시도해 주세요.',
-    // 입력 중 표시(#562): 단체방은 「쩡이 입력 중」, 1:1 방은 문구만. 화면은 아래 활동 줄(activity)을 쓴다.
-    typing: (names) => (names.length ? `${names.join(', ')} 입력 중` : '입력 중'),
     // 활동 줄(4차 1a · #954 ⑥): 타임라인 맨 아래 보낸이마다 한 줄 — 사람 「입력 중」, 에이전트 「생각하는 중 → 작업 중 → 대기 중」.
     activity: { typing: '입력 중', thinking: '생각하는 중', working: '작업 중', waiting: '대기 중' },
-    activityRegion: '활동',
     // 방 머리의 종류(1e): 말풍선 위에는 이름만, 에이전트인지 아닌지는 여기서 한 번만 말한다.
     kindAgent: '에이전트 · 개인방',
     kindService: '알림만 오는 방',
@@ -676,7 +626,6 @@ export const strings = {
     resendTitle: (size) => (size ? `첨부 ${size}가 갔는지 확인하지 못했습니다.` : '첨부가 갔는지 확인하지 못했습니다.'),
     resendBody: '다시 보내도 두 번 가지 않습니다.',
     resend: '다시 보내기',
-    me: '나',
   },
 
   halt: {
@@ -700,8 +649,6 @@ export const strings = {
     more: '이 기기를 알아볼 공개 정보만 갑니다. 메시지나 비밀키는 보내지 않습니다. 운영자가 다른 기기에서 초대하면 대화가 시작됩니다.',
     button: '참여 요청',
     busy: '요청하는 중…',
-    done: '참여를 요청했습니다. 운영자의 초대를 기다려 주세요.',
-    failed: (reason) => `참여 요청에 실패했습니다: ${reason}`,
     invalid: '대화방 영문 이름이 맞지 않습니다. 영문 소문자나 숫자로 시작해, 소문자·숫자·하이픈으로 48자까지 적습니다.',
   },
 
@@ -712,7 +659,6 @@ export const strings = {
     more: '만든 뒤 방에 들어가 다른 기기를 초대하세요. 다른 기기에는 초대한 뒤부터 보입니다.',
     button: '만들기',
     busy: '만드는 중…',
-    done: '대화방을 만들었습니다. 방에 들어가 다른 기기를 초대하세요.',
     invalid: '대화방 영문 이름이 맞지 않습니다. 영문 소문자나 숫자로 시작해, 소문자·숫자·하이픈으로 48자까지 적습니다.',
   },
 
@@ -724,13 +670,11 @@ export const strings = {
     placeholder: '예: mom-iphone-1a2b3c',
     button: '초대',
     busy: '초대하는 중…',
-    done: (device) => `${device} 기기를 초대했습니다. 상대 앱에서 목록을 새로고침하면 대화가 열립니다.`,
     self: '자기 자신은 초대할 수 없습니다.',
     invalid: '기기 이름이 맞지 않습니다. 영문·숫자·하이픈·밑줄로 64자까지 적습니다.',
     membersTitle: '멤버',
     membersEmpty: '아직 멤버가 없습니다.',
     // 멤버는 사람 단위, 기기는 그 사람 아래 줄 — 같은 사람의 PC·폰이 「두 명」으로 보이지 않게(2026-10-28 오너).
-    deviceCount: (n) => `기기 ${n}대`,
     you: '나',
     remove: '내보내기',
     removeConfirm: (device) => `${device} 기기를 이 대화방에서 내보냅니다. 운영자가 이미 폐기한 기기만 내보낼 수 있습니다. 계속할까요?`,
@@ -752,12 +696,8 @@ export const strings = {
     openLabel: (title) => `${title} 열기`,
     wipe: '이 기기 지우기',
     wipeButton: '지우기',
-    wipeHint: '이 기기의 암호화 상태(서명키)·대화 기록·기기 이름을 모두 지우고 새 기기가 됩니다.',
     // 화면 테마(theme.js, 디자인 1차): 밤이 기본·고정, 낮불은 e-ink·밝은 곳용, 「시스템 따라가기」만 OS 라이트 모드를 본다.
     theme: '화면',
-    themeNight: '밤 (기본)',
-    themeDay: '낮불 (e-ink·밝은 곳)',
-    themeAuto: '시스템 따라가기',
   },
 
   // 「내 기기」 시트(#574 E5): 체인에 있는 내 subject 의 기기와 registrar(새 기기 승인 권한) 부여·해제.
@@ -784,8 +724,6 @@ export const strings = {
     sectionTitle: '새 기기 승인',
     /** 「오너의 안드로이드. 17:11까지 승인할 수 있습니다.」 who = ownedDeviceLabel(deviceId). */
     cardBody: (who, until = null) => (until ? `${who}. ${until}까지 승인할 수 있습니다.` : `${who}. 지문이 같을 때만 승인하세요.`),
-    fingerprintLabel: '그 기기의 지문',
-    expires: (t) => `${t} 만료`,
     approve: '지문 맞춰 보기',
     ignore: '무시',
     busy: '승인하는 중…',
@@ -832,8 +770,6 @@ export const strings = {
     confirm: '지우고 새로 시작',
     storesTitle: '한데 저장소를 지울까요',
     storesWarning: '이 브라우저에 남은 한데 저장소(신원·대화방·예전 기기 저장소)를 모두 지우고 새 기기 이름으로 시작합니다. 되돌릴 수 없습니다. 이 브라우저의 대화 기록은 복구할 수 없습니다.\n• 새 기기로 등록 승인을 받고 대화방에 다시 초대받아야 합니다.\n• 다른 기기의 기록은 그대로 남습니다.',
-    done: '지웠습니다. 새 기기로 시작한 뒤 등록 정보를 운영자에게 다시 보내세요.',
-    failed: (reason) => `지우지 못했습니다: ${reason}. 탭을 모두 닫은 뒤 다시 시도하세요.`,
   },
 
   // #1021: 등록 전 「이름 다시 입력」 확인 창. 「이 기기 지우기」와 달리 이름까지 지운다 — 체인에 오른 적 없는 기기만.
@@ -852,24 +788,15 @@ export const strings = {
     placeholder: '{ "device_id": "...", "signing_key": "..." }',
     show: '지문 보기',
     checking: '확인하는 중…',
-    candidate: '승인할 기기',
     fingerprint: '그 기기의 지문',
-    compare: '그 기기 화면의 지문과 한 자리씩 비교하세요.',
-    accept: '이 지문이 맞습니다',
-    reject: '거부',
-    signing: '서명하는 중…',
     evidenceTitle: '승인 증거(운영자에게 전달)',
     evidenceHint: '아래 JSON을 운영자에게 보내면 운영자가 그 기기를 등록합니다. 비밀키는 들어 있지 않습니다.',
-    rejected: '승인하지 않았습니다. 그 기기의 등록 정보를 다시 확인하세요.',
     // 릴레이 모드(#574): 붙여넣기 없이 우편함 후보를 비교·서명하고 릴레이가 바로 체인에 올린다.
-    relayCompare: '새 기기 화면의 지문과 한 줄씩 맞춰 보세요. 같을 때만 승인합니다. 승인은 되돌릴 수 없습니다.',
-    relayDone: (device) => `${device} 기기를 승인했습니다. 그 기기 화면이 곧 대화로 넘어갑니다.`,
   },
 
   // ⚙ 메뉴(오너 2026-12-17 정리): 행동 네 개만. 제목이 「설정」이면 안의 「설정」 항목과 겹쳐 「메뉴」.
   menu: {
     title: '메뉴',
-    open: '설정',
     join: '참여 요청',
     create: '새 대화방',
     settings: '설정',
@@ -878,14 +805,10 @@ export const strings = {
   // 로비 초대(#380 P5-3, iOS와 동일): 운영자/봇이 로비 키로 보낸 새 대화방 Welcome.
   lobby: {
     inviteSectionTitle: '새 대화방 초대',
-    inviteBody: (room) => `운영자가 「${room}」 대화방에 이 기기를 초대했습니다. 수락하면 대화에 들어갑니다.`,
     accept: '수락',
     ignore: '무시',
     acceptFailed: (reason) => `초대를 받아들이지 못했습니다: ${reason}`,
     joined: (room) => `새 대화방 「${room}」에 들어왔습니다.`,
-    keysLabel: '로비 키',
-    keys: (live) => (live === null || live === undefined ? '확인 전' : `${live}개`),
-    hint: '로비 키는 이 기기의 공개 키 패키지입니다. 운영자가 steward 봇에게 지시하면 이 키로 새 대화방에 초대됩니다(오너 기기는 자동 가입, 가족 기기는 수락 1탭). 앱을 열 때마다 모자란 만큼 채웁니다.',
   },
   // AI 참여 동의(#544 E 선택지 3): 참여 뒤 명단에 에이전트가 있으면 방을 처음 열 때 — 동의 전에는 작성창 잠금. 문구는 패밀리챗 invite.aiConsent*·README 범위 안내.
   consent: {
@@ -953,13 +876,9 @@ export const strings = {
   notify: {
     title: '알림',
     button: (count) => (count > 0 ? `알림함, ${count}건` : '알림함'),
-    empty: '새 알림이 없습니다. 받은 초대와 수락 상태, 새 기기 승인 요청이 여기 모입니다.',
     inviteNew: '새 대화방 초대',
     candidateNew: '새 기기 승인 요청',
     notes: '알림',
-    inviteBusy: '수락하는 중…',
-    inviteFailed: (tries, reason) => `자동 수락 실패 ${tries}회${reason ? ` — ${reason}` : ''}`,
-    hint: '수락은 이 기기의 로비 키로 보낸 Welcome 을 읽어 대화방에 들어가는 일입니다. 실패해도 키는 지워지지 않으니 「다시 시도」할 수 있습니다.',
     retry: '다시 시도',
     copyLogs: '진단 기록 복사',
   },
@@ -968,7 +887,6 @@ export const strings = {
   // 규칙(§A2): 설명은 1줄 + 「자세히」, 성공 표시는 글자로만, 숫자 카운트다운 없음, 기술값(403…)은 화면에서 뺀다.
   onboarding: {
     more: '자세히',
-    back: '뒤로',
     stepNames: ['이름', '등록'],
     step: (step, total) => `${total}단계 중 ${step}단계`,
     /** 지문 행 보조기기 이름: 「3번, 1a2b 3c4d, 맞춤 표시 안 됨」 — ticked 가 null 이면 표시 없이. */
@@ -989,8 +907,6 @@ export const strings = {
     enrollUntil: (t) => `${t}까지`,
     shareRegistration: '등록 정보 공유',
     operatorInfo: '운영자용 정보',
-    kindlingTitle: '불을 피우는 중…',
-    kindlingBody: '암호 키를 만들고 있어요',
   },
   // 새 기기 승인(2a) — 「대충 승인」을 막는 세 겹(§A1): 같은 1열·같은 번호, 행마다 눌러 표시, 전부 표시 전 「승인」 꺼짐.
   approve2: {
@@ -1017,24 +933,13 @@ export const strings = {
   },
   // 설정(2e, §A5): 순서 = 자주 → 드물게 → 위험. 웹에는 서버 바꾸기·로그아웃·버전이 없어 그 칸은 비운다.
   settings2: {
-    server: '서버',
     screen: '화면',
     device: '기기',
-    thisDevice: '이 기기',
-    deviceManage: '기기 관리',
-    account: '계정',
-    danger: '위험 구역',
-    about: '정보',
     themeChipNight: '밤',
     themeChipDay: '낮불',
     themeChipSun: '볕',
     themeChipOffice: 'office',
     themeChipAuto: '시스템',
-    themeNightHint: '밤이 기본이에요. 시스템 다크/라이트를 따르지 않습니다.',
-    themeDayHint: 'e-ink·강한 햇빛용. 종이 바탕에 먹 글자, 고대비에 움직임이 꺼집니다.',
-    themeSunHint: '밝은 곳의 일반 화면. 부드러운 종이 색에 불 색은 밤과 같아요.',
-    themeOfficeHint: '흰 바탕 · 파란 머리줄 · 회색 목록의 차분한 사무용 화면이에요.',
-    themeAutoHint: '시스템이 라이트 모드면 볕, 아니면 밤으로 바뀝니다.',
     // 테마 고르기: 고른 테마의 한 줄 설명 · 표지 · 아래 안내.
     themeNightDesc: '기본. 오래 읽어도 편한 어두운 화면',
     themeDayDesc: 'e-ink·강한 햇빛. 고대비, 움직임 없음',
@@ -1042,7 +947,6 @@ export const strings = {
     themeOfficeDesc: '사무실 PC. 평평한 업무 화면',
     themeAutoDesc: 'OS가 라이트면 볕, 아니면 밤',
     themeOfficeBadge: '웹 전용',
-    themeCurrent: '사용 중',
     themeCardsHint: '고르면 바로 바뀌고 이 브라우저에만 저장됩니다.',
     rescanTitle: '빠진 방 다시 찾기',
     rescanLabel: '내 다른 기기가 빠진 대화방에 자동으로 다시 초대',
@@ -1050,13 +954,11 @@ export const strings = {
     copy: '복사',
     copied: '복사했습니다',
     operatorInfo: '운영자용 정보',
-    relay: '서버',
     policyRevision: '정책 revision',
     lobbyHint: '로비 키는 이 기기의 공개 키 묶음입니다. 앱을 열 때마다 채웁니다.',
     wipeDangerBody: '이 기기의 키와 대화가 모두 지워집니다. 되돌릴 수 없습니다.',
     // #1077: 「이름」 칸 — 앱 안에서 바꾸는 내 이름(nickname v1, 가족 모두에게 보임).
     myName: '이름',
-    nicknameLabel: '가족에게 보이는 이름',
     nicknameEdit: '이름 바꾸기',
     nicknameHint: '가족 모두에게 이 이름으로 보입니다.',
     nicknameUnsupported: '이 서버는 아직 이름 바꾸기를 지원하지 않습니다.',
@@ -1133,7 +1035,6 @@ export const strings = {
     unauthorized: '로그인이 필요합니다(401). 페이지를 새로고침해 Cloudflare Access 로그인을 다시 해 주세요.',
   },
   room: {
-    waitingOperator: '운영자 등록 대기 중 (403 device_subject_mismatch)',
     noRoomYet: '대화방이 아직 없습니다. 첫 기기가 「새 대화방」으로 만들고 초대해야 합니다.',
     notJoined: '아직 이 대화방에 참여하지 않았습니다. 초대를 기다려 주세요.',
     welcomeSkipped: (seq) => `열 수 없는 Welcome(seq ${seq}) 은 건너뛴다 — 재초대 전의 것이면 뒤에 새 Welcome 이 온다`,
@@ -1174,7 +1075,6 @@ export const strings = {
     haltRefused: (seq, committer, reason) => `seq ${seq} ${committer}의 변경을 거부했습니다: ${reason}`,
     haltRemoved: (seq, committer) => `seq ${seq} ${committer}이(가) 이 기기를 대화방에서 내보냈습니다`,
     haltBody: '이 기기는 그 변경을 적용하지 않았고 더 읽지 않습니다. 운영자에게 알리고 재초대/재등록을 기다려 주세요.',
-    removedBody: '더 읽지 않습니다. 다시 들어오려면 「이 기기 지우기」 → 새 기기로 시작 → 운영자 등록 → 신뢰 기기의 재초대가 필요합니다.',
     historyRestored: (n, seq) => `[이 브라우저에 봉인 보관된 최근 ${n}건(seq ${seq}까지) — 릴레이는 평문을 보관하지 않습니다. 이 기기에서만 보이고 「이 기기 지우기」로 함께 지워집니다]`,
     historyNone: (seq) => `[seq ${seq}까지의 이전 대화는 이 브라우저에 보관 기록이 없어 다시 표시되지 않습니다. 새로 도착하는 메시지만 아래에 쌓입니다]`,
     historyGap: (from, to) => `서버가 seq ${from}~${to}를 이미 지웠습니다. 다시 초대받아야 할 수 있습니다.`,
@@ -1182,7 +1082,6 @@ export const strings = {
     decryptFailed: (seq, device) => `해독 실패(seq ${seq}, ${device}) — 건너뛰지 않고 다음 동기화에서 다시 시도합니다`,
     fileV2Failed: (seq) => `첨부(seq ${seq})를 열 수 없음 — 다시 누르면 다시 받습니다:`,
     fileV2Invalid: (seq, device) => `첨부 정보가 올바르지 않아 열 수 없음(seq ${seq}, ${device})`,
-    attachmentUnknown: '첨부가 갔는지 확인하지 못했습니다. 「다시 보내기」를 눌러도 두 번 가지 않습니다.',
     attachmentSent: (seq, size) => `첨부를 보냈습니다(seq ${seq}, ${size.toLocaleString()}바이트)`,
     freshStore: (next) => `저장소가 비어 있어 새 기기(새 지문)로 시작합니다. 한 번 쓴 기기 이름은 다시 쓸 수 없어 새 이름(${next})으로 바꿉니다. 운영자 등록과 재초대가 다시 필요합니다.`,
     wipeDone: (next) => `이 기기의 저장소를 지웠습니다. 다음에는 새 기기 이름(${next})으로 시작합니다. 운영자 등록과 재초대가 다시 필요합니다.`,

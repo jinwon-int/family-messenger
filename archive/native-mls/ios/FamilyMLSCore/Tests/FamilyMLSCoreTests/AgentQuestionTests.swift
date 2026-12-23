@@ -67,6 +67,14 @@ final class AgentQuestionTests: XCTestCase {
         XCTAssertEqual(AgentChoices.shownLabel("나중에"), "나중에")
     }
 
+    /// 답한 뒤의 결과 줄과 내가 고른 답: 링크와 굵은 글씨의 기호 없이 글만 보인다.
+    func testPlainLabelShowsOnlyTheWords() {
+        XCTAssertEqual(AgentChoices.plainLabel("(권장) [사진 정리](https://example.com/a) **먼저**"), "사진 정리 먼저")
+        XCTAssertEqual(AgentChoices.plainLabel("(권장)"), AgentChoices.emptyLabel)
+        XCTAssertEqual(AgentChoices.plainLabel(AgentChoices.dismissText), AgentChoices.dismissText)
+        XCTAssertEqual(AgentChoices.plainLabel("나중에"), "나중에")
+    }
+
     /// 질문 문장을 찾아도 카드의 판정은 그대로다.
     func testTurnQuestionDoesNotChangeTheCard() {
         let body = "어느 쪽으로 할까요?\n\n**[답변 필요]** 하나만 선택\n1. 앱 먼저\n2. (권장) 웹부터 구현"

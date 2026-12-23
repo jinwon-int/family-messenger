@@ -174,7 +174,6 @@ final class AgentStringsTests: XCTestCase {
     /// 쉬운 말(새 디자인 「A 둘레」, 오너 2026-12-22): 대화방 · 에이전트 · 새 대화방 · 입력 중 · 새 메시지 · 닫힌 방 · 멈춘 방 — 웹 tests/wording.test.mjs 와 같은 말.
     /// 모닥불 말은 오프닝 · 빈 목록 · 온보딩에만 남는다.
     func testPlainTerminology() {
-        XCTAssertEqual(Strings.roomsTitle, "대화방")
         XCTAssertEqual(Strings.agentBadge, "에이전트")
         XCTAssertEqual(Strings.createTitle, "새 대화방")
         XCTAssertEqual(Strings.createSheetTitle, "새 대화방")
@@ -182,7 +181,6 @@ final class AgentStringsTests: XCTestCase {
         XCTAssertEqual(Strings.roomClosedByOperator, "닫힌 방 · 운영자가 닫음")
         XCTAssertEqual(Strings.haltedRoomsTitle, "멈춘 방")
         XCTAssertEqual(Strings.sendButton, "보내기")
-        XCTAssertTrue(Strings.noRooms.contains("대화방"))
         XCTAssertEqual(Strings.campfireEmpty, "아직 피운 모닥불이 없습니다", "빈 목록에는 모닥불 말을 남긴다")
         XCTAssertEqual(Strings.kindlingTitle, "불을 피우는 중…", "온보딩에는 모닥불 말을 남긴다")
     }
@@ -192,18 +190,6 @@ final class AgentStringsTests: XCTestCase {
         XCTAssertEqual(Strings.roomOutNote(SyncHaltReason.roomClosed), "닫힌 방 · 운영자가 닫음")
         XCTAssertEqual(Strings.roomOutNote(SyncHaltReason.removedFromRoom), "멈춘 방")
         XCTAssertEqual(Strings.roomOutNote(nil), "멈춘 방")
-    }
-
-    /// 「정인 입력 중」: 활동 줄과 같은 꼴 — 이름 뒤에 조사를 붙이지 않는다(웹 strings.chat.typing 과 같은 벡터). 1:1 방은 이름 없이.
-    func testTypingLabelIsNameAndState() {
-        XCTAssertEqual(Strings.typing, "입력 중")
-        XCTAssertEqual(Strings.typingLabel([]), "입력 중")
-        XCTAssertEqual(Strings.typingLabel(["정인"]), "정인 입력 중")
-        XCTAssertEqual(Strings.typingLabel(["루나"]), "루나 입력 중")
-        XCTAssertEqual(Strings.typingLabel(["쩡이🍎"]), "쩡이🍎 입력 중")
-        XCTAssertEqual(Strings.typingLabel(["공명✴️"]), "공명✴️ 입력 중")
-        XCTAssertEqual(Strings.typingLabel(["쩡이🍎", "진원"]), "쩡이🍎, 진원 입력 중")
-        XCTAssertEqual(Strings.typingLabel(["jinon86"]), "jinon86 입력 중")
     }
 
     /// 방 목록의 미리보기는 무엇을 묻는지 말한다(AGENT-CHOICES §7.3). 내용 없는 허락 요청은 번호로 부른다.
@@ -228,15 +214,6 @@ final class AgentStringsTests: XCTestCase {
         XCTAssertEqual(Strings.activityAccessibility(name: "mom", label: Strings.activityLabel(.typing), detail: ""), "mom 입력 중")
         XCTAssertEqual(Strings.activityAccessibility(name: "서서", label: "작업 중", detail: "Bash: xcodebuild test"), "서서 작업 중 Bash: xcodebuild test")
         XCTAssertEqual(Strings.activityAccessibility(name: "서서", label: nil, detail: "⏳ ?"), "서서 ⏳ ?")
-    }
-
-    /// 오늘의 불 세기는 말로만(숫자 없음).
-    func testFireLevelLabel() {
-        XCTAssertEqual(Strings.fireLevelLabel(1), "오늘의 불 세기 조용함")
-        XCTAssertEqual(Strings.fireLevelLabel(2), "오늘의 불 세기 보통")
-        XCTAssertEqual(Strings.fireLevelLabel(3), "오늘의 불 세기 활발")
-        XCTAssertEqual(Strings.seatAgents(["공명✴️"]), "에이전트 공명✴️")
-        XCTAssertEqual(Strings.seatPeople(3), "가족 3")
     }
 
     /// 워드마크 윤곽: 파서가 끝까지 읽고(h1·a2·n1·d2·e2 = 닫힌 윤곽 8개), 모든 점이 선언한 칸 안에 있다.

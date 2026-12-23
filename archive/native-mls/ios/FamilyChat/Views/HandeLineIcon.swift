@@ -2,7 +2,6 @@
 // 모양은 웹 `icons.js` LINE_ICONS 의 path 그대로다 — 웹 시험 web/hande/tests/app-tokens.test.mjs 가 이름과 path 를 하나씩 대조한다.
 // 웹에 없는 것은 둘이다: `lastSaid`(「내 마지막 말」을 단추로 여는 것은 iOS 뿐이다)와 `reply`(밀어서 답장은 앱에만 있다). 화면을 옮기는 묶음마다
 // 그 화면이 쓰는 것만 더한다.
-// 옛 한 벌(`HandeIcon`, 굵기 1.6)은 아직 옮기지 않은 화면이 쓴다.
 import SwiftUI
 
 enum HandeLine: CaseIterable {

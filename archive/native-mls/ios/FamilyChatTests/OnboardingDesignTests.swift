@@ -77,12 +77,11 @@ final class OnboardingDesignTests: XCTestCase {
         XCTAssertFalse(Strings.rechooseUnavailable.contains("\n"))
     }
 
-    /// 등록 대기 문구에서 기술값(403 device_subject_mismatch)은 빠지고 진단 토큰으로만 남는다. 형제 기기 모드는 만료 시각(HH:mm)만.
+    /// 등록 대기 문구에서 기술값(403 device_subject_mismatch)이 없다. 형제 기기 모드는 만료 시각(HH:mm)만.
     func testEnrollWaitingCopyHasNoTechnicalToken() {
         XCTAssertFalse(Strings.enrollWaitingOperator.contains("403"))
         XCTAssertFalse(Strings.enrollWaitingSibling.contains("403"))
         XCTAssertFalse(Strings.enrollStepLine.contains("device_subject_mismatch"))
-        XCTAssertEqual(Strings.enrollDiagnosticToken, "403 device_subject_mismatch")
 
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone.current

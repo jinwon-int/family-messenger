@@ -28,7 +28,6 @@
     "space-6": { "$value": "24px" },
     "space-8": { "$value": "32px" },
     "touch": { "$value": "44px", "$description": "폰에서 누르는 것의 최소 크기" },
-    "column": { "$value": "600px", "$description": "한 열 화면의 최대 폭" },
     "list-width": { "$value": "375px", "$description": "목록 칸(오너 2026-12-07 — 300 에서는 방 이름과 미리보기가 잘렸다)" },
     "box-width": { "$value": "320px", "$description": "파일 칸" },
     "chat-width": { "$value": "760px", "$description": "대화와 입력줄이 함께 쓰는 가운데 한 열" }
@@ -117,14 +116,12 @@
       "ic-seat-circle": "inline",
       "ic-seat-diamond": "none",
       "agent-dot-radius": "calc(50% - var(--agent-mark) * (50% - 1px))",
-      "agent-dot-rotate": "calc(var(--agent-mark) * 45deg)",
-      "warn-dot-size": "8px",
-      "warn-dot-radius": "50%"
+      "agent-dot-rotate": "calc(var(--agent-mark) * 45deg)"
     },
     "except": {
       "day": {
         "why": "낮불(e-ink): 그라데이션 없음, 먹 단추는 더 어두워질 수 없어 눌러도 그대로, 위험은 2px 먹 선과 네모 표지, 목록 칸에 놓인 면(둘레 표지 · 알림 카드 · 안내 띠)은 바탕과 같은 흰색이라 먹 선으로 가른다, 좌석 아이콘과 둘레 표지의 에이전트는 ◆.",
-        "values": { "edge-image": "none", "accent-press": "var(--accent)", "warn-w": "2px", "pane-edge-w": "var(--line-w)", "ic-seat-circle": "none", "ic-seat-diamond": "inline", "warn-dot-size": "9px", "warn-dot-radius": "0" }
+        "values": { "edge-image": "none", "accent-press": "var(--accent)", "warn-w": "2px", "pane-edge-w": "var(--line-w)", "ic-seat-circle": "none", "ic-seat-diamond": "inline" }
       },
       "sun": {
         "why": "볕: 잉걸불은 밤에만 둔다(2026-12-22 — 전에는 볕에도 옅은 불빛이 있었다).",
