@@ -422,6 +422,22 @@ func readRoom(q interface{ QueryRow(string, ...any) *sql.Row }, room string) (ro
 	return row, nil
 }
 
+// openLiveRoom is readRoom for the routes that need an existing, open room:
+// an unknown room is errNoRoom, a closed one errClosed.
+func openLiveRoom(tx *sql.Tx, room string) (roomRow, error) {
+	row, err := readRoom(tx, room)
+	if errors.Is(err, sql.ErrNoRows) {
+		return roomRow{}, errNoRoom
+	}
+	if err != nil {
+		return roomRow{}, err
+	}
+	if row.closed {
+		return roomRow{}, errClosed
+	}
+	return row, nil
+}
+
 // closeRoom tombstones a room (B1): all four routes then answer 410 until an
 // operator deletes the file. Expired key packages are swept in the same
 // write. With membership enforcement on, only a tracked member may close
@@ -1054,15 +1070,9 @@ func (s *relay) readEvents(room, device string, after int64, limit int, ack *int
 		return eventsPage{}, err
 	}
 	defer tx.Rollback()
-	row, err := readRoom(tx, room)
-	if errors.Is(err, sql.ErrNoRows) {
-		return eventsPage{}, errNoRoom
-	}
+	row, err := openLiveRoom(tx, room)
 	if err != nil {
 		return eventsPage{}, err
-	}
-	if row.closed {
-		return eventsPage{}, errClosed
 	}
 	var firstSeq sql.NullInt64
 	if err := tx.QueryRow(`SELECT MIN(seq) FROM mls_events WHERE room = ?`, room).Scan(&firstSeq); err != nil {
@@ -1231,15 +1241,8 @@ func (s *relay) typingGate(room, device string) error {
 		return err
 	}
 	defer tx.Rollback()
-	row, err := readRoom(tx, room)
-	if errors.Is(err, sql.ErrNoRows) {
-		return errNoRoom
-	}
-	if err != nil {
+	if _, err := openLiveRoom(tx, room); err != nil {
 		return err
-	}
-	if row.closed {
-		return errClosed
 	}
 	active, err := s.enforceDevicePolicy()
 	if err != nil {

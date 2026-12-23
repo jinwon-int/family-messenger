@@ -102,15 +102,8 @@ func (s *relay) consumeKeyPackage(room, device, consumer string) (storedKeyPacka
 		return storedKeyPackage{}, err
 	}
 	defer tx.Rollback()
-	row, err := readRoom(tx, room)
-	if errors.Is(err, sql.ErrNoRows) {
-		return storedKeyPackage{}, errNoRoom
-	}
-	if err != nil {
+	if _, err := openLiveRoom(tx, room); err != nil {
 		return storedKeyPackage{}, err
-	}
-	if row.closed {
-		return storedKeyPackage{}, errClosed
 	}
 	// Review 2 G-M3: consuming is a write (the package is spent) and gets the
 	// same in-transaction gate as every other write — the consumer must be
