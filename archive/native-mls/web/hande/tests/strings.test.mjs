@@ -90,7 +90,7 @@ test('디자인 2차-A 문구: iOS Strings+Onboarding·Strings+Agent 와 같은 
   const o = strings.onboarding;
   assert.equal(o.declaration, '한데에는 회원가입이 없습니다. 가족 운영자가 등록해 줍니다.');
   assert.equal(o.actorTitle, '이 기기를 쓰는 분의 이름');
-  assert.equal(o.actorHint, '한 번 정하면 바꿀 수 없어요.');
+  assert.equal(o.actorHint, '한 번 정하면 바꿀 수 없어요', '접힌 줄의 이름이라 마침표가 없다');
   // #1021: 웹의 「이 기기 지우기」는 이름을 남긴다 — 「지우면 바꿀 수 있다」고 말하지 않고, 등록 전의 「이름 다시 입력」을 가리킨다.
   for (const line of [o.actorDetail, strings.actor.hint]) {
     assert.match(line, /「이름 다시 입력」/);
@@ -106,9 +106,10 @@ test('디자인 2차-A 문구: iOS Strings+Onboarding·Strings+Agent 와 같은 
   assert.equal(o.enrollTitle, '이 기기 등록');
   assert.equal(o.enrollWaitingOperator, '운영자 승인을 기다리는 중');
   assert.doesNotMatch(o.enrollWaitingOperator, /403|device_subject_mismatch/, '대기 문구에 기술값 없음');
-  assert.equal(o.enrollWaitingSiblingUntil('21:40'), '다른 기기의 승인을 기다리는 중 · 21:40까지');
+  assert.equal(o.enrollWaitingSibling, '다른 기기의 승인을 기다리는 중');
+  assert.equal(o.enrollUntil('21:40'), '21:40까지');
   assert.equal(o.step(2, 2), '2단계 중 2단계');
-  assert.equal(o.stepNames.length, o.steps, '웹은 이름 · 등록 두 칸');
+  assert.deepEqual(o.stepNames, ['이름', '등록'], '웹은 이름 · 등록 두 칸');
   assert.equal(o.fingerprintRowLabel(3, '1a2b 3c4d'), '3번, 1a2b 3c4d');
   assert.equal(o.fingerprintRowLabel(3, '1a2b 3c4d', false), '3번, 1a2b 3c4d, 맞춤 표시 안 됨');
   assert.equal(o.fingerprintRowLabel(3, '1a2b 3c4d', true), '3번, 1a2b 3c4d, 맞춤 표시 됨');

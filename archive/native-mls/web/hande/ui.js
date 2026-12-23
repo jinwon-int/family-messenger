@@ -74,9 +74,9 @@ async function copyText(text) {
 const toolText = (label, hidden = false) => el('span', { class: hidden ? 'tool-text visually-hidden' : 'tool-text' }, label);
 const setToolText = (button, label) => { button.querySelector('.tool-text').textContent = label; };
 
-/** 「복사」 버튼: 누르면 잠깐 "복사했습니다"로 바뀐다. copy 는 Promise<boolean>|void 를 돌려주는 함수. icon 을 주면 선 없는 도구 단추. */
+/** 「복사」 버튼: 누르면 잠깐 "복사했습니다"로 바뀐다. copy 는 Promise<boolean>|void 를 돌려주는 함수. icon 을 주면 선 없는 도구 단추, 없으면 글자 단추. */
 function copyButton(copy, label = strings.copy, icon = null) {
-  const button = el('button', { type: 'button', class: icon ? 'tool' : 'ghost small', onclick: async () => {
+  const button = el('button', { type: 'button', class: icon ? 'tool' : 'more', onclick: async () => {
     const ok = await copy();
     setToolText(button, ok === false ? strings.app.copyFailed : strings.app.copied);
     setTimeout(() => setToolText(button, label), 1800);
@@ -120,22 +120,11 @@ const statusLine = (text, tone = 'info', extra = {}) => (text ? el('p', { class:
 const seatDots = (kinds = ['p', 'p', 'p'], extra = '') => el('span', { class: `seat-dots ${extra}`.trim(), 'aria-hidden': 'true' },
   kinds.map((kind) => el('span', { class: `seat-dot ${kind === 'a' ? 'agent' : 'person'}` })));
 
-/** 상단 진행 막대(§A2): 3px · 반경 2 · 켜짐 = 불. 웹은 2칸(이름 · 등록). */
-function stepBar(step, total = strings.onboarding.steps) {
-  return el('div', { class: 'step-bar', role: 'img', 'aria-label': strings.onboarding.step(step, total) },
-    Array.from({ length: total }, (_, index) => el('span', { class: index < step ? 'on' : null })));
-}
-
-/** 1줄 안내 + 「자세히」 → 접힌 카드(§2차-A 규칙: 설명은 1줄 + 자세히). detail 은 노드나 글. */
-function moreLine(line, detail, { className = '' } = {}) {
-  const card = el('div', { class: 'card more-card', hidden: true }, typeof detail === 'string' ? el('p', { class: 'hint' }, detail) : detail);
-  const button = el('button', { type: 'button', class: 'more', 'aria-expanded': 'false', onclick: () => {
-    const open = card.hidden;
-    card.hidden = !open;
-    button.textContent = open ? strings.onboarding.less : strings.onboarding.more;
-    button.setAttribute('aria-expanded', open ? 'true' : 'false');
-  } }, strings.onboarding.more);
-  return el('div', { class: `more-line ${className}`.trim() }, el('p', { class: 'hint line' }, line, ' ', button), card);
+/** 단계 막대: 「1 이름」 「2 등록」. 지난 칸과 지금 칸은 굵고 남은 칸은 가늘다 — 색이 아니어도 갈린다. */
+function stepBar(step) {
+  const { step: label, stepNames } = strings.onboarding;
+  return el('div', { class: 'step-bar', role: 'img', 'aria-label': label(step, stepNames.length) },
+    stepNames.map((name, index) => el('span', { class: index < step ? 'on' : null }, `${index + 1} ${name}`)));
 }
 
 /**
@@ -171,130 +160,144 @@ function sheetToast(dialog, text) {
   setTimeout(() => toast.remove(), TOAST_BRIEF_MS);
 }
 
-// ---- 시작·이름·치명 오류·등록 화면 ----
+// ---- 시작 화면: 이름 · 등록 · 여는 중 · 열지 못함 ----
+// 폰은 화면 전체를 쓰고 단추가 맨 아래, PC 는 가운데 520 카드다(「A 둘레」 2026-12-22, #1174). 기술 설명은 접힌 줄에 둔다. 모양은 styles.css 「시작 화면」.
 
-/**
- * ② 이름(디자인 2차-A §A2): 진행 막대 + 제목 + 「회원가입이 없습니다」 선언 카드 + 라벨·모노 칸 + 1줄 안내 + 「자세히」.
- * 형식이 틀리면 칸 선이 warn 으로 바뀌고 밑줄 자리에 한 줄(「영문 소문자와 숫자 2~16자로 써 주세요」).
- */
-export function renderActorSetup(root, { onSubmit, error = null, busy = false }) {
+/** 화면을 비우고 시작 화면 하나를 그린다. */
+function openStart(root, screen) {
   clearScreen(root);
+  root.append(el('main', { class: 'start' }, screen));
+}
+
+/** 제목과 그 아래 한 줄. */
+const startHead = (id, title, line) => el('div', { class: 'start-head' }, el('h1', { id }, title), line ? el('p', {}, line) : null);
+
+/** 이름: 운영자가 정해 준 영문 이름을 적는다. 형식이 틀리면 칸 선이 굵은 위험색이 되고 그 아래에 까닭 한 줄이 뜬다. 글자는 소문자로 바꿔 넘긴다. */
+export function renderActorSetup(root, { onSubmit, error = null, busy = false }) {
   const t = strings.onboarding;
-  const feedback = el('p', { class: 'feedback', role: 'alert', id: 'f-actor-feedback' }, error ?? '');
-  const input = el('input', { id: 'f-actor', name: 'actor', class: 'mono', required: true, placeholder: t.actorPlaceholder, autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false',
-    inputmode: 'latin', maxlength: '16', disabled: busy || null, 'aria-describedby': 'f-actor-hint f-actor-feedback', 'aria-invalid': error ? 'true' : null, 'data-testid': 'actor-input',
-    oninput: () => { if (fieldBox.classList.contains('invalid')) { fieldBox.classList.remove('invalid'); input.removeAttribute('aria-invalid'); feedback.textContent = ''; } } });
-  const fieldBox = el('div', { class: `field onboarding-field${error ? ' invalid' : ''}` },
-    el('label', { for: 'f-actor' }, t.actorLabel),
-    input,
-    moreLine(t.actorHint, t.actorDetail, { className: 'actor-more' }),
-    feedback);
-  fieldBox.querySelector('.more-line .hint.line').id = 'f-actor-hint';
-  const form = el('form', { class: 'column onboarding-form', onsubmit: (event) => {
+  const feedback = el('p', { class: 'feedback', role: 'alert', id: 'f-actor-feedback' });
+  const input = el('input', { id: 'f-actor', name: 'actor', required: true, placeholder: t.actorPlaceholder, autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false',
+    inputmode: 'latin', maxlength: '16', disabled: busy || null, 'aria-describedby': 'f-actor-hint f-actor-feedback', 'data-testid': 'actor-input', oninput: () => complain(null) });
+  const field = el('div', { class: 'field' }, el('label', { for: 'f-actor' }, t.actorLabel), input, feedback);
+  /** 틀린 까닭을 보인다. null 이면 거둔다. */
+  function complain(reason) {
+    field.classList.toggle('invalid', Boolean(reason));
+    if (reason) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
+    setChildren(feedback, reason ? [lineIcon('alert', { size: 18 }), el('span', {}, reason)] : []);
+  }
+  complain(error);
+  const about = fold(t.actorHint, el('p', {}, t.actorDetail));
+  about.querySelector('summary').setAttribute('id', 'f-actor-hint');
+  openStart(root, el('form', { class: 'start-screen', 'aria-labelledby': 'actor-title', onsubmit: (event) => {
     event.preventDefault();
     const value = input.value.trim().toLowerCase();
-    if (!ACTOR.test(value)) { fieldBox.classList.add('invalid'); input.setAttribute('aria-invalid', 'true'); feedback.textContent = t.actorInvalid; input.focus(); return; }
-    fieldBox.classList.remove('invalid'); input.removeAttribute('aria-invalid'); feedback.textContent = '';
+    if (!ACTOR.test(value)) { complain(t.actorInvalid); input.focus(); return; }
+    complain(null);
     onSubmit(value);
   } },
-    fieldBox,
-    el('div', { class: 'onboarding-footer' }, el('button', { type: 'submit', class: 'primary block', disabled: busy || null, 'data-testid': 'actor-submit' }, busy ? strings.actor.busy : strings.actor.button)));
-  root.append(el('main', { class: 'center onboarding' }, el('section', { class: 'card hero onboarding-screen', 'aria-labelledby': 'actor-title' },
     stepBar(1),
-    brand('s'),
-    el('h1', { id: 'actor-title', class: 'onboarding-title' }, t.actorTitle),
-    el('p', { class: 'declaration' }, t.declaration),
-    form)));
+    startHead('actor-title', t.actorTitle, t.declaration),
+    field,
+    about,
+    el('div', { class: 'start-foot' }, el('button', { type: 'submit', class: 'primary', disabled: busy || null, 'data-testid': 'actor-submit' }, busy ? strings.actor.busy : strings.actor.button))));
   input.focus();
 }
 
+/** 여는 중: 큰 둘레 그림과 한 줄. 도는 그림이나 움직임은 없다. */
 export function renderStarting(root, { message = strings.app.starting }) {
   clearScreen(root);
-  root.append(el('main', { class: 'center' }, el('section', { class: 'card hero starting', role: 'status', 'aria-live': 'polite' },
-    brand(), el('div', { class: 'spinner', 'aria-hidden': 'true' }), el('p', { class: 'hint' }, message))));
+  root.append(el('main', { class: 'start opening' }, bigRing({ size: 200 }),
+    el('div', {}, el('strong', { class: 'wordmark', 'aria-label': strings.appName }, strings.wordmark), el('p', { role: 'status' }, message))));
 }
 
+/** 열지 못함. detail 의 첫 문단은 까닭이라 제목 아래에 읽는 글로, 빈 줄 뒤는 운영자에게 보낼 기록이라 고정폭 칸에 담는다. */
 export function renderFatal(root, { title = strings.fatal.title, detail = '', onRetry = null, onWipe = null, wipeLabel = null }) {
-  clearScreen(root);
-  root.append(el('main', { class: 'center' }, el('section', { class: 'card hero', role: 'alert' },
-    brand('s'), el('h1', {}, title), detail ? el('pre', { class: 'detail' }, detail) : null,
-    el('div', { class: 'actions' },
+  const [reason, ...record] = detail.split('\n\n');
+  openStart(root, el('section', { class: 'start-screen', role: 'alert', 'aria-labelledby': 'fatal-title' },
+    startHead('fatal-title', title, reason),
+    record.length > 0 ? el('pre', { class: 'start-log' }, record.join('\n\n')) : null,
+    el('div', { class: 'start-foot' },
       onRetry ? el('button', { type: 'button', class: 'primary', onclick: onRetry }, strings.fatal.retry) : null,
-      onWipe ? el('button', { type: 'button', class: 'danger', 'data-testid': 'fatal-wipe', onclick: onWipe }, wipeLabel ?? strings.fatal.wipe) : null))));
+      onWipe ? el('button', { type: 'button', class: 'danger aside', 'data-testid': 'fatal-wipe', onclick: onWipe }, wipeLabel ?? strings.fatal.wipe) : null)));
 }
 
 /**
  * 기기 등록 화면. mode(#574):
  * - 'operator'(기존): 등록 JSON 을 운영자에게 전달하고 403 이 풀리기를 기다린다.
- * - 'sibling': 릴레이 우편함에 올라갔다 — 큰 지문과 「다른 기기에서 승인해 주세요」, 운영자 JSON 은 접힌 보조 경로.
- * - 'id-taken': 체인에 같은 ID 가 이미 있다(409) — 지우고 새 ID 로 시작하라는 안내. takenReason='fingerprint' 일 때만 「(지문이 다름)」.
+ * - 'sibling': 릴레이 우편함에 올라갔다 — 이미 쓰는 내 기기의 승인을 기다린다. 만료 시각을 함께 적는다.
+ * - 'id-taken': 체인에 같은 ID 가 이미 있다(409) — 지우고 새 ID 로 시작하라는 안내. takenReason='fingerprint' 일 때만 「다른 기기가 이미 썼습니다」.
  * - 'revoked'(#869): /v2/me 가 이 기기를 폐기(revoked)로 알린다 — 다시 승인될 수 없으니 승인 대기·주기 확인 없이 지우기 안내만.
- * statusText 가 오면 상태 줄 문구를 그것으로(없으면 waiting 에 따라 기존 문구).
  * onRechoose(#1021)가 오면 「이름 다시 입력」 버튼을 낸다 — 체인에 오른 적 없는 기기일 때만 app.js 가 넘긴다.
- * actorMismatch(#1031)가 오면(같은 로그인의 활성 기기 이름들) 「이름이 다르다」 안내 줄을 낸다 — onRechoose 와 같은 조건에서만 app.js 가 넘긴다.
+ * actorMismatch(#1031)가 오면(같은 로그인의 활성 기기 이름들) 「이름이 다르다」 안내를 낸다 — onRechoose 와 같은 조건에서만 app.js 가 넘긴다.
  */
-export function renderEnroll(root, { deviceId, actor, fingerprint, subject = null, registrationJson = '', waiting = false, lastCheckedAt = null, onCopy, onCheck, onOpenApprove = null, onWipe, onRechoose = null, actorMismatch = null, error = null, mode = 'operator', statusText = null, expiresAt = null, takenReason = null }) {
+export function renderEnroll(root, { deviceId, actor, fingerprint, subject = null, registrationJson = '', waiting = false, lastCheckedAt = null, onCopy, onCheck, onOpenApprove = null, onWipe, onRechoose = null, actorMismatch = null, error = null, mode = 'operator', expiresAt = null, takenReason = null }) {
   const frame = JSON.stringify([deviceId, actor, fingerprint, subject, registrationJson, error, Boolean(onOpenApprove), mode, takenReason, actorMismatch?.join(',') ?? null, Boolean(onRechoose)]);
   const t = strings.onboarding;
+  const s = strings.enroll;
   const sibling = mode === 'sibling';
   const taken = mode === 'id-taken';
   const revoked = mode === 'revoked';
-  const stopped = taken || revoked;   // 승인을 기다리지 않는 상태(#869): 대기 점·「승인을 기다리는 중」·마지막 확인 없음
-  // 대기 문구(§A2): 기술값 「(403 device_subject_mismatch)」는 화면에 내지 않는다 — 진단 기록 몫. 형제 모드는 만료 시각만(카운트다운 없음).
-  const text = statusText ?? (stopped ? strings.enroll.notWaitingStopped : sibling
-    ? (expiresAt ? t.enrollWaitingSiblingUntil(formatTime(expiresAt)) : t.enrollWaitingSibling)
-    : waiting ? t.enrollWaitingOperator : strings.enroll.notWaiting);
-  const tone = stopped ? 'danger' : 'waiting';
-  const extra = lastCheckedAt && !stopped ? strings.enroll.lastChecked(lastCheckedAt) : '';
-  const statusChildren = () => [stopped ? null : seatDots(['p', 'p', 'p'], 'thinking'), el('span', { class: 'text' }, text), extra ? el('span', { class: 'meta' }, extra) : null];
+  const stopped = taken || revoked;   // 승인을 기다리지 않는 상태(#869): 기다리는 줄도 마지막 확인도 없다
+  const wrongName = Boolean(actorMismatch?.length);   // 이름이 달라 내 기기로는 승인할 수 없다: 기다리는 줄 대신 안내를 보이고, 마지막 확인은 기기 이름 옆에 남긴다
+  // 대기 문구: 기술값 「(403 device_subject_mismatch)」는 화면에 내지 않는다 — 진단 기록 몫. 만료 시각만 적고 카운트다운은 없다.
+  const statusParts = () => {
+    const checked = lastCheckedAt ? s.lastChecked(lastCheckedAt) : null;
+    if (wrongName) return [checked];
+    const until = sibling && expiresAt ? t.enrollUntil(formatTime(expiresAt)) : null;
+    const note = [until, checked].filter(Boolean).join('. ');
+    return [seatDots(['p', 'p', 'a']), el('span', {}, el('strong', {}, sibling ? t.enrollWaitingSibling : waiting ? t.enrollWaitingOperator : s.notWaiting), note ? el('span', { class: 'sub' }, note) : null)];
+  };
+  const callbacks = { onCopy, onCheck, onOpenApprove, onWipe, onRechoose };
   const existing = root.querySelector('section.enroll');
   if (existing && signatureOf(existing) === frame) {
-    // 폴링 재렌더: 선택한 지문·JSON 을 지키려고 상태 줄만 바꾼다.
+    // 되풀이 확인: 고른 지문 · 펼친 칸 · 포커스를 지키려고 상태 줄만 바꾼다.
+    liveProps.set(existing, callbacks);
     const line = existing.querySelector('.enroll-status');
-    line.className = `status enroll-status ${tone}`;
-    setChildren(line, statusChildren());
-    liveProps.set(existing, { onCopy, onCheck, onOpenApprove, onWipe, onRechoose });
+    if (line) setChildren(line, statusParts());
     return;
   }
-  clearScreen(root);
-  const card = el('section', { class: `card hero onboarding-screen enroll mode-${mode}`, 'aria-labelledby': 'enroll-title', 'data-testid': 'enroll', 'data-mode': mode });
-  liveProps.set(card, { onCopy, onCheck, onOpenApprove, onWipe, onRechoose });
+  const card = signed(el('section', { class: 'start-screen enroll', 'aria-labelledby': 'enroll-title', 'data-testid': 'enroll', 'data-mode': mode }), frame);
+  liveProps.set(card, callbacks);
   const live = () => liveProps.get(card);
-  // 운영자용 정보: 등록 JSON(복사) + 이름·로그인 주체 — 접힌 details(숨기지는 않는다).
-  const operatorInfo = el('details', { class: 'operator-fallback section-card' },
-    el('summary', {}, t.operatorInfo),
-    el('p', { class: 'hint' }, sibling ? strings.enroll.operatorDetails : strings.enroll.body),
-    el('dl', { class: 'facts' },
-      fact(strings.enroll.actorLabel, actor),
-      fact(strings.enroll.subjectLabel, subject || el('span', { class: 'meta' }, strings.enroll.subjectUnknown), Boolean(subject))),
-    el('div', { class: 'json-block' },
-      el('div', { class: 'row between' }, el('span', { class: 'label' }, strings.enroll.registrationLabel), copyButton(() => live().onCopy?.(), strings.enroll.copyRegistration)),
-      el('pre', { class: 'json', tabindex: '0' }, registrationJson)));
+  const check = { label: s.checkNow, run: () => live().onCheck?.() };
+  const share = { label: t.shareRegistration, run: () => live().onCopy?.() };
+  const approve = onOpenApprove ? { label: s.openApprove, run: () => live().onOpenApprove?.() } : null;
+  // #1021: 체인에 오른 적 없는 기기만(app.js canRechooseActor) — 잘못 넣은 이름을 등록 전에 고친다.
+  const rechoose = onRechoose ? { label: s.rechoose, testid: 'enroll-rechoose', run: () => live().onRechoose?.() } : null;
+  const wipe = { label: s.wipe, danger: true, run: () => live().onWipe?.() };
+  const startOver = { ...wipe, label: strings.wipe.confirm };
+  // 지금 문제를 푸는 일이 주 단추, 다음이 그 옆, 나머지는 아래 글자 단추. 폐기된 기기에는 「지금 확인」이 없다(app.js refresh 가 릴레이에 더 묻지 않는다).
+  const [first, second, ...rest] = (revoked ? [startOver, share]
+    : taken ? [startOver, share, check]
+      : wrongName && rechoose ? [rechoose, check, share, approve, wipe]
+        : [check, share, approve, rechoose, wipe]).filter(Boolean);
+  const button = ({ label, run, testid = null, danger = false }, kind = danger ? 'more danger-text' : 'more') => el('button', { type: 'button', class: kind, 'data-testid': testid, onclick: run }, label);
   setChildren(card,
     stepBar(2),
-    el('h1', { id: 'enroll-title', class: 'onboarding-title' }, t.enrollTitle),
-    moreLine(t.enrollLine, sibling ? strings.enroll.siblingBody : strings.enroll.body),
-    // 지문 1열(§A1): 승인하는 기기의 시트와 같은 번호·같은 행. 컨테이너에 testid 를 둔다.
-    el('div', { class: 'fingerprint-hero' },
-      el('span', { class: 'label' }, strings.enroll.fingerprintLabel),
+    startHead('enroll-title', t.enrollTitle, revoked ? null : t.enrollLine),   // 폐기된 기기는 다시 승인될 수 없다
+    // 지문: 승인하는 기기의 시트와 같은 번호 · 같은 줄. 컨테이너에 testid 를 둔다.
+    el('div', { class: 'start-prints' },
+      el('h2', {}, s.fingerprintLabel),
       renderFingerprintRows(fingerprintRows(fingerprint), { 'data-testid': 'enroll-fingerprint', 'data-fingerprint': fingerprint }),
-      el('p', { class: 'meta device-caption' }, el('span', { class: 'label' }, strings.enroll.deviceIdLabel, ' '), el('code', { class: 'mono' }, deviceId))),
-    taken ? statusLine(takenReason === 'fingerprint' ? strings.enroll.idTakenFingerprint : strings.enroll.idTaken, 'danger', { 'data-testid': 'enroll-id-taken' }) : null,
-    revoked ? statusLine(strings.enroll.revoked, 'danger', { 'data-testid': 'enroll-revoked' }) : null,
+      el('p', { class: 'device-caption' }, el('span', {}, `${s.deviceIdLabel} `, el('code', {}, deviceId)),
+        wrongName ? el('span', { class: 'enroll-status', role: 'status' }, statusParts()) : null)),
+    taken ? warnBox(takenReason === 'fingerprint' ? s.idTakenFingerprint : s.idTaken, { role: 'alert', 'data-testid': 'enroll-id-taken' }) : null,
+    revoked ? warnBox(s.revoked, { role: 'alert', 'data-testid': 'enroll-revoked' }) : null,
     // #1031: 같은 로그인의 활성 기기가 모두 다른 이름 — 그 기기들로는 승인할 수 없으니 이름을 확인하게 한다(「이름 다시 입력」과 함께).
-    actorMismatch?.length ? statusLine(strings.enroll.actorMismatch(actor, actorMismatch), 'warn', { 'data-testid': 'enroll-actor-mismatch' }) : null,
-    el('p', { class: `status enroll-status ${tone}`, role: 'status' }, statusChildren()),
-    statusLine(error, 'danger'),
-    el('div', { class: 'onboarding-footer column' },
-      el('button', { type: 'button', class: 'secondary block', onclick: () => live().onCopy?.() }, t.shareRegistration),
-      el('div', { class: 'row gap center-row' },
-        el('button', { type: 'button', class: 'more', onclick: () => live().onCheck?.() }, strings.enroll.checkNow),
-        onOpenApprove ? el('button', { type: 'button', class: 'more', onclick: () => live().onOpenApprove?.() }, strings.enroll.openApprove) : null,
-        // #1021: 체인에 오른 적 없는 기기만(app.js canRechooseActor) — 잘못 넣은 이름을 등록 전에 고친다.
-        onRechoose ? el('button', { type: 'button', class: 'more', 'data-testid': 'enroll-rechoose', onclick: () => live().onRechoose?.() }, strings.enroll.rechoose) : null,
-        el('button', { type: 'button', class: 'more danger-text', onclick: () => live().onWipe?.() }, strings.enroll.wipe))),
-    operatorInfo);
-  root.append(el('main', { class: 'center onboarding' }, signed(card, frame)));
+    wrongName ? warnBox(s.actorMismatch(actor, actorMismatch), { strong: [actor, actorMismatch.join(', ')], role: 'status', 'data-testid': 'enroll-actor-mismatch' }) : null,
+    stopped || wrongName ? null : el('p', { class: 'start-wait enroll-status', role: 'status' }, statusParts()),
+    error ? warnBox(error, { role: 'alert' }) : null,
+    // 접힌 줄: 승인받는 법과 운영자용 정보(이름 · 로그인 주체 · 등록 JSON). 복사가 안 되는 브라우저에서는 여기서 직접 고른다.
+    fold(t.more,
+      el('p', {}, sibling ? s.siblingBody : s.body),
+      el('h2', {}, sibling ? s.operatorDetails : t.operatorInfo),
+      el('dl', { class: 'facts' }, fact(s.actorLabel, actor), fact(s.subjectLabel, subject || s.subjectUnknown, Boolean(subject))),
+      el('div', { class: 'json-block' },
+        el('div', { class: 'row between' }, el('span', { class: 'label' }, s.registrationLabel), copyButton(() => live().onCopy?.(), s.copyRegistration)),
+        el('pre', { class: 'json', tabindex: '0' }, registrationJson))),
+    el('div', { class: 'start-foot' }, button(first, 'primary'), button(second, 'secondary aside'),
+      rest.length > 0 ? el('div', { class: 'start-more' }, rest.map((item) => button(item))) : null));
+  openStart(root, card);
 }
 
 /** 항상 DOM 에 있는 상태 토스트([data-testid="status"]). 화면 교체에도 살아남는다(clearScreen). */
@@ -2212,14 +2215,21 @@ const fold = (label, ...children) => el('details', { class: 'fold' },
 
 const bulletList = (lines) => el('ul', { class: 'bullets' }, lines.map((line) => el('li', {}, line)));
 
-/** 글 속의 한 마디만 굵게. 그 말이 없으면 글 그대로. */
-function withStrong(text, phrase) {
-  const at = text.indexOf(phrase);
-  return at < 0 ? [text] : [text.slice(0, at), el('strong', {}, phrase), text.slice(at + phrase.length)];
+/** 글 속의 정한 말만 앞에서부터 차례로 굵게. 없는 말은 건너뛴다. */
+function withStrong(text, phrases) {
+  const parts = [];
+  let rest = text;
+  for (const phrase of phrases) {
+    const at = rest.indexOf(phrase);
+    if (at < 0) continue;
+    parts.push(rest.slice(0, at), el('strong', {}, phrase));
+    rest = rest.slice(at + phrase.length);
+  }
+  return [...parts, rest];
 }
 
-/** 경고 상자: 늘 보이고 닫을 수 없다. */
-const warnBox = (text) => el('div', { class: 'warn-box', role: 'note' }, lineIcon('alert', { size: 20 }), el('span', {}, withStrong(text, strings.irreversible)));
+/** 경고 상자: 늘 보이고 닫을 수 없다. strong = 굵게 할 말. */
+const warnBox = (text, { strong = [strings.irreversible], ...attrs } = {}) => el('div', { class: 'warn-box', role: 'note', ...attrs }, lineIcon('alert', { size: 20 }), el('span', {}, withStrong(text, strong)));
 
 /**
  * 메뉴(목록의 메뉴 · 폰 방 머리의 ⋯): items [{label, icon, run}]. 누르면 닫고 run().
@@ -2624,7 +2634,7 @@ export function openDevicesSheet(root, { view, onGrant, onRelease, onClose }) {
   const render = () => {
     const devices = current?.devices ?? [];
     setChildren(body,
-      el('p', { class: 'hint' }, withStrong(d.hint, d.registrar)),
+      el('p', { class: 'hint' }, withStrong(d.hint, [d.registrar])),
       current === null
         ? el('p', { class: 'status warn', role: 'status' }, d.unsupported)
         : devices.length === 0

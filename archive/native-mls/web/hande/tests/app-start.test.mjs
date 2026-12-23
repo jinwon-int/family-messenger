@@ -112,7 +112,7 @@ function relayRoutes({listed, events = {}, enrolled = true}) {
 const said = (seq, body) => ({seq, device: 'owner-pc', kind: 'application', epoch: 1, bytes: b64(utf8.encode(body)), client_id: `owner-pc-${seq}`, created_at: 1700000100 + seq});
 
 /** startApp 을 띄운다. 화면은 calls(그린 순서)·shell()(마지막 renderShell 모델)로, 타이머는 걸린 것만 모아 둔다(돌리지 않음). */
-function launch(t, {dev, net, wide = true, perf, worker: workerOverride = null, idb = null}) {
+function launch(t, {dev, net, wide = true, perf, worker: workerOverride = null, idb = null, without = null}) {
   const timers = {intervals: [], timeouts: []};
   const listeners = {};   // window 에 건 리스너(탭·온라인 복귀 — sync-recovery.js)
   const globals = {
@@ -123,6 +123,7 @@ function launch(t, {dev, net, wide = true, perf, worker: workerOverride = null, 
     setInterval: (fn, ms) => { timers.intervals.push({fn, ms}); return timers.intervals.length; }, clearInterval() {},
     setTimeout: (fn, ms) => { timers.timeouts.push({fn, ms}); return timers.timeouts.length; }, clearTimeout() {},
   };
+  if (without) globals[without] = undefined;   // 이 기능이 없는 브라우저
   const saved = Object.keys(globals).map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
   for (const [k, value] of Object.entries(globals)) Object.defineProperty(globalThis, k, {value, configurable: true, writable: true});
   const info = console.info; console.info = () => {};
@@ -680,25 +681,6 @@ test('#1031 등록 대기 중 같은 로그인의 활성 기기가 모두 다른
   assert.equal(enrollModel(old).actorMismatch, null);
 });
 
-test('#1031 등록 화면(ui.js renderEnroll): 이름 불일치 안내는 actorMismatch 가 올 때만 warn 줄로, 바뀌면 다시 그린다', () => {
-  const source = readFileSync(new URL('../ui.js', import.meta.url), 'utf8');
-  const start = source.indexOf('export function renderEnroll(');
-  const body = source.slice(start, source.indexOf('\n}\n', start));
-  assert.match(body, /actorMismatch = null/, '기본은 안내 없음');
-  assert.match(body, /actorMismatch\?\.length \? statusLine\(strings\.enroll\.actorMismatch\(actor, actorMismatch\), 'warn', \{ 'data-testid': 'enroll-actor-mismatch' \}\) : null/);
-  assert.match(body, /const frame = JSON\.stringify\(\[[^\]]*actorMismatch\?\.join\(','\) \?\? null, Boolean\(onRechoose\)\]\)/, 'signature 에 들어가 /v2/me 가 뒤늦게 와도 안내가 나타난다');
-});
-
-test('#1021 등록 화면(ui.js renderEnroll): 「이름 다시 입력」 버튼은 onRechoose 가 올 때만, 생기고 사라지면 다시 그린다', () => {
-  const source = readFileSync(new URL('../ui.js', import.meta.url), 'utf8');
-  const start = source.indexOf('export function renderEnroll(');
-  const body = source.slice(start, source.indexOf('\n}\n', start));
-  assert.match(body, /onRechoose = null/, '기본은 버튼 없음');
-  assert.match(body, /onRechoose \? el\('button', \{ type: 'button', class: 'more', 'data-testid': 'enroll-rechoose', onclick: \(\) => live\(\)\.onRechoose\?\.\(\) \}, strings\.enroll\.rechoose\) : null/);
-  assert.match(body, /const frame = JSON\.stringify\(\[[^\]]*Boolean\(onRechoose\)\]\)/, 'signature 에 들어가 /v2/me 가 뒤늦게 와도 버튼이 나타난다');
-  assert.equal(body.match(/liveProps\.set\((existing|card), \{ onCopy, onCheck, onOpenApprove, onWipe, onRechoose \}\)/g)?.length, 2, '폴링 재렌더에도 최신 콜백');
-});
-
 test('#868 예전 기기 저장소를 열 수 없으면(legacy_unlock) 전용 문구와 「한데 저장소 지우고 새로 시작」 — app.dev 없이 지운다', async t => {
   const dev = device([family()]);
   const base = fakeWorker(dev.stores);
@@ -713,6 +695,10 @@ test('#868 예전 기기 저장소를 열 수 없으면(legacy_unlock) 전용 �
   assert.match(fatal.detail, /예전 기기 저장소를 열 수 없습니다/);
   assert.doesNotMatch(fatal.detail, /PC 크롬에서 열어 주세요/, '브라우저 기능 안내가 아니다');
   assert.match(fatal.detail, /\[init_multi 거부: legacy_unlock\]/);
+  const [reason, code, log] = fatal.detail.split('\n\n');
+  assert.equal(reason, strings.app.legacyStoreUnavailable, '첫 문단은 읽을 글만(ui.js renderFatal 이 제목 아래에 보인다)');
+  assert.equal(code, '[init_multi 거부: legacy_unlock]');
+  assert.match(log, new RegExp(`^최근 기록:\\n[\\s\\S]+\\n기기 ${ME}$`), '그다음은 운영자에게 보낼 기록, 끝에 기기 이름');
   assert.equal(typeof fatal.onWipe, 'function', 'app.dev 가 없어도 지우기 버튼');
   assert.equal(fatal.wipeLabel, '한데 저장소 지우고 새로 시작');
   assert.ok(stopped >= 1, '지우기 전에 워커를 멈춘다(스토어를 쥔 채면 deleteDatabase 가 막힘)');
@@ -739,6 +725,15 @@ test('#868 init_multi 와 상관없는 시작 실패에는 저장소 지우기 �
   const net = fakeRelay(relayRoutes({listed: ['family'], events: {family: []}}));
   const h = launch(t, {dev, net, worker, idb: resolvingIdb()});
   await until(() => h.calls.at(-1)?.name === 'renderFatal', '시작 실패 화면');
+  assert.equal(h.calls.at(-1).model.onWipe, null);
+});
+
+test('열지 못함: 브라우저에 필요한 기능이 없으면 까닭만 넘긴다 — 기록도 기기 이름도 없을 때 빈 기록 칸을 그리지 않는다', async t => {
+  const dev = device([]);
+  dev.storage.removeItem('hande:identity');
+  const h = launch(t, {dev, net: fakeRelay(relayRoutes({listed: [], events: {}})), idb: null, worker: fakeWorker(dev.stores), without: 'Worker'});
+  await until(() => h.calls.at(-1)?.name === 'renderFatal', '시작 실패 화면');
+  assert.equal(h.calls.at(-1).model.detail, strings.app.workerUnavailable);
   assert.equal(h.calls.at(-1).model.onWipe, null);
 });
 

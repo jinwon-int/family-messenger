@@ -469,7 +469,7 @@ export const strings = {
 
   enroll: {
     title: '이 기기 등록',
-    body: '아래 지문과 등록 정보를 가족 운영자에게 보내면 운영자가 이 기기를 등록합니다. 이미 쓰는 기기가 있으면 그 기기의 「새 기기 승인」에서 지문을 맞춰 보고 승인합니다.',
+    body: '이 지문과 등록 정보를 가족 운영자에게 보내면 운영자가 이 기기를 등록합니다. 이미 쓰는 기기가 있으면 그 기기의 「새 기기 승인」에서 지문을 맞춰 보고 승인합니다.',
     fingerprintLabel: '이 기기의 지문',
     deviceIdLabel: '기기 이름',
     actorLabel: '이름',
@@ -489,7 +489,7 @@ export const strings = {
     actorMismatch: (actor, names) => `지금 이름(${actor})이 이미 쓰는 기기의 이름(${names.join(', ')})과 다릅니다. 이름이 같아야 승인할 수 있습니다. 틀렸으면 「이름 다시 입력」을 누르세요.`,
     // 셀프서비스(#574): 이미 가진 기기가 있으면 릴레이 우편함에 올리고 그 기기의 승인을 기다린다.
     siblingTitle: '다른 기기에서 승인해 주세요',
-    siblingBody: '이미 쓰고 있는 한데 기기(폰·PC)를 열면 「새 기기 승인」 카드가 뜹니다. 그 화면의 지문을 아래 여덟 줄과 한 줄씩 맞춰 보고 승인하세요. 승인되면 이 화면이 저절로 넘어갑니다.',
+    siblingBody: '이미 쓰고 있는 한데 기기(폰·PC)를 열면 「새 기기 승인」 카드가 뜹니다. 그 화면의 지문을 이 화면의 여덟 줄과 한 줄씩 맞춰 보고 승인하세요. 승인되면 이 화면이 저절로 넘어갑니다.',
     waitingSibling: '다른 기기의 승인 대기 중',
     siblingExpires: (t) => `승인 요청 유효 ${t}까지 (만료 전에 자동 갱신)`,
     operatorDetails: '다른 기기가 없나요? 운영자 등록 정보',
@@ -497,8 +497,6 @@ export const strings = {
     idTaken: '이 기기 이름은 이미 등록되어 있습니다. 한 번 쓴 이름은 다시 쓸 수 없으니, 이 기기를 지우고 새로 시작하세요.',
     idTakenFingerprint: '이 기기 이름은 다른 기기가 이미 썼습니다. 한 번 쓴 이름은 다시 쓸 수 없으니, 이 기기를 지우고 새로 시작하세요.',
     revoked: '이 기기는 폐기됐습니다. 폐기된 기기 이름은 다시 승인되지 않으니, 이 기기를 지우고 새로 시작하세요.',
-    // 폐기·ID 충돌: 승인을 기다리지 않는다(주기 확인·대기 점 없음).
-    notWaitingStopped: '승인을 기다리지 않습니다',
   },
 
   // 오른쪽 「파일」 칸(#544 D, 패밀리챗과 같은 탭 2개): 「첨부」(모든 방 첨부 최신순) + 파일보관함 iframe(config.json 이 있을 때만).
@@ -968,9 +966,7 @@ export const strings = {
   // 규칙(§A2): 설명은 1줄 + 「자세히」, 성공 표시는 글자로만, 숫자 카운트다운 없음, 기술값(403…)은 화면에서 뺀다.
   onboarding: {
     more: '자세히',
-    less: '접기',
     back: '뒤로',
-    steps: 2,
     stepNames: ['이름', '등록'],
     step: (step, total) => `${total}단계 중 ${step}단계`,
     /** 지문 행 보조기기 이름: 「3번, 1a2b 3c4d, 맞춤 표시 안 됨」 — ticked 가 null 이면 표시 없이. */
@@ -980,7 +976,7 @@ export const strings = {
     actorTitle: '이 기기를 쓰는 분의 이름',
     actorLabel: '운영자가 정해 준 영문 이름',
     actorPlaceholder: '영문 이름',
-    actorHint: '한 번 정하면 바꿀 수 없어요.',
+    actorHint: '한 번 정하면 바꿀 수 없어요',
     actorDetail: '이 이름은 기기를 구별하는 데 씁니다. 가족에게 보이는 이름은 설정에서 언제든 바꿀 수 있습니다. 영문 소문자로 시작해 소문자와 숫자로 2~16자까지 적습니다(예: mom, dad, jiyu). 잘못 넣었으면 등록되기 전까지는 다음 화면의 「이름 다시 입력」으로 고칠 수 있습니다. 등록된 뒤에는 바꿀 수 없습니다(「이 기기 지우기」를 해도 이름은 그대로입니다).',
     actorInvalid: '영문 소문자와 숫자 2~16자로 써 주세요',
     // ④ 이 기기 등록
@@ -988,7 +984,7 @@ export const strings = {
     enrollLine: '이미 쓰는 내 기기나 운영자가 아래 여덟 줄을 맞춰 보고 승인합니다.',
     enrollWaitingOperator: '운영자 승인을 기다리는 중',
     enrollWaitingSibling: '다른 기기의 승인을 기다리는 중',
-    enrollWaitingSiblingUntil: (t) => `다른 기기의 승인을 기다리는 중 · ${t}까지`,
+    enrollUntil: (t) => `${t}까지`,
     shareRegistration: '등록 정보 공유',
     operatorInfo: '운영자용 정보',
     kindlingTitle: '불을 피우는 중…',
