@@ -2,7 +2,7 @@ import XCTest
 import FamilyMLSCore
 @testable import FamilyChat
 
-/// 초대 창 「이 자리에 있는 사람」(오너 2026-11-19): 기기 명단을 사람 줄로 묶는 규칙.
+/// 「멤버와 초대」: 기기 명단을 멤버로 묶는 규칙(오너 2026-11-19).
 final class RoomMemberListTests: XCTestCase {
     private func names(_ device: DeviceID) -> String {
         ["dad": "아빠", "mom": "엄마", "jin": "진"][MessageRecord.actor(of: device)]
@@ -16,7 +16,14 @@ final class RoomMemberListTests: XCTestCase {
         XCTAssertEqual(rows[0].devices, ["jin-iphone-2b", "jin-ipad-4d"])   // 같은 사람 기기는 한 줄, 명단 순서
         XCTAssertTrue(rows[0].isMe)
         XCTAssertEqual(rows.filter(\.isMe).count, 1)
-        XCTAssertEqual(rows.filter(\.isAgent).map(\.id), ["bot-gongmyoung", "bot-seoseo"])   // 에이전트는 기기마다 따로
+        XCTAssertEqual(rows.filter(\.isAgent).map(\.id), ["bot-gongmyoung", "bot-seoseo"])   // 다른 에이전트는 따로
+    }
+
+    /// 방 머리의 「멤버 N」과 같게: 기기 ID 가 옛 꼴과 새 꼴 둘인 에이전트는 한 명이다.
+    func testOneAgentWithOldAndNewDeviceIsOneMember() {
+        let rows = RoomMemberList.people(roster: ["bot-seoseo", "jin-iphone-2b", "seoseo-mac"], myDevice: "jin-iphone-2b",
+                                         agentActors: ["bot", "seoseo"], name: names)
+        XCTAssertEqual(rows.map(\.devices), [["jin-iphone-2b"], ["bot-seoseo", "seoseo-mac"]])
     }
 
     func testDuplicateDevicesAndUnknownMyDevice() {

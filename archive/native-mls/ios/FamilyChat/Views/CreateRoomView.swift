@@ -21,31 +21,28 @@ struct CreateRoomView: View {
     private var trimmed: String { room.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section(footer: Text(Strings.createHint)) {
-                    TextField(Strings.joinField, text: $room)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                }
-                Section {
-                    if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
-                    Button(Strings.createButton) { Task { await create() } }
-                        .disabled(busy || trimmed.isEmpty || !model.canRequestJoin)
-                }
+        HandeSheet(title: Strings.createSheetTitle) {
+            SheetField(label: Strings.joinField, placeholder: Strings.joinPlaceholder, text: $room, hint: Strings.createHint, testID: "create-room")
+                .disabled(busy)
+            SheetHint(Strings.createMore)
+        } foot: {
+            SheetFoot {
+                if let message { SheetMessage(text: message) }
+                Button(busy ? Strings.createBusy : Strings.createButton) { Task { await create() } }
+                    .buttonStyle(.sheet(.primary))
+                    .disabled(busy || trimmed.isEmpty || !model.canRequestJoin)
+                    .accessibilityIdentifier("create-submit")
             }
-            .navigationTitle(Strings.createSheetTitle)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(Strings.close) { dismiss() } } }
         }
     }
 
     private func create() async {
         guard RoomName.isValid(trimmed) else { message = Strings.roomIdInvalid; return }
         busy = true
+        message = nil
         defer { busy = false }
         do {
             try await model.createRoom(room: trimmed)
-            message = Strings.createDone
             dismiss()
         } catch {
             message = Strings.membershipFailure(error)

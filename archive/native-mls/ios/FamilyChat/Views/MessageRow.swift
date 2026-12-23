@@ -359,7 +359,7 @@ struct MessageRow: View {
     private func approvalCard(_ request: AgentApproval.Request) -> some View {
         TurnCard(kind: Strings.approvalKind, number: Strings.approvalNumber(request.number)) {
             ApprovalDetails(request: request)
-            TurnActions {
+            ButtonPair {
                 decision(request.number, allow: true)
             } other: {
                 decision(request.number, allow: false)
@@ -370,7 +370,7 @@ struct MessageRow: View {
 
     private func decision(_ number: Int, allow: Bool) -> some View {
         Button(approvalPressed == allow ? Strings.outgoingSending : allow ? Strings.approvalAllow : Strings.approvalDeny) { decide(number, allow) }
-            .buttonStyle(TurnButtonStyle(kind: allow ? .primary : .secondary, large: true, insetX: 28))
+            .buttonStyle(.approval(allow ? .primary : .secondary))
             .accessibilityLabel(Strings.approvalActionLabel(number, allow: allow))
             .accessibilityIdentifier(allow ? "approval-allow" : "approval-deny")
     }
@@ -388,9 +388,9 @@ struct MessageRow: View {
             }
             ChoiceList(lines: choiceLines(choices), mode: choices.mode, selected: choiceSelected).disabled(!turnEnabled)
             if shape.text == nil, let below = shape.layout?.below, !below.isEmpty { TurnWordsView(words: words(below)) }
-            TurnActions {
+            ButtonPair {
                 Button(Strings.turnSendLabel(picked.count, sending: choiceSending)) { choose(picked.sorted()) }
-                    .buttonStyle(TurnButtonStyle(kind: .send))
+                    .buttonStyle(.turn(.send))
                     .disabled(choices.mode == .one ? picked.count != 1 : picked.isEmpty)
                     .accessibilityLabel(Strings.choiceSendA11y(picked.sorted()))
                     .accessibilityIdentifier("choice-send")
@@ -408,9 +408,9 @@ struct MessageRow: View {
     private func askCard(_ question: String) -> some View {
         TurnCard(kind: Strings.turnAskKind, number: questionNumber.map(Strings.questionNumber), service: !fromAgent) {
             TurnText(pieces: askPieces(question)).accessibilityIdentifier("ask-question")
-            TurnActions {
+            ButtonPair {
                 Button(Strings.turnAskWrite) { writeAnswer(question) }
-                    .buttonStyle(TurnButtonStyle(kind: .send))
+                    .buttonStyle(.turn(.send))
                     .accessibilityHint(Strings.turnAskHint)
                     .accessibilityIdentifier("ask-write")
             } other: {
@@ -425,7 +425,7 @@ struct MessageRow: View {
     /// #1009(규격 §9.2): 고르지 않고 질문을 닫는다.
     private var dismissButton: some View {
         Button(Strings.choiceDismiss, action: dismissQuestion)
-            .buttonStyle(TurnButtonStyle(kind: .secondary, insetX: 16))
+            .buttonStyle(.turn(.secondary, insetX: 16))
             .accessibilityHint(Strings.choiceDismissHint)
             .accessibilityIdentifier("turn-dismiss")
     }

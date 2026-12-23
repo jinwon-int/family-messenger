@@ -27,7 +27,7 @@ enum ShotScenes {
         root("listalerts", { ShotStage(rooms: ShotTalks.list(asking: true), invites: [ShotCast.Room.reading], candidate: true) }, before: { model, _ in
             _ = try await model.approveCandidate(ShotCast.newPhone)
         }),
-        sheet("listorder", large: true, { ShotStage(rooms: ShotTalks.list()) }) { _ in AnyView(NavigationStack { RoomListView(ordering: true) }) },
+        part("listorder", large: true, { ShotStage(rooms: ShotTalks.list()) }) { _ in AnyView(NavigationStack { RoomListView(ordering: true) }) },
         root("listempty") { ShotStage(invites: [ShotCast.Room.reading]) },
         root("listhalted") { ShotStage(rooms: ShotTalks.list() + [ShotTalks.haltedRoom()]) },
         root("listoffline", { ShotStage(rooms: ShotTalks.list()) }, before: { model, relay in
@@ -47,8 +47,8 @@ enum ShotScenes {
         room("questionsfull", height: 1_400) { ShotTalks.questions() },
         room("approval", large: true) { ShotTalks.approval() },
         // 눌러야 보이는 모습이라 카드와 도크만 그린다.
-        sheet("answering", height: 1_700, { ShotStage(rooms: [ShotTalks.work()]) }) { model in AnyView(OnPage { AnsweringCards(names: model.personNames) }) },
-        sheet("dock", large: true, { ShotStage(rooms: [ShotTalks.work()]) }) { _ in
+        part("answering", height: 1_700, { ShotStage(rooms: [ShotTalks.work()]) }) { model in AnyView(OnPage { AnsweringCards(names: model.personNames) }) },
+        part("dock", large: true, { ShotStage(rooms: [ShotTalks.work()]) }) { _ in
             AnyView(OnPage {
                 TurnDock(rows: [TurnDockRow(seq: 305, question: "로그인 화면 문구를 골라 주세요.")], jump: { _ in })
                 TurnDock(rows: [TurnDockRow(seq: 298, question: "숙소 예약 번호를 알려 주세요.", number: 298, stale: true),
@@ -68,13 +68,13 @@ enum ShotScenes {
             await model.send(room: room, text: "도착하면 연락할게요")                   // 연결되면 보냄
             await model.refresh()
         }),
-        sheet("lastsent", large: true, { ShotStage(rooms: [ShotTalks.work()]) }) { _ in
+        part("lastsent", large: true, { ShotStage(rooms: [ShotTalks.work()]) }) { _ in
             AnyView(NavigationStack { RoomView(room: ShotCast.Room.haram, lastSentShown: true) })
         },
         room("stress") { ShotTalks.stress() },
         room("halted", large: true) { ShotTalks.family().with { $0.halted = SyncHaltReason.removedFromRoom } },
         // 멈춘 방 띠의 「자세히」 안. 방 화면에서는 눌러야 펼쳐지므로 띠만 그린다.
-        sheet("haltedmore", large: true, { ShotStage(rooms: [ShotTalks.haltedRoom()]) }) { _ in
+        part("haltedmore", large: true, { ShotStage(rooms: [ShotTalks.haltedRoom()]) }) { _ in
             AnyView(OnPage { HaltedStrip(room: ShotCast.Room.saeron, reason: SyncHaltReason.removedFromRoom, open: true, onForgotten: {}) })
         },
         room("closed") { ShotTalks.family().with { $0.halted = SyncHaltReason.roomClosed } },
@@ -83,26 +83,44 @@ enum ShotScenes {
 
     // MARK: 시트
 
+    /// 앱에서처럼 대화 목록 위에 실제로 띄운다 — 내용만큼의 높이, 둥근 모서리, 뒤의 어두운 막까지 그림에 남는다.
     private static let sheets: [Shot] = [
-        sheet("settings", large: true, settingsStage) { _ in AnyView(NavigationStack { SettingsView() }) },
-        sheet("settingsfull", height: 2_000, settingsStage) { _ in AnyView(NavigationStack { SettingsView() }) },
+        sheet("settings", large: true, settingsStage) { _ in list(open: .settings) },
+        // 스크롤 아래까지 다 보이는 긴 화면.
+        sheet("settingsfull", height: 2_000, large: true, settingsStage) { _ in list(open: .settings) },
         Shot(name: "notify", height: nil, large: true) { mode in
             let (model, _) = try await ShotStage(rooms: [ShotTalks.work()], invites: [ShotCast.Room.reading, ShotCast.Room.trip], candidate: true).open()
             try? await model.acceptInvite(room: ShotCast.Room.trip)   // 한 번 실패한 초대
-            return shown(AnyView(NotificationsView()), model, mode)
+            return shown(list(open: .notifications), model, mode)
         },
-        sheet("notifyempty", { ShotStage(rooms: [ShotTalks.work()]) }) { _ in AnyView(NotificationsView()) },
-        sheet("members", large: true, { ShotStage(rooms: [ShotTalks.family()]) }) { _ in AnyView(InviteView(room: ShotCast.Room.family)) },
-        sheet("devices", { ShotStage(rooms: [ShotTalks.work()], devices: true) }) { _ in AnyView(NavigationStack { DevicesView() }) },
-        sheet("approve", { ShotStage(rooms: [ShotTalks.work()], candidate: true) }) { model in
+        sheet("notifyempty", { ShotStage(rooms: [ShotTalks.work()]) }) { _ in list(open: .notifications) },
+        sheet("members", large: true, { ShotStage(rooms: [ShotTalks.family()]) }) { model in over(model, InviteView(room: ShotCast.Room.family)) },
+        sheet("devices", large: true, { ShotStage(rooms: [ShotTalks.work()], devices: true) }) { model in over(model, DevicesView()) },
+        sheet("approve", large: true, { ShotStage(rooms: [ShotTalks.work()], candidate: true) }) { model in
             guard let candidate = model.candidates.first else { throw Missing.candidate }
-            return AnyView(CandidateApprovalView(candidate: candidate))
+            return over(model, CandidateApprovalView(candidate: candidate))
         },
-        sheet("nickname", { ShotStage(rooms: [ShotTalks.work()]) }) { _ in AnyView(NicknameView()) },
-        sheet("join", { ShotStage(rooms: [ShotTalks.work()]) }) { _ in AnyView(JoinRequestView()) },
-        sheet("create", { ShotStage(rooms: [ShotTalks.work()]) }) { _ in AnyView(CreateRoomView()) },
-        sheet("haltedrooms", { ShotStage(rooms: [ShotTalks.work(), ShotTalks.haltedRoom()]) }) { _ in AnyView(HaltedRoomsView()) },
+        sheet("nickname", { ShotStage(rooms: [ShotTalks.work()]) }) { model in over(model, NicknameView()) },
+        sheet("join", { ShotStage(rooms: [ShotTalks.work()]) }) { _ in list(open: .join) },
+        sheet("create", { ShotStage(rooms: [ShotTalks.work()]) }) { _ in list(open: .create) },
+        sheet("haltedrooms", large: true, { ShotStage(rooms: [ShotTalks.work(), ShotTalks.haltedRoom()]) }) { model in over(model, HaltedRoomsView()) },
+        sheet("selecttext", { ShotStage(rooms: [ShotTalks.work()]) }) { model in
+            over(model, SelectableTextSheet(text: "차단기를 먼저 내리고, 지금 전등의 소켓 규격을 확인하세요. 규격은 전구 옆면에 E26처럼 적혀 있어요."))
+        },
+        sheet("album", { ShotStage(rooms: [ShotTalks.album()]) }) { model in
+            over(model, PhotoAlbumSheet(items: model.messages(room: ShotCast.Room.family)))
+        },
     ]
+
+    /// 목록의 머리 단추를 누른 것처럼 연 시트.
+    private static func list(open panel: RoomListView.Panel) -> AnyView {
+        AnyView(NavigationStack { RoomListView(open: panel) })
+    }
+
+    /// 다른 화면에서 여는 시트. 뒤에는 목록을 둔다.
+    private static func over(_ model: AppModel, _ content: some View) -> AnyView {
+        AnyView(NavigationStack { RoomListView() }.sheet(isPresented: .constant(true)) { content.environmentObject(model) })
+    }
 
     private static func settingsStage() -> ShotStage { ShotStage(rooms: ShotTalks.list(), devices: true, ownedAgents: ["haram", "nuri"]) }
 
@@ -123,8 +141,8 @@ enum ShotScenes {
             relay.seedDevice(ShotCast.myWeb, roles: ["registrar"])
             relay.seedDevice(ShotCast.me, status: "revoked")
         }) },
-        sheet("starting", { ShotStage(signedIn: false) }) { _ in AnyView(OpeningView()) },
-        sheet("kindling", { ShotStage(signedIn: false) }) { _ in AnyView(KindlingView()) },
+        part("starting", { ShotStage(signedIn: false) }) { _ in AnyView(OpeningView()) },
+        part("kindling", { ShotStage(signedIn: false) }) { _ in AnyView(KindlingView()) },
         root("fatal") { ShotStage(signedIn: false, prepare: { _, deps in deps.startupFailure = "방 저장소 응답 없음" }) },
     ]
 
@@ -176,13 +194,19 @@ enum ShotScenes {
         }
     }
 
-    /// 시트나 설정처럼 앱 뿌리 밖에서 그릴 수 있는 화면. 폰에서는 거의 화면을 다 덮으므로 화면 전체에 그린다.
-    private static func sheet(_ name: String, height: CGFloat? = nil, large: Bool = false, _ stage: @escaping @MainActor () -> ShotStage,
-                              _ content: @escaping @MainActor (AppModel) throws -> AnyView) -> Shot {
+    /// 앱 뿌리 없이 그 화면이나 조각만 그린 장면.
+    private static func part(_ name: String, height: CGFloat? = nil, large: Bool = false, _ stage: @escaping @MainActor () -> ShotStage,
+                             _ content: @escaping @MainActor (AppModel) throws -> AnyView) -> Shot {
         Shot(name: name, height: height, large: large) { mode in
             let (model, _) = try await stage().open()
             return shown(try content(model), model, mode)
         }
+    }
+
+    /// 목록 위에 뜬 시트.
+    private static func sheet(_ name: String, height: CGFloat? = nil, large: Bool = false, _ stage: @escaping @MainActor () -> ShotStage,
+                              _ content: @escaping @MainActor (AppModel) throws -> AnyView) -> Shot {
+        part(name, height: height, large: large, stage, content)
     }
 
     private static func shown(_ content: AnyView, _ model: AppModel, _ mode: HandeThemeMode) -> ShotScreen {

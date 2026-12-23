@@ -140,9 +140,12 @@ enum Strings {
     // 참여 요청(JoinRequestView, §12-E) — 기본 대화방 영문 이름은 빌드 설정 FC_DEFAULT_ROOM(AppModel.defaultRoom)
     static let joinTitle = "참여 요청"
     static let joinField = "대화방 영문 이름"
+    static let joinPlaceholder = "family"
     static let joinButton = "참여 요청"
-    static let joinHint = "운영자가 알려 준 영문을 그대로 적으세요. 가족 대화방은 보통 family입니다. 이 기기를 알아볼 공개 정보만 갑니다. 메시지나 비밀키는 보내지 않습니다. 운영자가 다른 기기에서 초대하면 대화가 시작됩니다."
-    static let joinRequested = "참여를 요청했습니다. 운영자의 초대를 기다려 주세요."
+    static let joinBusy = "요청하는 중…"
+    static let joinHint = "운영자가 알려 준 영문을 그대로 적으세요. 가족 대화방은 보통 family입니다."
+    static let joinMoreTitle = "요청하면 무엇이 가나요"
+    static let joinMore = "이 기기를 알아볼 공개 정보만 갑니다. 메시지나 비밀키는 보내지 않습니다. 운영자가 다른 기기에서 초대하면 대화가 시작됩니다."
     static func joinFailed(_ reason: String) -> String { "참여 요청에 실패했습니다: \(reason)" }
     static let close = "닫기"
     static let roomActions = "대화방"
@@ -164,9 +167,10 @@ enum Strings {
     // 방 만들기(CreateRoomView, §12-E)
     static let createTitle = "새 대화방"
     static let createSheetTitle = "새 대화방"
-    static let createHint = "영문 소문자, 숫자, 하이픈으로 48자까지 적습니다. 만든 뒤 방에 들어가 다른 기기를 초대하세요. 다른 기기에는 초대한 뒤부터 보입니다."
+    static let createHint = "영문 소문자, 숫자, 하이픈으로 48자까지 적습니다."
+    static let createMore = "만든 뒤 방에 들어가 다른 기기를 초대하세요. 다른 기기에는 초대한 뒤부터 보입니다."
     static let createButton = "만들기"
-    static let createDone = "대화방을 만들었습니다. 방에 들어가 다른 기기를 초대하세요."
+    static let createBusy = "만드는 중…"
     static let roomIdInvalid = "대화방 영문 이름이 맞지 않습니다. 영문 소문자나 숫자로 시작해, 소문자·숫자·하이픈으로 48자까지 적습니다."
 
     // 방별 알림 설정(server/mute.go, 웹 strings.chat.muteButton 과 같은 문구): 방 화면 🔔/🔕 · 목록 카드 🔕.
@@ -176,32 +180,28 @@ enum Strings {
     static let muteFailed = "알림 설정을 바꾸지 못했습니다. 잠시 뒤 다시 시도해 주세요."
 
     // 초대(InviteView, §12-E)
-    /// 오너 2026-11-19: 「기기 초대」 → 「사람 초대」. 입력은 기기 이름이지만, 한 사람의 기기 하나가 들어오면 그 기기가 같은 사람의
-    /// 다른 기기를 이 방에 불러온다(#616 「빠진 방 다시 찾기」, 기본 켜짐) — 사용자에게는 사람을 초대하는 일이다.
-    static let inviteTitle = "사람 초대"
-    static let inviteField = "초대할 사람의 기기 이름"
-    /// 초대 창 맨 위 「이 대화방에 있는 사람」(오너 2026-11-19).
-    static func membersSection(_ count: Int) -> String { "이 대화방에 있는 사람 \(count)명" }
-    static let membersInviteSection = "새로 초대하기"
+    static func membersTitle(_ room: String) -> String { "\(room), 멤버와 초대" }
+    static let membersLabel = "멤버"
     static let memberMe = "나"
-    static let memberAgent = "에이전트"
-    static func memberDeviceCount(_ count: Int) -> String { "기기 \(count)대" }
     static let membersUnavailable = "명단을 아직 읽지 못했습니다. 대화가 동기화되면 보입니다."
-    static let inviteHint = "상대 기기의 설정에 있는 기기 이름(예: mom-iphone-1a2b3c)을 적으세요. 상대가 그 기기에서 한데를 최근에 열었어야 초대할 수 있습니다."
+    /// 한 사람의 기기 하나가 들어오면 그 기기가 같은 사람의 다른 기기를 이 방에 불러온다(#616 「빠진 방 다시 찾기」, 기본 켜짐).
+    static let inviteField = "초대할 기기 이름"
+    static let invitePlaceholder = "예: mom-iphone-1a2b3c"
+    static let inviteHint = "상대 기기의 설정에 있는 기기 이름을 적으세요. 상대가 그 기기에서 한데를 최근에 열었어야 초대할 수 있습니다."
     static let inviteButton = "초대"
+    static let inviteBusy = "초대하는 중…"
     static func inviteDone(_ device: String) -> String { "\(device) 기기를 초대했습니다. 상대 앱에서 목록을 새로고침하면 대화가 열립니다." }
     static let inviteSelf = "자기 자신은 초대할 수 없습니다."
     static let deviceIdInvalid = "기기 이름이 맞지 않습니다. 영문·숫자·하이픈·밑줄로 64자까지 적습니다."
 
     // 정지
-    // 디자인 2차 2f: ⛔ 이모지 없이 사람 말로. 정지 화면의 큰 제목은 줄바꿈 판(Strings+Agent `haltedDeviceTitle`).
+    // 디자인 2차 2f: ⛔ 이모지 없이 사람 말로.
     static let haltedTitle = "이 기기의 대화가 멈췄습니다"
 
     // 설정
     static let settingsTitle = "설정"
     static let deviceIdLabel = "기기 이름"
     static let notifications = "알림"
-    static let notificationsHint = "새 메시지 알림은 이 기기가 등록된 뒤 켜집니다. 알림에는 서버가 내용을 싣지 않고, 기기가 받아서 직접 복호화합니다. 잠금 상태에서는 「새 메시지」만 보이고 본문은 잠금을 푼 뒤에 보입니다(미리보기 「잠금 해제 시」 기준)."
     static let pushOff = "꺼짐"
     static let pushWaiting = "알림 토큰 대기 중"
     static let pushRegistered = "켜짐"
@@ -210,17 +210,11 @@ enum Strings {
     static let pushNetwork = "서버에 닿지 않음"
     static func pushFailed(_ reason: String) -> String { "등록 실패: \(reason). 잠시 뒤 다시 시도합니다." }
     static let logout = "로그아웃"
-    static let logoutHint = "세션만 지웁니다. 이 기기의 암호화 상태는 유지되어 다시 로그인하면 같은 기기로 이어집니다."
 
     // 로비 키(#380 P5-3) — AppModel 이 쓰므로 여기(NSE 공유 파일)에 둔다
     static let lobbyKeysLabel = "로비 키"
     static func lobbyKeys(_ live: Int?) -> String { live.map { "\($0)개" } ?? "확인 전" }
-    static let lobbyHint = "로비 키는 이 기기의 공개 키 패키지입니다. 운영자가 steward 봇에게 지시하면 이 키로 탭 없이 새 대화방에 초대됩니다(오너 기기는 자동 가입, 가족 기기는 수락 1탭). 앱을 열 때마다 모자란 만큼 채웁니다."
     static func lobbyJoined(_ room: String) -> String { "새 대화방 「\(room)」에 들어왔습니다." }
-    static let inviteSectionTitle = "새 대화방 초대"
-    /// 방은 없고 받은 초대만 있을 때 목록 빈 화면의 안내(초대 칸은 🔔 알림 시트에만 — 오너 요청 2026-10-28).
-    static func invitesInBell(_ count: Int) -> String { "받은 초대 \(count)건이 있습니다. 오른쪽 위 🔔 알림에서 수락하거나 무시할 수 있습니다." }
-    static func inviteBody(_ room: String) -> String { "운영자가 「\(room)」 대화방에 이 기기를 초대했습니다. 수락하면 대화에 들어갑니다." }
     static let acceptInvite = "수락"
     static let ignoreInvite = "무시"
     static func inviteAcceptFailed(_ reason: String) -> String { "초대를 받아들이지 못했습니다: \(reason)" }
@@ -231,10 +225,6 @@ enum Strings {
     static let notifyEmpty = "새 알림이 없어요"
     static let notifyHint = "수락이 안 되면 「기록 복사」로 운영자에게 보내 주세요. 비밀값은 들어가지 않습니다."
     static let inviteAccepting = "수락하는 중…"
-    static func inviteAutoFailed(_ tries: Int, _ reason: String?) -> String {
-        let detail = reason.flatMap { $0.isEmpty ? nil : ": \($0)" } ?? ""
-        return "자동 수락 실패 \(tries)회\(detail)"
-    }
     static let retryInvite = "다시 시도"
     // 「진단 기록 복사」(#535 iOS 판, 웹 `strings.notify.copyLogs` 와 동일) — 최근 기록·방/초대 상태를 클립보드로. 비밀값 없음.
     static let notifyCopyLogs = "진단 기록 복사"

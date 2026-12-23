@@ -266,58 +266,6 @@ private struct RecommendedPill: View {
     }
 }
 
-/// 고르는 칸 22: 여러 개면 네모에 체크, 하나만이면 동그라미에 점.
-private struct PickMark: View {
-    let round: Bool
-    let picked: Bool
-    let pressed: Bool
-    let off: Bool
-    @ScaledMetric(relativeTo: .callout) private var size: CGFloat = 22
-    @Environment(\.hande) private var p
-
-    var body: some View {
-        let unit = size / 22
-        // 칸 안은 밤에는 카드와 같은 면, 볕과 낮불에는 흰 면이다.
-        let paper = p.edgeGlow == nil ? p.surface : p.agentSoft
-        let line = picked || pressed ? p.accent : p.lineStrong
-        let edge = StrokeStyle(lineWidth: 2 * unit, dash: off ? [4 * unit, 3 * unit] : [])
-        Group {
-            if round {
-                Circle().fill(picked ? p.accent : paper)
-                    .overlay {
-                        if picked {
-                            Circle().fill(paper).padding(2 * unit)
-                            Circle().fill(p.accent).padding(6 * unit)
-                        }
-                    }
-                    .overlay(Circle().strokeBorder(line, style: edge))
-            } else {
-                let box = RoundedRectangle(cornerRadius: 5 * unit)
-                box.fill(picked ? p.accent : paper)
-                    .overlay {
-                        if picked { PickCheck().fill(paper).padding(2 * unit) }
-                    }
-                    .overlay(box.strokeBorder(line, style: edge))
-            }
-        }
-        .frame(width: size, height: size)
-    }
-}
-
-/// 네모 칸의 체크(웹 `.choice-check` 와 같은 모양).
-private struct PickCheck: Shape {
-    func path(in rect: CGRect) -> Path {
-        let corners: [CGPoint] = [
-            CGPoint(x: 0.12, y: 0.50), CGPoint(x: 0.24, y: 0.38), CGPoint(x: 0.42, y: 0.56),
-            CGPoint(x: 0.76, y: 0.18), CGPoint(x: 0.88, y: 0.30), CGPoint(x: 0.42, y: 0.80),
-        ]
-        var path = Path()
-        path.addLines(corners.map { CGPoint(x: rect.minX + rect.width * $0.x, y: rect.minY + rect.height * $0.y) })
-        path.closeSubpath()
-        return path
-    }
-}
-
 /// 답한 질문의 말풍선 아래 한 줄: 「✓ 2번 선택 — 보류」 · 「— 답변 안 함」.
 struct ChoiceResult: View {
     let text: String
@@ -338,55 +286,6 @@ struct ChoiceResult: View {
         .font(.footnote)
         .foregroundStyle(p.text2)
         .padding(.horizontal, 4)
-    }
-}
-
-// MARK: 단추
-
-/// 카드와 도크의 단추. 보내기 · 답 쓰기는 `.send`, 허락 · 「질문으로 가기」는 `.primary`, 「답변 안 함」 · 거절은 `.secondary`.
-struct TurnButtonStyle: ButtonStyle {
-    let kind: HandePalette.ButtonKind
-    /// 허락 카드의 두 단추는 한 단계 크다.
-    var large = false
-    var insetX: CGFloat = 20
-    @Environment(\.hande) private var p
-    @Environment(\.isEnabled) private var enabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        let face = p.buttonFace(kind, pressed: configuration.isPressed, enabled: enabled)
-        let box = RoundedRectangle(cornerRadius: large ? Hande.radiusM : Hande.radiusS)
-        let font = large ? Font.callout : Font.subheadline
-        return configuration.label
-            .font(font.weight(kind == .secondary ? .semibold : .bold))
-            .foregroundStyle(face.text)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, insetX)
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity, minHeight: large ? 46 : 44)
-            .background(box.fill(face.fill))
-            .overlay(box.strokeBorder(face.stroke, style: face.strokeStyle))
-            .contentShape(box)
-    }
-}
-
-/// 답하는 단추는 넓게, 답하지 않는 단추는 제 글자만큼. 아주 큰 글자에서는 위아래로 놓는다.
-struct TurnActions<Main: View, Other: View>: View {
-    @ViewBuilder let main: () -> Main
-    @ViewBuilder let other: () -> Other
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        if typeSize.isAccessibilitySize {
-            VStack(spacing: 8) {
-                main()
-                other()
-            }
-        } else {
-            HStack(spacing: 8) {
-                main()
-                other().fixedSize(horizontal: true, vertical: false)
-            }
-        }
     }
 }
 

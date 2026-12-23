@@ -52,7 +52,7 @@ struct TurnDock: View {
             .lineLimit(several || large ? 2 : 1)
             .truncationMode(.tail)
         let button = Button(Strings.turnDockJump) { jump(row.seq) }
-            .buttonStyle(TurnButtonStyle(kind: .primary, insetX: 14))
+            .buttonStyle(.turn(.primary, insetX: 14))
             .accessibilityIdentifier("turn-dock-jump")
         if large {
             VStack(alignment: .leading, spacing: 8) {

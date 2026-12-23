@@ -13,8 +13,7 @@ enum DeviceName {
     }
 }
 
-/// 초대 창 「이 대화방에 있는 사람」 한 줄(오너 2026-11-19): 사람은 기기 ID 앞부분(actor)으로 묶고, 에이전트는 기기마다
-/// 따로 — 에이전트 기기는 모두 `bot-<노드>` 라 actor 로 묶으면 공명·서서가 한 줄로 합쳐진다.
+/// 멤버 한 명: 사람은 기기 ID 앞부분(actor)으로, 에이전트는 노드로 묶는다. 방 머리의 「멤버 N」과 같은 규칙이다(Core `RoomRoster`).
 struct RoomPerson: Equatable, Identifiable {
     let id: String
     let name: String
@@ -24,74 +23,62 @@ struct RoomPerson: Equatable, Identifiable {
 }
 
 enum RoomMemberList {
-    /// 명단(기기 ID) → 사람 줄. 순서: 나 → 가족(이름순) → 에이전트(이름순). 같은 사람의 기기는 명단 순서 그대로.
+    /// 명단(기기 ID) → 멤버. 순서: 나 → 가족(이름순) → 에이전트(이름순). 한 멤버의 기기는 명단 순서 그대로.
     static func people(roster: [DeviceID], myDevice: DeviceID, agentActors: Set<String>,
                        name: (DeviceID) -> String) -> [RoomPerson] {
         let myActor = MessageRecord.actor(of: myDevice)
-        var order: [String] = []
-        var devices: [String: [DeviceID]] = [:]
-        var agent: [String: Bool] = [:]
-        for device in roster {
-            let actor = MessageRecord.actor(of: device)
-            let isAgent = agentActors.contains(actor)
-            let key = isAgent ? device : actor
-            if devices[key] == nil { order.append(key); agent[key] = isAgent }
-            if !(devices[key]?.contains(device) ?? false) { devices[key, default: []].append(device) }
-        }
-        let rows = order.map { key -> RoomPerson in
-            let list = devices[key] ?? []
-            let isAgent = agent[key] ?? false
-            return RoomPerson(id: key, name: name(list.first ?? key), devices: list,
-                              isMe: !isAgent && !myDevice.isEmpty && key == myActor, isAgent: isAgent)
+        var seen: Set<DeviceID> = []
+        let devices = roster.filter { seen.insert($0).inserted }
+        let rows = RoomRoster(devices: devices, agents: AgentRoster(actors: agentActors), serviceActors: []).participants.map { member in
+            let first = member.devices.first ?? member.key
+            return RoomPerson(id: member.isAgent ? first : member.key, name: name(first), devices: member.devices,
+                              isMe: !member.isAgent && !myDevice.isEmpty && member.key == myActor, isAgent: member.isAgent)
         }
         func rank(_ p: RoomPerson) -> Int { p.isMe ? 0 : (p.isAgent ? 2 : 1) }
         return rows.sorted { a, b in rank(a) != rank(b) ? rank(a) < rank(b) : a.name < b.name }
     }
 }
 
+/// 멤버와 초대. 누가 있는지가 먼저, 초대 칸이 그 아래다(오너 2026-11-19).
 struct InviteView: View {
     @EnvironmentObject private var model: AppModel
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.hande) private var p
     let room: RoomID
     @State private var target = ""
     @State private var busy = false
-    @State private var message: String?
-    /// 이 방 사람들(nil = 명단을 아직 읽지 못함). 창이 뜰 때·초대한 뒤 다시 읽는다.
+    @State private var message: (text: String, failed: Bool)?
+    /// 이 방의 멤버(nil = 명단을 아직 읽지 못함). 시트가 뜰 때와 초대한 뒤 다시 읽는다.
     @State private var people: [RoomPerson]?
 
     private var trimmed: String { target.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                // 오너 2026-11-19: 누르면 먼저 이 방에 누가 있는지, 그 아래 초대.
-                Section(header: Text(Strings.membersSection(people?.count ?? 0))) {
-                    if let people, !people.isEmpty {
-                        ForEach(people) { memberRow($0) }
-                    } else {
-                        Text(Strings.membersUnavailable).font(.footnote).foregroundStyle(.secondary)
-                    }
-                }
-                .accessibilityIdentifier("invite-members")
-                Section(header: Text(Strings.membersInviteSection), footer: Text(Strings.inviteHint)) {
-                    TextField(Strings.inviteField, text: $target)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                }
-                Section {
-                    if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
-                    Button(Strings.inviteButton) { Task { await invite() } }
-                        .disabled(busy || trimmed.isEmpty || !model.canRequestJoin)
-                    if busy { ProgressView() }
+        HandeSheet(title: Strings.membersTitle(model.personNames.roomLabel(room))) {
+            Group {
+                if let people, !people.isEmpty {
+                    SheetCard { ForEach(people) { memberRow($0) } }
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel(Strings.membersLabel)
+                } else {
+                    SheetHint(Strings.membersUnavailable)
                 }
             }
-            .navigationTitle(Strings.inviteTitle)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(Strings.close) { dismiss() } } }
-            .onAppear(perform: loadPeople)
-            // #1077: 창이 열린 사이 닉네임 표가 바뀌면(GET·내 저장) 명단 이름도 다시.
-            .onChange(of: model.nicknames) { _ in loadPeople() }
-            .onChange(of: model.nicknameOwners) { _ in loadPeople() }   // v1.1: 봇 주인 표만 바뀌어도(봇 이름)
+            .accessibilityIdentifier("invite-members")
+            SheetField(label: Strings.inviteField, placeholder: Strings.invitePlaceholder, text: $target, hint: Strings.inviteHint, testID: "invite-device")
+                .disabled(busy)
+        } foot: {
+            SheetFoot {
+                if let message { SheetMessage(text: message.text, failed: message.failed) }
+                Button(busy ? Strings.inviteBusy : Strings.inviteButton) { Task { await invite() } }
+                    .buttonStyle(.sheet(.primary))
+                    .disabled(busy || trimmed.isEmpty || !model.canRequestJoin)
+                    .accessibilityIdentifier("invite-submit")
+            }
         }
+        .onAppear(perform: loadPeople)
+        // #1077: 시트가 열린 사이 닉네임 표가 바뀌면(GET·내 저장) 명단 이름도 다시.
+        .onChange(of: model.nicknames) { _ in loadPeople() }
+        .onChange(of: model.nicknameOwners) { _ in loadPeople() }   // v1.1: 봇 주인 표만 바뀌어도(봇 이름)
     }
 
     private func loadPeople() {
@@ -101,43 +88,46 @@ struct InviteView: View {
                                        name: { names.participant(device: $0) })
     }
 
-    /// 이름 + (나 / 에이전트) + 기기 종류(아이폰 · 아이패드 …, 모르면 「기기 N대」).
+    /// 멤버 한 명과 그 아래 기기들.
     private func memberRow(_ person: RoomPerson) -> some View {
-        let kinds = person.devices.compactMap(DeviceKindName.of)
-        let detail = person.isAgent ? nil
-            : (kinds.count == person.devices.count && !kinds.isEmpty ? kinds.joined(separator: " · ") : Strings.memberDeviceCount(person.devices.count))
-        return HStack(spacing: 8) {
-            Image(systemName: person.isAgent ? "flame" : "person.fill")
-                .foregroundStyle(.secondary)
-                .frame(width: 20)
-                .accessibilityHidden(true)
-            Text(person.name)
-            if person.isMe { tag(Strings.memberMe) }
-            if person.isAgent { tag(Strings.memberAgent) }
-            Spacer(minLength: 8)
-            if let detail { Text(detail).font(.footnote).foregroundStyle(.secondary) }
+        VStack(alignment: .leading, spacing: 0) {
+            SheetWho(agent: person.isAgent, name: person.name, note: person.isMe ? Strings.memberMe : nil).frame(minHeight: 28)
+            ForEach(person.devices, id: \.self) { deviceRow($0) }
         }
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .sheetRule()
+    }
+
+    /// 기기 한 줄: 종류(모르면 없음)와 기기 이름. 누를 것이 없는 줄이라 웹(44)보다 낮다.
+    private func deviceRow(_ device: DeviceID) -> some View {
+        let code = Text(verbatim: device).font(.system(.footnote, design: .monospaced)).foregroundColor(p.text2)
+        return HStack(spacing: 10) {
+            Group {
+                if let kind = DeviceKindName.of(device) { Text(kind + " ") + code } else { code }
+            }
+            .font(.subheadline)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if device == model.deviceId { SheetPill(text: Strings.thisDevicePill) }
+        }
+        .frame(minHeight: 32)
+        .padding(.leading, 18)
         .accessibilityElement(children: .combine)
     }
 
-    private func tag(_ text: String) -> some View {
-        Text(text).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-            .padding(.horizontal, 6).padding(.vertical, 1)
-            .background(Capsule().stroke(Color.secondary.opacity(0.5), lineWidth: 1))
-    }
-
     private func invite() async {
-        guard DeviceName.isValid(trimmed) else { message = Strings.deviceIdInvalid; return }
-        guard trimmed != model.deviceId else { message = Strings.inviteSelf; return }
+        guard DeviceName.isValid(trimmed) else { message = (Strings.deviceIdInvalid, true); return }
+        guard trimmed != model.deviceId else { message = (Strings.inviteSelf, true); return }
         busy = true
+        message = nil
         defer { busy = false }
         do {
             try await model.invite(room: room, target: trimmed)
-            message = Strings.inviteDone(trimmed)
+            message = (Strings.inviteDone(trimmed), false)
             await model.refresh()
             loadPeople()
         } catch {
-            message = Strings.membershipFailure(error)
+            message = (Strings.membershipFailure(error), true)
         }
     }
 }

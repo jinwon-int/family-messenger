@@ -46,7 +46,6 @@ final class DesignRound2Tests: XCTestCase {
         XCTAssertEqual(Strings.lockPreviewShort(.off), "꺼짐")
         XCTAssertEqual(Strings.lockPreviewShort(.unknown), "확인 전")
         XCTAssertTrue(Strings.lockPreview(.always).hasPrefix("항상"), "긴 설명판은 그대로")
-        XCTAssertEqual(Strings.settingsDanger, "위험 구역")
         XCTAssertEqual(Strings.wipeTitle, "이 기기 지우기")
         XCTAssertEqual(Strings.deleteDataGuide, "데이터 삭제 안내")
         XCTAssertEqual(Strings.logoutHintPlain, "세션만 지웁니다. 다시 로그인하면 같은 기기로 이어집니다.")
@@ -61,11 +60,9 @@ final class DesignRound2Tests: XCTestCase {
         XCTAssertEqual(Strings.countWord(0), "한 번", "0 은 오지 않지만 「한 번」으로 둔다")
         XCTAssertEqual(Strings.inviteAutoFailedPlain(2), "자동 수락이 두 번 안 됐습니다. 다시 해도 괜찮습니다.")
         XCTAssertFalse(Strings.inviteAutoFailedPlain(2).contains("Welcome"))
-        XCTAssertEqual(Strings.inviteCardBody("할머니댁"), "「할머니댁」에 초대받았습니다. 운영자가 이 기기를 초대했습니다.")
+        XCTAssertEqual(Strings.inviteCardTitle("할머니댁"), "「할머니댁」에 초대받았습니다")
+        XCTAssertEqual(Strings.inviteCardBody, "운영자가 이 기기를 초대했습니다.")
         XCTAssertEqual(Strings.inviteFailedTitle("가족 여행"), "「가족 여행」에 들어가지 못했습니다")
-        XCTAssertEqual(Strings.inviteKickerLine("방금"), "새 대화방 초대 · 방금")
-        XCTAssertEqual(Strings.inviteKickerLine(nil), "새 대화방 초대")
-        XCTAssertEqual(Strings.inviteKickerLine(""), "새 대화방 초대")
         XCTAssertEqual(Strings.notifyEmpty, "새 알림이 없어요")
         XCTAssertEqual(Strings.notifyEmptyBody, "받은 초대와 새 기기 승인이 여기 모입니다.")
         XCTAssertEqual(Strings.notifyCopyLogsShort, "기록 복사")
@@ -73,23 +70,19 @@ final class DesignRound2Tests: XCTestCase {
         XCTAssertFalse(Strings.notifyHint.contains("Welcome"), "기술어 없이")
     }
 
-    /// 2f: ⛔ 이모지 없음 — 제목·보고 어디에도. 큰 제목은 두 줄.
+    /// 2f: ⛔ 이모지 없음 — 제목·보고 어디에도.
     func testHaltedCopyHasNoStopSignEmoji() {
         XCTAssertEqual(Strings.haltedTitle, "이 기기의 대화가 멈췄습니다")
         XCTAssertFalse(Strings.haltedTitle.contains("⛔"))
-        XCTAssertEqual(Strings.haltedDeviceTitle, "이 기기의 대화가\n멈췄습니다")
         XCTAssertFalse(Strings.haltReport(room: "r", device: "d", reason: SyncHaltReason.roomClosed).contains("⛔"))
         XCTAssertEqual(Strings.roomClosedTitle, "운영자가 이 대화방을 닫았습니다")
         XCTAssertTrue(Strings.roomClosedBody.contains("운영자에게"))
         XCTAssertTrue(Strings.haltedDeviceHint.contains("운영자에게"))
     }
 
-    /// 공용 부품: 머리 아래의 띠 · 위험 버튼(OnboardingKit) · 설정 카드가 존재한다(컴파일 확인).
+    /// 공용 부품: 머리 아래의 띠 · 받아쓰기 점이 존재한다(컴파일 확인).
     func testThemeParts() {
-        _ = HandeDangerButtonStyle()
         _ = HandeStrip(Strings.relayUnreachableBanner)
-        _ = SectionHeader(Strings.settingsAbout)
-        _ = SectionCard { SectionRow(divider: false) { Text("row") } }
         _ = DotsRow(color: HandePalette.night.disabledFg, size: 12)
     }
 }

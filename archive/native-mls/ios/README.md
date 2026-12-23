@@ -18,7 +18,7 @@ xcodebuild -project FamilyChat.xcodeproj -scheme FamilyChat \
 규칙 `docs/design/HANDE-DESIGN-SYSTEM.md`. `Views/Theme.swift` — `HandePalette.night/.day/.sun`(밤 = 기본, 낮불 = e-ink·강한 햇빛, 볕 = 밝은 곳 일반,
 설정 「화면」, `UserDefaults` `hande.theme`). 색 55개의 이름과 값은 정본 그대로이고, 웹 시험 `web/hande/tests/app-tokens.test.mjs` 가 하나씩 대조한다.
 뷰는 `@Environment(\.hande)` 로 받고 색 값을 직접 적지 않는다. 단추의 기본 · 눌림 · 꺼짐은 `HandePalette.buttonFace`(주 · 보내기 · 둘째 · 위험)에 있다.
-벡터 `FlameIcon`(오늘의 불 세기 1~3, `RoomGlance.fireLevel` = 24h 글 수)·`LogIcon`·`SeatDot`(사람 ● / 에이전트 ●·낮불 ◆).
+벡터 `FlameIcon`(오늘의 불 세기 1~3, `RoomGlance.fireLevel` = 24h 글 수)·`SeatDot`(사람 ● / 에이전트 ●·낮불 ◆).
 한데 고유 UI 아이콘 14종은 `HandeIcon`/`HandeIconView`(path 정본 `Views/HandeIconArt.swift` = `docs/design/icons/ui/*.svg`,
 Core `SVGPathData` 가 호 `A/a`·매끈한 3차 `S/s` 를 베지어로 읽는다).
 용어는 2026-12-22 부터 쉬운 말이다(대화방 · 에이전트 · 새 대화방 · 입력 중 · 새 메시지 — 정본은 웹 `strings.js`). 모닥불 말은 오프닝 · 빈 목록 · 온보딩에만 남는다.
@@ -68,8 +68,8 @@ App Store Connect 쪽 답(App Privacy·심사 노트·수출 규정)은 [`docs/h
 
    ASC 는 업로드 뒤 바이너리의 심볼을 보고 빠진 범주를 **ITMS-91053** 메일로 알린다 — 메일이 오면 그 범주를 표·두 파일·테스트에 추가한다(릴리스 워크플로의 아카이브 검증 단계는 두 파일이 번들 루트에 있는지만 본다).
 2. **App Store 빌드 입력** — 「온보딩 — 서버 선택」 5(`distribution` 입력).
-3. **온보딩 문구(가이드라인 4.2 대비, `Strings+Server.swift`·`Strings.swift`)** — 서버 선택 화면 상단에 「한데는 가족 운영자의 서버에 연결하는 종단간 암호화 메신저」 안내 + 안내서(`PolicyLinks.site` = `https://jinwon-int.github.io/family-messenger/hande/`)·개인정보처리방침 링크; 이름(`actorHint`)·로그인(`loginHint`) 화면은 「회원가입 없음·운영자가 등록」을 먼저 말한다. 대화방 목록 빈 상태(`Strings.noRooms`·`invitesInBell`)는 이미 있다.
-4. **설정 정책 링크(`Strings+Policy.swift`·`SettingsView`)** — 「정책」 칸: 「개인정보처리방침」 → `…/hande/privacy/`, 「계정 및 데이터 삭제」 → `…/hande/delete-account/`(SwiftUI `Link` = Safari) + 첫 칸에 「앱 버전」(`CFBundleShortVersionString (CFBundleVersion)`). 「이 기기 지우기」(앱 내 삭제 경로)는 그대로 두고 설명에 「서버의 기기 기록은 「계정 및 데이터 삭제」 안내로」를 더했다 — `docs/hande/delete-account.md`·Android `Strings.wipeDeviceHint` 와 같은 구성. 라벨은 Android 와 같다. 주소를 바꾸면 Android `BuildConfig`/repo variables·스토어 콘솔을 함께.
+3. **온보딩 문구(가이드라인 4.2 대비, `Strings+Server.swift`·`Strings.swift`)** — 서버 선택 화면 상단에 「한데는 가족 운영자의 서버에 연결하는 종단간 암호화 메신저」 안내 + 안내서(`PolicyLinks.site` = `https://jinwon-int.github.io/family-messenger/hande/`)·개인정보처리방침 링크; 이름(`actorHint`)·로그인(`loginHint`) 화면은 「회원가입 없음·운영자가 등록」을 먼저 말한다. 대화방 목록 빈 상태(`Strings.emptyRoomsHint`·`invitesInBellPlain`)는 이미 있다.
+4. **설정 정책 링크(`Strings+Policy.swift`·`SettingsView`)** — 「정보」 칸: 「개인정보처리방침」 → `…/hande/privacy/`, 「데이터 삭제 안내」 → `…/hande/delete-account/`(SwiftUI `Link` = Safari), 「버전」(`CFBundleShortVersionString (CFBundleVersion)`). 「이 기기 지우기」(앱 내 삭제 경로)는 「기기」 칸의 맨 끝 줄이다. 주소를 바꾸면 Android `BuildConfig`/repo variables·스토어 콘솔을 함께.
 5. **테스트** — `FamilyChatTests/PrivacyManifestTests`(두 매니페스트를 `#filePath` 기준 저장소 경로에서 읽어 수집 유형·API 범주·사유를 정확히 비교, 호스트 앱에서 돌 때는 번들 루트·`PlugIns/FamilyChatNSE.appex` 에 복사됐는지, 정책 URL 정본). Linux 스모크 복사 목록에는 넣지 않는다(복사하면 상대 경로가 깨진다) — macOS `native-mls-ios.yml` ios-build 가 돌린다.
 
 뼈대 단계(2026-10-05)에서 앱은 InMemory 스토어를 쓰고 네트워크가 없다. L1·L3 머지 후 `AppModel.Dependencies.live()` 의

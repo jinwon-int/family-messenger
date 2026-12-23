@@ -201,9 +201,6 @@ extension Strings {
     /// 설정 「화면」 — 테마(밤 고정이 기본, 낮불은 e-ink·밝은 곳용 고대비).
     static let themeSection = "화면"
     static let themeLabel = "테마"
-    static let themeNight = "밤 (기본)"
-    static let themeDay = "낮불 (e-ink·밝은 곳)"
-    static let themeHint = "낮불은 e-ink 태블릿과 밝은 곳에서 읽기 쉬운 고대비 화면입니다. 사람은 ●, 에이전트는 ◆ 로 구별합니다."
     /// 기기 종류(기기 ID 둘째 마디) → 표시. 없으면 표시하지 않는다.
     static let deviceKinds: [String: String] = [
         "iphone": "아이폰", "ipad": "아이패드", "pc": "PC", "web": "웹", "android": "안드로이드", "mac": "맥",
@@ -330,12 +327,15 @@ extension Strings {
     static let roomClosedBody = "지난 글은 읽을 수 있습니다. 다시 열려면 운영자에게 말해 주세요."
 
     // 2e 설정
-    static let settingsThisDevice = "이 기기"
-    static let settingsDeviceManage = "기기 관리"
+    static let settingsDevice = "기기"
     static let settingsAccount = "계정"
-    static let settingsDanger = "위험 구역"
     static let settingsAbout = "정보"
+    static let open = "열기"
+    /// 「열기」의 읽기 이름: 「내 기기 열기」.
+    static func openLabel(_ title: String) -> String { "\(title) \(open)" }
+    static let devicesWaiting = "승인을 기다리는 새 기기가 있습니다."
     static let serverChangeShort = "바꾸기"
+    static let wipeShort = "지우기"
     static let themeChipNight = "밤"
     static let themeChipDay = "낮불"
     static let themeChipSun = "볕"
@@ -394,7 +394,6 @@ extension Strings {
     static let lockPreviewWarningBodyShort = "「잠금 해제 시」로 바꾸면 잠금화면에는 「새 메시지」만 보입니다."
     static let copyAction = "복사"
     static let operatorInfo = "운영자용 정보"
-    static let relayLabel = "서버"
     static let lobbyHintPlain = "로비 키는 이 기기의 공개 키 묶음입니다. 앱을 열 때마다 채웁니다."
     static let logoutHintPlain = "세션만 지웁니다. 다시 로그인하면 같은 기기로 이어집니다."
     static let wipeDangerBody = "이 기기의 키와 대화가 모두 지워집니다. 되돌릴 수 없습니다."
@@ -405,13 +404,8 @@ extension Strings {
     // 2e 알림함
     static let notifyCopyLogsShort = "기록 복사"
     static let notifyEmptyBody = "받은 초대와 새 기기 승인이 여기 모입니다."
-    static let inviteKicker = "새 대화방 초대"
-    /// 카드 머리: 「새 대화방 초대 · 방금」 — 시각을 모르면 「새 대화방 초대」만.
-    static func inviteKickerLine(_ when: String?) -> String {
-        guard let when, !when.isEmpty else { return inviteKicker }
-        return "\(inviteKicker) · \(when)"
-    }
-    static func inviteCardBody(_ room: String) -> String { "「\(room)」에 초대받았습니다. 운영자가 이 기기를 초대했습니다." }
+    static func inviteCardTitle(_ room: String) -> String { "「\(room)」에 초대받았습니다" }
+    static let inviteCardBody = "운영자가 이 기기를 초대했습니다."
     static func inviteFailedTitle(_ room: String) -> String { "「\(room)」에 들어가지 못했습니다" }
     /// 실패 횟수를 사람 말로(한·두·세 번, 넷부터는 숫자). 기술 사유는 진단 기록으로.
     static func inviteAutoFailedPlain(_ tries: Int) -> String {
@@ -427,6 +421,5 @@ extension Strings {
     }
 
     // 2f 정지된 기기
-    static let haltedDeviceTitle = "이 기기의 대화가\n멈췄습니다"
     static let haltedDeviceHint = "운영자에게 알려 주세요. 아래 기록을 붙여 보내면 원인을 찾을 수 있습니다."
 }
