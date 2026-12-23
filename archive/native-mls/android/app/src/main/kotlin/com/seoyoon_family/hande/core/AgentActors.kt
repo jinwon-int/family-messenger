@@ -72,7 +72,10 @@ object AgentActors {
         "family-card" to "💳 가족 카드 알림",
         "fleet-alerts" to "🔔 플릿 알림",
         "bunjang-alerts" to "⚡ 번개장터 알림",
+        "kakaotalk-alerts" to "💬 카카오톡 알림",
         "insta-news" to "📷 인스타 새 글",
+        "community-news" to "📰 커뮤니티 뉴스",
+        "nclex-news" to "🩺 엔클렉스 뉴스",
     )
 
     /**

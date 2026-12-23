@@ -25,7 +25,10 @@ extension Strings {
         "family-card": "💳 가족 카드 알림",
         "fleet-alerts": "🔔 플릿 알림",
         "bunjang-alerts": "⚡ 번개장터 알림",
+        "kakaotalk-alerts": "💬 카카오톡 알림",
         "insta-news": "📷 인스타 새 글",
+        "community-news": "📰 커뮤니티 뉴스",
+        "nclex-news": "🩺 엔클렉스 뉴스",
     ]
     /// 알림 전용 서비스 봇 actor → 보여 줄 이름(사람도 에이전트도 아님 — FC_AGENT_ACTORS 에 넣지 않는다). 웹 `serviceNames` 와 같은 표.
     /// `card` = 카드 결제 알림 봇(기기 `card-bot`, 방 `family-card` — Matrix 「💳 가족 카드 알림」과 같은 알림).
