@@ -1,4 +1,4 @@
-// 목록 관제판(리디자인 4차 1a · #954 조각 ⑤) — 웹 `ui.js` 의 `roomStatusKind`·`roomInitial`·「내 차례」 모음과 `app.js` 의 방 종류(kind).
+// 목록 관제판(리디자인 4차 1a · #954 조각 ⑤) — 웹 `ui.js` 의 `roomStatusKind`·「내 차례」 모음과 `app.js` 의 방 종류(kind).
 // 방 행 왼쪽은 누구 방인지(표지), 오른쪽은 상태 열 한 칸, 목록 맨 위는 답을 기다리는 방 이름. android.* 없이 JVM 에서 돈다(RoomBoardTest).
 package com.seoyoon_family.hande.core
 
@@ -18,7 +18,7 @@ object RoomBoard {
         }
     }
 
-    /** 행 왼쪽 표지 종류: 에이전트 1:1 방 = 파랑 ● · 사람 방 = 크림 ● · 서비스 봇 방 = 네모. */
+    /** 방 표지의 종류: 나와 에이전트 하나뿐인 방 · 그 밖의 방 · 알림만 오는 방(둥근 네모에 종). */
     enum class RoomKind { AGENT, PERSON, SERVICE }
 
     /** 사람·봇 단위(웹 `participantOf`): 에이전트는 노드, 사람은 actor — 같은 사람의 PC·폰은 하나. */
@@ -27,32 +27,13 @@ object RoomBoard {
 
     /**
      * 웹 app.js `kind`: 서비스 봇이 있으면 SERVICE, 에이전트가 있고 1:1(사람·봇 단위 1~2)이면 AGENT, 그 밖 PERSON.
-     * `members` = 명단(기기 ID). Android 화면 모델에는 명단이 없어 화면은 보관된 글의 보낸 이를 넘긴다(좌석 점과 같은 가늠).
+     * `members` = 명단(기기 ID). Android 화면 모델에는 명단이 없어 화면은 보관된 글의 보낸 이를 넘긴다(둘레 표지의 자리 `RoomRing` 과 같은 가늠).
      */
     fun roomKind(members: List<String>): RoomKind {
         val devices = members.filter { it.isNotEmpty() }
         if (devices.any { AgentActors.isServiceDevice(it) }) return RoomKind.SERVICE
         val count = devices.mapTo(HashSet()) { participantOf(it) }.size
         return if (devices.any { AgentActors.isAgentDevice(it) } && count in 1..2) RoomKind.AGENT else RoomKind.PERSON
-    }
-
-    /** 웹 `roomInitial`: 이름의 첫 글자(문자·숫자) — 앞의 공백·이모지·계정 마커(✳️·🍎 등)는 건너뛴다. 대문자로, 없으면 「?」. */
-    fun roomInitial(name: String?): String {
-        val s = name ?: return "?"
-        var i = 0
-        while (i < s.length) {
-            val cp = s.codePointAt(i)
-            if (isLetterOrNumber(cp)) return String(Character.toChars(cp)).uppercase()
-            i += Character.charCount(cp)
-        }
-        return "?"
-    }
-
-    /** JS `/[\p{L}\p{N}]/u` 와 같은 범위(숫자는 Nd·Nl·No 모두). */
-    private fun isLetterOrNumber(cp: Int): Boolean {
-        if (Character.isLetter(cp)) return true
-        val type = Character.getType(cp)
-        return type == Character.DECIMAL_DIGIT_NUMBER.toInt() || type == Character.LETTER_NUMBER.toInt() || type == Character.OTHER_NUMBER.toInt()
     }
 
     /**

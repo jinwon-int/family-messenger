@@ -127,19 +127,40 @@ class StringsTest {
         assertEquals("선택해서 복사", Strings.messageSelectCopy)
     }
 
-    // #870: 방 목록 「답변 필요」 문구 — 웹 strings.rooms.answerPreview · iOS Strings.answerNeededPreview 와 같은 글
-    @Test fun answerNeededPreviewMatchesWebAndIos() {
-        val one = com.seoyoon_family.hande.core.AgentChoices.RoomAnswer(com.seoyoon_family.hande.core.AgentChoices.Mode.ONE, 3, 1, "(권장) A안으로 진행")
-        assertEquals("하나만 선택 · 3개 · 1. (권장) A안으로 진행", Strings.answerNeededPreview(one))
-        val many = com.seoyoon_family.hande.core.AgentChoices.RoomAnswer(com.seoyoon_family.hande.core.AgentChoices.Mode.MANY, 2, 2, "B")
-        assertEquals("여러 개 선택 · 2개 · 2. B", Strings.answerNeededPreview(many))
-        assertEquals("답변 필요, 여러 개 선택 · 2개 · 2. B", Strings.answerNeededA11y(many))
+    /** 답을 기다리는 방의 미리보기는 질문 문장이다. 요청 글이 없는 허락 요청만 번호로 부른다(iOS `Strings.turnPreview` 와 같은 답). */
+    @Test fun turnPreviewSpeaksTheQuestion() {
+        val question = MessageUi(seq = 1L, sender = "bot-gongmyoung", text = "점심을 정해 주세요.\n\n**[답변 필요]** 하나만 선택\n1. 국수\n2. 밥", mine = false)
+        val choice = AgentChoices.openTurn(listOf(question))!!
+        assertEquals("점심을 정해 주세요.", Strings.turnPreview(choice, listOf(question)))
+        assertEquals("기기를 방에 초대", Strings.turnPreview(AgentChoices.Turn.Approval(0, 1L, 3L, "기기를 방에 초대"), emptyList()))
+        assertEquals("허락 요청 #12", Strings.turnPreview(AgentChoices.Turn.Approval(0, 1L, 12L, ""), emptyList()))
     }
 
-    // §7.1(#954): 직접 답변 미리보기 — 웹 strings.rooms.askPreview 와 같은 글
-    @Test fun askNeededPreviewMatchesWeb() {
-        assertEquals("직접 답변 · 서버 주소를 알려 주세요.", Strings.askNeededPreview("서버 주소를 알려 주세요."))
-        assertEquals("답변 필요, 직접 답변 · 서버 주소?", Strings.askNeededA11y("서버 주소?"))
+    /** 목록 미리보기 한 줄 — iOS `testPreviewLine…` · 웹 `previewLine` 과 같은 경우. */
+    @Test fun previewLineFlattensMarkdown() {
+        assertEquals("공명: 결과 방 | 모드 | 두 개입니다 room_status", Strings.previewLine("공명", "## 결과\n| 방 | 모드 |\n**두 개**입니다 `room_status`"))
+        assertEquals("보냈어요", Strings.previewLine("", "\n  > 보냈어요  \n\n"), "이름이 비면(1:1 방) 앞에 붙이지 않는다")
+        assertEquals("", Strings.previewLine("", ""))
+    }
+
+    /** 목록의 시각 — iOS `testRelativeTime…` 과 같은 경계. */
+    @Test fun relativeTimeBoundaries() {
+        val seoul = ZoneId.of("Asia/Seoul")
+        val now = LocalDateTime.of(2026, 10, 27, 12, 0).atZone(seoul).toInstant().toEpochMilli()
+        fun ago(seconds: Long) = Strings.relativeTime(now - seconds * 1000, now, seoul)
+        assertEquals(listOf("방금", "방금", "방금"), listOf(ago(0), ago(59), ago(-120)), "시계가 앞선 기기의 글도 방금")
+        assertEquals(listOf("1분 전", "59분 전"), listOf(ago(60), ago(3_599)))
+        assertEquals(listOf("1시간 전", "23시간 전"), listOf(ago(3_600), ago(86_399)))
+        assertEquals(listOf("1일 전", "6일 전"), listOf(ago(86_400), ago(7 * 86_400 - 1)))
+        assertEquals("10월 20일", ago(7 * 86_400))
+        assertEquals("2025년 10월 27일", ago(365 * 86_400))
+    }
+
+    /** 새 기기 카드의 설명 — 웹 strings.js `candidates.cardBody` · `ownedDeviceLabel` 과 같은 글. */
+    @Test fun candidateBodySaysWhoseDeviceAndUntilWhen() {
+        assertEquals("엄마의 아이폰. 17:11까지 승인할 수 있습니다.", Strings.candidateBody("엄마", "mom-iphone-27a879", "17:11"))
+        assertEquals("엄마의 PC. 지문이 같을 때만 승인하세요.", Strings.candidateBody("엄마", "mom-WEB-1b89e3", null))
+        assertEquals(listOf("엄마의 새 기기", "엄마의 새 기기"), listOf("mom-fridge-1", "mom").map { Strings.candidateBody("엄마", it, null).substringBefore('.') })
     }
 
     /** 4차 1b(#954 ④): 「내 차례」 머리 · 보내기 · 직접 답변 · 도크 — 웹 `my-turn.test.mjs` 의 문구 사례와 같다. */
@@ -188,12 +209,13 @@ class StringsTest {
         assertEquals("오래됨", Strings.turnStale)
     }
 
-    /** 4차 1a(#954 ⑤): 목록 관제판 — 웹 strings.rooms.working · waiting · turnTitle · turnHint · kindLabel · pending/halted/closed 와 같은 말. */
+    /** 방 목록(#954 ⑤ · #1174) — 웹 strings.rooms.working · waiting · turnTitle · turnWait · noMessages · kindLabel · pending/halted/closed 와 같은 말. */
     @Test fun roomBoardLabels() {
         assertEquals("작업 중", Strings.roomWorking)
         assertEquals("대기 중", Strings.roomWaiting)
         assertEquals("내 차례, 답을 기다리는 방", Strings.turnTitle)
-        assertEquals("답을 기다리는 방", Strings.turnHint)
+        assertEquals(listOf("이 답을 기다립니다", "가 답을 기다립니다"), listOf("하람✴️", "누리✳️").map(Strings::roomTurnWait))
+        assertEquals("아직 아무도 말하지 않았어요", Strings.roomNoMessages)
         assertEquals(
             listOf("에이전트 방", "대화방", "알림만 오는 방"),
             listOf(RoomBoard.RoomKind.AGENT, RoomBoard.RoomKind.PERSON, RoomBoard.RoomKind.SERVICE).map { Strings.roomKindLabel(it) },

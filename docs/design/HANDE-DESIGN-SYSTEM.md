@@ -10,7 +10,7 @@
 - 색과 치수의 정본: [`hande-tokens.json`](hande-tokens.json) v3. 여기에는 색 값을 다시 적지 않는다. 아래의 `--이름`은 그 파일의 이름이다.
 - 화면 확인: `archive/native-mls/web/hande/tools/shoot.mjs`. 지어낸 대화로 장면 40개를 테마 넷과 크기 둘로 찍고, 대비 · 넘침 · 누르는 크기를 잰다. iOS는 `archive/native-mls/ios/FamilyChatTests/SceneShotsTests.swift`가 장면 43개를 테마 셋으로, 그중 14개를 큰 글자로도 찍는다. CI 산출물 `hande-ios-scenes`로 받는다.
 
-Android 화면은 `archive/native-mls/android/app/src/androidTest`의 `ShotScenes`가 장면 48개를 에뮬레이터에서 찍는다. 폰 크기 42개와 긴 화면 4개를 테마 셋으로, 그중 18개를 큰 글자로, 5개를 태블릿 크기로 찍는다. CI 산출물 `hande-android-scenes`로 받는다.
+Android 화면은 `archive/native-mls/android/app/src/androidTest`의 `ShotScenes`가 장면 49개를 에뮬레이터에서 찍는다. 폰 크기 43개와 긴 화면 4개를 테마 셋으로, 그중 18개를 큰 글자로, 5개를 태블릿 크기로 찍는다. CI 산출물 `hande-android-scenes`로 받는다.
 
 ## A-1. 바꾸지 않은 것
 
@@ -67,8 +67,8 @@ Android 화면은 `archive/native-mls/android/app/src/androidTest`의 `ShotScene
 - 초대 대기는 점선 고리에 점이 없다. 멈춘 방과 닫힌 방은 속이 빈 점이다. 알림만 오는 방은 둥근 네모(반지름 10)에 종이다.
 - 화면 읽기 기능에는 숨긴다. 이름과 상태가 글자로 있고, 방의 종류(에이전트 방 · 대화방 · 알림만 오는 방)는 숨긴 글로 말한다.
 - 큰 둘레 그림도 같은 규칙이다(220 격자, 고리 78, 점 11). 방을 고르지 않은 PC 화면과 빈 목록에 쓴다.
-- iOS 목록은 방마다 명단을 열지 않는다. 그래서 자리를 그 방에서 말한 사람과 에이전트로 정한다. 나는 말하지 않았어도 늘 있고, 아직 말하지 않은 사람은 보이지 않는다.
-- 코드: 웹 `icons.js`의 `ringMark` · `bigRing`(모양), `strings.js`의 `ringSeats`(자리), `styles.css`의 `.ring …`(색). iOS `RoomRingMark` · `EmptyRingArt`(모양과 색), Core `RoomRing`(자리).
+- iOS와 Android의 목록은 방마다 명단을 열지 않는다. 그래서 자리를 그 방에서 말한 사람과 에이전트로 정한다. 나는 말하지 않았어도 늘 있고, 아직 말하지 않은 사람은 보이지 않는다.
+- 코드: 웹 `icons.js`의 `ringMark` · `bigRing`(모양), `strings.js`의 `ringSeats`(자리), `styles.css`의 `.ring …`(색). iOS `RoomRingMark` · `EmptyRingArt`(모양과 색), Core `RoomRing`(자리). Android `ui/RoomRingMark` · `BigRingArt`(모양과 색), `core/RoomRing`(자리).
 
 ## A-4. 목록
 
@@ -88,6 +88,12 @@ Android 화면은 `archive/native-mls/android/app/src/androidTest`의 `ShotScene
   - 연결이 끊기면 머리 안이 아니라 머리 바로 아래에 「연결 중」 띠가 온다. 방에서도 같은 띠다. 새 기기를 승인한 뒤 같은 짧은 안내는 내 차례 줄 위에 닫기 단추와 함께 뜬다.
   - 순서를 바꾸는 줄에는 「맨 위로 고정」 핀과 시스템 끌기 손잡이가 더 있다. 이미 맨 위인 방의 핀은 채워진 모양이다.
   - 손쉬운 사용 크기의 글자에서는 상태가 이름 아래로 내려가고, 이름과 미리보기가 두 줄까지 간다.
+- **Android**는 폰 모양에서 다음만 다르다. 코드는 `RoomListScreen`(뼈대)과 `RoomRows`(줄)다.
+  - 머리는 `hande` · 순서 · 설정이다. 연결하는 중이면 `hande` 아래에 「연결 중입니다…」가 나온다. 「동기화」 줄, 알림함, 파일, 「불 피우기」는 앱에 그 기능이 없어 두지 않는다.
+  - 새 기기는 웹처럼 내 차례 줄 위에 카드로 쌓인다. 초대 카드는 없다.
+  - 순서를 바꾸는 줄에는 「맨 위로 고정」 핀이 더 있다. 이미 맨 위인 방의 핀은 채워진 모양이다. 끌어서 옮기지는 않는다.
+  - 시스템 글자가 150% 이상이면 상태가 이름 아래로 내려가고, 이름과 미리보기가 두 줄까지 간다. 순서 단추와 새 기기 카드의 단추도 아래로 내려간다.
+  - 가로 2단에서는 줄이 PC처럼 양옆 8을 띄운 반지름 12이고, 높이는 폰의 68 그대로다. 방을 고르지 않은 오른쪽에는 큰 둘레 그림과 한 줄이 나온다.
 
 ## A-5. 방
 

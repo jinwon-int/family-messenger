@@ -1,21 +1,19 @@
-// 화면 3 + 1(#338 B1 골격): 처음 설정 · 등록 대기/세션 · 대화방 목록 · 대화. 꾸밈 없이 코어 동작을 눌러 볼 수 있는 최소 UI — C 단계가 다듬는다.
-// #574 PR 4: 등록 대기의 형제 승인 모드(큰 지문·만료) · 목록 위의 「새 기기 승인」 카드 · 「내 기기」(registrar 부여/해제).
-// #584 PR 3: 처음 설정의 서버 주소는 도메인만 — 「서버 찾기」(`.well-known/hande`) 가 서버 이름·주소를 보여 준 뒤 저장, 목록 제목 아래 서버 이름.
+// 화면 3 + 1(#338 B1 골격): 처음 설정 · 등록 대기/세션 · 대화방 목록(`RoomListScreen.kt`) · 대화. 꾸밈 없이 코어 동작을 눌러 볼 수 있는 최소 UI — C 단계가 다듬는다.
+// #574 PR 4: 등록 대기의 형제 승인 모드(큰 지문·만료) · 「내 기기」(registrar 부여/해제).
+// #584 PR 3: 처음 설정의 서버 주소는 도메인만 — 「서버 찾기」(`.well-known/hande`) 가 서버 이름·주소를 보여 준 뒤 저장.
 // #584 Play 출시: 「설정」(정보 · 개인정보처리방침 · 계정 및 데이터 삭제 링크 · 「이 기기 지우기」) — 등록 대기·로그인·목록·오류 화면 어디서나 연다(Play 정책: 앱 안 링크 + 앱 내 삭제 경로).
 //   Android 16(targetSdk 36)은 edge-to-edge 강제(adjustResize 무효) → 입력 화면은 `imePadding`/`safeDrawingPadding`, 뒤로가기는 `BackHandler`(predictive back 기본 켜짐).
-// 한데 디자인 1차(2026-10-31, docs/design/HANDE-DESIGN-SYSTEM.md): 토큰은 `ui/theme/HandeTheme.kt`(`LocalHandeColors`), 모닥불 배경 위에 투명 Scaffold/앱바 ·
-//   목록 = 「대화방」(불 세기 불꽃 · 좌석 점 · 안 읽음 주황 점; 「에이전트」 배지는 오너 결정 #613/#540 으로 없음) · 대화 = 말풍선(면/불/파랑) + 알약 입력창 · 설정 「화면」(밤/낮불).
+// 한데 디자인 1차(2026-10-31, docs/design/HANDE-DESIGN-SYSTEM.md): 토큰은 `ui/theme/HandeTheme.kt`(`LocalHandeColors`), 투명 Scaffold/앱바 ·
+//   대화 = 말풍선(면/불/파랑) + 알약 입력창 · 설정 「화면」(밤/낮불).
 // 한데 디자인 2차-A(§A1~A6, iOS 전 화면의 M3 판 — 조각은 `ui/theme/HandeKit.kt`): 온보딩 4단계(진행 막대 · ① 서버 찾기 → ② 이름 → ③ 가족 로그인 → ④ 이 기기 등록) ·
-//   새 기기 승인 전체 화면(`ApproveScreen`: 8행을 모두 눌러 표시해야 「승인」) · 목록 빈 상태 그림 · 꺼진 자리 안내 상자 · 설정 재배치(자주 → 드물게 → 위험).
+//   새 기기 승인 전체 화면(`ApproveScreen`: 8행을 모두 눌러 표시해야 「승인」) · 꺼진 자리 안내 상자 · 설정 재배치(자주 → 드물게 → 위험).
 //   Android 에 데이터가 없는 것(알림함·오프닝·로그아웃·서버 바꾸기·전송 상태·입력 중·폐기)은 그리지 않는다. 허브 호출·단계 매핑은 그대로.
-// #715 · #549: 대화 목록 순서 편집(머리의 순서 아이콘 → 「순서 바꾸기」 모드: 행마다 「맨 위로 고정」·▲▼, 방은 열리지 않음) — 순서는 릴레이에 actor 단위로 동기화(`RoomOrderSync`).
 // 한데 디자인 3차-A(Android Material 3 관용구): 투명 TopAppBar(64dp, 제목 왼쪽, 아이콘 버튼) · M3 OutlinedTextField(떠 있는 라벨 · isError + supportingText) · M3 Button/OutlinedButton/TextButton(알약) ·
-//   목록 머리 = 큰 워드마크 + 설정 아이콘(떠 있던 「참여 요청」 버튼은 #1137 에서 없앴다 — 로비 키는 허브가 늘 보충한다) · 설정 「화면」 = SingleChoiceSegmentedButtonRow ·
-//   「이 기기 지우기」 확인 = AlertDialog(반경 28, surfaceContainerHigh) — 바텀시트 없음 · 등록되면 목록 + Snackbar 「등록됐어요. 불 곁으로 오세요」 · 「등록 정보 공유」 = OutlinedButton + share ·
+//   설정 「화면」 = SingleChoiceSegmentedButtonRow · 「이 기기 지우기」 확인 = AlertDialog(반경 28, surfaceContainerHigh) — 바텀시트 없음 · 「등록 정보 공유」 = OutlinedButton + share ·
 //   정책 링크 행은 open_in_new. 아이콘은 `ui/theme/HandeIcons.kt`(2차-B 아이콘 세트 + Material Symbols 짝 글리프, 라이브러리 의존 없음).
-// 2차-B 낮불 세부: 꺼진 자리 = 흐림 대신 점선 1.5 회색 테두리 + 회색 글자 · 안 읽음 = 먹 알약 「새 글」 + 이름 800 · 승인 표시 = 먹 채움 + 종이 ✓ · 위험 구역 2px · 토스트 먹 면.
+// 2차-B 낮불 세부: 꺼진 자리 = 흐림 대신 점선 1.5 회색 테두리 + 회색 글자 · 승인 표시 = 먹 채움 + 종이 ✓ · 위험 구역 2px · 토스트 먹 면.
 //   전송 상태 말풍선(#837): 보내는 즉시 「보내는 중…」, 실패하면 「보내지 못함 · 다시 보내기」(`RoomUi.outgoing` → `OutgoingRow`). 「연결되면」은 없다(대기열 글도 보내는 중).
-// #833 하드웨어 키보드 단축키(iOS 규칙 전체, End = Esc): 대화방(작성창 · 대화 읽기 · 선택 모드 + 「선택해서 복사」 창) · 목록(PageUp/Down 표시 · Enter 열기) ·
+// #833 하드웨어 키보드 단축키(iOS 규칙 전체, End = Esc): 대화방(작성창 · 대화 읽기 · 선택 모드 + 「선택해서 복사」 창) ·
 //   선택지 Alt+숫자 — 판정은 `core/HardwareKeys`·`AgentChoiceKeys`, 키 읽기는 `ui/HardwareKeyInput.kt`. 방별 초안은 `SaveableStateHolder`.
 package com.seoyoon_family.hande.ui
 
@@ -40,7 +38,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -89,15 +86,10 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
@@ -161,7 +153,6 @@ import com.seoyoon_family.hande.core.AttachmentFiles
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
@@ -196,8 +187,6 @@ import com.seoyoon_family.hande.core.AgentChoices
 import com.seoyoon_family.hande.core.AgentChoicesMulti
 import com.seoyoon_family.hande.core.AgentMarkdown
 import com.seoyoon_family.hande.core.AlertRefs
-import com.seoyoon_family.hande.core.RoomListReturn
-import com.seoyoon_family.hande.core.RoomBoard
 import com.seoyoon_family.hande.core.RoomListSlot
 import com.seoyoon_family.hande.core.RoomNotice
 import com.seoyoon_family.hande.core.AppLogin
@@ -210,7 +199,6 @@ import com.seoyoon_family.hande.core.HardwareKeys
 import com.seoyoon_family.hande.core.HardwareKeys.RoomAction
 import com.seoyoon_family.hande.core.HardwareKeys.RoomMode
 import com.seoyoon_family.hande.core.HandeThemeMode
-import com.seoyoon_family.hande.core.HubNotice
 import com.seoyoon_family.hande.core.HubUi
 import com.seoyoon_family.hande.core.LinkPreviews
 import com.seoyoon_family.hande.core.PreviewSites
@@ -238,7 +226,6 @@ import com.seoyoon_family.hande.ui.theme.Chevron
 import com.seoyoon_family.hande.ui.theme.DangerButton
 import com.seoyoon_family.hande.ui.theme.DetailDisclosure
 import com.seoyoon_family.hande.ui.theme.DotsRow
-import com.seoyoon_family.hande.ui.theme.EmptyCampfireArt
 import com.seoyoon_family.hande.ui.theme.FieldLabel
 import com.seoyoon_family.hande.ui.theme.FingerprintList
 import com.seoyoon_family.hande.ui.theme.Hande
@@ -258,7 +245,6 @@ import com.seoyoon_family.hande.ui.theme.SecondaryButton
 import com.seoyoon_family.hande.ui.theme.SectionRow
 import com.seoyoon_family.hande.ui.theme.StepBar
 import com.seoyoon_family.hande.ui.theme.WarnBox
-import com.seoyoon_family.hande.ui.theme.campfireBackground
 import com.seoyoon_family.hande.ui.theme.dashedBorder
 import com.seoyoon_family.hande.ui.theme.disabledOutline
 import com.seoyoon_family.hande.ui.theme.fixedSp
@@ -289,7 +275,7 @@ val LocalNicknameOwners = compositionLocalOf<Map<String, String>> { AgentActors.
 
 /** 방 이름(`AgentActors.roomLabel`) — 노드 개인방은 봇 이름이라 닉네임·주인 표가 바뀌면 다시 그려지게 Compose 상태로 읽는다(#1077 v1.1). */
 @Composable
-private fun roomTitle(room: String): String = AgentActors.roomLabel(room, LocalNicknames.current, LocalNicknameOwners.current)
+internal fun roomTitle(room: String): String = AgentActors.roomLabel(room, LocalNicknames.current, LocalNicknameOwners.current)
 
 /**
  * 뿌리: 바탕(`bg`) 위에 화면 하나 — 대화 목록은 제 배경(`campfireBackground`), 설정 · 승인 · 내 기기는 시트의 면(`surfaceRaised`)을 스스로 깐다. `themeMode`/`onThemeMode` 는 설정의 「화면」(밤/낮불) —
@@ -409,7 +395,7 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
                     )
                     }
                 }
-                // 「내 기기」는 설정 → 기기 관리에서 연다(3차-A: 목록 오른쪽 위는 설정 아이콘 하나).
+                // 「내 기기」는 설정 → 기기 관리에서 연다.
                 val listPane: @Composable () -> Unit = {
                     RoomListScreen(
                         listedUi, onOpen = { openRoom = it },
@@ -419,6 +405,7 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
                         anchorRoom = lastRoom,
                         roomListState = roomListState,
                         selectedRoom = if (twoPane) room?.room else null,
+                        paned = twoPane,
                     )
                 }
                 if (showDevices && live && room == null) {
@@ -454,17 +441,21 @@ internal fun TwoPaneLayout(list: @Composable () -> Unit, detail: @Composable () 
     }
 }
 
-/** 2단에서 아직 고른 방이 없을 때 오른쪽 자리. */
+/** 2단에서 아직 고른 방이 없을 때 오른쪽 자리: 둘러앉은 큰 둘레 그림과 한 줄. */
 @Composable
 internal fun PickRoomPlaceholder() {
     val colors = LocalHandeColors.current
-    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), contentAlignment = Alignment.Center) {
-        Text(Strings.pickRoom, color = colors.text2, fontSize = 16.sp, textAlign = TextAlign.Center)
+    Column(
+        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        BigRingArt(lit = true)
+        Text(Strings.pickRoom, color = colors.text2, fontSize = 16.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
     }
 }
 
 /** 시각 한 줄(요청·만료 표시 — 시각만, 카운트다운 없음). */
-private fun clock(ms: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
+internal fun clock(ms: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
 
 /** 릴레이 호스트(표시용): `https://relay.example/` → `relay.example`. */
 private fun hostOf(url: String): String = url.substringAfter("://").substringBefore('/')
@@ -810,7 +801,7 @@ fun EnrollScreen(ui: HubUi, phase: Phase.WaitingEnrollment, onSettings: () -> Un
 
 // ---- 새 기기 승인(2차-A §A1) ----
 
-/** 후보 기기 정보(목록 카드·승인 화면 공용): 15 보조 + 기기 이름 모노 18 + 「HH:mm에 요청했고 HH:mm에 끝납니다.」 14(아는 시각만). */
+/** 승인할 기기의 정보: 15 보조 + 기기 이름 모노 18 + 「HH:mm에 요청했고 HH:mm에 끝납니다.」 14(아는 시각만). */
 @Composable
 private fun CandidateInfo(c: CandidateUi) {
     val colors = LocalHandeColors.current
@@ -818,20 +809,6 @@ private fun CandidateInfo(c: CandidateUi) {
         Text(Strings.candidateIncoming, color = colors.text2, fontSize = 15.sp)
         Text(c.deviceId, color = colors.text, fontSize = 18.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Strings.candidateTimes(c.createdAt?.let(::clock), c.expiresAt?.let(::clock))?.let { Text(it, color = colors.text2, fontSize = 14.sp) }
-    }
-}
-
-/** 목록 위의 새 기기 승인 카드(#574 → 2차-A): 정보 + 「지문 맞춰 보기」(주, 전체 화면으로) / 「무시」(보조 — 프로세스가 다시 떠도 숨김, 후보 TTL 뒤 만료). 실패 사유는 카드 안에. */
-@Composable
-private fun CandidateCard(c: CandidateUi, onCompare: () -> Unit, onIgnore: () -> Unit) {
-    val colors = LocalHandeColors.current
-    HandeCard {
-        CandidateInfo(c)
-        c.message?.let { Text(it, Modifier.padding(top = 6.dp), color = colors.warnText, fontSize = 14.sp) }
-        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PrimaryButton(Strings.candidateCompareButton, Modifier.weight(1f), enabled = !c.busy, height = 44.dp, disabledText = Strings.approving, onClick = onCompare)
-            SecondaryButton(Strings.ignoreButton, Modifier.weight(1f), enabled = !c.busy, height = 44.dp, onClick = onIgnore)
-        }
     }
 }
 
@@ -989,531 +966,7 @@ fun DevicesScreen(ui: HubUi, onBack: () -> Unit, onGrant: (String) -> Unit, onRe
     }
 }
 
-// ---- 대화 목록 · 대화방 ----
-
-/**
- * 대화 목록(3차-A A2): 머리는 TopAppBar 대신 큰 워드마크(34, 연결 중이면 그 아래 한 줄), 오른쪽 위는 순서 편집(방 2개 이상) + 설정 아이콘
- * (초대 벨은 Android 에 그 데이터가 없다; 「내 기기」는 설정 → 기기 관리). 낮불은 머리 아래 선(2차-B). 방 행(`RoomRow`).
- * 순서 편집(#549 · #715, iOS 「↕ 순서」 모드와 같은 결): 머리가 「순서 바꾸기」 + 강조색 「완료」 + 안내 한 줄로 바뀌고, 행은 `OrderRow`(이름 + 「맨 위로 고정」 + ▲▼, 끝에서는 비활성).
- * 행을 눌러도 방이 열리지 않는다. 뒤로 가기 = 편집 끝. 방이 1개 이하가 되면 조용히 끈다. 옮기면 허브가 로컬에 바로 저장하고 릴레이에 올린다(`DeviceHub.moveRoom`).
- * 떠 있는 「참여 요청」 버튼은 없다(#1137, 오너 2026-12-20) — 로비 키 게시는 허브가 주기적으로(`REPLENISH_EVERY`) · 방 참여 뒤에 스스로 한다.
- * 빈 상태(2차-A §A3): 꺼진 장작 그림(불 그림은 여기만) + 「아직 피운 모닥불이 없습니다」 + 1줄.
- * 등록 직후(허브가 WaitingEnrollment → Ready 전환에 `HubNotice.Enrolled` 를 싣는다)는 토스트 대신 M3 Snackbar 「등록됐어요. 불 곁으로 오세요」.
- * 기기 이름·로비 키·키 보관은 설정 → 이 기기 → 운영자용 정보로 옮겼다(목록 아래 줄 없음).
- */
-@Composable
-fun RoomListScreen(
-    ui: HubUi, onOpen: (String) -> Unit,
-    onCompare: (String) -> Unit, onIgnore: (String) -> Unit, onSettings: () -> Unit, onNoticeShown: () -> Unit,
-    onMoveRoom: (String, Int) -> Unit = { _, _ -> }, onMoveRoomToTop: (String) -> Unit = {},
-    /** 방금 나온 방(#833) — 표시가 없을 때 PageUp/PageDown 의 출발점. 돌아왔을 때 이 방이 화면에 보이게 한다. */
-    anchorRoom: String? = null,
-    /** 목록 스크롤 위치 — 호출자(HandeRoot)가 들고 있어야 방에 들어갔다 나와도 남는다. */
-    roomListState: LazyListState = rememberLazyListState(),
-    /** 가로 2단에서 오른쪽에 열려 있는 방 — 그 행을 키보드 표시와 같은 테두리로 보인다. 한 화면씩일 때는 null. */
-    selectedRoom: String? = null,
-) {
-    val colors = LocalHandeColors.current
-    val snackbar = remember { SnackbarHostState() }
-    val canReorder = ui.rooms.size > 1
-    var editing by rememberSaveable { mutableStateOf(false) }
-    val ordering = editing && canReorder
-    // #833 하드웨어 키보드: PageUp/PageDown = 표시 행을 한 칸씩(열지 않음, 테두리) · Enter = 표시된 행 열기 · 순서 모드에서는 움직이지 않음.
-    // 키를 받으려면 화면 안에 포커스가 있어야 해서 목록 뿌리를 포커스 대상으로 두고 화면이 뜰 때 포커스를 준다. Esc 는 판정하지 않는다(시스템 「뒤로」 그대로).
-    var highlighted by remember { mutableStateOf<Int?>(null) }
-    val listFocus = remember { FocusRequester() }
-    val listKeys = remember { HeldKeys() }
-    // 가로 2단에서 오른쪽 방을 닫으면(selectedRoom → null) 키보드 포커스를 목록으로 되돌린다. 한 화면씩일 때는 늘 null 이라 처음 한 번만.
-    LaunchedEffect(selectedRoom) { if (selectedRoom == null) runCatching { listFocus.requestFocus() } }
-    // 방에서 돌아왔을 때: 위치는 roomListState 가 그대로 들고 있다. 그 사이 순서가 바뀌어(맨 위로 올림 등) 방금 나온 방이
-    // 화면 밖이면 그 방이 보이게 옮긴다 — 보이면 손대지 않는다. 첫 배치가 끝난 뒤에 판단한다(배치 전에는 보이는 항목이 비어 있다).
-    LaunchedEffect(Unit) {
-        if (anchorRoom == null || ui.rooms.isEmpty()) return@LaunchedEffect
-        snapshotFlow { roomListState.layoutInfo.totalItemsCount }.first { it > 0 }
-        val visible = roomListState.layoutInfo.visibleItemsInfo.map { it.index }
-        RoomListReturn.scrollTarget(ui.rooms.map { it.room }, anchorRoom, visible)?.let { roomListState.scrollToItem(it) }
-    }
-    LaunchedEffect(highlighted) { highlighted?.let { if (it in ui.rooms.indices) roomListState.reveal(it) } }
-    val onListKey: (KeyEvent) -> Boolean = { event ->
-        !event.fromSoftKeyboard() && listKeys.dispatch(event) {
-            val press = event.hardwarePress()
-            val anchor = anchorRoom?.let { a -> ui.rooms.indexOfFirst { it.room == a }.takeIf { it >= 0 } }
-            when (val action = press?.let { HardwareKeys.listAction(it, ui.rooms.size, highlighted, anchor, ordering) }) {
-                is HardwareKeys.ListAction.Highlight -> { highlighted = action.index; true }
-                is HardwareKeys.ListAction.Open -> { onOpen(ui.rooms[action.index].room); true }
-                null -> false
-            }
-        }
-    }
-    LaunchedEffect(canReorder) { if (!canReorder) editing = false }
-    BackHandler(enabled = ordering) { editing = false }
-    val enrolled = ui.notice == HubNotice.Enrolled
-    LaunchedEffect(enrolled) {
-        if (enrolled) {
-            snackbar.showSnackbar(Strings.enrolledSnackbar, duration = SnackbarDuration.Short)
-            onNoticeShown()
-        }
-    }
-    Scaffold(
-        Modifier.campfireBackground(colors), containerColor = Color.Transparent, contentColor = colors.text,
-        snackbarHost = {
-            Column {
-                NoticeHost(if (enrolled) null else ui.notice?.text, onNoticeShown)
-                SnackbarHost(snackbar) { data ->
-                    Snackbar(data, shape = RoundedCornerShape(Hande.radiusL), containerColor = colors.toastBg, contentColor = colors.toastFg)
-                }
-            }
-        },
-    ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().onPreviewKeyEvent(onListKey).focusRequester(listFocus).focusable()) {
-            if (ordering) {
-                OrderHeader(hint = Strings.orderHint(ui.roomOrderSynced), onDone = { editing = false })
-            } else {
-                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        HandeWordmark(size = 34.sp)
-                        // 워드마크 아래 글줄은 연결 중일 때만 — 「오늘 밤, 모닥불에 한데 모여」는 뺐다(오너 2026-12-22, 오프닝에만 둔다).
-                        if (ui.connecting) Text(Strings.connecting, color = colors.text2, fontSize = 15.sp)
-                        // 서버 이름(#584)은 여기 두지 않는다 — 웹·iOS 목록 머리와 같게 워드마크만. 어느 서버인지는 설정 화면 「서버」 줄에 있다.
-                    }
-                    // #549 · #715: 순서 편집 진입(iOS 「↕ 순서」·웹 reorder 아이콘). 방이 0~1개면 숨김. 「완료」는 편집 머리에만.
-                    if (canReorder) {
-                        IconButton(onClick = { editing = true }) { Icon(HandeIcons.reorder(colors), contentDescription = Strings.orderEditLabel, tint = Color.Unspecified) }
-                    }
-                    IconButton(onClick = onSettings) { Icon(HandeIcons.settings(colors.text), contentDescription = Strings.settingsButton, tint = Color.Unspecified) }
-                }
-            }
-            if (colors.isDay) HorizontalDivider(thickness = colors.lineWidth, color = colors.line)
-            // 새 기기 승인 요청(#574): 승인 담당 기기(또는 registrar 없는 actor 의 활성 기기)에게만 보인다. 「지문 맞춰 보기」→ 전체 화면 `ApproveScreen`.
-            if (ui.candidates.isNotEmpty() && !ordering) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(Strings.candidatesTitle, style = MaterialTheme.typography.titleMedium)
-                    for (c in ui.candidates) CandidateCard(c, onCompare = { onCompare(c.deviceId) }, onIgnore = { onIgnore(c.deviceId) })
-                }
-                HorizontalDivider(thickness = colors.lineWidth, color = colors.line)
-            }
-            // 4차 1a(#954 ⑤): 맨 위 「내 차례」 모음 — 답을 기다리는 방 이름만(목록 순서 그대로), 순서 편집 중에는 없다.
-            // LazyColumn 밖에 둔다 — 행 번호(키보드 표시 · 돌아올 때 보이기)가 ui.rooms 번호와 같게.
-            val turnRooms = remember(ui.rooms, ordering) { RoomBoard.turnRooms(ui.rooms, editing = ordering) }
-            if (turnRooms.isNotEmpty()) TurnRooms(turnRooms, current = selectedRoom, onOpen = onOpen)
-            if (ui.rooms.isEmpty()) {
-                Column(
-                    Modifier.weight(1f).fillMaxWidth().padding(horizontal = 40.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    EmptyCampfireArt()
-                    Text(Strings.campfireEmpty, color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                    Text(Strings.emptyRoomsHint, color = colors.text2, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
-                }
-            } else {
-                // 아래 여백 16 — 떠 있던 버튼(#1137 에서 없앰)을 비키던 88 은 필요 없다.
-                LazyColumn(Modifier.weight(1f), state = roomListState, contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp)) {
-                    if (ordering) {
-                        val last = ui.rooms.lastIndex
-                        itemsIndexed(ui.rooms, key = { _, r -> r.room }) { i, r ->
-                            OrderRow(
-                                r, isFirst = i == 0, canUp = i > 0, canDown = i < last,
-                                onUp = { onMoveRoom(r.room, -1) }, onDown = { onMoveRoom(r.room, 1) }, onTop = { onMoveRoomToTop(r.room) },
-                            )
-                        }
-                    } else {
-                        itemsIndexed(ui.rooms, key = { _, r -> r.room }) { i, r -> RoomRow(r, highlighted = highlighted == i || r.room == selectedRoom) { onOpen(r.room) } }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** 순서 편집 머리(iOS 디자인 2차 2c): 「순서 바꾸기」 22/600 + 오른쪽 강조색 알약 「완료」 + 안내 한 줄. */
-@Composable
-private fun OrderHeader(hint: String, onDone: () -> Unit) {
-    val colors = LocalHandeColors.current
-    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 20.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                Strings.orderModeTitle, color = colors.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f).semantics { heading() },
-            )
-            val pill = RoundedCornerShape(18.dp)
-            Box(
-                Modifier
-                    .heightIn(min = 48.dp)
-                    .clip(pill)
-                    .clickable(role = Role.Button, onClick = onDone)
-                    .semantics { contentDescription = Strings.orderDoneLabel },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    Modifier
-                        .height(36.dp)
-                        .clip(pill)
-                        .background(colors.accent)
-                        .padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text(Strings.orderDone, color = colors.onAccent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
-            }
-        }
-        Text(hint, color = colors.text2, fontSize = 14.sp, lineHeight = 20.sp)
-    }
-}
-
-/**
- * 순서 편집 행(iOS `OrderRow` 와 같은 결): 카드 안에 이름 17/600 + 보조 13(맨 앞 = 「맨 위 고정」 · 꺼진 자리 = 「닫힌 방 · 운영자가 닫음」 / 「멈춘 방」) +
- * 「맨 위로 고정」(맨 앞·꺼진 자리는 비활성) + ▲▼(끝에서는 비활성, 웹 한데 ▲▼). 불 세기·미리보기·안 읽음은 숨긴다. 눌러도 방은 열리지 않는다.
- * 꺼진 자리는 점선 테두리 + 보조 글자색 — 흐리게(투명도) 하지 않는다.
- */
-@Composable
-private fun OrderRow(r: RoomUi, isFirst: Boolean, canUp: Boolean, canDown: Boolean, onUp: () -> Unit, onDown: () -> Unit, onTop: () -> Unit) {
-    val colors = LocalHandeColors.current
-    val halted = r.halted != null
-    val shape = RoundedCornerShape(Hande.radius)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 5.dp)
-            .clip(shape)
-            .background(colors.surface)
-            .then(if (halted) Modifier.dashedBorder(colors.lineWidth, colors.lineStrong, shape) else Modifier.border(colors.lineWidth, colors.paneEdge, shape))
-            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                roomTitle(r.room), color = if (halted) colors.text2 else colors.text, fontSize = 17.sp, lineHeight = 22.sp,
-                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            val note = when {
-                halted -> Strings.roomOutNote(r.halted)
-                isFirst -> Strings.orderPinnedNote
-                else -> null
-            }
-            if (note != null) {
-                Spacer(Modifier.height(2.dp))
-                Text(note, color = colors.text2, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        TextButton(onClick = onTop, enabled = !isFirst && !halted) {
-            Text(Strings.orderPinTop, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (!isFirst && !halted) colors.agentText else colors.disabledFg)
-        }
-        Column {
-            OrderStepButton("▲", Strings.orderUp(r.room), canUp, onUp)
-            OrderStepButton("▼", Strings.orderDown(r.room), canDown, onDown)
-        }
-    }
-}
-
-/** ▲/▼ 한 칸(48×32 — 두 개 겹쳐 64, 끌기가 어려운 조부모용). 끝에서는 비활성(흐린 글자). */
-@Composable
-private fun OrderStepButton(symbol: String, label: String, enabled: Boolean, onClick: () -> Unit) {
-    val colors = LocalHandeColors.current
-    Box(
-        Modifier
-            .size(width = 48.dp, height = 32.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(symbol, color = if (enabled) colors.text2 else colors.disabledFg, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-/**
- * 방 행 카드(리디자인 4차 1a · #954 ⑤ 목록 관제판): 왼쪽 표지(누구 방인지만 — `RoomMark`) · 이름 · 좌석 점 · 미리보기 · 오른쪽 상태 열 한 칸(`RoomStatusCell`).
- * 「오늘의 불 세기」는 목록 행에서 뺐다(1e). 「에이전트」 배지는 목록에 넣지 않는다(오너 2026-10-31 iOS #613 · 웹 #540). 에이전트는 좌석 점의 파란 점으로 보인다.
- * 꺼진 자리 = 보조 글자색 + 점선 표지 + 「닫힌 방 · 운영자가 닫음」(`room_closed` 일 때만 — 다른 정지는 「멈춘 방」, 사유 코드는 방 안의 `HaltedBox` 가 보인다).
- * 줄은 면이 없고 낮불만 선으로 묶는다(꺼진 자리는 점선). 낮불의 안 읽음은 점 대신 선 알약 「새 글」 + 이름 800(작은 점은 e-ink 잔상에 묻힌다).
- */
-@Composable
-private fun RoomRow(r: RoomUi, highlighted: Boolean = false, onOpen: () -> Unit) {
-    val colors = LocalHandeColors.current
-    val day = colors.isDay
-    val halted = r.halted != null
-    val shape = RoundedCornerShape(Hande.radius)
-    // #870 · #1009(§9.4): 방의 가장 최근 질문이 아직 열려 있는가 — 마지막 글이 아니어도 답할 때까지 남는다(웹과 같은 판정).
-    // 저장된 글에서 계산하고 저장하지 않는다. 글 목록이 바뀔 때만 다시 센다(재구성마다 이력을 훑지 않게) — 한 번 훑어 둘 다 얻는다.
-    // #1039(§10.6): 열린 질문이 여럿일 수 있다 — 미리보기는 **가장 오래된** 것(묻힌 것이 먼저 보이게), 알약은 「답변 필요 N」(N ≥ 2).
-    val turns = remember(r.messages) { AgentChoicesMulti.openTurns(r.messages) }
-    val turn = turns.firstOrNull()?.turn
-    val answer = (turn as? AgentChoices.Turn.Choice)?.answer
-    // §7.1(#954): 열린 카드가 없을 때만 「직접 답변」을 본다(웹 `roomAnswerNeeded ?? roomAskNeeded` 와 같은 순서). §10.6: 그 순서는 글 순서(가장 오래된 것)로 바뀐다.
-    val ask = (turn as? AgentChoices.Turn.Ask)?.ask
-    // #954 4번(#1058, 규격 §7.2): 열린 허락 요청도 「답변 필요」 — 가장 오래된 차례가 허락 요청이면 「허락 요청 #n · 내용」.
-    val approval = turn as? AgentChoices.Turn.Approval
-    val slot = RoomListSlot.kind(halted = halted, joined = r.joined, working = r.working, answer = answer, ask = ask, approval = approval)
-    // 4차 1a(#954 ⑤): 오른쪽 상태 열 한 칸 — 상태 알약 > 답변 필요 > 작업 중 > 새 글 > 대기 중(> 시각: Android 화면 모델에는 시각이 없다).
-    val status = RoomBoard.statusKind(slot, r.unread)
-    // 왼쪽 표지 종류(웹 app.js `kind`): 명단이 화면 모델에 없어 좌석 점처럼 보관된 글의 보낸 이로 가늠한다.
-    // #1024: 글 목록(`r.messages`)은 최근 창뿐이라, 보관된 글 전체의 보낸 이(`r.senders`)를 쓴다.
-    val kind = remember(r.senders) { RoomBoard.roomKind(r.senders) }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 5.dp)
-            .clip(shape)
-            // 열린 방(두 칸 화면)과 #833 키보드 PageUp/PageDown 으로 표시한 행(열지 않음): 고른 줄의 면 + 포커스 색 3dp 테두리 + 왼쪽 6dp 띠.
-            // 2dp 테두리만으로는 안 보였다(낮불은 평소에도 선이 있다). 그 밖에는 면이 없고 낮불만 선으로 묶는다(꺼진 자리는 점선).
-            .then(
-                if (highlighted) {
-                    Modifier
-                        .background(colors.sel)
-                        .drawBehind { drawRect(colors.focus, size = size.copy(width = 6.dp.toPx())) }
-                        .border(3.dp, colors.focus, shape)
-                } else if (halted) {
-                    Modifier.dashedBorder(colors.lineWidth, colors.paneEdge, shape)
-                } else {
-                    Modifier.border(colors.lineWidth, colors.paneEdge, shape)
-                },
-            )
-            .clickable(onClick = onOpen)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RoomMark(kind, roomTitle(r.room), out = halted)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            // 자리 점은 이름 옆에(오너 2026-10-31, iOS `CampfireCard` 와 같다): 맨 아래 줄을 점만 차지하지 않게. 이름이 길면 이름이 줄고 점은 그대로.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    roomTitle(r.room), color = if (halted) colors.text2 else colors.text, fontSize = 17.sp, lineHeight = 22.sp,
-                    fontWeight = if (day && r.unread) FontWeight.ExtraBold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                SeatDots(r.senders)
-            }
-            Spacer(Modifier.height(3.dp))
-            // 미리보기 자리: 꺼진 자리·참여 전 > 답변 필요(#870) > status 줄의 내용(4차 1a: `Bash: ls` · `PR #963 CI` — 상태는 상태 열이 말한다) > 마지막 글.
-            val lastText = r.messages.lastOrNull()?.text?.let { ReplyQuote.visibleText(it) } ?: ""
-            val preview = when (slot) {
-                RoomListSlot.Kind.HALTED -> Strings.roomOutNote(r.halted)
-                RoomListSlot.Kind.NOT_JOINED -> Strings.notJoined
-                RoomListSlot.Kind.ANSWER -> when {
-                    approval != null -> Strings.approvalNeededPreview(approval.number, approval.label)
-                    answer != null -> Strings.answerNeededPreview(answer)
-                    else -> Strings.askNeededPreview(ask.orEmpty())
-                }
-                RoomListSlot.Kind.WORKING, RoomListSlot.Kind.WAITING -> RoomListSlot.detail(r.working).ifEmpty { lastText }
-                RoomListSlot.Kind.PREVIEW -> lastText
-            }
-            // 작업 중 · 대기 중이면 미리보기 줄은 늘 에이전트 색 · semibold(#1137, iOS `previewText` 와 같게) — 내용이 없으면 평소 미리보기를 그 색으로.
-            val workingShown = RoomListSlot.agentTinted(slot)
-            val answerShown = slot == RoomListSlot.Kind.ANSWER
-            Text(
-                preview, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = when {
-                    answerShown -> colors.text
-                    workingShown -> colors.agentText
-                    else -> colors.text2
-                },
-                fontWeight = if (workingShown || answerShown) FontWeight.SemiBold else FontWeight.Normal,
-                modifier = if (answerShown) {
-                    Modifier.semantics {
-                        contentDescription = when {
-                            approval != null -> Strings.approvalNeededA11y(approval.number, approval.label)
-                            answer != null -> Strings.answerNeededA11y(answer)
-                            else -> Strings.askNeededA11y(ask.orEmpty())
-                        }
-                    }
-                } else Modifier,
-            )
-        }
-        RoomStatusCell(status, halted = r.halted, unread = r.unread, answerCount = turns.size)
-    }
-}
-
-/**
- * 행 왼쪽 표지(4차 1a · #954 ⑤, 웹 `roomMark`): 40 원 안 이름 첫 글자 — 에이전트 1:1 방 에이전트색 원 · 사람 방 사람색 원 · 서비스 봇 방 둥근 네모.
- * 꺼진 자리는 점선 + 빈 면 + 보조 글자색. 글자는 장식이라 보조기기에는 종류(「에이전트 방」·「대화방」·「알림만 오는 방」)만 읽힌다.
- */
-@Composable
-private fun RoomMark(kind: RoomBoard.RoomKind, name: String, out: Boolean) {
-    val colors = LocalHandeColors.current
-    val shape: Shape = if (kind == RoomBoard.RoomKind.SERVICE) RoundedCornerShape(Hande.radiusS) else CircleShape
-    val fill = when {
-        out || colors.isDay -> Color.Transparent
-        kind == RoomBoard.RoomKind.AGENT -> colors.agentSoft
-        else -> colors.ringBg
-    }
-    val line = when (kind) {
-        RoomBoard.RoomKind.AGENT -> colors.agent
-        RoomBoard.RoomKind.SERVICE -> colors.lineStrong
-        else -> colors.person
-    }
-    val glyph = when {
-        out -> colors.text2
-        kind == RoomBoard.RoomKind.AGENT -> colors.agentText
-        kind == RoomBoard.RoomKind.SERVICE -> colors.text2
-        else -> colors.text
-    }
-    val label = Strings.roomKindLabel(kind)
-    Box(
-        Modifier
-            .size(40.dp)
-            .clip(shape)
-            .background(fill)
-            .then(if (out) Modifier.dashedBorder(1.5.dp, line, shape) else Modifier.border(1.5.dp, line, shape))
-            .clearAndSetSemantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(RoomBoard.roomInitial(name), color = glyph, fontSize = 16.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-    }
-}
-
-/**
- * 행 오른쪽 상태 열 한 칸(4차 1a · #954 ⑤, 웹 `roomStatusCell`): 상태 알약(정지·닫힘·초대 대기) · 「답변 필요」 강조색 알약(「내 차례」 표지와 같은 모양) ·
- * 새 글(강조색 점 / 낮불 선 알약 「새 글」) · 작업 중(에이전트색 ● + 글자) · 대기 중(에이전트색 ○ + 글자). 시각은 Android 화면 모델에 없어 그 밖에는 비운다.
- */
-@Composable
-private fun RoomStatusCell(
-    status: RoomBoard.Status, halted: String?, unread: Boolean,
-    /** #1039(§10.6): 열린 질문 수 — 2 이상이면 알약이 「답변 필요 N」. */
-    answerCount: Int = 1,
-) {
-    val colors = LocalHandeColors.current
-    when (status) {
-        RoomBoard.Status.STATE -> {
-            Spacer(Modifier.width(8.dp))
-            if (halted != null) {
-                StatePill(if (halted == "room_closed") Strings.roomStateClosed else Strings.roomStateHalted)
-            } else {
-                StatePill(Strings.roomStatePending, warn = true)
-            }
-        }
-        RoomBoard.Status.ANSWER -> {
-            Spacer(Modifier.width(8.dp))
-            // 안 읽음이 상태 열에 안 보일 때(답변 필요가 앞섬)도 보조기기에는 알린다(웹 visually-hidden unreadLabel).
-            val pill = Strings.answerNeededCount(answerCount)
-            val label = if (unread) "$pill, ${Strings.unread}" else pill
-            Box(Modifier.clearAndSetSemantics { contentDescription = label }) {
-                ListPill(pill, fill = colors.accent, text = colors.onAccent)
-            }
-        }
-        RoomBoard.Status.UNREAD -> {
-            // 안 읽음(#571 후속): 강조색 점 하나 + 빛남(개수 없음 — 글자는 접근성 문구로만) · 낮불 = **선** 알약 「새 글」
-            // (1d #954 ⑦: 채움은 「답변 필요」가 쓰므로 새 글은 선이다). 같은 사람의 다른 기기(PC 웹·iPhone)에서 읽으면 다음 poll 에 꺼진다.
-            Spacer(Modifier.width(8.dp))
-            if (colors.isDay) {
-                ListPill(Strings.newPostPill, fill = Color.Transparent, text = colors.accentText, line = colors.accentText)
-            } else {
-                Box(
-                    Modifier
-                        .size(10.dp)
-                        .drawBehind { drawCircle(colors.accentText.copy(alpha = 0.35f * colors.glow), radius = size.minDimension * 0.9f) }
-                        .clip(CircleShape)
-                        .background(colors.accentText)
-                        .semantics { contentDescription = Strings.unread },
-                )
-            }
-        }
-        RoomBoard.Status.WORKING, RoomBoard.Status.WAITING -> {
-            Spacer(Modifier.width(8.dp))
-            val waiting = status == RoomBoard.Status.WAITING
-            // 낮불 1d(#954 ⑦): 에이전트색 **점선** 알약 안에 ●/○ + 글자(색 대신 모양 — 채움 「답변 필요」·선 「새 글」과 구별) · 밤은 알약 없이 점 + 글자.
-            val pill = RoundedCornerShape(10.dp)
-            Row(
-                if (colors.isDay) {
-                    Modifier.heightIn(min = 20.dp).clip(pill).dashedBorder(1.5.dp, colors.agent, pill).padding(horizontal = 7.dp, vertical = 1.dp)
-                } else Modifier,
-                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .then(if (waiting) Modifier.border(1.5.dp, colors.agent, CircleShape) else Modifier.background(colors.agent)),
-                )
-                Text(
-                    if (waiting) Strings.roomWaiting else Strings.roomWorking, color = colors.agentText, fontSize = 12.sp, lineHeight = 16.sp,
-                    fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
-                )
-            }
-        }
-        RoomBoard.Status.TIME -> Unit
-    }
-}
-
-/** 상태 알약(웹 `.pill.state-*`): 정지·닫힘·「오래됨」 = 면 없이 선 + 보조 글자색 · 초대 대기([warn]) = 주의 면 + 주의 선. */
-@Composable
-private fun StatePill(label: String, warn: Boolean = false) {
-    val colors = LocalHandeColors.current
-    Box(
-        Modifier
-            .heightIn(min = 20.dp)
-            .clip(CircleShape)
-            .background(if (warn) colors.warnSoft else Color.Transparent)
-            .border(colors.lineWidth, if (warn) colors.warn else colors.lineStrong, CircleShape)
-            .padding(horizontal = 7.dp, vertical = 1.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, color = if (warn) colors.text else colors.text2, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
-}
-
-/**
- * 맨 위 「내 차례」 모음(4차 1a · #954 ⑤, 웹 `.turn-rooms`): 차례 표지 + 「답을 기다리는 방」 + 방 이름 칩(개수 없음, 목록 순서 그대로).
- * 칩을 누르면 그 방을 연다. 순서 편집 중에는 그리지 않는다(호출자가 `RoomBoard.turnRooms(…, editing)` 로 비운다).
- */
-@Composable
-private fun TurnRooms(rooms: List<RoomUi>, current: String?, onOpen: (String) -> Unit) {
-    val colors = LocalHandeColors.current
-    val shape = RoundedCornerShape(14.dp)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 2.dp)
-            .clip(shape)
-            .background(colors.surface)
-            .border(colors.lineWidth, colors.paneEdge, shape)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            Modifier.semantics { contentDescription = Strings.turnTitle },
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TurnPill()
-            Text(Strings.turnHint, color = colors.text2, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (room in rooms) {
-                val chip = RoundedCornerShape(16.dp)
-                val active = room.room == current
-                Box(
-                    Modifier
-                        .heightIn(min = 36.dp)
-                        .clip(chip)
-                        // 지금 방 칩은 강조색 면 + 굵은 선(낮불은 면이 옅어 굵기로 구별한다).
-                        .then(if (active) Modifier.background(colors.accentSoft) else Modifier)
-                        .border(if (active) colors.cardLineWidth else colors.lineWidth, if (active) colors.accent else colors.lineStrong, chip)
-                        .clickable(role = Role.Button) { onOpen(room.room) }
-                        .padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(roomTitle(room.room), color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
-                }
-            }
-        }
-    }
-}
-
-/**
- * 좌석 점(이름 옆): 글을 쓴 사람(actor 단위 — 같은 사람의 여러 기기는 한 점, 최대 5) 사람색 ● 뒤에 에이전트(노드 단위) 에이전트색 ● — 합쳐 최대 6.
- * Android 는 명단(roster)을 받지 않으므로 보관된 글의 보낸 이로 가늠한다. 아무도 없으면 그리지 않는다.
- */
-@Composable
-private fun SeatDots(senders: List<String>) {
-    val people = LinkedHashSet<String>()
-    val agents = LinkedHashSet<String>()
-    for (sender in senders) {
-        if (AgentActors.isAgentDevice(sender)) agents += AgentActors.agentNode(sender) else people += AgentActors.actorOf(sender)
-    }
-    val personCount = minOf(people.size, 5)
-    val agentCount = minOf(agents.size, 6 - personCount)
-    if (personCount + agentCount == 0) return
-    Row(Modifier.padding(start = 8.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-        repeat(personCount) { SeatDot(agent = false) }
-        repeat(agentCount) { SeatDot(agent = true) }
-    }
-}
+// ---- 대화방 ----
 
 /**
  * 대화방(한데 디자인 1차): 말풍선(`MessageRow`) · 맨 아래 활동 줄(`ActivityRow`, 4차 1a) · 입력창 + 불색 보내기 원(`Composer`).
@@ -2963,13 +2416,6 @@ private fun Modifier.turnCardFrame(colors: HandeColors, service: Boolean, open: 
         .border(if (open) colors.cardLineWidth else colors.lineWidth, if (open) colors.accent else colors.agentLine, shape)
 }
 
-/** 「내 차례」 표지(강조색 알약 — 높이 20 · 12 굵게). 카드 머리와 도크·목록 모음이 같은 모양을 쓴다(목록 「답변 필요」와도 같다). */
-@Composable
-private fun TurnPill() {
-    val colors = LocalHandeColors.current
-    ListPill(Strings.choiceTurn, fill = colors.accent, text = colors.onAccent)
-}
-
 /**
  * 「내 차례」 머리: 차례 표지 · 종류 (· 관리번호) → 아래 줄 「누가 무엇을 기다립니다」(보조 글자).
  * #1039(§10.6): [number] = §10 질문의 관리번호(질문 글의 릴레이 seq) — 종류 옆에 `Q<seq>`(보조 글자). null = 표시 없음(§9 질문).
@@ -3194,12 +2640,22 @@ private fun TurnDock(rows: List<TurnDockRow>, onJump: (Int) -> Unit) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     row.number?.let { QuestionNumber(it) }
                     Text(row.summary, Modifier.weight(1f), color = colors.text, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (row.stale) StatePill(Strings.turnStale)
+                    if (row.stale) StalePill()
                     TextButton(onClick = { onJump(row.index) }, colors = ButtonDefaults.textButtonColors(contentColor = colors.agentText)) { Text(Strings.choiceDockJump) }
                 }
             }
         }
     }
+}
+
+/** 도크의 「오래됨」: 면 없이 선 + 보조 글자색. */
+@Composable
+private fun StalePill() {
+    val colors = LocalHandeColors.current
+    Box(
+        Modifier.heightIn(min = 20.dp).clip(CircleShape).border(colors.lineWidth, colors.lineStrong, CircleShape).padding(horizontal = 7.dp, vertical = 1.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(Strings.turnStale, color = colors.text2, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
 }
 
 /**

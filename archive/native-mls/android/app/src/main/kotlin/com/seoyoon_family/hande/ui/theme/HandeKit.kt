@@ -41,14 +41,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -58,8 +56,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -539,25 +535,5 @@ fun HandeToast(text: String, modifier: Modifier = Modifier) {
             .padding(horizontal = 16.dp, vertical = 11.dp),
     ) {
         Text(text, color = c.toastFg, fontSize = 14.sp)
-    }
-}
-
-// ---- 빈 상태 그림(§A3) ----
-
-/** 디자인 원문 SVG(96×64): 꺼진 장작 2 + 가지 2(선 3, `disabledFg`) + 남은 불씨 1점(`flame` 70%) + 둘러앉을 자리 점 2(사람·에이전트 50%). 불 그림은 목록 빈 상태에만. */
-private const val EMPTY_LOGS_PATH = "M18 50h60M22 58h52M30 46l14-12M66 46L52 34"
-
-@Composable
-fun EmptyCampfireArt(modifier: Modifier = Modifier) {
-    val c = LocalHandeColors.current
-    val logs = remember { PathParser().parsePathString(EMPTY_LOGS_PATH).toPath() }
-    Canvas(modifier.size(96.dp, 64.dp)) {
-        val s = size.width / 96f
-        scale(s, s, pivot = Offset.Zero) {
-            drawPath(logs, c.disabledFg, style = Stroke(width = 3f, cap = StrokeCap.Round))
-            drawCircle(c.flame.copy(alpha = 0.7f), radius = 3f, center = Offset(48f, 30f))
-            drawCircle(c.person.copy(alpha = 0.5f), radius = 4f, center = Offset(20f, 40f))
-            drawCircle(c.agent.copy(alpha = 0.5f), radius = 4f, center = Offset(76f, 40f))
-        }
     }
 }

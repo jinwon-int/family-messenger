@@ -29,6 +29,7 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.AccessibilityAction
+import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -202,18 +203,23 @@ class ShotHands(private val runner: ShotRunner) {
     }
 
     /** 대화의 맨 위까지 손가락으로 끈다. 코드로 옮기면 앱의 「바닥 지키기」(`BottomFollow`)가 되돌린다. */
-    fun toTop() {
+    fun toTop() = scroll("맨 위", from = 0.32f, to = 0.78f) { it.value() <= 0f }
+
+    /** 목록의 맨 아래까지 손가락으로 끈다. */
+    fun toBottom() = scroll("맨 아래", from = 0.78f, to = 0.32f) { it.value() >= it.maxValue() }
+
+    private fun scroll(end: String, from: Float, to: Float, reached: (ScrollAxisRange) -> Boolean) {
         repeat(30) {
-            if (atTop()) return
-            drag(from = 0.32f, to = 0.78f)
+            if (reached(tallest())) return
+            drag(from, to)
         }
-        check(atTop()) { "맨 위까지 올라가지 못함" }
+        check(reached(tallest())) { "${end}까지 가지 못함" }
     }
 
-    private fun atTop(): Boolean = runner.onMain {
-        val ranges = nodes().mapNotNull { node -> node.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.let { node.size.height to it } }
-        val timeline = ranges.maxByOrNull { it.first } ?: error("스크롤되는 칸이 없음")
-        timeline.second.value() <= 0f
+    /** 화면에서 가장 높은 스크롤 칸(대화 · 목록)의 자리. */
+    private fun tallest(): ScrollAxisRange = runner.onMain {
+        nodes().mapNotNull { node -> node.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.let { node.size.height to it } }
+            .maxByOrNull { it.first }?.second ?: error("스크롤되는 칸이 없음")
     }
 
     private fun drag(from: Float, to: Float) {
