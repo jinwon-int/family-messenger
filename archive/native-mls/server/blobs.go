@@ -439,21 +439,8 @@ func (s *relay) blobDevice(w http.ResponseWriter, req *http.Request) (string, bo
 // same codes the event routes use).
 func (s *relay) failBlob(w http.ResponseWriter, op, room string, err error) {
 	switch {
-	case errors.Is(err, errNoRoom):
-		s.fail(w, http.StatusNotFound, apiError{Error: "no_such_room"})
 	case errors.Is(err, errNoBlob):
 		s.fail(w, http.StatusNotFound, apiError{Error: "no_such_blob"})
-	case errors.Is(err, errClosed):
-		s.fail(w, http.StatusGone, apiError{Error: "room_closed"})
-	case errors.Is(err, errNotMember):
-		s.fail(w, http.StatusForbidden, apiError{Error: "not_a_member"})
-	case errors.As(err, new(deviceNotAllowed)):
-		var na deviceNotAllowed
-		errors.As(err, &na)
-		s.fail(w, http.StatusForbidden, apiError{Error: "device_not_allowed", Detail: na.Error()})
-	case errors.As(err, new(policyUnavailable)):
-		log.Printf("%s room=%s: %v", op, room, err)
-		s.fail(w, http.StatusInternalServerError, apiError{Error: "device_policy_unavailable", Detail: "device policy chain unreadable; writes fail closed"})
 	case errors.As(err, new(roomBytesCap)):
 		var cap roomBytesCap
 		errors.As(err, &cap)
@@ -463,8 +450,7 @@ func (s *relay) failBlob(w http.ResponseWriter, op, room string, err error) {
 		errors.As(err, &cap)
 		s.fail(w, http.StatusRequestEntityTooLarge, apiError{Error: "device_bytes_cap", Used: cap.Used, Cap: cap.Cap})
 	default:
-		log.Printf("%s room=%s: %v", op, room, err)
-		s.fail(w, http.StatusInternalServerError, apiError{Error: "internal"})
+		s.failCommon(w, op, room, "", err)
 	}
 }
 

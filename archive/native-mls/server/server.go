@@ -543,9 +543,10 @@ func (s *relay) failJSON(w http.ResponseWriter, err error) {
 	s.fail(w, http.StatusBadRequest, apiError{Error: "bad_request", Detail: err.Error()})
 }
 
-// failCommon maps the store errors shared by the room write routes (mute,
-// read, typing, event, close, key package consume); op names the route in the
-// log line. A route's own errors are matched before calling it.
+// failCommon maps the store errors shared by the room routes (mute, read,
+// typing, event, close, key packages, blobs); op names the route in the log
+// line, and an empty device is left out of it. A route's own errors are
+// matched before calling it.
 func (s *relay) failCommon(w http.ResponseWriter, op, room, device string, err error) {
 	switch {
 	case errors.Is(err, errNoRoom):
@@ -562,7 +563,10 @@ func (s *relay) failCommon(w http.ResponseWriter, op, room, device string, err e
 	case errors.Is(err, errNotMember):
 		s.fail(w, http.StatusForbidden, apiError{Error: "not_a_member"})
 	default:
-		log.Printf("%s room=%s device=%s: %v", op, room, device, err)
+		if device != "" {
+			device = " device=" + device
+		}
+		log.Printf("%s room=%s%s: %v", op, room, device, err)
 		s.fail(w, http.StatusInternalServerError, apiError{Error: "internal"})
 	}
 }
@@ -786,19 +790,10 @@ func (s *relay) handlePostKeyPackages(w http.ResponseWriter, req *http.Request) 
 			status = http.StatusOK
 		}
 		writeJSON(w, status, res)
-	case errors.Is(err, errClosed):
-		s.fail(w, http.StatusGone, apiError{Error: "room_closed"})
-	case errors.As(err, new(policyUnavailable)):
-		log.Printf("post keypackages room=%s: %v", room, err)
-		s.fail(w, http.StatusInternalServerError, apiError{Error: "device_policy_unavailable", Detail: "device policy chain unreadable; writes fail closed"})
 	case errors.As(err, new(roomCreationCap)):
 		var cap roomCreationCap
 		errors.As(err, &cap)
 		s.fail(w, http.StatusRequestEntityTooLarge, apiError{Error: "room_creation_cap", Used: cap.Used, Cap: cap.Cap})
-	case errors.As(err, new(deviceNotAllowed)):
-		var na deviceNotAllowed
-		errors.As(err, &na)
-		s.fail(w, http.StatusForbidden, apiError{Error: "device_not_allowed", Detail: na.Error()})
 	case errors.As(err, new(keyPackageLimit)):
 		var lim keyPackageLimit
 		errors.As(err, &lim)
@@ -808,8 +803,7 @@ func (s *relay) handlePostKeyPackages(w http.ResponseWriter, req *http.Request) 
 		errors.As(err, &rc)
 		s.fail(w, http.StatusConflict, apiError{Error: "key_package_ref_conflict", Detail: rc.Error()})
 	default:
-		log.Printf("post keypackages room=%s: %v", room, err)
-		s.fail(w, http.StatusInternalServerError, apiError{Error: "internal"})
+		s.failCommon(w, "post keypackages", room, "", err)
 	}
 }
 
@@ -1057,15 +1051,12 @@ func (s *relay) handlePostEvent(w http.ResponseWriter, req *http.Request) {
 		var am commitActorMismatch
 		errors.As(err, &am)
 		s.fail(w, http.StatusForbidden, apiError{Error: "commit_actor_mismatch", Detail: am.Error()})
-	case errors.Is(err, errClosed), errors.As(err, new(policyUnavailable)), errors.As(err, new(deviceNotAllowed)), errors.Is(err, errNotMember):
-		// errNotMember is G-H1: application/welcome from an active device that
-		// is not a tracked member of a seeded room.
-		s.failCommon(w, "post event", room, post.Device, err)
 	case errors.Is(err, errWelcomeTargets):
 		s.fail(w, http.StatusBadRequest, apiError{Error: "welcome_targets_required"})
 	default:
-		log.Printf("post event room=%s: %v", room, err)
-		s.fail(w, http.StatusInternalServerError, apiError{Error: "internal"})
+		// errNotMember here is G-H1: application/welcome from an active device
+		// that is not a tracked member of a seeded room.
+		s.failCommon(w, "post event", room, "", err)
 	}
 }
 
