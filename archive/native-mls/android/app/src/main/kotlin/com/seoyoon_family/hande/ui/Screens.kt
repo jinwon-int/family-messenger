@@ -441,7 +441,7 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
  * 두 단이 각자 Scaffold 라서, 왼쪽 단은 오른쪽 가장자리 인셋을·오른쪽 단은 왼쪽 가장자리 인셋(노치·내비게이션 바)을 소비해 두 번 비켜 서지 않게 한다.
  */
 @Composable
-private fun TwoPaneLayout(list: @Composable () -> Unit, detail: @Composable () -> Unit) {
+internal fun TwoPaneLayout(list: @Composable () -> Unit, detail: @Composable () -> Unit) {
     val colors = LocalHandeColors.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val listWidth = TwoPane.listWidthDp(maxWidth.value.toInt()).dp
@@ -455,7 +455,7 @@ private fun TwoPaneLayout(list: @Composable () -> Unit, detail: @Composable () -
 
 /** 2단에서 아직 고른 방이 없을 때 오른쪽 자리. */
 @Composable
-private fun PickRoomPlaceholder() {
+internal fun PickRoomPlaceholder() {
     val colors = LocalHandeColors.current
     Box(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), contentAlignment = Alignment.Center) {
         Text(Strings.pickRoom, color = colors.inkDim, fontSize = 16.sp, textAlign = TextAlign.Center)
@@ -469,7 +469,7 @@ private fun clock(ms: Long): String = SimpleDateFormat("HH:mm", Locale.getDefaul
 private fun hostOf(url: String): String = url.substringAfter("://").substringBefore('/')
 
 @Composable
-private fun MessageScreen(title: String, body: String, action: (@Composable () -> Unit)? = null) {
+internal fun MessageScreen(title: String, body: String, action: (@Composable () -> Unit)? = null) {
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text(title, style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(12.dp))
