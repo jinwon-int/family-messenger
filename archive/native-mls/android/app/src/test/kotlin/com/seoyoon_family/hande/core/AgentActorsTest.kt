@@ -33,6 +33,19 @@ class AgentActorsTest {
         for (d in (vectors["bot_prefix_only"] as Map<*, *>)["devices"] as List<*>) assertFalse(AgentActors.isAgentDevice(d as String), d)
     }
 
+    /**
+     * 고정 이름표 대조(#1047 B-6): 네 표가 공유 자료의 `names` 와 통째로 같은가 — 웹 names.test.mjs · iOS NameTablesTests 도 같은 자료를 본다.
+     * 여기서 실패하면: 이름을 바꾼 것이면 자료와 세 앱의 표를 함께 고친다.
+     */
+    @Test fun sharedNameTables() {
+        val names = vectors["names"] as Map<*, *>
+        assertEquals(names["agents"], AgentActors.NAMES)
+        assertEquals(names["people"], AgentActors.PEOPLE)
+        assertEquals(names["rooms"], AgentActors.ROOM_NAMES)
+        assertEquals(names["services"], AgentActors.SERVICE_NAMES)
+        assertEquals(AgentActors.SERVICE_NAMES.keys, AgentActors.SERVICE_ACTORS, "알림 봇 목록 = 이름표의 키")
+    }
+
     @Test fun actorIsTheFirstDashSegment() {
         assertEquals("seoseo", AgentActors.actorOf("seoseo-iphone"))
         assertEquals("jinon", AgentActors.actorOf("jinon-ipad-1a2b3c"))

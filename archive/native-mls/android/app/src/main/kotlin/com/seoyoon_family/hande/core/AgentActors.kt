@@ -64,9 +64,9 @@ object AgentActors {
 
     /**
      * 대화방 ID → 보여 줄 방 이름 = Matrix 방 이름(결정 2026-10-19 ③, #422). 웹 `roomNames`·iOS `Strings.roomNames` 와 같은 표 —
-     * 바뀌면 셋을 함께 고친다. 노드 개인방(ID = 노드 이름)은 그 노드 닉네임. `family-acc` = 오너 ↔ 공명 에이전트 방.
+     * 바뀌면 셋과 공유 자료(`agent-actors-vectors.json` 의 `names`)를 함께 고친다. 노드 개인방(ID = 노드 이름)은 그 노드 닉네임. `family-acc` = 오너 ↔ 공명 에이전트 방.
      */
-    private val ROOM_NAMES: Map<String, String> = mapOf(
+    internal val ROOM_NAMES: Map<String, String> = mapOf(
         "family" to "🏠 가족",
         "family-acc" to "공명✴️",
         "family-card" to "💳 가족 카드 알림",
