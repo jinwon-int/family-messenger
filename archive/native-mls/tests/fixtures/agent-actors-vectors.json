@@ -14,7 +14,10 @@
   "sogyo",
   "soonwook",
   "yukson",
-  "sanghyang"
+  "sanghyang",
+  "botpc",
+  "botpc2",
+  "botpc3"
  ],
  "names": {
   "note": "세 앱의 고정 이름표 전체(#1047 B-6) — 웹 strings.js agentNames · peopleNames · roomNames · serviceNames, 안드로이드 AgentActors NAMES · PEOPLE · ROOM_NAMES · SERVICE_NAMES, iOS Strings+Names.swift 의 같은 네 표. 앱마다 시험이 자기 표를 이 값과 통째로 견준다. 이름을 바꾸거나 더하면 이 값과 세 앱을 한 PR 에서 함께 고친다.",
@@ -31,7 +34,10 @@
    "sogyo": "소교✴️",
    "soonwook": "순욱✴️",
    "yukson": "육손✳️",
-   "sanghyang": "상향✴️"
+   "sanghyang": "상향✴️",
+   "botpc": "PC🖥️",
+   "botpc2": "PC 2🖥️",
+   "botpc3": "PC 3🖥️"
   },
   "people": {
    "owner": "진원",
@@ -180,13 +186,29 @@
    "device": "sanghyang-bot",
    "agent": true,
    "why": "정인 전용 에이전트 상향(플릿 밖 가족 노드, 2026-12-05)"
+  },
+  {
+   "device": "botpc-study",
+   "agent": true,
+   "why": "PC 프로그램(pc/, #1200) — 허락 요청을 카드로 그린다"
+  },
+  {
+   "device": "botpc2-living",
+   "agent": true,
+   "why": "둘째 PC 는 actor 가 다르다"
+  },
+  {
+   "device": "owner-pc",
+   "agent": false,
+   "why": "오너의 웹 기기 이름 — PC 프로그램이 아니다"
   }
  ],
  "bot_prefix_only": {
   "note": "봇(native-mls-bot is_bot_actor)만 루프 방지로 `bot*` 접두 actor 를 모두 에이전트로 본다(목록 무관). 클라이언트는 명시 목록만 — 이 기기들은 클라이언트에선 에이전트가 아니다.",
   "devices": [
    "bot2-x",
-   "botty-pc"
+   "botty-pc",
+   "botpc9-x"
   ]
  }
 }

@@ -226,9 +226,9 @@ test('participantCount / groupParticipants: 멤버는 사람 단위 — 같은 �
   assert.deepEqual(groupParticipants(['mom-web-1']), [{key: 'mom', name: 'mom', devices: ['mom-web-1']}]);
 });
 
-test('AGENT_ACTORS: 옛 bot + 12노드 + 상향(iOS FC_AGENT_ACTORS 와 같은 목록)', () => {
+test('AGENT_ACTORS: 옛 bot + 12노드 + 상향 + PC 3(iOS FC_AGENT_ACTORS 와 같은 목록)', () => {
   const nodes = 'bangtong,daegyo,dungae,gongmyoung,gongyung,gwakga,jingun,nosuk,seoseo,sogyo,soonwook,yukson,sanghyang'.split(',');
-  assert.deepEqual([...AGENT_ACTORS].sort(), ['bot', ...nodes].sort());
+  assert.deepEqual([...AGENT_ACTORS].sort(), ['bot', 'botpc', 'botpc2', 'botpc3', ...nodes].sort());
   for (const node of nodes) {
     assert.ok(isAgentDevice(`${node}-bot`), node);
     // 표식: ✳️·✴️ = Claude 플릿 계정, 🎭 = Venice AI(등애 2026-12-15, 오너. 소교는 2026-12-17~12-22)
@@ -254,6 +254,7 @@ test('callableAgents: 여럿이 쓰는 방의 에이전트와 봇이 알아듣�
   assert.deepEqual(callableAgents(['mom-web-1a2b3c', 'nuri-bot', 'dad-iphone-1a2b3c', 'bot-haram', 'haram-bot']), [{ name: '누리✳️', words: words.nuri }, { name: '하람✴️', words: words.haram }], '명단 순서, 옛 기기와 새 기기는 하나');
   assert.deepEqual(callableAgents(['mom-web-1a2b3c', 'mom-iphone-1a2b3c', 'haram-bot']), [], '개인방은 부르지 않아도 답한다');
   assert.deepEqual([callableAgents([]), callableAgents(null), callableAgents(['mom-web-1a2b3c', 'dad-web-1a2b3c', 'jiyu-web-1a2b3c'])], [[], [], []]);
+  assert.deepEqual(callableAgents(['mom-web-1a2b3c', 'dad-web-1a2b3c', 'haram-bot', 'botpc-study']), [{ name: '하람✴️', words: words.haram }], 'PC 는 불러도 답하지 않는다 — 내 글의 「PC」 에 표지를 붙이지 않는다');
   setNicknames({ haram: '비서' });
   setNicknameOwners({ haram: 'mom' });
   assert.deepEqual(callableAgents(['mom-web-1a2b3c', 'dad-web-1a2b3c', 'haram-bot']), [{ name: '비서', words: words.haram }], '봇은 앱에서 바꾼 이름을 모른다');
