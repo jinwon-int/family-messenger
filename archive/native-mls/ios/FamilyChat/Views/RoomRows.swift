@@ -42,15 +42,19 @@ struct RoomRow: View {
     private var fresh: Bool { unread && !out }
     private var waiting: Bool { turn != nil && !out }
     private var status: RoomBoard.Status {
-        RoomBoard.status(out: out, answer: waiting, unread: fresh, activity: activity)
+        RoomBoard.status(out: out, answer: waiting, unread: fresh, activity: activity, talking: speechWait > 0)
+    }
+    /// 에이전트가 말을 마치는 때에 이 값이 바뀌어 줄이 다시 그려진다(#1233).
+    @State private var clock = Date.distantPast
+    private var speechWait: TimeInterval {
+        RoomBoard.speechWait(agent: glance.lastFromAgent, waiting: activity?.kind == .waiting, at: glance.last?.receivedAt, now: max(clock, Date()))
     }
     private var big: Bool { typeSize.isAccessibilitySize }
 
     var body: some View {
         let head = big ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 8))
         HStack(spacing: 12) {
-            // 불만으로 알리지 않는다: 켜질 때는 오른쪽에 「답변 필요」나 「새 글」이 늘 같이 있다. 그래서 「작업 중」이 보이는 방의 새 글에는 켜지 않는다.
-            RoomRingMark(kind: kind, seats: seats, lit: status == .answer || status == .unread, out: out)
+            RoomRingMark(kind: kind, seats: seats, mark: RoomBoard.mark(status), out: out)
             VStack(alignment: .leading, spacing: 2) {
                 head {
                     title.frame(maxWidth: .infinity, alignment: .leading)
@@ -67,6 +71,7 @@ struct RoomRow: View {
         .accessibilityElement(children: .combine)
         // 새 글이 상태 칸에 안 보일 때(답변 필요 · 작업 중이 앞섬)도 보조기기에는 알린다.
         .accessibilityValue(fresh && status != .unread ? Strings.unreadLabel : "")
+        .modifier(SpeechEnd(last: glance.last?.receivedAt, wait: speechWait, clock: $clock))
     }
 
     /// 이름과 알림 끔 표시는 한 묶음이다: 긴 이름은 말줄임되고 표시는 이름 바로 옆에 늘 보인다.

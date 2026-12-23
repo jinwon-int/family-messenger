@@ -10,6 +10,8 @@ struct RoomTitle: View {
     let subtitle: String?
     let kind: RoomBoard.Kind
     let seats: [RoomRing.Seat]
+    /// 목록의 이 방과 같은 상태(#1233). 열어 둔 방은 읽은 것이다.
+    let mark: RoomBoard.Mark
     /// 멈춘 방 · 닫힌 방.
     let out: Bool
     let action: () -> Void
@@ -34,7 +36,7 @@ struct RoomTitle: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 9) {
-                RoomRingMark(kind: kind, seats: seats, out: out, size: 34)
+                RoomRingMark(kind: kind, seats: seats, mark: mark, out: out, size: 34)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(name).font(.callout.weight(.bold)).foregroundStyle(p.text)
                     if twoLines { Text(subtitle ?? " ").font(.footnote).foregroundStyle(p.text2) }
