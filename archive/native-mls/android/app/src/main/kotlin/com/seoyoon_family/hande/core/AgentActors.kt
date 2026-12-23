@@ -74,6 +74,8 @@ object AgentActors {
         "bunjang-alerts" to "⚡ 번개장터 알림",
         "kakaotalk-alerts" to "💬 카카오톡 알림",
         "insta-news" to "📷 인스타 새 글",
+        "community-news" to "📰 커뮤니티 뉴스",
+        "nclex-news" to "🩺 엔클렉스 뉴스",
     )
 
     /**
