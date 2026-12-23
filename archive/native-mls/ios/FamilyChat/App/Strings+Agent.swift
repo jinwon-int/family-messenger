@@ -5,7 +5,6 @@ extension Strings {
     // 에이전트·사람 닉네임 표(agentNames·peopleNames)는 Strings+Names.swift — NSE 와 공유.
     /// 말풍선 위에는 이름만 보이고(종류는 점 모양과 색이 말한다), 이 말은 화면 낭독기와 명단 표지에 쓴다(웹 strings.chat.agentSpoken).
     static let agentBadge = "에이전트"
-    static let agentBadgePlain = "AI 에이전트"
     /// #834 답 아래 스킬 칩 줄(접근성 이름).
     static let skillsLabel = "사용한 스킬"
     /// #913 에이전트 「직접 답변」 줄(선택지 없는 필수 질문) 앞 라벨 — 웹 strings.chat.directAnswerLabel · Android Strings.directAnswerLabel 과 같은 말.
@@ -157,7 +156,7 @@ extension Strings {
         }
     }
 
-    // 활동 줄(4차 1a · #954 ⑥): 타임라인 맨 아래 보낸이마다 한 줄 — 웹 strings.chat.activity · activityRegion 과 같은 말.
+    // 활동 줄(4차 1a · #954 ⑥): 타임라인 맨 아래 보낸이마다 한 줄 — 웹 strings.chat.activity 와 같은 말.
     static func activityLabel(_ kind: StatusActivity.Kind) -> String {
         switch kind {
         case .typing: return "입력 중"
@@ -166,7 +165,6 @@ extension Strings {
         case .waiting: return "대기 중"
         }
     }
-    static let activityRegion = "활동"
     /// 화면 낭독·복사용 한 줄: 칸 사이는 실제 공백 글자(「mom 입력 중」 · 「서서 작업 중 Bash: ls」). 빈 칸은 건너뛴다.
     static func activityAccessibility(name: String, label: String?, detail: String) -> String {
         [name, label ?? "", detail].filter { !$0.isEmpty }.joined(separator: " ")
@@ -187,17 +185,6 @@ extension Strings {
     /// 정지된 방의 보조 글자(방 줄의 미리보기 자리).
     static func roomOutNote(_ reason: String?) -> String { reason == SyncHaltReason.roomClosed ? roomClosedByOperator : roomClosedPreview }
     static let roomNoMessages = "아직 아무도 말하지 않았어요"
-    /// 오늘의 불 세기(방 행 아이콘 불꽃 1~3단, 숫자 없음) — VoiceOver 만 말로.
-    static func fireLevelLabel(_ level: Int) -> String {
-        switch level {
-        case ...1: return "오늘의 불 세기 조용함"
-        case 2: return "오늘의 불 세기 보통"
-        default: return "오늘의 불 세기 활발"
-        }
-    }
-    /// 대화방 제목 아래 사람 요약: ●●● 가족 3 · ● 에이전트 공명
-    static func seatPeople(_ count: Int) -> String { "가족 \(count)" }
-    static func seatAgents(_ names: [String]) -> String { "\(agentBadge) \(names.joined(separator: ", "))" }
     /// 설정 「화면」 — 테마(밤 고정이 기본, 낮불은 e-ink·밝은 곳용 고대비).
     static let themeSection = "화면"
     static let themeLabel = "테마"

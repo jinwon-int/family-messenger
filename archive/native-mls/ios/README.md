@@ -14,13 +14,12 @@ xcodebuild -project FamilyChat.xcodeproj -scheme FamilyChat \
   -destination 'platform=iOS Simulator,name=<iPhone>' CODE_SIGNING_ALLOWED=NO test
 ```
 
-디자인 「A 둘레」(2026-12-22, #1174 — 화면 묶음별로 옮기는 중이고, 어디까지 옮겼는지는 그 이슈에 있다): 토큰 정본 `docs/design/hande-tokens.json` ·
+디자인 「A 둘레」(2026-12-22, #1174 — 모든 화면이 이 모양이다): 토큰 정본 `docs/design/hande-tokens.json` ·
 규칙 `docs/design/HANDE-DESIGN-SYSTEM.md`. `Views/Theme.swift` — `HandePalette.night/.day/.sun`(밤 = 기본, 낮불 = e-ink·강한 햇빛, 볕 = 밝은 곳 일반,
 설정 「화면」, `UserDefaults` `hande.theme`). 색 55개의 이름과 값은 정본 그대로이고, 웹 시험 `web/hande/tests/app-tokens.test.mjs` 가 하나씩 대조한다.
 뷰는 `@Environment(\.hande)` 로 받고 색 값을 직접 적지 않는다. 단추의 기본 · 눌림 · 꺼짐은 `HandePalette.buttonFace`(주 · 보내기 · 둘째 · 위험)에 있다.
-벡터 `FlameIcon`(오늘의 불 세기 1~3, `RoomGlance.fireLevel` = 24h 글 수)·`SeatDot`(사람 ● / 에이전트 ●·낮불 ◆).
-한데 고유 UI 아이콘 14종은 `HandeIcon`/`HandeIconView`(path 정본 `Views/HandeIconArt.swift` = `docs/design/icons/ui/*.svg`,
-Core `SVGPathData` 가 호 `A/a`·매끈한 3차 `S/s` 를 베지어로 읽는다).
+사람과 에이전트는 `SeatDot`(사람 ● / 에이전트 ● · 낮불 ◆)이 가른다. 선 아이콘은 `Views/HandeLineIcon.swift`, 방 앞의 둘레 표지는 `Views/RoomRingMark.swift` 다
+(path 는 웹 `icons.js` 그대로이고 위 시험이 대조한다. Core `SVGPathData` 가 호 `A/a` · 매끈한 3차 `S/s` 를 베지어로 읽는다).
 용어는 2026-12-22 부터 쉬운 말이다(대화방 · 에이전트 · 새 대화방 · 입력 중 · 새 메시지 — 정본은 웹 `strings.js`). 모닥불 말은 오프닝 · 빈 목록 · 온보딩에만 남는다.
 
 새 기기 셀프서비스(#574 PR 3, 2026-10-29): 등록 대기 화면이 후보를 릴레이 우편함에 올리고(`AppModel.enrollment`), 같은 계정의 다른 기기가

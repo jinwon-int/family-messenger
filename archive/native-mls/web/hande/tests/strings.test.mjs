@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   ACTOR, ROOM, DEVICE, AGENT_ACTORS, strings, allStringsFilled, peopleNames,
-  formatTime, formatClock, dayLabel, dayKey, groupFingerprint, displayName, isAgentDevice, isServiceDevice, actorOf, isMine, relativeTime,
-  participantOf, isOneToOne, participantCount, groupParticipants, typingNames, typingLabel, subjectParticle, objectParticle, ownedDeviceLabel,
+  formatTime, dayLabel, dayKey, groupFingerprint, displayName, isAgentDevice, isServiceDevice, actorOf, isMine, relativeTime,
+  participantOf, isOneToOne, participantCount, groupParticipants, subjectParticle, objectParticle, ownedDeviceLabel,
   humanSize, previewLine, haltGuidance, roomLabel, agentNames, fingerprintRows, countWord, callableAgents,
   setNicknames, currentNicknames, setNicknameOwners, currentNicknameOwners,
 } from '../strings.js';
@@ -25,10 +25,9 @@ test('DEVICE: 영문·숫자·하이픈·밑줄 1~64자', () => {
   for (const bad of ['', 'mom web', 'mom.web', '한데', 'x'.repeat(65)]) assert.ok(!DEVICE.test(bad), bad);
 });
 
-test('formatTime / formatClock: 현지 시간 두 자리', () => {
+test('formatTime: 현지 시간 두 자리', () => {
   const ms = new Date(2026, 9, 19, 9, 5, 7).getTime();
   assert.equal(formatTime(ms), '09:05');
-  assert.equal(formatClock(ms), '09:05:07');
   assert.equal(formatTime(new Date(2026, 9, 19, 23, 59).getTime()), '23:59');
   assert.equal(formatTime(null), '');
   assert.equal(formatTime(0), '');
@@ -92,11 +91,9 @@ test('디자인 2차-A 문구: iOS Strings+Onboarding·Strings+Agent 와 같은 
   assert.equal(o.actorTitle, '이 기기를 쓰는 분의 이름');
   assert.equal(o.actorHint, '한 번 정하면 바꿀 수 없어요', '접힌 줄의 이름이라 마침표가 없다');
   // #1021: 웹의 「이 기기 지우기」는 이름을 남긴다 — 「지우면 바꿀 수 있다」고 말하지 않고, 등록 전의 「이름 다시 입력」을 가리킨다.
-  for (const line of [o.actorDetail, strings.actor.hint]) {
-    assert.match(line, /「이름 다시 입력」/);
-    assert.match(line, /「이 기기 지우기」를 해도 이름은 그대로/);
-    assert.doesNotMatch(line, /지우고 새 기기로 다시 등록/);
-  }
+  assert.match(o.actorDetail, /「이름 다시 입력」/);
+  assert.match(o.actorDetail, /「이 기기 지우기」를 해도 이름은 그대로/);
+  assert.doesNotMatch(o.actorDetail, /지우고 새 기기로 다시 등록/);
   assert.equal(strings.enroll.rechoose, strings.rechoose.title);
   // #1031: 이름 불일치 안내는 화면의 「이름 다시 입력」 버튼을 같은 글자로 가리키고, 두 이름을 모두 보여 준다.
   const mismatch = strings.enroll.actorMismatch('mom', ['dad', 'mother']);
@@ -129,7 +126,7 @@ test('디자인 2차-A 문구: iOS Strings+Onboarding·Strings+Agent 와 같은 
   assert.equal(a.rejectedBody('jiyu-ipad'), 'jiyu-ipad 기기는 들어오지 못합니다. 운영자에게 지문이 달랐다고 알려 주세요.');
   assert.equal(a.copyDiagnostics, '진단 기록 복사');
   const s = strings.settings2;
-  assert.deepEqual([s.server, s.screen, s.thisDevice, s.deviceManage, s.account, s.danger, s.about], ['서버', '화면', '이 기기', '기기 관리', '계정', '위험 구역', '정보']);
+  assert.equal(s.screen, '화면');
   assert.equal(s.operatorInfo, '운영자용 정보');
   assert.equal(s.wipeDangerBody, '이 기기의 키와 대화가 모두 지워집니다. 되돌릴 수 없습니다.');
   assert.equal(s.copied, '복사했습니다');
@@ -299,9 +296,7 @@ test('strings: 모든 문구가 채워져 있고 코디네이터 키가 있다',
   assert.ok(allStringsFilled());
   assert.equal(strings.appName, '한데');
   assert.equal(strings.wordmark, 'hande');
-  assert.equal(strings.room.waitingOperator, strings.enroll.waiting);
-  assert.notEqual(strings.enroll.waitingSibling, strings.enroll.waiting, '#574: 형제 승인 대기는 운영자 대기와 다른 문구');
-  for (const key of ['siblingTitle', 'siblingBody', 'idTaken']) assert.ok(strings.enroll[key].length > 0, key);
+  for (const key of ['siblingBody', 'idTaken']) assert.ok(strings.enroll[key].length > 0, key);
   assert.equal(typeof strings.candidates.cardBody('x'), 'string');
   assert.equal(typeof strings.devices.done('x', true), 'string');
   assert.equal(strings.room.notJoined, strings.chat.notJoined);
@@ -363,25 +358,6 @@ test('서비스 봇(인스타 알림): 이름표·방 이름, 에이전트가 �
   assert.equal(roomLabel('insta-news'), '📷 인스타 새 글');
 });
 
-test('typingNames / typingLabel: 내 기기 제외, 한 사람의 여러 기기는 하나, 1:1 은 이름 없이 (#562)', () => {
-  const me = {device: 'owner-web-aaaaaa', actor: 'owner', roster: ['owner-web-aaaaaa', 'owner-iphone-27a879', 'jungin-iphone-0f', 'gongmyoung-bot-1a2b']};
-  assert.deepEqual(typingNames(['owner-iphone-27a879'], me), [], '내 다른 기기는 입력중이 아님');
-  assert.deepEqual(typingNames(['jungin-iphone-0f', 'jungin-web-aa', 'owner-iphone-27a879'], me), ['쩡이🍎'], '두 기기 = 한 사람, 기기 종류 없음');
-  assert.deepEqual(typingNames(['bot-gongmyoung', 'gongmyoung-bot-1a2b', 'jungin-web-aa'], me), ['공명✴️', '쩡이🍎'], '옛·새 봇 기기 = 한 노드');
-  assert.deepEqual(typingNames(['jungin-web-aa'], {...me, roster: ['owner-web-aaaaaa', 'jungin-web-aa']}), [], '1:1 방은 이름 생략');
-  assert.deepEqual(typingNames([], me), []);
-  assert.deepEqual(typingNames(undefined, me), []);
-  // 용어(2026-12-05 오너): 「타닥타닥…」 → 「입력 중」. 활동 줄(「쩡이🍎 입력 중」)과 같은 모양이라 조사를 붙이지 않는다.
-  assert.equal(strings.chat.typing([]), '입력 중');
-  assert.equal(strings.chat.typing(['쩡이🍎']), '쩡이🍎 입력 중');
-  assert.equal(strings.chat.typing(['정인']), '정인 입력 중');
-  assert.equal(strings.chat.typing(['공명✴️', '정인']), '공명✴️, 정인 입력 중');
-  assert.equal(typingLabel([], me), '', '아무도 없으면 표시 없음');
-  assert.equal(typingLabel(['owner-iphone-27a879'], me), '', '내 기기만이면 표시 없음');
-  assert.equal(typingLabel(['jungin-iphone-0f'], me), '쩡이🍎 입력 중');
-  assert.equal(typingLabel(['jungin-iphone-0f'], {...me, roster: ['owner-web-aaaaaa', 'jungin-iphone-0f']}), '입력 중', '1:1 은 문구만');
-});
-
 test('subjectParticle: 받침 있으면 이, 없으면 가, 끝의 이모지·마커는 건너뛰고, 한글이 없으면 이', () => {
   assert.equal(subjectParticle('정인'), '이');
   assert.equal(subjectParticle('쩡이🍎'), '가');
@@ -424,7 +400,7 @@ test('상황에 따라 달라지는 안내: 순서(서버에 맞추는가) · �
 });
 
 test('용어(2026-12-05 · 2026-12-22 오너): 화면 글에 옛 말이 없고, 모닥불 말은 빈 화면과 시작 화면에만 있다', () => {
-  const args = { 'enroll.actorMismatch': ['mom', ['dad']], 'chat.typing': [['mom']], 'choices.answered': [[1], ['가']] };
+  const args = { 'enroll.actorMismatch': ['mom', ['dad']], 'choices.answered': [[1], ['가']] };
   const texts = {};
   const walk = (node, path) => {
     for (const [key, value] of Object.entries(node)) {
@@ -437,7 +413,7 @@ test('용어(2026-12-05 · 2026-12-22 오너): 화면 글에 옛 말이 없고, 
   const using = (pattern) => Object.keys(texts).filter((key) => pattern.test(texts[key])).sort();
   // 진단 기록에만 쓰는 두 글은 내부 말(릴레이)을 그대로 쓴다.
   assert.deepEqual(using(/불지기|타닥|꺼진 자리|새 자리|(?<!파일)보관함|릴레이|기기 ID/), ['room.historyRestored', 'room.resumed']);
-  assert.deepEqual(using(/모닥불|불 피우|불을 피|자리가/), ['app.starting', 'empty.invitesAbove', 'empty.roomsHint', 'onboarding.kindlingTitle', 'rooms.create', 'rooms.empty', 'rooms.selectHint']);
+  assert.deepEqual(using(/모닥불|불 피우|불을 피|자리가/), ['app.starting', 'empty.invitesAbove', 'empty.roomsHint', 'rooms.create', 'rooms.empty', 'rooms.selectHint']);
 });
 
 test('#980 stall lines: decrypt repeat · hung on an event · hung waiting for the relay · cleared', () => {

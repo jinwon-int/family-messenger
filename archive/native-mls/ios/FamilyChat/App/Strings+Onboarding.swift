@@ -45,8 +45,6 @@ extension Strings {
     static let enrollWaitingOperator = "운영자 승인을 기다리는 중"
     static let enrollWaitingSibling = "다른 기기의 승인을 기다리는 중"
     static func enrollUntil(_ at: Date) -> String { "\(clockLabel(at))까지" }
-    /// 옛 대기 문구의 기술값 — 화면에는 내지 않는다(진단 기록 몫).
-    static let enrollDiagnosticToken = "403 device_subject_mismatch"
     // #1031 B: 등록 전 「이름 다시 입력」(웹 #1021 `strings.rechoose`와 같은 뜻) — 체인에 오른 적 없는 기기의 등록 화면에만.
     // 「이 기기 지우기」와 달리 이름까지 지운다.
     static let rechooseButton = "이름 다시 입력"

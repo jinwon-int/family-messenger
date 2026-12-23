@@ -70,33 +70,6 @@ final class HandeThemeTests: XCTestCase {
         }
     }
 
-    /// 벡터 아이콘의 path 가 파서(M/L/H/V/C/Q/A/Z)로 끝까지 읽힌다 — 반쯤 그려지는 일이 없게. 2차-B 정본(HandeIconArt)은 호(`a`)를 쓴다.
-    func testIconPathsParse() throws {
-        XCTAssertEqual(FlameIcon.tongues.count, 3)
-        for d in FlameIcon.tongues {
-            let commands = try XCTUnwrap(SVGPathData.parse(d), d)
-            XCTAssertEqual(commands.last, .close)
-        }
-        XCTAssertEqual(HandeIconArt.icons.count, 11)
-        XCTAssertFalse(HandeIconArt.allPaths.isEmpty)
-        for d in HandeIconArt.allPaths {
-            let commands = try XCTUnwrap(SVGPathData.parse(d), d)
-            XCTAssertFalse(commands.isEmpty, d)
-            // 24 뷰박스 안(제어점 포함).
-            for command in commands {
-                switch command {
-                case .move(let a), .line(let a):
-                    XCTAssertTrue((0...24).contains(a.x) && (0...24).contains(a.y), "\(d) → \(a)")
-                case .cubic(let c1, let c2, let e):
-                    for a in [c1, c2, e] { XCTAssertTrue((-0.5...24.5).contains(a.x) && (-0.5...24.5).contains(a.y), "\(d) → \(a)") }
-                case .quad(let q, let e):
-                    for a in [q, e] { XCTAssertTrue((0...24).contains(a.x) && (0...24).contains(a.y), "\(d) → \(a)") }
-                case .close: break
-                }
-            }
-        }
-    }
-
     /// 선 아이콘과 둘레 표지의 불도 끝까지 읽히고 24 격자를 벗어나지 않는다. 모양이 웹과 같은지는 웹 시험 app-tokens.test.mjs 가 본다.
     func testLineIconPathsParse() throws {
         for d in HandeLine.allCases.flatMap(\.paths) + [RoomRingMark.fire] {

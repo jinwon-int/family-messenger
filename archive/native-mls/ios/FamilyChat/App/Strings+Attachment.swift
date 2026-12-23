@@ -73,7 +73,4 @@ extension Strings {
     static let attachmentViewerPrevious = "이전 사진"
     /// 아직 크기를 모르면(설명자를 읽기 전) 0 이다.
     static func attachmentLoading(_ bytes: Int) -> String { bytes > 0 ? "불러오는 중 · \(fileSize(bytes))" : "불러오는 중" }
-    static let attachHint = FileV2Format.sendDefault
-        ? "사진과 파일을 보냅니다. 50 MiB까지 됩니다."
-        : "사진과 파일을 보냅니다. 5 MiB까지 됩니다. 사진은 자동으로 줄여서 보냅니다."
 }
