@@ -158,20 +158,8 @@ func (s *relay) handleConsumeLobbyKeyPackage(w http.ResponseWriter, req *http.Re
 		writeJSON(w, http.StatusOK, pkg)
 	case errors.Is(err, errNoKeyPackage):
 		s.fail(w, http.StatusNotFound, apiError{Error: "no_live_key_package"})
-	case errors.Is(err, errClosed):
-		s.fail(w, http.StatusGone, apiError{Error: "room_closed"})
-	case errors.Is(err, errNotMember):
-		s.fail(w, http.StatusForbidden, apiError{Error: "not_a_member"})
-	case errors.As(err, new(policyUnavailable)):
-		log.Printf("consume lobby keypackage room=%s: %v", room, err)
-		s.fail(w, http.StatusInternalServerError, apiError{Error: "device_policy_unavailable", Detail: "device policy chain unreadable; writes fail closed"})
-	case errors.As(err, new(deviceNotAllowed)):
-		var na deviceNotAllowed
-		errors.As(err, &na)
-		s.fail(w, http.StatusForbidden, apiError{Error: "device_not_allowed", Detail: na.Error()})
 	default:
-		log.Printf("consume lobby keypackage room=%s device=%s: %v", room, device, err)
-		s.fail(w, http.StatusInternalServerError, apiError{Error: "internal"})
+		s.failCommon(w, "consume lobby keypackage", room, device, err)
 	}
 }
 
