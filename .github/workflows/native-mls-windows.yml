@@ -91,6 +91,7 @@ jobs:
           cargo "+$RUST_TOOLCHAIN" build --locked --release --bin hande-pc
           wait $!
           mkdir "$RUNNER_TEMP/hande-pc" && cp target/release/hande-pc.exe "$RUNNER_TEMP/hande-pc/"
+          RUSTUP_TOOLCHAIN="$RUST_TOOLCHAIN" python notices.py "$RUNNER_TEMP/hande-pc"
           cd "$RUNNER_TEMP/hande-pc" && sha256sum hande-pc.exe | tee hande-pc.exe.sha256 && ls -l
       - name: Pair, operate and stop with the real program
         working-directory: archive/native-mls/pc

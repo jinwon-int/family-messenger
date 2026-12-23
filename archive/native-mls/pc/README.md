@@ -86,6 +86,7 @@ PC 에 남는 것은 `hande-pc.exe` 와 `%LOCALAPPDATA%\hande-pc` 폴더뿐이�
 | `src/agent.rs` · `src/engine.rs` | 명령 · 허락 · 멈춤을 세션과 잇기, 듣는 스레드와 화면을 만지는 스레드 |
 | `src/pairing.rs` · `src/store.rs` | 짝짓기 파일, 열쇠와 읽은 위치를 두는 폴더 |
 | `src/node.rs` · `src/bin/hande-pc-ctl.rs` | 노드의 조작 도구. 쓰는 법은 [CTL.md](CTL.md) |
+| `notices.py` | 프로그램에 들어간 외부 크레이트의 고지를 모은다. PC 로 옮길 때 함께 넣는다 |
 
 `src/win` 과 프로그램의 시작을 뺀 전부가 운영체제를 모르는 코드라 리눅스에서 시험한다. `build.rs` 와 `.cargo/config.toml` 은 윈도우용 파일에만 쓰인다: 요즘 모양의
 단추를 쓰게 하고, 다른 것을 깔지 않아도 켜지도록 C 런타임을 파일 안에 넣는다.
@@ -112,7 +113,7 @@ cargo +1.91.1 build --release --locked --bin hande-pc
   릴레이는 시험 안에서 여는 메모리 릴레이다.
 
 CI: `.github/workflows/native-mls-windows.yml`(경로 필터, main 필수 체크 아님). 찍은 그림은 산출물 `hande-pc-pictures`(화면 시험)와 `hande-pc-program-pictures`
-(프로그램 시험)로, 시험을 통과한 바로 그 파일은 SHA-256 과 함께 `hande-pc-program` 으로 남는다.
+(프로그램 시험)로, 시험을 통과한 바로 그 파일은 SHA-256 · 외부 소프트웨어의 고지와 함께 `hande-pc-program` 으로 남는다.
 
 ## 의존성 (#177 원칙 5)
 
