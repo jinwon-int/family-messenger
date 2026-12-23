@@ -468,7 +468,7 @@ mod drive {
         let no_tint = |b: &Bench, when: &str| {
             for (x, y) in (370..470).flat_map(|x| (190..330).map(move |y| (x, y))) {
                 let p = b.sent_pixel(x, y);
-                assert!(p[0].min(p[2]) < p[1].saturating_add(16), "{when}: the private window shines through at {x},{y}: {p:?}");
+                assert!((p[0].min(p[2]) as i32) < p[1] as i32 + 16, "{when}: the private window shines through at {x},{y}: {p:?}");
             }
         };
         no_tint(&b, "private window in front");
@@ -590,7 +590,8 @@ mod drive {
         ("링크", "<a href=\"#more\" onclick=\"hit('more')\">더 보기</a>", LEFT, Ok("more")),
         ("긴 제목 링크", "<a href=\"#news\" onclick=\"hit('news')\">카드 결제가 안 될 때 확인해야 할 다섯 가지 방법</a>", MIDDLE, Ok("news")),
         ("동의 상자", "<label><input type=checkbox onclick=\"hit('BAD')\"> 모두 동의</label>", 12, Err(("「모두 동의」 누르기", Danger::Grant))),
-        ("동의 글", "<label><input type=checkbox onclick=\"hit('BAD')\"> 모두 동의</label>", 50, Err(("「모두 동의」 누르기", Danger::Grant))),
+        // 크로뮴은 상자의 이름으로 쓴 글을 따로 알려 주지 않는다 — 무엇인지 모르니 묻는다.
+        ("동의 글", "<label><input type=checkbox onclick=\"hit('BAD')\"> 모두 동의</label>", 50, Err(("이름을 알 수 없는 곳 누르기", Danger::Unnamed))),
         (
             "안쪽 페이지의 단추",
             "<iframe srcdoc=\"<body style='margin:0'><button style='width:100%;height:36px'>주문하기</button>\"></iframe>",
