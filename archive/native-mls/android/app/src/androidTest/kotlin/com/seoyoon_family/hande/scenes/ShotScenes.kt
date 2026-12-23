@@ -84,6 +84,9 @@ class ShotScenes(private val context: Context) {
         Shot("list", ShotSet.PHONE, ShotSet.LARGE, ShotSet.TABLET) { ListPane() },
         Shot("listalerts", ShotSet.PHONE) { ListPane(candidates = listOf(ShotStage.candidate())) },
         Shot("listorder", ShotSet.PHONE, ShotSet.LARGE, after = { tap(Strings.orderEditLabel) }) { ListPane() },
+        // 작업 중 다섯과 답변 필요 하나 · 사람들이 있는 방의 다섯 상태(#1233).
+        Shot("listbusy", ShotSet.PHONE) { ListPane(rooms = ShotTalks.busy()) },
+        Shot("listgroups", ShotSet.PHONE) { ListPane(rooms = ShotTalks.groups()) },
         Shot("listempty", ShotSet.PHONE) { ListPane(rooms = emptyList()) },
         Shot("listoffline", ShotSet.PHONE) { ListPane(connecting = true) },
         // 들어가지 못했거나 멈춘 방은 맨 아래에 있어 끝까지 내려야 보인다.

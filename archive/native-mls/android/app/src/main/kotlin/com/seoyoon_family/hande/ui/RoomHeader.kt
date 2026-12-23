@@ -64,7 +64,9 @@ internal fun RoomHeader(room: RoomUi, connecting: Boolean, me: String, onBack: (
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (onBack != null) HandeTool(HandeLine.BACK, Strings.back, Modifier.padding(end = 2.dp), color = colors.text, icon = 24.dp, onClick = onBack)
-            RoomMark(room, remember(room.senders, me) { RoomRing.seats(room.senders, me) }, if (paned) 40.dp else 38.dp)
+            // 목록의 이 방과 같은 상태(#1233). 열어 둔 방은 읽은 것이라 새 글이 없다.
+            val status = rememberStanding(room, System::currentTimeMillis).status(unread = false)
+            RoomMark(room, remember(room.senders, me) { RoomRing.seats(room.senders, me) }, if (paned) 40.dp else 38.dp, RoomBoard.mark(status))
             Column(Modifier.weight(1f).padding(start = 11.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
                     roomTitle(room.room), Modifier.semantics { heading() }, color = colors.text, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold,
