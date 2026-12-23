@@ -178,12 +178,13 @@ iOS `AgentSkills.split`). 옛 앱(Android 포함)에는 이 줄이 글로 보인
 
 - `{"type":"interim","turn_id":"t-12","text":"…"}` — 진행 중인 turn의 중간 출력(진행 상황 말풍선).
   활성 turn과 `turn_id`가 같을 때만, 공백뿐인 본문은 버린다. 답과 같은 경로·같은 크기 상한(`reply_max_bytes`,
-  8KiB)으로 agent 방에 게시하고 turn은 `result`까지 계속된다. turn당 최대 40건(`DEFAULT_INTERIM_MAX`),
-  넘는 것은 버린다(최종 `result`는 그대로 온다).
+  8KiB)으로 agent 방에 게시하고 turn은 `result`까지 계속된다. turn당 40건(`DEFAULT_INTERIM_MAX`)까지는
+  오는 대로, 그 뒤에는 60초에 1건(`DEFAULT_INTERIM_SPACED_SECS`)만 게시한다 — 그 사이 온 것 중 가장 새 글이고, 앞의 글과
+  답이 올 때까지 못 나간 글은 버린다(#1207, 최종 `result`는 그대로 온다). 상한에 닿으면 저널 `agent_turn_cap_reached`.
   - `"kind":"status"` (status-v1, family-messenger#560, `archive/native-mls/STATUS-V1.md`): 브리지의 작업 상태
     한 줄(`⏳ Working — 10s | Bash: …`, 매트릭스가 한 말풍선을 덧쓰는 그 줄)이다. 봇은 이것을 일반 interim 과 **다른
     경로**로 게시한다 — 릴레이 `client_id` 가 `status-<uuid>`(앱은 보낸이별 임시 말풍선 하나로 갱신, 릴레이는 푸시
-    안 함), 턴당 상한 `DEFAULT_STATUS_MAX`(720)는 `interim_max` 와 별도, 409 는 재시도하지 않는다(다음 heartbeat 가
+    안 함), 턴당 상한 `DEFAULT_STATUS_MAX`(720)는 `interim_max` 와 별도(넘으면 30초에 1건), 409 는 재시도하지 않는다(다음 heartbeat 가
     대체). 모르는 `kind`(또는 없음)는 일반 interim 이다 — 옛 봇은 `kind` 를 무시하므로 켜는 순서는 **봇 교체 → 브리지
     `status_frames`**. 저널 `agent_outbound` `kind=status`, 게시 결과 `status_posted` / `status_dropped`.
 - `{"type":"notice","room":"soonwook","text":"…"}` — turn과 무관한 노드 발신(푸시 알림·리마인더·경보).

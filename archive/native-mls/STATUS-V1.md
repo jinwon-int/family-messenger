@@ -19,7 +19,9 @@
 
 - `interim` + `kind:"status"` → `Outbound::Status { seq, text }` → `client_id = status-<uuid>` 로 전송
   (echo 카운터 `<device>-echo-<n>` 는 건드리지 않는다). 저널 `agent_outbound` `kind=status`.
-- 턴당 상한 `DEFAULT_STATUS_MAX`(720 ≈ 5초 주기 1시간) — `interim_max`(40) 와 **별도**. 넘으면 조용히 버린다.
+- 턴당 상한 `DEFAULT_STATUS_MAX`(720 ≈ 5초 주기 1시간) — `interim_max`(40) 와 **별도**. 넘으면
+  버리지 않고 **30초에 1건**(`DEFAULT_STATUS_SPACED_SECS`)으로 늦춘다(#1207) — 앱의 5분 만료보다 짧아 말풍선이 유지된다.
+  일반 interim 이 나가면 앱이 말풍선을 지우므로 그 직후의 status 는 간격과 상관없이 보낸다.
 - 수신 측 루프 가드: `status-` client_id 메시지는 **turn 으로 만들지 않는다**(첨부 `file-v1-/file-v2-` 와
   같은 자리, `is_attachment_client_id` 옆). 다른 봇의 status 가 peer turn 을 일으키면 안 된다.
 - 답(`reply`)이 나가면 status 시퀀스는 끝난다 — 별도 clear 프레임은 없다(앱이 답을 보고 지운다).

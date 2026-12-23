@@ -1835,6 +1835,12 @@ pub(crate) fn emit_caption_merged(room: &str, attachment_seq: i64, caption_seq: 
     emit(&serde_json::json!({ "event": "agent_caption", "room": room, "seq": attachment_seq, "caption_seq": caption_seq }));
 }
 
+/// #1207: a turn used up its `interim` or `status` cap; from here on such
+/// lines go out at most every `then_every_secs` (0 = not at all).
+pub(crate) fn emit_turn_cap_reached(room: &str, seq: i64, kind: &str, cap: usize, then_every_secs: u64) {
+    emit(&serde_json::json!({ "event": "agent_turn_cap_reached", "room": room, "seq": seq, "kind": kind, "cap": cap, "then_every_secs": then_every_secs }));
+}
+
 /// #776: the unix-socket port to the responder dropped; the bot keeps
 /// running and retries (`agent_responder_reconnected` or, when the window
 /// runs out, `agent_worker_gone`). `queued` = messages waiting for the port.
