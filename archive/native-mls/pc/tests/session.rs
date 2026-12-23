@@ -501,6 +501,13 @@ fn a_payment_approved_for_one_price_is_not_made_for_another() {
     b.desk.world().ink = vec![digit(205)];
     assert_eq!(b.approve(q.number).as_deref(), Some("screen_changed"), "one digit of the price is another");
 
+    // 가린 자리와 같은 회색으로 쓴 글자도 글자다.
+    let op = b.click(PAY.0, PAY.1);
+    let q = b.asks(op);
+    b.desk.world().ink.push((Rect::new(230, 60, 232, 72), [0x80, 0x80, 0x80, 0xff]));
+    assert_eq!(b.approve(q.number).as_deref(), Some("screen_changed"), "a grey digit is a digit");
+    b.desk.world().ink.pop();
+
     // 묻기 전부터 돌던 시계는 계속 돌아도 된다.
     b.desk.world().on_sleep = None;
     let op = b.click(PAY.0, PAY.1);
