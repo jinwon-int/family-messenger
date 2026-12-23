@@ -60,8 +60,8 @@ impl Folder {
     }
 }
 
-/// 이 사용자만 읽고 쓰는 파일.
-fn private() -> OpenOptions {
+/// 이 사용자만 읽고 쓰는 파일을 새로 쓴다.
+pub fn private() -> OpenOptions {
     let mut options = OpenOptions::new();
     options.write(true).create(true).truncate(true);
     #[cfg(unix)]

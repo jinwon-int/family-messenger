@@ -190,8 +190,7 @@ impl Link {
         let roster = self.control.take();
         let (items, roster, polled) = self.hear(&self.pairing.control, roster);
         self.control = roster;
-        // 명단이 바뀐 묶음의 글은 버린다: 짝지은 기기를 잠깐 바꿔치기해 명령을 넣고 되돌려 놓았을 수 있다.
-        if self.just_us() && !items.iter().any(|i| matches!(i, Item::Changed(_))) {
+        if self.just_us() {
             for item in items {
                 if let Item::Text { sender, text } = item {
                     if sender == self.pairing.hands.device {

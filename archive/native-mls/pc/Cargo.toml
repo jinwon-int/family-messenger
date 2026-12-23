@@ -13,6 +13,11 @@ path = "src/lib.rs"
 name = "hande-pc"
 path = "src/bin/hande-pc.rs"
 
+# 노드에서 쓰는 조작 도구(CTL.md).
+[[bin]]
+name = "hande-pc-ctl"
+path = "src/bin/hande-pc-ctl.rs"
+
 # 진짜 화면에서 마우스와 글쇠를 움직인다 — 윈도우이고 HANDE_PC_DRIVE_THIS_DESKTOP=1 일 때만 돈다(CI 전용).
 [[test]]
 name = "windows_desktop"
@@ -26,9 +31,10 @@ native-mls-host = { path = "../host-core" }
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.151"
 
-# 종단 시험이 ios-ffi 의 메모리 릴레이(`ios-ffi/tests/support`)를 그대로 쓴다. 핀은 그쪽과 같다.
+# 시험에만 쓴다. 둘 다 이미 잠금 파일에 있던 판이다: 메모리 릴레이(`ios-ffi/tests/support`)의 해시와, 진짜 릴레이에 낼 시험용 증표의 서명.
 [dev-dependencies]
 sha2 = "=0.10.9"
+p256 = { version = "=0.13.2", default-features = false, features = ["ecdsa"] }
 
 # 새 직접 의존 1개, 윈도우에서만(README 「의존성」): Microsoft 의 Win32·COM 바인딩.
 [target.'cfg(windows)'.dependencies]

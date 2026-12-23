@@ -132,7 +132,7 @@ fn a_window_that_moves_while_the_picture_is_taken_stays_hidden() {
     // 배치를 읽은 바로 뒤, 찍는 순간 일기장이 왼쪽 위로 옮겨 왔다.
     b.desk.world().on_capture = Some(Box::new(|w| w.app(2).window.area = Rect::new(0, 0, 200, 200)));
     b.ok(Op::Look { edge: None });
-    let sent = b.desk.see().sent.clone().unwrap();
+    let sent = b.desk.world().sent.clone().unwrap();
     assert!(!sent.data.chunks_exact(4).any(|p| p == RED), "not one pixel of the diary");
     assert_eq!(b.desk.sent_pixel(250, 50), BLUE, "the rest of the shop still shows");
 }
@@ -379,7 +379,7 @@ fn approving_on_this_very_pc_works() {
     }
     assert_eq!(b.approve(q.number), None);
     assert_eq!(b.log(), ["focus 1", "click 결제하기 x1"], "it waited for the hands to leave, then went back to the shop");
-    assert!(b.desk.see().slept >= Duration::from_secs(2));
+    assert!(b.desk.world().slept >= Duration::from_secs(2));
 }
 
 #[test]

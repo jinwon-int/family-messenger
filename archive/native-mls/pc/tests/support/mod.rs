@@ -1,13 +1,12 @@
 //! 시험용 가짜 화면: 색칠한 창 몇 개와 그 안의 단추·칸. 받은 입력을 글로 적어 둔다. 시계는 `sleep` 만큼만 간다.
 #![allow(dead_code)] // 시험 파일마다 쓰는 부분이 다르다
 
-use std::cell::{Ref, RefCell, RefMut};
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use hande_pc::desktop::{Act, Brake, DeskError, DeskResult, Desktop, Picture, Window};
 use hande_pc::geometry::{Pixels, Point, Rect};
-use hande_pc::policy::{Element, Kind};
+use hande_pc::policy::{AppRule, Element, Kind, Mode};
 
 pub const SCREEN: Rect = Rect::new(0, 0, 800, 600);
 
@@ -51,30 +50,27 @@ pub struct World {
     pub on_read: Option<Effect>,
 }
 
-#[derive(Default)]
-pub struct Fake(RefCell<World>);
+/// 복사본은 같은 화면을 본다.
+#[derive(Clone, Default)]
+pub struct Fake(Arc<Mutex<World>>);
 
 impl Fake {
-    pub fn world(&self) -> RefMut<'_, World> {
-        self.0.borrow_mut()
-    }
-
-    pub fn see(&self) -> Ref<'_, World> {
-        self.0.borrow()
+    pub fn world(&self) -> MutexGuard<'_, World> {
+        self.0.lock().unwrap()
     }
 
     pub fn log(&self) -> Vec<String> {
-        self.0.borrow().log.clone()
+        self.world().log.clone()
     }
 
     pub fn sent_pixel(&self, x: u32, y: u32) -> [u8; 4] {
-        self.0.borrow().sent.as_ref().expect("a picture").pixel(x, y).expect("on screen")
+        self.world().sent.as_ref().expect("a picture").pixel(x, y).expect("on screen")
     }
 
     fn happen(&self, take: impl FnOnce(&mut World) -> Option<Effect>) {
-        let effect = take(&mut self.0.borrow_mut());
+        let effect = take(&mut self.world());
         if let Some(effect) = effect {
-            effect(&mut self.0.borrow_mut());
+            effect(&mut self.world());
         }
     }
 }
@@ -116,21 +112,21 @@ impl Desktop for Fake {
     }
 
     fn windows(&self) -> DeskResult<Vec<Window>> {
-        Ok(self.see().apps.iter().map(|a| a.window.clone()).collect())
+        Ok(self.world().apps.iter().map(|a| a.window.clone()).collect())
     }
 
     fn foreground(&self) -> Option<u64> {
-        self.see().front
+        self.world().front
     }
 
     fn window_at(&self, at: Point) -> Option<u64> {
-        self.see().top(at).map(|a| a.window.id)
+        self.world().top(at).map(|a| a.window.id)
     }
 
     fn capture(&self, area: Rect) -> DeskResult<Pixels> {
         self.happen(|w| w.on_capture.take());
         let mut out = Pixels::new(area.width() as u32, area.height() as u32, [9, 9, 9, 9]);
-        for app in self.see().apps.iter().rev() {
+        for app in self.world().apps.iter().rev() {
             let Some(hit) = app.window.area.intersect(&area) else { continue };
             for y in hit.top..hit.bottom {
                 for x in hit.left..hit.right {
@@ -148,17 +144,17 @@ impl Desktop for Fake {
     }
 
     fn element_at(&self, at: Point) -> Option<Element> {
-        let found = self.see().element(at);
+        let found = self.world().element(at);
         self.happen(|w| w.on_read.take());
         found
     }
 
     fn focused(&self) -> Option<Element> {
-        self.see().focus.clone()
+        self.world().focus.clone()
     }
 
     fn act(&self, act: &Act) -> DeskResult<()> {
-        std::thread::sleep(self.see().act_takes);
+        std::thread::sleep(self.world().act_takes);
         let mut w = self.world();
         let name = |w: &World, at: Point| w.element(at).map(|e| e.name).unwrap_or_default();
         match act {
@@ -212,21 +208,59 @@ impl Desktop for Fake {
     }
 
     fn human_idle(&self) -> Option<Duration> {
-        let w = self.see();
+        let w = self.world();
         if w.keeps_moving { Some(Duration::from_millis(100)) } else { w.idle }
     }
 
     fn clipboard_version(&self) -> u32 {
-        self.see().clipboard
+        self.world().clipboard
     }
 
     fn interrupted(&self) -> bool {
-        self.see().interrupted || self.see().brake.as_ref().is_some_and(|b| b.is_on())
+        let w = self.world();
+        w.interrupted || w.brake.as_ref().is_some_and(|b| b.is_on())
     }
 
     fn sleep(&self, time: Duration) {
         let mut w = self.world();
         w.slept += time;
         w.idle = w.idle.map(|i| i + time);
+    }
+}
+
+// ---- 종단 시험이 함께 쓰는 가게 ----
+
+const SHOP: &str = r"C:\Apps\shop.exe";
+/// 가게 창의 [담기], [결제하기], 검색 칸.
+pub const PUT: (i32, i32) = (50, 25);
+pub const PAY: (i32, i32) = (150, 25);
+pub const SEARCH: (i32, i32) = (200, 75);
+
+pub fn rules() -> Vec<AppRule> {
+    vec![AppRule { label: "가게".into(), path: SHOP.into(), mode: Mode::Use }]
+}
+
+pub fn shop() -> Fake {
+    let desk = Fake::default();
+    {
+        let mut world = desk.world();
+        let mut shop = app(1, SHOP, "가게\n내용: 가짜 줄", Rect::new(0, 0, 400, 300), [200, 0, 0, 255]);
+        shop.parts = vec![
+            (Rect::new(10, 10, 90, 40), part("담기", Kind::Button)),
+            (Rect::new(100, 10, 190, 40), part("결제하기", Kind::Button)),
+            (Rect::new(10, 60, 390, 90), part("검색", Kind::Edit)),
+        ];
+        world.apps = vec![shop];
+        world.front = Some(1);
+    }
+    desk
+}
+
+/// 다른 스레드나 프로세스가 해낼 때까지 기다린다.
+pub fn until(what: &str, mut done: impl FnMut() -> bool) {
+    let start = Instant::now();
+    while !done() {
+        assert!(start.elapsed() < Duration::from_secs(20), "{what}");
+        std::thread::sleep(Duration::from_millis(5));
     }
 }

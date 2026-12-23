@@ -14,27 +14,20 @@ use family_mls_ios_ffi::{HttpHeader, HttpResponse, HttpTransport, MlsInvite, Mls
 use hande_pc::agent::Agent;
 use hande_pc::desktop::Brake;
 use hande_pc::engine::Engine;
-use hande_pc::geometry::Rect;
 use hande_pc::link::{Event, Link, Standing};
 use hande_pc::node::{identity, Answer, Node, Setup};
 use hande_pc::pairing::{Pairing, Pass, Registration};
-use hande_pc::policy::{AppRule, Kind, Mode};
 use hande_pc::proto::{Op, Reply};
 use hande_pc::rooms::{Item, Rooms};
 use hande_pc::session::Halt;
 use hande_pc::store::Store;
 use relay::{Relay, BASE};
-use support::{app, part, Fake};
+use support::{rules, shop, until, Fake, PAY, PUT, SEARCH};
 
 /// PC 와 노드가 아는 릴레이 주소. [`Wire`] 가 메모리 릴레이의 것으로 바꾼다.
 const PUBLIC: &str = "https://chat.example.org";
 const TALK: &str = "pc-talk";
-const SHOP: &str = r"C:\Apps\shop.exe";
 const MINUTE: u64 = 60_000;
-
-const PUT: (i32, i32) = (50, 25);
-const PAY: (i32, i32) = (150, 25);
-const SEARCH: (i32, i32) = (200, 75);
 
 #[derive(Default)]
 struct Memory(Mutex<HashMap<String, Vec<u8>>>);
@@ -124,26 +117,6 @@ impl Pc {
     }
 }
 
-fn rules() -> Vec<AppRule> {
-    vec![AppRule { label: "가게".into(), path: SHOP.into(), mode: Mode::Use }]
-}
-
-fn shop() -> Fake {
-    let desk = Fake::default();
-    {
-        let mut world = desk.world();
-        let mut shop = app(1, SHOP, "가게\n내용: 가짜 줄", Rect::new(0, 0, 400, 300), [200, 0, 0, 255]);
-        shop.parts = vec![
-            (Rect::new(10, 10, 90, 40), part("담기", Kind::Button)),
-            (Rect::new(100, 10, 190, 40), part("결제하기", Kind::Button)),
-            (Rect::new(10, 60, 390, 90), part("검색", Kind::Edit)),
-        ];
-        world.apps = vec![shop];
-        world.front = Some(1);
-    }
-    desk
-}
-
 /// 릴레이에 등록된 기기 하나.
 struct Person(Rooms);
 
@@ -184,7 +157,7 @@ impl Person {
 }
 
 fn enroll(relay: &Relay, record: &Registration) {
-    relay.enroll(&record.device_id, &record.fingerprint, &[]);
+    relay.enroll(&record.device_id, &record.fingerprint().unwrap(), &[]);
 }
 
 struct House {
@@ -210,13 +183,12 @@ impl House {
         assert_eq!(phone.0.enter(&[TALK]).unwrap(), 1);
 
         let node_store = Arc::new(Memory::default());
-        let mut setup = Setup { relay: PUBLIC.into(), device: "hands-1".into(), owner: "owner".into(), pcs: Default::default() };
+        let mut setup = Setup { relay: PUBLIC.into(), jwt_file: None, device: "hands-1".into(), owner: "owner".into(), pcs: Default::default() };
         let quiet = Arc::new(Wire { relay: relay.clone(), pc: None, patience: Duration::ZERO });
         let (fingerprint, record) = identity(&setup, quiet, node_store.clone()).unwrap();
         enroll(&relay, &record.expect("not registered yet"));
         let pass = Pass { id: "id".into(), secret: "secret".into() };
         let pairing = setup.pair("study", TALK, PUBLIC, Some(pass), &fingerprint).unwrap();
-        assert!(setup.pair("study", TALK, PUBLIC, None, &fingerprint).is_err(), "a name is used once");
 
         let pc_store = Arc::new(Memory::default());
         let mut pc = Pc::start(&pairing, &relay, pc_store.clone());
@@ -252,8 +224,7 @@ impl House {
     }
 
     fn invite_to_control(&mut self) {
-        self.node.invite(&self.record).unwrap();
-        self.setup.pcs.get_mut("study").unwrap().fingerprint = Some(self.record.fingerprint.clone());
+        self.setup.pcs.get_mut("study").unwrap().fingerprint = Some(self.node.invite(&self.record).unwrap());
         self.node = open_node(&self.setup, &self.relay, &self.pc, &self.node_store);
     }
 
@@ -492,6 +463,10 @@ fn the_session_ends_when_its_rooms_change() {
     hands.0.say(&control, r#"{"v":1,"id":"x","do":{"op":"hello"}}"#).unwrap();
     house.pc().turn();
     assert!(house.pc().heard.is_empty(), "{:?}", house.pc().heard);
+    // 조작 도구도 남이 듣는 통로로는 명령을 보내지 않는다.
+    let mut node = open_node(&house.setup, &house.relay, &house.pc, &house.node_store);
+    let err = node.send(LOOK).unwrap_err().to_string();
+    assert!(err.contains("다른 기기가 있습니다"), "{err}");
 }
 
 #[test]
@@ -505,8 +480,10 @@ fn only_the_paired_tool_is_obeyed() {
     assert_eq!(pc.standing(), Standing::Stranger);
     assert!(pc.agent.begin(rules(), 30, 0).is_err());
 
+    assert!(house.setup.clone().pair("study", TALK, PUBLIC, None, &"ab".repeat(32)).is_err(), "an invited PC keeps its name");
+
     // 등록 기록과 다른 PC 는 초대했다가도 물린다.
-    let forged = Registration { fingerprint: "cd".repeat(32), ..house.record.clone() };
+    let forged = Registration { signing_key: "cd".repeat(32), ..house.record.clone() };
     let err = house.node.invite(&forged).unwrap_err().to_string();
     assert!(err.contains("다른 열쇠"), "{err}");
     house.pc().turn();
@@ -539,14 +516,6 @@ fn a_lost_connection_is_shown_and_mended() {
     assert!(matches!(house.pc().standing(), Standing::Ready { .. }));
     assert!(house.phone.read()[0].contains("허용한 시간이 끝났습니다"));
     assert_eq!(house.fails(LOOK), "off");
-}
-
-fn until(what: &str, mut done: impl FnMut() -> bool) {
-    let start = Instant::now();
-    while !done() {
-        assert!(start.elapsed() < Duration::from_secs(20), "{what}");
-        std::thread::sleep(Duration::from_millis(5));
-    }
 }
 
 #[test]

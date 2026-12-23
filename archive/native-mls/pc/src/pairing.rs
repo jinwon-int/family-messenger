@@ -1,6 +1,7 @@
 //! 짝짓기 파일: 노드의 조작 도구가 만들어 주고, 이 PC 가 한 번 읽어 간직한다. 어디에 연결해 누구의 말을 들을지가 여기 다 들어 있다.
 
-use native_mls_host::{api, file_v2::is_lower_hex};
+use native_mls_host::api::{self, ref_hex};
+use native_mls_host::file_v2::is_lower_hex;
 use serde::{Deserialize, Serialize};
 
 pub const VERSION: u8 = 1;
@@ -48,14 +49,23 @@ pub struct Peer {
     pub fingerprint: String,
 }
 
-/// 릴레이에 등록할 때 운영자가 쓰는 공개 기록. 비밀은 없다.
+/// 릴레이에 등록할 때 운영자가 쓰는 공개 기록. 비밀은 없다. 등록 도구(`native-devices -enroll-first`)는 모르는 칸이 있으면 거부한다.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Registration {
     pub device_id: String,
     pub actor: String,
     pub subject: String,
+    /// 서명 공개키 32바이트의 16진수.
     pub signing_key: String,
-    pub fingerprint: String,
+}
+
+impl Registration {
+    /// 열쇠 지문. 공개키의 모양이 틀렸으면 없다.
+    pub fn fingerprint(&self) -> Option<String> {
+        let byte = |at: usize| u8::from_str_radix(self.signing_key.get(at..at + 2)?, 16).ok();
+        let key: Option<Vec<u8>> = is_lower_hex(&self.signing_key, 64).then(|| (0..64).step_by(2).map(byte).collect())?;
+        key.map(|key| ref_hex(&key))
+    }
 }
 
 impl Pairing {

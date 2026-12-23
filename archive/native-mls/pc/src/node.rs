@@ -1,6 +1,7 @@
 //! 노드 쪽: PC 를 짝지어 조작 통로에 부르고, 명령을 보내고, 답과 그림을 받는다. 명령줄은 `src/bin/hande-pc-ctl.rs`.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -24,6 +25,8 @@ const SETUP: &str = "setup";
 pub struct Setup {
     /// 노드에서 닿는 릴레이 주소.
     pub relay: String,
+    /// 릴레이에 낼 증표(Access JWT)가 든 파일. 다른 프로그램이 갱신하므로 요청마다 다시 읽는다.
+    pub jwt_file: Option<PathBuf>,
     /// 이 도구의 기기 이름.
     pub device: String,
     /// PC 들의 주인.
@@ -51,8 +54,9 @@ impl Setup {
 
     /// 새 PC 의 짝짓기 파일. `relay` 는 PC 에서 닿는 주소이고 `fingerprint` 는 이 도구의 열쇠 지문이다.
     pub fn pair(&mut self, name: &str, talk: &str, relay: &str, pass: Option<Pass>, fingerprint: &str) -> Result<Pairing, String> {
-        if self.pcs.contains_key(name) {
-            return Err(format!("{name}: 이미 짝지은 이름입니다"));
+        // 아직 초대하지 않은 이름은 다시 짝지어도 된다(방 이름을 잘못 적었을 때).
+        if self.pcs.get(name).is_some_and(|pc| pc.fingerprint.is_some()) {
+            return Err(format!("{name}: 이미 쓰고 있는 이름입니다"));
         }
         // 앱은 `bot-…` 기기의 글만 에이전트의 것으로 보고 허락 카드로 그린다.
         let pc = Pc { device: format!("bot-{name}"), talk: talk.into(), control: format!("pc-{name}-{}", &random_id()[..8]), fingerprint: None };
@@ -109,11 +113,11 @@ impl Node {
         Ok(Node { pc, me: setup.device.clone(), rooms, store, name, memory, files: BTreeMap::new(), heard: BTreeMap::new() })
     }
 
-    /// 등록된 PC 를 통로에 부른다. 이미 와 있으면 뺐다가 다시 부른다(멈춘 PC 를 되살릴 때). 릴레이가 다른 열쇠를 내주면 물린다.
-    pub fn invite(&self, pc: &Registration) -> Result<(), RoomError> {
-        if pc.device_id != self.pc.device {
-            return Err(host(format!("이 기록은 {} 의 것이 아닙니다", self.pc.device)));
-        }
+    /// 등록된 PC 를 통로에 부르고 그 열쇠 지문을 돌려준다. 이미 와 있으면 뺐다가 다시 부른다(멈춘 PC 를 되살릴 때). 릴레이가 다른 열쇠를
+    /// 내주면 물린다.
+    pub fn invite(&self, pc: &Registration) -> Result<String, RoomError> {
+        let fingerprint = pc.fingerprint().filter(|_| pc.device_id == self.pc.device);
+        let fingerprint = fingerprint.ok_or_else(|| host(format!("{} 의 등록 기록이 아닙니다", self.pc.device)))?;
         let room = &self.pc.control;
         if !self.rooms.works(room) {
             self.rooms.found(room)?;
@@ -125,10 +129,10 @@ impl Node {
         self.settle(|| match self.rooms.invite(room, &pc.device_id)? {
             MlsInvite::Invited { .. } => Ok(true),
             MlsInvite::NoKeyPackage => Err(host("PC 가 아직 초대받을 준비를 하지 않았습니다. 등록한 뒤 프로그램을 켜 두어야 합니다")),
-            MlsInvite::Posted { .. } | MlsInvite::Pending | MlsInvite::Raced => Ok(self.just_us(&pc.fingerprint)),
+            MlsInvite::Posted { .. } | MlsInvite::Pending | MlsInvite::Raced => Ok(self.just_us(&fingerprint)),
         })?;
-        if self.just_us(&pc.fingerprint) {
-            return Ok(());
+        if self.just_us(&fingerprint) {
+            return Ok(fingerprint);
         }
         self.remove()?;
         Err(host("릴레이가 등록 기록과 다른 열쇠를 내주어 초대를 물렸습니다"))

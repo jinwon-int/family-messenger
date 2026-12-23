@@ -228,7 +228,7 @@ impl Rooms {
             return Ok(None);
         }
         let signing_key = key.iter().map(|b| format!("{b:02x}")).collect();
-        Ok(Some(Registration { actor: actor_of(&device_id).into(), device_id, subject: me.subject, signing_key, fingerprint }))
+        Ok(Some(Registration { actor: actor_of(&device_id).into(), device_id, subject: me.subject, signing_key }))
     }
 
     /// 초대받을 준비를 `count` 개까지 채운다.
