@@ -90,14 +90,14 @@ fn connected(shown: &Shown) -> View {
         Some(Standing::Stranger) => {
             say("모르는 기기가 들어와 있습니다", "조작 통로에 다른 기기가 있습니다. 그 기기가 나갈 때까지 아무 명령도 듣지 않습니다.".into())
         }
-        Some(Standing::Ready { owners, unknown }) => ready(owners, unknown),
+        Some(Standing::Ready { owners, unknown }) => ready(owners, unknown, status.ended.as_deref()),
     }
 }
 
-fn ready(owners: &[String], unknown: &[String]) -> View {
+fn ready(owners: &[String], unknown: &[String], ended: Option<&str>) -> View {
     let mut detail = Vec::new();
     if !owners.is_empty() {
-        detail.push("맡길 앱과 시간을 고르고 [시작]을 누르세요.".to_string());
+        detail.push(ended.map_or("맡길 앱과 시간을 고르고 [시작]을 누르세요.".to_string(), |why| format!("지난 조작은 끝났습니다: {why}.")));
         detail.push(format!("허락해 줄 오너의 기기: {}", owners.join(", ")));
     }
     if !unknown.is_empty() {
@@ -212,6 +212,9 @@ mod tests {
         assert!(waiting.detail.contains("대화방") && !waiting.detail.contains("조작 통로"), "{waiting:?}");
         let ready = view(true, &ready_with(&["owner-phone"], &[]));
         assert!(ready.can_begin && ready.action.is_none() && ready.banner.is_none() && ready.detail.contains("owner-phone"));
+        let mut over = ready_with(&["owner-phone"], &[]);
+        over.status.ended = Some("허용한 시간이 끝났습니다".into());
+        assert!(view(true, &over).can_begin && view(true, &over).detail.contains("지난 조작은 끝났습니다: 허용한 시간이 끝났습니다."));
         for standing in [Standing::Offline("x".into()), Standing::Stranger, Standing::Waiting { talk: true, control: true }] {
             assert!(!view(true, &at(standing)).can_begin);
         }

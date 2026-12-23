@@ -602,6 +602,8 @@ mod play {
         hears(&phone, "PC 조작을 끝냈습니다: PC 앞에서 끝냈습니다");
         until("the banner is gone", || find(BANNER).is_none().then_some(()));
         eyes.reads(MAIN, "시작할 수 있습니다");
+        eyes.reads(MAIN, "지난 조작은 끝났습니다: PC 앞에서 끝냈습니다.");
+        eyes.keep("끝난 뒤의 본 창");
         assert_eq!(run_op(&mut node, Op::Look { edge: None }).0.error.as_deref(), Some("off"));
 
         step("조작 중에 창을 닫으면 끝났다고 알리고 끝난다");

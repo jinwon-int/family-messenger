@@ -530,7 +530,8 @@ fn a_lost_connection_is_shown_and_mended() {
     // 끊긴 사이에 시간이 다 됐다. 알리지 못한 말은 이어진 뒤에 전한다.
     house.pc().pass_time(31 * MINUTE);
     house.pc().turn();
-    assert_eq!(house.pc().agent.status(0).seconds_left, None);
+    let status = house.pc().agent.status(0);
+    assert_eq!((status.seconds_left, status.ended.as_deref()), (None, Some("허용한 시간이 끝났습니다")));
     house.relay.down.store(false, Ordering::SeqCst);
     house.pc().turn();
     assert!(matches!(house.pc().standing(), Standing::Ready { .. }));

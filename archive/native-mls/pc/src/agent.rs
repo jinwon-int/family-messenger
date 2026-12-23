@@ -33,6 +33,8 @@ pub struct Status {
     pub halted: Option<Halt>,
     /// 오너의 허락을 기다리는 일.
     pub asking: Option<String>,
+    /// 지난 조작이 끝난 까닭.
+    pub ended: Option<String>,
 }
 
 struct Card {
@@ -51,6 +53,7 @@ pub struct Agent {
     brake: Arc<Brake>,
     standing: Option<Standing>,
     session: Option<Session>,
+    ended: Option<String>,
     card: Option<Card>,
     next_ask: u32,
     /// 끊겨서 대화방에 알리지 못한 마지막 말. 다시 이어지면 알린다.
@@ -62,7 +65,7 @@ impl Agent {
         // 처음 번호는 아무 데서나 시작한다: 봇이 쓰는 작은 번호와 겹치지 않게.
         let first = 1000 + u32::from_str_radix(&random_id()[..4], 16).unwrap_or(0) % 8000;
         let next_ask = load_json(&*store, NEXT_ASK)?.unwrap_or(first);
-        Ok(Agent { pairing, rooms, store, brake, standing: None, session: None, card: None, next_ask, unsent: None })
+        Ok(Agent { pairing, rooms, store, brake, standing: None, session: None, ended: None, card: None, next_ask, unsent: None })
     }
 
     pub fn status(&self, now: u64) -> Status {
@@ -71,6 +74,7 @@ impl Agent {
             seconds_left: self.session.as_ref().map(|s| s.until().saturating_sub(now) / 1000),
             halted: self.session.as_ref().and_then(Session::halted),
             asking: self.card.as_ref().map(|c| c.what.clone()),
+            ended: self.ended.clone(),
         }
     }
 
@@ -100,7 +104,7 @@ impl Agent {
             apps.join(", ")
         ))
         .map_err(|err| format!("대화방에 알리지 못해 시작하지 않았습니다: {}", reason(&err)))?;
-        self.session = Some(session);
+        (self.session, self.ended) = (Some(session), None);
         Ok(())
     }
 
@@ -131,7 +135,7 @@ impl Agent {
     pub fn end(&mut self, why: &str) {
         self.brake.handled();
         let Some(mut session) = self.session.take() else { return };
-        self.card = None;
+        (self.card, self.ended) = (None, Some(why.to_string()));
         self.tell(&format!("⏹️ PC 조작을 끝냈습니다: {why}"));
         if let Some(dropped) = session.withdraw("off", "조작을 끝냈습니다") {
             self.reply(dropped.reply, None);
