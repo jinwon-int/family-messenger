@@ -500,26 +500,6 @@ fun WarnBox(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** 배너(반경 12): 보통 = 면(낮불은 먹 선) · 주의(`warn = true`) = 위험 면 + 위험 선(낮불 2dp · 글자 600). 점 3개 + 글자 14. */
-@Composable
-fun HandeBanner(text: String, warn: Boolean = false, modifier: Modifier = Modifier) {
-    val c = LocalHandeColors.current
-    val shape = RoundedCornerShape(Hande.radiusM)
-    Row(
-        modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(if (warn) c.warnSoft else c.surface)
-            .border(if (warn) c.warnLineWidth else c.lineWidth, if (warn) c.warn else c.paneEdge, shape)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        DotsRow(if (warn) c.warnText else c.person)
-        Text(text, color = c.text, fontSize = 14.sp, fontWeight = if (warn && c.isDay) FontWeight.SemiBold else FontWeight.Normal)
-    }
-}
-
 /** 토스트 한 줄(「복사했습니다」 등): 토스트 면 + 진한 선 · 반경 20. 밝은 테마도 어두운 면이라 눈에 띈다. 사라짐은 호출처가(`NoticeHost`). */
 @Composable
 fun HandeToast(text: String, modifier: Modifier = Modifier) {

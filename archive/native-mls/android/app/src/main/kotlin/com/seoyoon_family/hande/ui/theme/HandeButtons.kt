@@ -1,7 +1,8 @@
-// 누르는 것 한 벌(「A 둘레」, #1174): 누르는 반응 · 글자 단추 둘(주 · 둘째) · 아이콘만 있는 도구 단추. 웹 styles.css · iOS `HandeButtons.swift` 와 같은 모양이다.
+// 누르는 것 한 벌(「A 둘레」, #1174): 누르는 반응 · 글자 단추 셋(주 · 둘째 · 글자만) · 아이콘만 있는 도구 단추 · 펼치는 메뉴. 웹 styles.css · iOS `HandeButtons.swift` 와 같은 모양이다.
 // M3 단추(HandeKit)는 알약 모양에 리플이 번진다. 아직 옮기지 않은 화면이 쓰고, 화면을 옮기는 묶음마다 이것으로 바꾼다.
 package com.seoyoon_family.hande.ui.theme
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,10 +11,14 @@ import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -77,12 +82,13 @@ private class HandePressNode(private val look: HandePress, private val source: I
     }
 }
 
-/** 누르는 자리 하나. [fill] = 평소의 면, [press] = 누르는 동안의 면. */
+/** 누르는 자리 하나. [fill] = 평소의 면, [press] = 누르는 동안의 면, [hint] = 누르면 무슨 일이 생기는지(보조기기에 읽힌다). */
 internal fun Modifier.handeClickable(
-    colors: HandeColors, shape: Shape, fill: Color = Color.Transparent, press: Color = colors.press, enabled: Boolean = true, onClick: () -> Unit,
+    colors: HandeColors, shape: Shape, fill: Color = Color.Transparent, press: Color = colors.press, enabled: Boolean = true, hint: String? = null,
+    onClick: () -> Unit,
 ): Modifier = clip(shape)
     .background(fill)
-    .clickable(null, HandePress(press, colors.focus, colors.focusWidth, shape), enabled = enabled, role = Role.Button, onClick = onClick)
+    .clickable(null, HandePress(press, colors.focus, colors.focusWidth, shape), enabled = enabled, onClickLabel = hint, role = Role.Button, onClick = onClick)
 
 /** 단추의 면과 선: 주 단추([primary]) = 강조 채움, 둘째 단추 = 바탕 없이 선. 꺼지면 둘 다 바탕 없이 점선이다(투명도로 흐리지 않는다). */
 internal fun Modifier.handeButton(colors: HandeColors, shape: Shape, primary: Boolean, enabled: Boolean = true, onClick: () -> Unit): Modifier {
@@ -119,24 +125,59 @@ fun HandeButton(
     }
 }
 
+/** 글자만 있는 단추: 면도 선도 없이 글자색으로 말하고, 누르는 동안만 면을 깐다. */
+@Composable
+fun HandeTextButton(text: String, modifier: Modifier = Modifier, color: Color = LocalHandeColors.current.agentText, onClick: () -> Unit) {
+    Box(
+        modifier
+            .heightIn(min = 44.dp)
+            .handeClickable(LocalHandeColors.current, RoundedCornerShape(Hande.radiusS), onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, color = color, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
+}
+
 /**
- * 아이콘만 있는 단추 한 칸(44): 평소에는 면이 없고 누르는 동안만 깐다. 꺼지면 다른 단추처럼 점선이다. [label] 은 보조기기에 읽힌다.
+ * 눌러서 펼치는 메뉴: 시트의 면에 진한 테두리(웹 `dialog.sheet.menu`). 낮불은 면이 모두 흰색이라 선이 없으면 어디까지가 메뉴인지 알 수 없다 — 그림자는 e-ink 에서 번진다.
+ */
+@Composable
+fun HandeMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val colors = LocalHandeColors.current
+    DropdownMenu(
+        expanded, onDismiss, shape = RoundedCornerShape(Hande.radius), containerColor = colors.surfaceRaised, tonalElevation = 0.dp,
+        shadowElevation = if (colors.isDay) 0.dp else MenuDefaults.ShadowElevation, border = BorderStroke(colors.lineWidth, colors.lineStrong), content = content,
+    )
+}
+
+/** 메뉴 한 줄. 닫는 것은 부르는 쪽이 한다. */
+@Composable
+fun HandeMenuItem(label: String, line: HandeLine? = null, onClick: () -> Unit) {
+    val colors = LocalHandeColors.current
+    DropdownMenuItem(
+        text = { Text(label, color = colors.text, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Normal) },
+        leadingIcon = if (line == null) null else ({ HandeLineIcon(line, color = colors.text2) }),
+        onClick = onClick,
+    )
+}
+
+/**
+ * 아이콘만 있는 단추 한 칸([side], 보통 44): 평소에는 면이 없고 누르는 동안만 깐다. 꺼지면 다른 단추처럼 점선이다. [label] 은 보조기기에 읽힌다.
  * [held] = 꺼진 것이 아니라 이미 그렇게 되어 있는 것(맨 위에 고정된 방의 핀) — 누를 수 없지만 색을 그대로 두고 그림을 채운다.
  */
 @Composable
 fun HandeTool(
     line: HandeLine, label: String, modifier: Modifier = Modifier, color: Color = LocalHandeColors.current.onHead, enabled: Boolean = true, held: Boolean = false,
-    onClick: () -> Unit,
+    side: Dp = 44.dp, icon: Dp = 20.dp, onClick: () -> Unit,
 ) {
     val colors = LocalHandeColors.current
     val shape = RoundedCornerShape(Hande.radiusS)
     val off = !enabled && !held
     Box(
         modifier
-            .size(44.dp)
+            .size(side)
             .then(if (off) Modifier.dashedBorder(colors.lineWidth, colors.lineStrong, shape) else Modifier)
             .handeClickable(colors, shape, enabled = enabled && !held, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) { HandeLineIcon(line, color = if (off) colors.disabledFg else color, filled = held) }
+    ) { HandeLineIcon(line, size = icon, color = if (off) colors.disabledFg else color, filled = held) }
 }

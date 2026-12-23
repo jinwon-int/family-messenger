@@ -170,7 +170,7 @@ test('Android: 선 아이콘과 둘레 표지의 불은 웹과 같은 그림이�
   const rows = ui('theme/HandeLineIcon.kt').match(/enum class HandeLine\([^{]*\{\n([\s\S]*?)\n {4};/)[1].split('\n')
     .map((line) => line.match(/^ {4}([A-Z_]+)\((".*")(, strong = true)?\),$/) ?? assert.fail(`읽을 수 없는 줄: ${line}`));
   for (const [, name, list, strong] of rows) {
-    if (name === 'PIN') continue; // 「맨 위로 고정」의 핀은 웹에 없다(iOS 는 시스템 핀을 쓴다).
+    if (['PIN', 'REPLY', 'SELECT'].includes(name)) continue; // 「맨 위로 고정」의 핀 · 답장 · 「선택해서 복사」는 웹에 없다(그 기능이 앱에만 있다).
     const web = lineIconSpec(name.toLowerCase().replaceAll('_', '-')); // 웹에 없는 이름이면 던진다.
     assert.deepEqual([...list.matchAll(/"([^"]+)"/g)].map(([, d]) => d), web.paths, name);
     assert.equal(Boolean(strong), web.strong, `${name} 굵기`);

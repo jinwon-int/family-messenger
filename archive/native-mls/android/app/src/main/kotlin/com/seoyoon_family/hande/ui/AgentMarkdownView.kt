@@ -1,8 +1,7 @@
-// 에이전트 말풍선의 마크다운 표시(#887 1단계) — 웹 `ui.js markdownBlock` · `styles.css .body.md` 와 같은 구성.
+// 에이전트 글의 마크다운 표시(#887 · 「A 둘레」 #1174) — 웹 `ui.js markdownBlock` · `styles.css .body.md`, iOS `MarkdownViews.swift` 와 같은 구성.
 // 파서(`core/AgentMarkdown`)가 돌려준 문자열을 Text 로만 그린다: 받은 글을 HTML·그림으로 해석하지 않고, 링크는 파서가 걸러 준 http(s) 주소뿐이다.
-// 큰 글자 설정에서 잘리지 않게 높이를 고정하지 않는다(#886) — 글자 크기는 sp, 간격만 dp. 낮불은 투명도 없이 선·면으로 구분한다.
-// 범위(#887): 1단계 = 제목 · 문단 · 목록 · 인용 · 구분선 · 코드 블록 · 줄 안 굵게/기울임/취소선/코드/링크. 2단계 = 표(열 너비를 내용에 맞추고 넘치면 가로 스크롤).
-// 스킬 칩은 3단계. #913: 「직접 답변」 블록(라벨 + 굵게·밑줄 질문). #954: 보고서 카드 본문(`report` — 넓은 글줄 · 코드 접힘, 카드는 `AgentReportCard.kt`).
+// 제목 · 표 · 코드가 있는 글은 늘 보고서 카드(`AgentReportCard.kt`)라 말풍선에는 문단 · 목록 · 인용 · 구분선 · 「직접 답변」만 온다.
+// 큰 글자 설정에서 잘리지 않게 높이를 고정하지 않는다(#886) — 글자 크기는 sp, 간격만 dp.
 package com.seoyoon_family.hande.ui
 
 import androidx.compose.foundation.background
@@ -11,25 +10,25 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -45,143 +44,151 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.seoyoon_family.hande.core.AgentMarkdown
 import com.seoyoon_family.hande.core.Strings
-import com.seoyoon_family.hande.ui.theme.HandeColors
+import com.seoyoon_family.hande.core.TableColumns
+import com.seoyoon_family.hande.ui.theme.Hande
+import com.seoyoon_family.hande.ui.theme.HandeType
 import com.seoyoon_family.hande.ui.theme.LocalHandeColors
+import kotlin.math.roundToInt
+
+/** 보고서의 제목 글자 — 카드 맨 위 제목과 본문의 1단계 제목. */
+internal val ReportTitle: TextStyle = HandeType.bubble.copy(fontSize = 20.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold)
 
 /**
- * 서식 글 말풍선의 안쪽: 블록을 위에서 아래로. [modifier] 는 말풍선 모양(면·선·안쪽 여백)이다 — 호출하는 쪽이 평문 말풍선과 같은 것을 넘긴다.
+ * 서식 글의 블록을 위에서 아래로. [ink] = 놓인 면의 색 한 벌.
+ * [report] = 보고서 카드의 본문: 간격이 넓고, 코드 블록은 「코드 N줄」 뒤로 접힌다. [side] = 블록마다 두는 좌우 여백 — 옆으로 미는 표만 카드 끝까지 닿는다.
  * 블록마다 그릴 글은 `remember` 로 붙잡는다(긴 대화에서 다시 그릴 때마다 줄 안 서식을 다시 나누지 않게).
  */
 @Composable
-internal fun AgentMarkdownBody(
-    blocks: List<AgentMarkdown.Block>,
-    modifier: Modifier = Modifier,
-    textColor: Color = LocalHandeColors.current.text,
-    /** 4차-3 결정 1(#954): 보고서 카드 본문 — 글자 한 단계 크고 행간·블록 간격이 넓으며, 코드 블록은 「코드 N줄」 뒤로 접힌다(웹 `.bubble.report .body.md`). */
-    report: Boolean = false,
-) {
-    val colors = LocalHandeColors.current
-    val base = if (report) reportTextStyle(MaterialTheme.typography.bodyLarge) else MaterialTheme.typography.bodyLarge
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (report) 12.dp else 8.dp)) {
+internal fun AgentMarkdownBody(blocks: List<AgentMarkdown.Block>, ink: BubbleInk, modifier: Modifier = Modifier, report: Boolean = false, side: Dp = 0.dp) {
+    val base = HandeType.bubble
+    Column(modifier) {
         blocks.forEachIndexed { index, block ->
+            if (index > 0) Spacer(Modifier.height(gapAbove(blocks[index - 1], block, report)))
+            val place = Modifier.padding(horizontal = side)
             when (block) {
-                is AgentMarkdown.Block.Heading -> {
-                    // 웹과 같이 3단계까지만 크기를 나눈다(4~6 은 3 과 같다). 셋째 단계는 에이전트 글자색으로 구분. 보고서는 한 단계씩 크게(웹 h1 1.375rem).
-                    val level = minOf(block.level, 3)
-                    val step = if (report) 1 else 0
-                    val size = step + when (level) { 1 -> 21; 2 -> 19; else -> 17 }
-                    val leading = 2 * step + when (level) { 1 -> 28; 2 -> 26; else -> 24 }
-                    Text(
-                        remember(block, colors) { inlineText(block.text, colors) },
-                        // 앞에 다른 블록이 있으면 제목 위를 조금 더 띄운다.
-                        Modifier.padding(top = if (index > 0) 4.dp else 0.dp).semantics { heading() },
-                        color = if (level == 3) colors.agentText else textColor,
-                        style = base.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = size.sp,
-                            lineHeight = leading.sp,
-                        ),
-                    )
-                }
-                is AgentMarkdown.Block.Paragraph -> Text(remember(block, colors) { inlineText(block.text, colors) }, color = textColor, style = base)
-                is AgentMarkdown.Block.Items -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for (item in block.items) {
-                        // 들여쓰기 단계(0~4)마다 16dp. 표시(• 또는 `1.`)와 글은 첫 줄 기준선을 맞춘다 — 글이 여러 줄이어도 표시는 첫 줄 옆.
-                        Row(Modifier.padding(start = (16 * item.level).dp)) {
-                            Text(item.marker ?: "•", Modifier.alignByBaseline().widthIn(min = 18.dp), color = colors.agentText, style = base, textAlign = TextAlign.End)
-                            Spacer(Modifier.width(8.dp))
-                            Text(remember(item, colors) { inlineText(item.text, colors) }, Modifier.alignByBaseline().weight(1f, fill = false), color = textColor, style = base)
-                        }
-                    }
+                is AgentMarkdown.Block.Heading -> Text(
+                    remember(block, ink) { inlineText(block.text, ink) }, place.semantics { heading() }, color = ink.text,
+                    style = if (block.level == 1) ReportTitle else base.copy(fontWeight = FontWeight.Bold),
+                )
+                is AgentMarkdown.Block.Paragraph -> Text(remember(block, ink) { inlineText(block.text, ink) }, place, color = ink.text, style = base)
+                is AgentMarkdown.Block.Items -> Column(place, verticalArrangement = Arrangement.spacedBy(if (report) 4.dp else 0.dp)) {
+                    for (item in block.items) ItemLine(item, ink, report)
                 }
                 is AgentMarkdown.Block.Quote -> Text(
-                    remember(block, colors) { inlineText(block.text, colors) },
-                    // 왼쪽 세로줄 3dp(글 높이만큼 — 높이를 따로 재지 않고 글 뒤에 그린다) + 보조 글자색.
-                    Modifier.drawBehind { drawRect(colors.agent, size = Size(3.dp.toPx(), size.height)) }.padding(start = 12.dp),
-                    color = colors.text2, style = base,
+                    remember(block, ink) { inlineText(block.text, ink) },
+                    place.then(if (report) Modifier.fillMaxWidth() else Modifier).clip(InsetShape).background(ink.quote).padding(horizontal = 14.dp, vertical = 10.dp),
+                    color = ink.text, style = base.copy(fontSize = 15.sp, lineHeight = 24.sp),
                 )
-                // #913: 선택지 없는 필수 질문 — 라벨(에이전트 글자색 · 굵게) + 질문(굵게 + 밑줄). 웹 `.md-ask` 와 같이 한 글로 이어 그린다(질문이 여러 줄이어도 라벨 뒤에서 흐른다).
-                is AgentMarkdown.Block.Ask -> Text(remember(block, colors) { askLine(block.text, colors) }, color = textColor, style = base)
-                AgentMarkdown.Block.Rule -> Box(Modifier.fillMaxWidth().height(colors.lineWidth).background(colors.agentInner))
-                is AgentMarkdown.Block.Code -> if (report) ReportCodeBlock(block.text, colors, textColor) else CodeBlock(block.text, colors, textColor)
-                is AgentMarkdown.Block.Table -> TableBlock(block, colors, textColor)
+                is AgentMarkdown.Block.Ask -> Text(remember(block, ink) { askLine(block.text, ink) }, place, color = ink.text, style = base)
+                AgentMarkdown.Block.Rule -> Box(place.fillMaxWidth().height(LocalHandeColors.current.lineWidth).background(ink.rule))
+                is AgentMarkdown.Block.Code -> Box(place) { if (report) FoldedCode(block.text, ink) else CodeBlock(block.text, ink) }
+                is AgentMarkdown.Block.Table -> TableBlock(block, ink, side)
             }
         }
     }
 }
 
-/** 보고서 카드 본문 글자(웹 `.bubble.report .body.md` 의 1rem · 행간 1.7 과 같은 뜻): bodyLarge(17/24)보다 한 단계 크고 넓게. 크기는 sp 라 큰 글자 설정을 따른다. */
-internal fun reportTextStyle(bodyLarge: TextStyle): TextStyle = bodyLarge.copy(fontSize = 18.sp, lineHeight = 28.sp)
+/** 블록 위의 빈자리. 말풍선에서는 문단과 그 아래 목록이 한 덩어리라 띄우지 않는다. */
+private fun gapAbove(previous: AgentMarkdown.Block, block: AgentMarkdown.Block, report: Boolean): Dp {
+    val usual = if (report) 12.dp else 8.dp
+    return when {
+        block is AgentMarkdown.Block.Heading -> usual + 4.dp
+        !report && previous is AgentMarkdown.Block.Paragraph && block is AgentMarkdown.Block.Items -> 0.dp
+        else -> usual
+    }
+}
 
-/**
- * 보고서 카드의 코드(방향안 1c, 웹 `reportCodeBlock`): 「코드 N줄」 단추 + 접힘이 기본. 펼치면 평소 코드 상자([CodeBlock]) 그대로.
- * 펼침은 그려진 동안만 기억한다(웹 `<details>` 와 같이 저장하지 않는다).
- */
+/** 본문 안의 네모(인용 · 코드). */
+private val InsetShape = RoundedCornerShape(Hande.radiusS)
+
+/** 목록 한 줄: 점이나 번호, 그 옆의 글. 단계(0~4)마다 19 들여 쓴다. 점은 글자 크기를 따라 자라고 첫 줄 가운데에 온다. */
 @Composable
-private fun ReportCodeBlock(text: String, colors: HandeColors, textColor: Color) {
+private fun ItemLine(item: AgentMarkdown.Item, ink: BubbleInk, report: Boolean) {
+    val base = HandeType.bubble
+    val gap = if (report) 10.dp else if (item.marker == null) 8.dp else 5.dp
+    Row(Modifier.padding(start = (19 * item.level).dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
+        val marker = item.marker
+        if (marker == null) {
+            val (line, dot) = with(LocalDensity.current) { base.lineHeight.toDp() to 5.sp.toDp() }
+            Box(Modifier.height(line), contentAlignment = Alignment.Center) { Box(Modifier.size(dot).background(ink.soft, CircleShape)) }
+        } else {
+            Text(
+                marker, if (report) Modifier.widthIn(min = 14.dp) else Modifier, color = if (report) ink.soft else ink.text,
+                style = if (report) base.copy(fontWeight = FontWeight.SemiBold) else base,
+            )
+        }
+        Text(remember(item, ink) { inlineText(item.text, ink) }, Modifier.weight(1f, fill = false), color = ink.text, style = base)
+    }
+}
+
+// ---- 코드 ----
+
+/** 보고서의 코드: 「코드 N줄」 뒤로 접혀 있다. 펼침은 그려진 동안만 기억한다(웹 `<details>` 와 같이 저장하지 않는다). */
+@Composable
+private fun FoldedCode(text: String, ink: BubbleInk) {
     var open by remember(text) { mutableStateOf(false) }
     val lines = if (text.isEmpty()) 0 else text.count { it == '\n' } + 1
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        TextButton(onClick = { open = !open }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
-            Text((if (open) "▾ " else "▸ ") + Strings.reportCode(lines), color = colors.text2, fontSize = 15.sp)
-        }
-        if (open) CodeBlock(text, colors, textColor)
+        Disclosure(Strings.reportCode(lines), open) { open = !open }
+        if (open) CodeBlock(text, ink)
     }
 }
 
 /**
- * 코드 블록: 고정폭 · 줄바꿈 없이 그대로 · 말풍선보다 넓으면 그 안에서 가로 스크롤(면으로 구분 — 낮불은 먹 선도).
+ * 코드 블록: 고정폭 · 줄바꿈 없이 그대로 · 자리보다 넓으면 그 안에서 옆으로 민다.
  * 넘치지 않는 블록은 스크롤을 켜지 않는다 — 그래야 그 위에서 시작한 「밀어서 답장」(#880)이 그대로 동작한다.
  */
 @Composable
-private fun CodeBlock(text: String, colors: HandeColors, textColor: Color) {
+private fun CodeBlock(text: String, ink: BubbleInk) {
     val scroll = rememberScrollState()
-    val shape = RoundedCornerShape(8.dp)
     Box(
         Modifier
-            .clip(shape)
-            .background(colors.codeBg)
-            .border(colors.lineWidth, colors.paneEdge, shape)
+            .clip(InsetShape)
+            .background(ink.code)
+            .border(LocalHandeColors.current.lineWidth, ink.edge, InsetShape)
             // maxValue 는 첫 배치 전에는 Int.MAX_VALUE — 재어 본 뒤 실제로 넘칠 때만 켠다.
             .horizontalScroll(scroll, enabled = scroll.maxValue in 1 until Int.MAX_VALUE)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-    ) {
-        Text(text, color = textColor, softWrap = false, fontFamily = FontFamily.Monospace, fontSize = 14.sp, lineHeight = 20.sp)
-    }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) { Text(text, color = ink.text, softWrap = false, fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 21.sp) }
 }
+
+// ---- 줄 안 서식 ----
 
 /** 글 한 덩어리(문단·제목·목록 항목·인용·표 칸) → 서식과 링크를 입힌 글. 토막 나누기는 `AgentMarkdown.runs`(순수 로직, JVM 테스트). */
-private fun inlineText(text: String, colors: HandeColors): AnnotatedString = buildAnnotatedString { appendRuns(text, colors) }
+private fun inlineText(text: String, ink: BubbleInk): AnnotatedString = buildAnnotatedString { appendRuns(text, ink) }
 
-/**
- * #913 「직접 답변」 블록: 라벨 + 질문. 질문 전체가 굵게 + 밑줄(줄 안 코드는 고정폭 그대로, 취소선은 밑줄과 함께 긋는다).
- * 글꼴은 본문과 같은 `FontFamily.Default`(Roboto + Noto Sans KR — 굵은 글자가 있는 시스템 고딕)라 따로 바꾸지 않는다.
- * 웹은 굵은 글자 없는 글꼴을 대비해 시스템 산세리프로 바꾼다(styles.css `.md-ask-q`) — 여기는 처음부터 시스템 산세리프다.
- */
-private fun askLine(text: String, colors: HandeColors): AnnotatedString = buildAnnotatedString {
-    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = colors.agentText)) { append(Strings.directAnswerLabel) }
+/** 「직접 답변」(#913): 라벨과 질문을 한 글로 이어 그린다. 질문은 굵게 밑줄이고, 줄 안 코드는 고정폭 그대로다. */
+private fun askLine(text: String, ink: BubbleInk): AnnotatedString = buildAnnotatedString {
+    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = ink.label)) { append(Strings.directAnswerLabel) }
     append(' ')
-    appendRuns(text, colors, ask = true)
+    appendRuns(text, ink, ask = true)
 }
 
-private fun AnnotatedString.Builder.appendRuns(text: String, colors: HandeColors, ask: Boolean = false) {
+private fun AnnotatedString.Builder.appendRuns(text: String, ink: BubbleInk, ask: Boolean = false) {
     for (run in AgentMarkdown.runs(text)) {
         if (run.text.isEmpty()) continue
         val start = length
-        append(run.text)
+        if (run.code) {
+            // 코드의 면이 글자에 붙지 않게 양옆에 줄이 갈라지지 않는 빈칸을 하나씩 둔다. 빈칸은 본문 글꼴이다(고정폭 빈칸은 너무 넓다).
+            append(CODE_EDGE)
+            withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) { append(run.text) }
+            append(CODE_EDGE)
+        } else {
+            append(run.text)
+        }
         if (ask || run.strong || run.em || run.del || run.code) {
             addStyle(
                 SpanStyle(
@@ -193,9 +200,8 @@ private fun AnnotatedString.Builder.appendRuns(text: String, colors: HandeColors
                         run.del -> TextDecoration.LineThrough
                         else -> null
                     },
-                    color = if (run.del) colors.text2 else Color.Unspecified,
-                    fontFamily = if (run.code) FontFamily.Monospace else null,
-                    background = if (run.code) colors.codeBg else Color.Unspecified,
+                    color = if (run.del) ink.soft else Color.Unspecified,
+                    background = if (run.code) ink.code else Color.Unspecified,
                 ),
                 start, length,
             )
@@ -208,92 +214,79 @@ private fun AnnotatedString.Builder.appendRuns(text: String, colors: HandeColors
     }
 }
 
-/** 표 글자: 본문보다 한 단계 작게(웹 `--text-s` 와 같은 뜻) — 좁은 화면에서 열이 하나라도 더 들어가게. 크기는 sp 라 큰 글자 설정을 따른다. */
-private val TableFontSize = 15.sp
-private val TableLineHeight = 21.sp
-/** 한 열의 최대 너비 = 글자 14자 분량(+ 칸 안쪽 여백). 그보다 긴 칸은 그 열 안에서 줄바꿈한다 — 긴 칸 하나가 표 전체를 옆으로 밀지 않게. */
-private const val TableColumnEms = 14
-/** 말풍선에 맞추려고 열을 깎을 때의 하한 = 글자 8자 분량(+ 칸 안쪽 여백). 이보다 좁히면 한글 한 줄에 두세 낱말도 못 들어가 읽기 어렵다. */
-private const val TableColumnMinEms = 8
+private const val CODE_EDGE = "\u00A0"
+
+// ---- 표 ----
+
+/** 표 한 칸의 오른쪽 빈자리 — 다음 칸과의 사이다. */
+private val CellGap = 12.dp
 
 /**
- * 표(#887 2단계): 열 너비는 내용에 맞추고(`AgentMarkdown.columnWidths` — 한 열은 14자 분량까지, 자리가 남으면 더 준다), 행 높이는 그 행에서 가장 큰 칸.
- * 말풍선보다 조금 넓으면 넓은 열부터 8자 분량까지 깎아 말풍선 안에 맞추고, 그래도 안 되면 깎지 않고 그 안에서 가로 스크롤한다. 머리 행 = 면 + 굵게, 칸 사이는 선(낮불도 같은 구성 — 투명도 없이 선·면).
- * 높이를 고정하지 않는다(#886): 칸 높이는 글에서 나온다. 열·행 상한(8 · 60)과 넘친 행의 `…` 행은 파서가 이미 정리해 준다.
- * 넘치지 않는 표는 스크롤을 켜지 않는다 — 코드 블록과 같이, 그 위에서 시작한 「밀어서 답장」(#880)이 그대로 동작하게.
+ * 표(#887 2단계): 테두리와 세로줄 없이 줄 사이의 선만. 칸 폭은 `TableColumns` 가 정하고, 줄 높이는 그 줄에서 가장 큰 칸이다(#886 — 높이를 고정하지 않는다).
+ * 네 칸까지는 자리 안에 맞추고, 다섯 칸부터는 넓게 놓고 옆으로 민다 — 이때는 카드 오른쪽 끝까지 이어져 더 있음을 보인다.
  */
 @Composable
-private fun TableBlock(table: AgentMarkdown.Block.Table, colors: HandeColors, textColor: Color) {
+private fun TableBlock(table: AgentMarkdown.Block.Table, ink: BubbleInk, side: Dp) {
     val columns = table.header.size
-    // 머리 행 + 본문 행. 파서가 모든 행을 머리 폭에 맞춰 주므로(`normalize`) 칸 수는 행마다 같다.
-    val cells = remember(table, colors) { (listOf(table.header) + table.rows).map { row -> row.map { inlineText(it, colors) } } }
-    val style = MaterialTheme.typography.bodyLarge.copy(fontSize = TableFontSize, lineHeight = TableLineHeight)
-    val headerStyle = remember(style) { style.copy(fontWeight = FontWeight.Bold) }
-    val density = LocalDensity.current
-    val cap = with(density) { (TableFontSize.toPx() * TableColumnEms).toInt() + (CellPadH * 2).roundToPx() }
-    val floor = with(density) { (TableFontSize.toPx() * TableColumnMinEms).toInt() + (CellPadH * 2).roundToPx() }
+    // 머리 줄 + 본문 줄. 파서가 모든 줄을 머리 폭에 맞춰 주므로(`normalize`) 칸 수는 줄마다 같다.
+    val cells = remember(table, ink) { (listOf(table.header) + table.rows).map { row -> row.map { inlineText(it, ink) } } }
+    val wide = TableColumns.scrolls(columns)
     val scroll = rememberScrollState()
-    val shape = RoundedCornerShape(8.dp)
-    // 말풍선 안에서 쓸 수 있는 너비. 가로 스크롤 안쪽은 너비 제한이 없어 알 수 없으므로, 스크롤 바깥에서 받은 제한을 적어 두고 안쪽 배치가 읽는다
+    // 쓸 수 있는 폭. 옆으로 미는 안쪽은 폭 제한이 없어 알 수 없으므로 바깥에서 받은 제한을 적어 두고 안쪽 배치가 읽는다
     // (같은 배치 단계에서 바깥이 먼저 재어지므로 값은 늘 최신이고, 제한이 바뀌면 안쪽도 다시 잰다).
-    var available by remember { mutableIntStateOf(Int.MAX_VALUE) }
+    var available by remember { mutableIntStateOf(0) }
     Layout(
-        content = {
-            cells.forEachIndexed { r, row ->
-                row.forEachIndexed { c, text ->
-                    TableCell(
-                        text = text, header = r == 0, lastColumn = c == columns - 1, lastRow = r == cells.size - 1,
-                        colors = colors, textColor = textColor, style = if (r == 0) headerStyle else style,
-                    )
-                }
-            }
-        },
+        content = { cells.forEachIndexed { r, row -> row.forEachIndexed { c, text -> TableCell(text, header = r == 0, first = c == 0, ink) } } },
         modifier = Modifier
+            .padding(start = side, end = if (wide) 0.dp else side)
+            .fillMaxWidth()
             .layout { measurable, constraints ->
-                available = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE
+                available = constraints.maxWidth
                 val placeable = measurable.measure(constraints)
                 layout(placeable.width, placeable.height) { placeable.place(0, 0) }
             }
-            .clip(shape)
-            .border(colors.lineWidth, colors.agentInner, shape)
-            .horizontalScroll(scroll, enabled = scroll.maxValue in 1 until Int.MAX_VALUE),
+            .then(if (wide) Modifier.horizontalScroll(scroll, enabled = scroll.maxValue in 1 until Int.MAX_VALUE).padding(end = side) else Modifier),
     ) { measurables, _ ->
         val rows = measurables.size / columns
-        // 열의 내용 너비 = 그 열 칸들의 「줄바꿈 없이 그렸을 때」 너비 중 가장 큰 것.
-        val natural = IntArray(columns) { c -> (0 until rows).maxOf { r -> measurables[r * columns + c].maxIntrinsicWidth(Constraints.Infinity) } }
-        val widths = AgentMarkdown.columnWidths(natural, cap, available, floor)
+        val total = if (wide) {
+            maxOf(available - side.roundToPx(), (TableColumns.WIDE.dp * columns).roundToPx())
+        } else {
+            maxOf(available, ((CellGap * 2) * columns).roundToPx())
+        }
+        val ideal = List(columns) { c -> (0 until rows).maxOf { r -> measurables[r * columns + c].maxIntrinsicWidth(Constraints.Infinity) }.toDouble() }
+        // 칸의 끝을 더해 가며 반올림한다 — 칸마다 반올림하면 합이 어긋난다.
+        val edges = TableColumns.widths(ideal, total.toDouble()).runningFold(0.0) { sum, width -> sum + width }.map { it.roundToInt() }
+        val widths = IntArray(columns) { edges[it + 1] - edges[it] }
         val heights = IntArray(rows) { r -> (0 until columns).maxOf { c -> measurables[r * columns + c].minIntrinsicHeight(widths[c]) } }
         val placeables = measurables.mapIndexed { i, m -> m.measure(Constraints.fixed(widths[i % columns], heights[i / columns])) }
-        layout(widths.sum(), heights.sum()) {
+        layout(edges.last(), heights.sum()) {
             var y = 0
             for (r in 0 until rows) {
-                var x = 0
-                for (c in 0 until columns) {
-                    placeables[r * columns + c].place(x, y)
-                    x += widths[c]
-                }
+                for (c in 0 until columns) placeables[r * columns + c].place(edges[c], y)
                 y += heights[r]
             }
         }
     }
 }
 
-private val CellPadH = 10.dp
-private val CellPadV = 6.dp
-
-/** 표의 한 칸: 안쪽 여백 + 글. 오른쪽·아래 칸과의 사이에만 선을 긋는다(바깥 테두리는 표가 그린다). 칸 안의 줄 안 서식·링크는 그대로. */
+/** 표의 한 칸: 글과 그 아래 선. 머리는 작은 보조 글자에 진한 선, 본문의 첫 칸은 굵게. */
 @Composable
-private fun TableCell(text: AnnotatedString, header: Boolean, lastColumn: Boolean, lastRow: Boolean, colors: HandeColors, textColor: Color, style: TextStyle) {
+private fun TableCell(text: AnnotatedString, header: Boolean, first: Boolean, ink: BubbleInk) {
+    val width = LocalHandeColors.current.lineWidth
     Box(
         Modifier
-            .then(if (header) Modifier.background(colors.codeBg) else Modifier)
             .drawBehind {
-                val line = colors.lineWidth.toPx()
-                if (!lastColumn) drawRect(colors.agentInner, topLeft = Offset(size.width - line, 0f), size = Size(line, size.height))
-                if (!lastRow) drawRect(colors.agentInner, topLeft = Offset(0f, size.height - line), size = Size(size.width, line))
+                val line = width.toPx()
+                drawRect(if (header) ink.ruleStrong else ink.rule, topLeft = Offset(0f, size.height - line), size = Size(size.width, line))
             }
-            .padding(horizontal = CellPadH, vertical = CellPadV),
+            .padding(top = if (header) 0.dp else 10.dp, bottom = if (header) 8.dp else 10.dp, end = CellGap),
     ) {
-        Text(text, color = textColor, style = style)
+        Text(
+            text, color = if (header) ink.soft else ink.text,
+            style = HandeType.bubble.copy(
+                fontSize = if (header) 13.sp else 15.sp, lineHeight = if (header) 18.sp else 22.5.sp,
+                fontWeight = if (header || first) FontWeight.SemiBold else FontWeight.Normal,
+            ),
+        )
     }
 }

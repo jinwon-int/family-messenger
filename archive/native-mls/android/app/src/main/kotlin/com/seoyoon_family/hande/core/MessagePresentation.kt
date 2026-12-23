@@ -1,5 +1,5 @@
 // 글 하나를 방 화면에 어떻게 그릴지의 판정(#1047 B-2) — 말풍선 · 서식 글 · 보고서 카드 · 플릿 알림 카드 중 무엇으로, 어떤 글을 보일지.
-// `ui/Screens.kt` `MessageRow` 의 파생값 13개를 규칙 그대로 옮겼다. 기억하기(`remember`)는 화면에 남는다.
+// `ui/MessageRow.kt` 의 파생값을 만드는 규칙이다. 기억하기(`remember`)는 화면에 남는다.
 // **기억하는 값은 함수의 인자가 곧 `remember` 키다**: 규칙은 인자로 받은 것만 볼 수 있으므로, 키에서 빠진 값 때문에 옛 결과가 남지 않는다.
 // 규칙이 새 값을 봐야 하면 인자를 늘리고 화면의 키에도 넣는다.
 // android.* · Compose · `ui` 를 쓰지 않는다 → JVM 테스트(`MessagePresentationTest`).
@@ -47,6 +47,13 @@ object MessagePresentation {
      * ([agent] 는 에이전트 기기만 — 서비스 봇은 아니다). 판정은 스킬 줄을 뗀 글([shown])로.
      */
     fun isReport(shown: String, agent: Boolean, attachment: Boolean): Boolean = agent && !attachment && AgentMarkdown.isReport(shown)
+
+    /** 말풍선이 아니라 카드로 그리는 글인가(에이전트 보고서 · 플릿 알림) — 이어 쓴 글(`MessageRuns`)은 여기에 붙지 않는다. */
+    fun isCard(m: MessageUi): Boolean {
+        if (isFleetReport(m)) return true
+        val agent = isAgent(m)
+        return isReport(shown(m.text, null, skillSplit(m.text, agent, m.attachment)), agent, m.attachment)
+    }
 
     /** 보고서 카드에 그릴 블록. 서식 없이 길기만 한 글도 나눈다. 상한(`AgentMarkdown.MAX_SOURCE`)을 넘는 글은 null — 블록 없이 평문(링크만) 카드. */
     fun reportBlocks(shown: String, report: Boolean, markdown: List<AgentMarkdown.Block>?): List<AgentMarkdown.Block>? =

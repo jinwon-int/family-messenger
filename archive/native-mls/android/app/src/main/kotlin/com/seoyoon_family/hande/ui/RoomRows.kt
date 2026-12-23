@@ -58,11 +58,11 @@ import com.seoyoon_family.hande.ui.theme.handeClickable
 
 /** 옆으로 놓으면 글이 몇 자밖에 남지 않는 글자 크기인가. */
 @Composable
-private fun bigText(): Boolean = LocalDensity.current.fontScale >= 1.5f
+internal fun bigText(): Boolean = LocalDensity.current.fontScale >= 1.5f
 
 /** 방 앞의 둘레 표지. 화면 모델에 명단이 없어 보관된 글의 보낸 이(`RoomUi.senders` — 최근 창이 아니라 전부, #1024)로 종류와 자리를 가늠한다. */
 @Composable
-private fun RoomMark(r: RoomUi, seats: List<RoomRing.Seat>, size: Dp, lit: Boolean = false) {
+internal fun RoomMark(r: RoomUi, seats: List<RoomRing.Seat>, size: Dp, lit: Boolean = false) {
     val kind = remember(r.senders) { RoomBoard.roomKind(r.senders) }
     val state = if (r.halted != null) RingState.OUT else if (!r.joined) RingState.PENDING else RingState.JOINED
     RoomRingMark(kind, seats, lit = lit, state = state, size = size)

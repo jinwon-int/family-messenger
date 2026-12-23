@@ -124,6 +124,15 @@ object Strings {
     fun roomOutNote(reason: String?): String = if (reason == "room_closed") roomClosedPreview else halted
     /** 방 머리의 상태 — 운영자가 닫은 방은 「닫힌 방」, 다른 정지는 「멈춘 방」(웹 `closed.subtitle` · `halt.subtitle`). */
     fun roomOutState(reason: String?): String = if (reason == "room_closed") "닫힌 방" else halted
+    /** 방 머리의 부제(웹 `roomSubtitle`). 화면 모델에 명단이 없어 여럿이 쓰는 방은 비워 둔다 — 멤버 수를 지어내지 않는다. */
+    fun roomSubtitle(kind: RoomBoard.RoomKind): String? = when (kind) {
+        RoomBoard.RoomKind.AGENT -> "에이전트 · 개인방"
+        RoomBoard.RoomKind.SERVICE -> roomKindLabel(kind)
+        RoomBoard.RoomKind.PERSON -> null
+    }
+    /** 글이 하나도 없는 방(웹 `strings.room.empty` · `emptyHint` · iOS `roomEmptyTitle` · `roomEmptyBody`). */
+    const val roomEmptyTitle = "아직 아무도 말하지 않았어요."
+    const val roomEmptyBody = "첫 인사를 보내 보세요."
     /** #942 2번 · #813 2단계: 코어가 이 방이 릴레이와 어긋났다고 판정한 동안 대화 위 안내(`RoomNotice`) — 웹 `strings.room.relayDiverged` 와 같은 글. */
     const val relayDiverged = "이 방은 서버와 어긋났습니다. 운영자에게 알려 주세요."
     /** 에이전트를 가리키는 말. 말풍선 위에는 이름만 보이고, 화면 낭독기는 「이름, 에이전트」로 읽는다. */
@@ -137,8 +146,8 @@ object Strings {
     const val reportCollapse = "접기"
     const val reportExpand = "펼치기"
     fun reportCode(lines: Int) = "코드 ${lines}줄"
-    /** 보고서 카드 머리(#1128): 「보고서 · 오후 3:05」 — 웹 `ui.js reportHead`(「보고서 · 시각」)와 같은 자리. 시각을 모르면 「보고서」만. */
-    fun reportHead(time: String?): String = if (time == null) reportLabel else "$reportLabel · $time"
+    /** 알림 카드의 ⋯ 단추(웹 `strings.chat.alertMore` · iOS `Strings.alertMore`) — 누르면 접기 · 복사가 나온다. 공유는 밖에 나와 있다. */
+    const val alertMore = "접기, 복사"
 
     // ---- 말풍선 시각 · 날짜 구분선(#1128) — iOS `Strings.messageTime`(ko_KR `a h:mm`) · `Strings.dayLabel` 과 같은 말. 기기 언어와 상관없이 한국어. ----
     /** 말풍선 시각 「오전 9:05」·「오후 12:30」 — 0시는 「오전 12:…」, 12시는 「오후 12:…」(ko_KR `a h:mm`). */
@@ -181,7 +190,9 @@ object Strings {
     fun orderDown(room: String) = "${AgentActors.roomLabel(room)} 아래로"
 
     // 첨부 자리 표시(v1·v2 같은 모양). 설명자가 잘못된 file-v2 는 웹 `fileV2Invalid` 와 같은 뜻.
-    fun attachmentPlaceholder(bytes: Long) = "📎 첨부($bytes B)"
+    /** 이름을 모르는 첨부(옛 글 · 이름 없이 보낸 것). */
+    const val attachmentName = "첨부"
+    fun attachmentPlaceholder(bytes: Long) = "📎 $attachmentName($bytes B)"
     /** #1140: 보낸 쪽 이름(file-v2 설명자 `name`)이 있으면 웹·iOS 와 같게 「📎 이름 · 크기」. */
     fun attachmentNamed(name: String, bytes: Long) = "📎 $name · ${byteSize(bytes)}"
     /** 읽기 쉬운 크기(십진 — iOS `ByteCountFormatter` .file 과 같은 단위): 999 B · 553 KB · 3.3 MB · 12 MB. */
@@ -241,9 +252,13 @@ object Strings {
     const val replyCancel = "답장 취소"
     fun replyingTo(name: String): String = if (name.isEmpty()) "답장" else "${name}에게 답장"
     const val replyQuoteOpenHint = "누르면 원래 글로 이동"
+    /** 답장 글 위 인용 상자의 접근성 이름(iOS `replyQuoteLabel` 과 같은 말). */
+    fun replyQuoteLabel(quote: String): String = "답장한 글: $quote"
     const val replyTargetMissing = "원래 글이 지금 불러온 대화에 없습니다. 위로 올려 이전 대화를 불러온 뒤 다시 눌러 보세요."
 
     const val composerPlaceholder = "메시지 입력"
+    /** 멈춘 방의 입력칸 자리(웹 `placeholderDisabled` · iOS `composerHalted`). */
+    const val composerHalted = "지금은 보낼 수 없습니다"
     const val sendButton = "보내기"
     const val back = "뒤로"
 
@@ -424,6 +439,23 @@ object Strings {
     const val roomClosedTitle = "운영자가 이 대화방을 닫았습니다"
     const val roomClosedBody = "지난 글은 읽을 수 있습니다. 다시 열려면 운영자에게 말해 주세요."
     const val haltedDeviceTitle = "이 기기의 대화가 멈췄습니다"
+    /** 멈춘 까닭 — 사유 토큰을 쉬운 말로(웹 strings.js · iOS `Strings+Halt` 의 `what` 과 같은 글). 토큰은 「자세히」의 「사유 코드」에만 적는다. */
+    fun haltedReason(reason: String): String = when (reason) {
+        "history_gap" ->
+            "이 기기가 아직 읽지 않은 글을 서버가 지웠습니다. 앱을 오래 열지 않았거나 기기가 오래 꺼져 있었을 때 생깁니다. 그 사이의 글은 되찾을 수 없습니다."
+        "removed_from_room" -> "다른 기기가 이 기기를 내보냈습니다."
+        RoomListSlot.CLOSED -> "$roomClosedTitle."
+        "report_format", "roster_unavailable" -> "암호화 모듈이 예상과 다르게 응답했습니다. 앱 결함일 수 있습니다."
+        in COMMIT_REFUSALS -> "다른 기기가 올린 대화방 변경(초대·내보내기)이 규칙에 어긋나, 이 기기가 받아들이지 않고 안전을 위해 멈췄습니다."
+        else -> "알 수 없는 사유($reason)로 멈췄습니다."
+    }
+    /** 대화방 변경을 거절한 사유 토큰(`host-core/src/policy.rs` · iOS `CommitRefusalReason`). */
+    private val COMMIT_REFUSALS = setOf(
+        "committer_path", "committer_mismatch", "committer_not_member", "unexpected_update_proposal", "add_already_member", "add_duplicate",
+        "remove_not_member", "remove_duplicate", "add_remove_overlap", "outer_inner_mismatch",
+    )
+    const val haltedReadable = "지난 글은 읽을 수 있습니다."
+    fun haltedCode(reason: String): String = "사유 코드: $reason"
     const val haltedDeviceHint = "운영자에게 알려 주세요. 위 사유 코드를 함께 보내면 원인을 찾을 수 있습니다."
 
     // 설정(§A5)

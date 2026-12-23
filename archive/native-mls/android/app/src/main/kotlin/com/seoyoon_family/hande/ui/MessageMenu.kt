@@ -8,17 +8,10 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -26,10 +19,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.dp
 import com.seoyoon_family.hande.core.Strings
-import com.seoyoon_family.hande.ui.theme.HandeIcons
-import com.seoyoon_family.hande.ui.theme.LocalHandeColors
+import com.seoyoon_family.hande.ui.theme.HandeLine
+import com.seoyoon_family.hande.ui.theme.HandeMenu
+import com.seoyoon_family.hande.ui.theme.HandeMenuItem
 
 /**
  * 말풍선을 꾹 누르면(시스템 길게 누르기 시간 · 손가락이 거의 안 움직임) [onLongPress]. 그 전의 누르기·링크·가로 스크롤·밀어서 답장·타임라인 스크롤은
@@ -67,7 +60,6 @@ internal fun Modifier.messageLongPress(label: String, onLongPress: () -> Unit): 
 /** 말풍선에 붙는 메뉴(말풍선 아래, 자리가 없으면 위). [onReply] 가 null 이면(보낼 수 없는 방) 「답장」 항목이 없다. */
 @Composable
 internal fun MessageMenu(expanded: Boolean, onDismiss: () -> Unit, text: String, onReply: (() -> Unit)?, onSelectCopy: (String) -> Unit) {
-    val colors = LocalHandeColors.current
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val copy: () -> Unit = {
@@ -75,27 +67,21 @@ internal fun MessageMenu(expanded: Boolean, onDismiss: () -> Unit, text: String,
         // 버전을 가리지 않고 직접 알린다(#894) — Android 13+ 의 시스템 복사 알림은 기기에 따라 없다(고7 실측). 앱의 다른 복사 경로와 같은 동작.
         Toast.makeText(context, Strings.copiedToast, Toast.LENGTH_SHORT).show()
     }
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        if (onReply != null) MessageMenuItem(Strings.messageReply, HandeIcons.reply(colors.text), onDismiss, onReply)
-        MessageMenuItem(Strings.messageCopy, HandeIcons.copy(colors.text), onDismiss, copy)
-        MessageMenuItem(Strings.messageSelectCopy, HandeIcons.selectText(colors.text), onDismiss) { onSelectCopy(text) }
-        MessageMenuItem(Strings.messageShare, HandeIcons.share(colors.text), onDismiss) { shareMessage(context, text, onFailed = copy) }
+    val item: @Composable (String, HandeLine, () -> Unit) -> Unit = { label, line, action ->
+        HandeMenuItem(label, line) {
+            onDismiss()
+            action()
+        }
+    }
+    HandeMenu(expanded, onDismiss) {
+        if (onReply != null) item(Strings.messageReply, HandeLine.REPLY, onReply)
+        item(Strings.messageCopy, HandeLine.COPY, copy)
+        item(Strings.messageSelectCopy, HandeLine.SELECT) { onSelectCopy(text) }
+        item(Strings.messageShare, HandeLine.SHARE) { shareMessage(context, text, onFailed = copy) }
     }
 }
 
-@Composable
-private fun MessageMenuItem(label: String, icon: ImageVector, onDismiss: () -> Unit, action: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(label) },
-        leadingIcon = { Icon(icon, contentDescription = null, Modifier.size(20.dp), tint = Color.Unspecified) },
-        onClick = {
-            onDismiss()
-            action()
-        },
-    )
-}
-
-/** 「공유」: 시스템 공유 시트(ACTION_SEND, text/plain)로 글만. 받을 앱이 없으면 [onFailed](복사로 대신한다). 보고서 카드 머리(#954)도 쓴다. */
+/** 「공유」: 시스템 공유 시트(ACTION_SEND, text/plain)로 글만. 받을 앱이 없으면 [onFailed](복사로 대신한다). 보고서와 알림 카드의 「공유」(#954)도 쓴다. */
 internal fun shareMessage(context: Context, text: String, onFailed: () -> Unit) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
     try {
