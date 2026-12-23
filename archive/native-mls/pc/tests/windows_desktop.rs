@@ -397,6 +397,15 @@ mod drive {
             }
         }
 
+        /// 그 앱의 `main` 말고 다른 창(대화 상자)이 앞에 나올 때까지 본다.
+        fn wait_dialog(&mut self, app: &str, main: u64) {
+            let start = Instant::now();
+            while !self.ok("wait", Op::Look { edge: None }).windows.iter().any(|w| w.app == app && w.window != main && w.front) {
+                assert!(start.elapsed() < Duration::from_secs(20), "no dialog of {app}");
+                std::thread::sleep(Duration::from_millis(300));
+            }
+        }
+
         /// 그 앱의 창이 하나도 보이지 않을 때까지(가려질 때까지) 본다.
         fn wait_hidden(&mut self, app: &str) {
             let start = Instant::now();
@@ -801,6 +810,7 @@ addEventListener('mousemove', e => {{ at = '@' + (e.screenX - e.clientX) + ',' +
         let list = "장보기 목록\n- 우유 2개\n- 계란 한 판\n- Milk & bread\n";
         b.ok("write", Op::Type { text: list.into() });
         b.ok("save", Op::Key { keys: "ctrl+s".into() });
+        b.wait_dialog("메모장", window);
         let file = b.work.join("장보기.txt");
         b.ok("name", Op::Type { text: file.to_str().unwrap().into() });
         b.ok("confirm", Op::Key { keys: "enter".into() });

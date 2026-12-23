@@ -392,6 +392,17 @@ fn text_goes_into_the_chosen_field_only() {
 }
 
 #[test]
+fn keys_wait_for_a_window_that_is_still_opening() {
+    let mut b = Bench::new();
+    // 저장 창이 뜨는 사이: 앞에 나온 창이 없거나, 아직 목록에 없는 창이다.
+    for front in [None, Some(77)] {
+        b.desk.world().front = front;
+        assert_eq!(b.fails(Op::Type { text: "이름.txt".into() }), "screen_changed", "{front:?}");
+    }
+    assert!(b.desk.log().is_empty());
+}
+
+#[test]
 fn typing_stops_when_another_window_takes_the_keyboard() {
     let mut b = Bench::new();
     let op = b.click(SEARCH.0, SEARCH.1);
