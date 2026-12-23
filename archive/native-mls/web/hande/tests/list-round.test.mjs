@@ -221,17 +221,6 @@ test('내 차례 줄: 답을 기다리는 방마다 한 줄, 목록 순서 그�
   assert.equal(root.querySelectorAll('[data-testid="turn-rooms"]').length, 0);
 });
 
-// ---- 방 머리 ----
-
-test('방 머리의 표지: 목록의 그 방과 같은 상태, 열어 둔 방은 읽은 것이라 연기가 없다', () => {
-  const opened = { roomId: 'a', name: 'a', kind: 'agent', seats: ['p', 'a'], joined: true, members: [], timeline: [], statuses: [] };
-  const mark = (more) => { const root = draw({ rooms: [row('a', { kind: 'agent', seats: ['p', 'a'], ...more })] }, { room: opened }); return ringOf(one(root, '.room-bar')).getAttribute('data-mark'); };
-  assert.equal(mark({ answer: ask('?') }), 'answer');
-  assert.equal(mark({ working: '⏳ Working — 10s | Bash: ls' }), 'work');
-  assert.equal(mark({ working: '⏳ 대기 중 · PR #1 CI' }), 'wait');
-  assert.equal(mark({ unread: true }), 'read');
-});
-
 // ---- 순서 바꾸기 ----
 
 test('순서 바꾸기: 손잡이 · 표지 · 이름과 위아래 단추만 남고, 내 차례 줄과 상태는 없다', () => {

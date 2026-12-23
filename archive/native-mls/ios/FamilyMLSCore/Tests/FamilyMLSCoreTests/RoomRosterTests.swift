@@ -15,7 +15,6 @@ final class RoomRosterTests: XCTestCase {
             RoomRoster.Participant(key: "mom", isAgent: false, devices: ["mom-iphone-2"]),
         ], "옛 기기 ID 와 새 기기 ID 는 같은 에이전트다")
         XCTAssertEqual(r.kind, .person)
-        XCTAssertEqual(r.seats(myDevice: "owner-iphone-1"), [.person, .agent, .person], "나 → 에이전트 → 나머지 사람")
     }
 
     func testKindFollowsWhoIsInTheRoom() {
@@ -27,11 +26,10 @@ final class RoomRosterTests: XCTestCase {
     }
 
     /// 말하지 않는 기록 봇이 들어와도 개인방은 개인방이고, 「멤버 N」에는 그대로 센다.
-    func testSilentObserverDoesNotChangeTheKindOrTheRing() {
+    func testSilentObserverDoesNotChangeTheKind() {
         let r = roster(["owner-iphone-1", "haram-1a", "archive-host"])
         XCTAssertEqual(r.kind, .agent)
         XCTAssertEqual(r.participants.count, 3)
-        XCTAssertEqual(r.seats(myDevice: "owner-iphone-1"), [.person, .agent])
         XCTAssertTrue(r.callable.isEmpty)
     }
 

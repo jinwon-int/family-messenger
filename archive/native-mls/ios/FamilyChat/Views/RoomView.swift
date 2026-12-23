@@ -72,8 +72,6 @@ struct RoomView: View {
     @State private var reportFoldBelow: Int64?
     /// #1039(§10.6): 방의 열린 「내 차례」 목록(Core `AgentChoices.openTurns` — 오래된 것 먼저, §10 질문은 여럿). 타임라인에서 계산(저장 안 함).
     @State private var openTurns: [AgentChoices.OpenTurn] = []
-    /// 에이전트가 말을 마치는 때에 이 값이 바뀌어 머리의 표지가 다시 그려진다(#1233).
-    @State private var speechClock = Date.distantPast
     /// 열린 차례의 질문 글 seq → 도크에 쓰는 질문 한 줄.
     @State private var turnQuestions: [Int64: String] = [:]
     /// 답(또는 「답변 안 함」)을 이 기기가 아닌 곳(내 다른 기기)에서 보낸 answered·dismissed 카드 seq — 접힌 줄 「다른 기기에서 보냄」
@@ -448,7 +446,6 @@ struct RoomView: View {
         .navigationTitle(model.personNames.roomLabel(room))   // #1077 v1.1: 노드 개인방은 주인이 정한 봇 이름
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { roomBar }
-        .modifier(SpeechEnd(last: lastWord?.receivedAt, wait: speechWait, clock: $speechClock))
         .toolbarBackground(p.headBg, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         // 명단은 누가 들어오거나 나가야 바뀐다 — 그때마다 epoch 가 오른다.
@@ -487,11 +484,11 @@ struct RoomView: View {
     /// 이 방에서 가장 최근 내 말(없으면 nil — 버튼·패널 모두 없음).
     private var lastSent: LastSent? { LastSent.find(messages.map(\.record), myDevice: model.deviceId) }
 
-    /// 방 머리: 표지 · 이름 · 부제(누르면 멤버와 초대)와 단추 둘. 입력 중(#562)은 리디자인 4차 1a(#954 ⑥)부터 머리가 아니라 타임라인 맨 아래
+    /// 방 머리: 이름과 부제(누르면 멤버와 초대)와 단추 둘. 입력 중(#562)은 리디자인 4차 1a(#954 ⑥)부터 머리가 아니라 타임라인 맨 아래
     /// 활동 줄(「쩡이 입력 중」)에 있다.
     @ToolbarContentBuilder private var roomBar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
-            RoomTitle(name: model.personNames.roomLabel(room), subtitle: subtitle, kind: kind, seats: seats, mark: mark, out: haltedReason != nil) {
+            RoomTitle(name: model.personNames.roomLabel(room), subtitle: subtitle, kind: kind) {
                 showInvite = true
             }
         }
@@ -509,18 +506,6 @@ struct RoomView: View {
 
     private var subtitle: String? { RoomTitle.subtitle(halted: haltedReason, kind: kind, members: roster?.participants.count) }
     private var kind: RoomBoard.Kind { roster?.kind ?? RoomBoard.kind(glance, serviceActors: Set(Strings.serviceNames.keys)) }
-    private var seats: [RoomRing.Seat] { roster?.seats(myDevice: model.deviceId) ?? RoomRing.seats(glance, myDevice: model.deviceId) }
-    /// 머리의 표지: 목록의 이 방과 같은 판정이되, 열어 둔 방은 읽은 것이라 새 글이 없다.
-    private var mark: RoomBoard.Mark {
-        RoomBoard.mark(RoomBoard.status(out: haltedReason != nil, answer: haltedReason == nil && !openTurns.isEmpty, unread: false,
-                                        activity: activity, talking: speechWait > 0))
-    }
-    private var activity: StatusActivity? { StatusActivity.of(AgentStatusBoard.listLine(model.agentStatuses[room] ?? [])) }
-    private var lastWord: MessageRecord? { messages.last { $0.record.kind == .text || $0.record.kind.isFile }?.record }
-    private var speechWait: TimeInterval {
-        RoomBoard.speechWait(agent: lastWord.map { model.agentRoster.isAgent($0) } ?? false, waiting: activity?.kind == .waiting,
-                             at: lastWord?.receivedAt, now: max(speechClock, Date()))
-    }
     /// 명단을 읽기 전의 근사 — 목록과 같은 방법(이 방에서 말한 사람).
     private var glance: RoomGlance { RoomGlance.make(messages.map(\.record), roster: model.agentRoster) }
 

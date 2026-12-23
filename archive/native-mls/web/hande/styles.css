@@ -809,22 +809,20 @@ main.shell[data-view="room"] .pane-list { display: none; }
 .room-screen { --chat-side: calc((100% - var(--chat-width)) / 2); position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .room-screen > * { flex: none; }
 
-/* 머리: 둘레 표지 · 이름 · 부제(누르면 멤버와 초대), 오른쪽에 도구. */
-.room-bar { gap: 2px; min-height: 60px; padding: 0 6px 0 4px; border-bottom: var(--line-w) solid var(--line); }
-.room-bar .titles { display: flex; }
-.room-who { min-width: 0; min-height: var(--touch); gap: 11px; padding: 0 8px 0 0; border: 0; border-radius: var(--radius-s); background: transparent; font-weight: 400; line-height: var(--lh-title); text-align: left; }
-.room-who .ring { width: 38px; height: 38px; }
+/* 머리: 가운데에 이름과 부제(누르면 멤버와 초대), 오른쪽에 도구(#1240). 양옆 칸을 같은 폭으로 두어 이름이 화면 가운데에 온다.
+ * 자리가 모자라면 도구는 그대로 두고 이름이 옆으로 밀리다가 말줄임으로 줄어든다. */
+.room-bar { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr); gap: 2px; min-height: 60px; padding: 0 4px; border-bottom: var(--line-w) solid var(--line); }
+.room-bar .titles { grid-column: 2; display: flex; }
+.room-who { min-width: 0; min-height: var(--touch); padding: 0 8px; border: 0; border-radius: var(--radius-s); background: transparent; font-weight: 400; line-height: var(--lh-title); text-align: center; }
 .room-who .texts { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .room-who .room-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
 .room-who .subtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); color: var(--text-2); }
-.room-bar .tools { gap: 2px; }
+.room-bar .tools { grid-column: 3; justify-self: end; gap: 2px; }
 .room-bar .tool { color: var(--text-2); font-size: var(--text-s); gap: 6px; }
-.room-bar .back { color: var(--text); }
+.room-bar .back { grid-column: 1; justify-self: start; color: var(--text); }
 .box-toggle[aria-expanded="true"] { background: var(--surface-2); color: var(--text); }
 @media (min-width: 900px) {
-  .room-bar { min-height: 68px; padding: 0 20px 0 28px; }
-  .room-who { margin-left: -8px; padding-left: 8px; }
-  .room-who .ring { width: 40px; height: 40px; }
+  .room-bar { min-height: 68px; padding: 0 20px; }
   .room-bar .tools { gap: 6px; }
   .room-bar .tool:not(.icon) { padding: 0 10px; }
   .room-bar .tool:not(.icon) .ln { width: 18px; height: 18px; }

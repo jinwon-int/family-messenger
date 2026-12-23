@@ -7,7 +7,7 @@
 //
 // 장면 이름은 맨 아래 SCENES. 새 화면을 만들면 여기에 장면을 하나 더한다.
 import * as ui from '/ui.js';
-import {strings, setNicknames, setNicknameOwners, AGENT_ACTORS, agentNames, serviceNames, isAgentDevice, isServiceDevice, isOneToOne, ringSeats, callableAgents} from '/strings.js';
+import {strings, setNicknames, setNicknameOwners, AGENT_ACTORS, agentNames, serviceNames, isAgentDevice, isServiceDevice, isOneToOne, callableAgents} from '/strings.js';
 import {choiceStatesOf, openTurns, composeChoice, composeQuoted, DISMISS_TEXT} from '/agent-choices.js';
 import {approvalStatesOf, composeApprovalReply} from '/agent-approval.js';
 import {applyTheme} from '/theme.js';
@@ -76,7 +76,7 @@ function choicesFor(entries, roomId) {
 /** 방의 종류(app.js roomKind 와 같은 판정). */
 const kindOf = (members) => (members.some(isServiceDevice) ? 'service' : members.some(isAgentDevice) && isOneToOne(members) ? 'agent' : 'person');
 const roomOf = (roomId, name, timeline, {members = [ME.id, MY_PHONE.id, A.id], ...extra} = {}) => ({
-  roomId, name, timeline, kind: kindOf(members), members, agents: callableAgents(members), seats: ringSeats(members, {device: ME.id, actor: 'owner'}), boxOpen: false, joined: true, halted: null, draft: '',
+  roomId, name, timeline, kind: kindOf(members), members, agents: callableAgents(members), boxOpen: false, joined: true, halted: null, draft: '',
   statuses: [], typingPeople: [], muted: false, notice: null, sending: false, syncing: false, offline: false, attachmentPending: null, consentRequired: false,
   choices: choicesFor(timeline, roomId), turns: openTurns(timeline, NOW), links: OPEN_LINKS,
   shareTargets: [{roomId: 'nuri', name: '누리✳️'}, {roomId: 'family', name: '🏠 가족'}],
