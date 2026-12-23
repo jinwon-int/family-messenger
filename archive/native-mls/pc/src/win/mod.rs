@@ -1,12 +1,16 @@
-//! 윈도우 구현: 화면 캡처(GDI), 그림 압축(WIC), 창 목록(Win32), 화면 요소 이름(UI Automation), 입력(SendInput).
+//! 윈도우 구현. 조작할 화면: 캡처(GDI), 그림 압축(WIC), 창 목록(Win32), 화면 요소 이름(UI Automation), 입력(SendInput).
+//! 프로그램 자신: 창([`window`]), 릴레이 연결([`http`]), 적어 두는 것의 자물쇠([`vault`]).
 //!
-//! 이 모듈은 시키는 것만 한다 — 해도 되는지는 [`crate::session`] 이 먼저 거른다. 관리자 권한을 요구하지 않으므로
+//! 화면을 만지는 쪽은 시키는 것만 한다 — 해도 되는지는 [`crate::session`] 이 먼저 거른다. 관리자 권한을 요구하지 않으므로
 //! 관리자 권한 창과 권한 확인 화면은 윈도우가 막아 준다(보이지도 눌리지도 않는다).
 
 #[allow(non_upper_case_globals)] // UIA 상수 이름은 윈도우가 정한 그대로다
 mod element;
+pub mod http;
 mod input;
 mod picture;
+pub mod vault;
+pub mod window;
 mod windows_list;
 
 use std::cell::Cell;

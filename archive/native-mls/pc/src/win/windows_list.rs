@@ -1,10 +1,11 @@
-//! 보이는 창 목록(위에서 아래 순서)과 그 창의 실행 파일.
+//! 보이는 창 목록(위에서 아래 순서)과 그 창의 실행 파일, 사람이 고를 앱의 이름.
 
 use std::collections::HashMap;
 
-use windows::core::{BOOL, PWSTR};
+use windows::core::{BOOL, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS};
+use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
 use windows::Win32::System::Threading::{
     GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
 };
@@ -46,6 +47,36 @@ pub fn visible() -> DeskResult<Vec<Window>> {
         out.push(Window { id: hwnd.0 as usize as u64, path, title: title_of(hwnd), area, own: pid == ours });
     }
     Ok(out)
+}
+
+/// 지금 열려 있는 앱: 실행 파일의 경로와 사람이 알아볼 이름.
+pub fn open_apps() -> Vec<(String, String)> {
+    let windows = visible().unwrap_or_default().into_iter().filter(|w| !w.own && !w.title.trim().is_empty());
+    windows.map(|w| (name_of(&w), w.path)).map(|(name, path)| (path, name)).collect()
+}
+
+/// 실행 파일에 적힌 이름. 없거나 파일 이름뿐이면 창 제목의 끝(「제목 없음 - 메모장」의 「메모장」).
+fn name_of(window: &Window) -> String {
+    let named = described(&window.path).filter(|name| !name.trim().is_empty() && !name.to_lowercase().ends_with(".exe"));
+    named.unwrap_or_else(|| window.title.rsplit(" - ").next().unwrap_or_default().to_string())
+}
+
+/// 실행 파일의 판 정보에 있는 「파일 설명」. 작업 관리자가 보이는 이름과 같다.
+fn described(path: &str) -> Option<String> {
+    let path = HSTRING::from(path);
+    let size = unsafe { GetFileVersionInfoSizeW(&path, None) };
+    let mut block = vec![0u8; size as usize];
+    unsafe { GetFileVersionInfoW(&path, None, size, block.as_mut_ptr().cast()) }.ok()?;
+    // 돌려받는 것은 `block` 안을 가리키는 주소와 길이다.
+    let value = |name: &str| -> Option<(*const u16, usize)> {
+        let (mut at, mut len) = (std::ptr::null_mut(), 0u32);
+        let found = unsafe { VerQueryValueW(block.as_ptr().cast(), &HSTRING::from(name), &mut at, &mut len) }.as_bool();
+        (found && !at.is_null() && len > 0).then_some((at.cast_const().cast(), len as usize))
+    };
+    let (language, _) = value(r"\VarFileInfo\Translation").filter(|(_, bytes)| *bytes >= 4)?;
+    let (language, page) = unsafe { (language.read_unaligned(), language.add(1).read_unaligned()) };
+    let (text, _) = value(&format!(r"\StringFileInfo\{language:04x}{page:04x}\FileDescription"))?;
+    unsafe { PCWSTR(text).to_string() }.ok()
 }
 
 /// 정말 화면에 그려지고 누를 수도 있는 창인가. 숨은 스토어 앱 창(cloaked)과 누르면 그대로 통과하는 투명 덮개는 뺀다 —

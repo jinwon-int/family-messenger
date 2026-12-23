@@ -10,6 +10,7 @@ on:
       - "archive/native-mls/host-core/**"
       - "archive/experiments/openmls-browser/**"
       - "archive/native-mls/web/hande/index.html" # 한데 창을 제목으로 가려낸다
+      - "archive/native-mls/web/hande/icons/icon-192.png" # 프로그램의 아이콘
       - ".github/workflows/native-mls-windows.yml"
 permissions:
   contents: read
@@ -66,6 +67,27 @@ jobs:
           HANDE_PC_DRIVE_THIS_DESKTOP: "1"
           HANDE_PC_SHOTS: ${{ runner.temp }}/hande-pc-shots
         run: cargo "+$RUST_TOOLCHAIN" test --locked --test windows_desktop
+      # 설치할 파일을 만들고, 바로 그 파일을 켜서 짝짓기부터 끝까지 눌러 본다. 릴레이는 이 러너 안의 메모리 릴레이다.
+      - name: Build the program
+        working-directory: archive/native-mls/pc
+        run: |
+          cargo "+$RUST_TOOLCHAIN" build --locked --release --bin hande-pc
+          mkdir "$RUNNER_TEMP/hande-pc" && cp target/release/hande-pc.exe "$RUNNER_TEMP/hande-pc/"
+          cd "$RUNNER_TEMP/hande-pc" && sha256sum hande-pc.exe | tee hande-pc.exe.sha256 && ls -l
+      - name: Pair, operate and stop with the real program
+        working-directory: archive/native-mls/pc
+        env:
+          HANDE_PC_DRIVE_THIS_DESKTOP: "1"
+          HANDE_PC_SHOTS: ${{ runner.temp }}/hande-pc-shots
+          HANDE_PC_EXE: ${{ runner.temp }}/hande-pc/hande-pc.exe
+        run: cargo "+$RUST_TOOLCHAIN" test --locked --test windows_app
+      - name: Keep the program that was tested
+        uses: actions/upload-artifact@v4
+        with:
+          name: hande-pc-program
+          path: ${{ runner.temp }}/hande-pc
+          retention-days: 14
+          if-no-files-found: error
       - name: Upload the pictures
         if: always()
         uses: actions/upload-artifact@v4

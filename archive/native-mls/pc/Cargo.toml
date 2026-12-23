@@ -23,6 +23,11 @@ path = "src/bin/hande-pc-ctl.rs"
 name = "windows_desktop"
 harness = false
 
+# 같은 화면에서 진짜 프로그램을 켜고 그 창을 누른다(위와 같은 조건).
+[[test]]
+name = "windows_app"
+harness = false
+
 [dependencies]
 # 앱과 같은 암호화·동기화 코어. MLS 방, 첨부, 릴레이 와이어를 여기서 새로 만들지 않는다.
 family-mls-ios-ffi = { path = "../ios-ffi" }
@@ -44,14 +49,21 @@ windows = { version = "=0.101.0", default-features = false, features = [
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_Graphics_Imaging",
+    "Win32_Networking_WinHttp",
+    "Win32_Security_Cryptography",
+    "Win32_Storage_FileSystem",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_DataExchange",
     "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Power",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_System_Variant",
     "Win32_UI_Accessibility",
+    "Win32_UI_Controls",
+    "Win32_UI_Controls_Dialogs",
     "Win32_UI_HiDpi",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
