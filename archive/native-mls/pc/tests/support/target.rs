@@ -31,7 +31,7 @@ fn log(line: &str) {
     }
 }
 
-/// 인자: 제목, 기록 파일, x, y, 너비, 높이, 배경색(16진 BGR), 단추를 둘지(1/0)
+/// 인자: 제목, 기록 파일, x, y, 너비, 높이, 배경색(16진 BGR), 꼴(controls = 단추와 칸, bare = 빈 창, glass = 비치는 빈 창, absent = 찍히지 않는 빈 창)
 pub fn run(args: &[String]) {
     hande_pc::win::use_physical_pixels();
     LOG.set(args[1].clone()).expect("one log");
@@ -53,7 +53,15 @@ pub fn run(args: &[String]) {
         CreateWindowExW(WS_EX_TOPMOST, w!("HandePcTarget"), &title, WS_OVERLAPPEDWINDOW | WS_VISIBLE, n[0], n[1], n[2], n[3], None, None, Some(module.into()), None)
     }
     .expect("window");
-    if args[7] == "1" {
+    match args[7].as_str() {
+        "glass" => unsafe {
+            SetWindowLongPtrW(window, GWL_EXSTYLE, GetWindowLongPtrW(window, GWL_EXSTYLE) | WS_EX_LAYERED.0 as isize);
+            SetLayeredWindowAttributes(window, COLORREF(0), 128, LWA_ALPHA).expect("see-through");
+        },
+        "absent" => unsafe { SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE) }.expect("left out of pictures"),
+        _ => {}
+    }
+    if args[7] == "controls" {
         let child = |class: PCWSTR, text: &str, style: u32, id: usize, center: (i32, i32), size: (i32, i32)| {
             let text = HSTRING::from(text);
             unsafe {
@@ -129,11 +137,11 @@ pub struct App {
 }
 
 impl App {
-    pub fn start(exe: &Path, title: &str, log: PathBuf, at: [i32; 4], color: &str, controls: bool) -> App {
+    pub fn start(exe: &Path, title: &str, log: PathBuf, at: [i32; 4], color: &str, shape: &str) -> App {
         let mut command = Command::new(exe);
         command.args(["--window", title, log.to_str().unwrap()]);
         command.args(at.map(|v| v.to_string()));
-        command.args([color, if controls { "1" } else { "0" }]);
+        command.args([color, shape]);
         let app = App { child: command.spawn().expect("start target"), log };
         app.wait_for("ready");
         std::thread::sleep(Duration::from_millis(500));
@@ -150,6 +158,15 @@ impl App {
             assert!(start.elapsed() < Duration::from_secs(15), "no {line:?} in {:?}", self.lines());
             std::thread::sleep(Duration::from_millis(50));
         }
+    }
+
+    pub fn wait_count(&self, line: &str, count: usize) {
+        let start = Instant::now();
+        while self.count(line) < count {
+            assert!(start.elapsed() < Duration::from_secs(5), "{line:?} fewer than {count} times in {:?}", self.lines());
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert_eq!(self.count(line), count, "{line:?}");
     }
 
     pub fn count(&self, line: &str) -> usize {

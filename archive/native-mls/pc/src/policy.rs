@@ -822,6 +822,7 @@ mod tests {
 
     #[test]
     fn labels_that_used_to_slip_through_ask() {
+        assert_eq!(danger_in("결\u{200b}제\u{00ad}하기"), Some(Danger::Pay), "invisible letters in between");
         for (name, danger) in [
             ("댓글 (3)", Danger::Send),
             ("Reply", Danger::Send),

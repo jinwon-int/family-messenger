@@ -1,5 +1,6 @@
 //! 진짜 윈도우 화면에서 돌리는 시험. 실제 세션 코드로 찍고 누르고 쳐서 **그 앱이 받은 것**과 견준다.
 //!
+//! 0. 윈도우가 그리는 창(시작 메뉴·알림) — 가릴 수 있게 목록에 나오는가
 //! 1. 가짜 앱 두 개(허용한 것·허용하지 않은 것) — 가림, 묻기, 입력, 비켜서기, 멈춤
 //! 2. 크롬·엣지로 연 시험 페이지 — 웹의 단추와 칸을 알아보는가, 한데 대화 화면은 건드리지 않는가
 //! 3. 메모장 — 글을 쓰고 파일로 저장한다
@@ -39,12 +40,13 @@ mod drive {
 
     use hande_pc::desktop::{start_clock, Act, Brake, DeskResult, Desktop, Picture, Window};
     use hande_pc::geometry::{Pixels, Point, Rect, MASK};
-    use hande_pc::policy::{AppRule, Danger, Element, Mode};
+    use hande_pc::policy::{AppRule, Chord, Danger, Element, Mode};
     use hande_pc::proto::{Command, Op, Reply, Shot, VERSION};
     use hande_pc::session::{Halt, Session, Step, HUMAN_QUIET};
     use hande_pc::win::{use_physical_pixels, WinDesktop};
     use windows::Win32::Foundation::{HWND, POINT};
     use windows::Win32::Graphics::Gdi::ClientToScreen;
+    use windows::Win32::UI::Input::KeyboardAndMouse::SwapMouseButton;
 
     use super::target::{self, App};
 
@@ -275,6 +277,7 @@ mod drive {
                 raw_screen(&shots.join(format!("실패-{name}.png")));
             }
         };
+        scene("윈도우가 그리는 창", &shell_windows);
         scene("가짜 앱", &fake_apps);
         for (label, exe) in BROWSERS {
             if Path::new(exe).exists() {
@@ -300,6 +303,43 @@ mod drive {
         }
     }
 
+    // ---- 0. 윈도우가 그리는 창 ----
+
+    /// 화면의 어느 점이든, 그 점의 창이 목록에 있어야 가릴 수 있다. 시작 메뉴와 알림을 띄워 놓고도 본다.
+    fn shell_windows(_: &Path, shots: &Path) {
+        let desk = WinDesktop::new(Arc::default()).expect("desktop");
+        let screen = desk.screen().expect("screen");
+        let check = |when: &str| {
+            std::thread::sleep(Duration::from_millis(2500));
+            let windows = desk.windows().unwrap();
+            println!("  {when}: 창 {}개", windows.len());
+            for w in &windows {
+                println!("    {:?} {} {:?} {:?}", w.area, w.path.rsplit('\\').next().unwrap_or_default(), w.body, w.title);
+            }
+            let picture = desk.capture(screen).and_then(|p| desk.encode(&p, p.width, p.height)).unwrap();
+            std::fs::write(shots.join(format!("셸-{when}.png")), picture.bytes).unwrap();
+            for (x, y) in (screen.left..screen.right).step_by(32).flat_map(|x| (screen.top..screen.bottom).step_by(32).map(move |y| (x, y))) {
+                let at = Point { x, y };
+                let Some(hit) = desk.window_at(at) else { continue };
+                // 그사이 열리거나 닫힌 창일 수 있다.
+                let listed = |list: &[Window]| list.iter().any(|w| w.id == hit);
+                assert!(listed(&windows) || listed(&desk.windows().unwrap()) || desk.window_at(at) != Some(hit), "{when}: the window at {x},{y} is not listed");
+            }
+        };
+        let press = |keys: &str| desk.act(&Act::Key(Chord::parse(keys).unwrap()), &|| true).unwrap();
+        check("보통 때");
+        press("ctrl+escape");
+        check("시작 메뉴");
+        press("escape");
+        let toast = "[void][Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime];\
+            $x=[Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent(1);\
+            [void]$x.GetElementsByTagName('text')[0].AppendChild($x.CreateTextNode('hande-pc test'));\
+            [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show([Windows.UI.Notifications.ToastNotification]::new($x))";
+        let shown = Process::new("powershell").args(["-NoProfile", "-Command", toast]).status().expect("powershell");
+        println!("  알림: {shown}");
+        check("알림");
+    }
+
     // ---- 1. 가짜 앱 ----
 
     fn fake_apps(work: &Path, shots: &Path) {
@@ -312,8 +352,8 @@ mod drive {
         println!("화면 {}x{}, 처음 보이는 창 {}개", screen.width(), screen.height(), b.desk.windows().unwrap().len());
 
         step("허용한 창만 보인다");
-        let app = App::start(&allowed, "시험 창", work.join("allowed.log"), [60, 60, 400, 260], "ffffff", true);
-        let secret = App::start(&private, "사적인 창", work.join("private.log"), [380, 200, 300, 220], "ff00ff", false);
+        let app = App::start(&allowed, "시험 창", work.join("allowed.log"), [60, 60, 400, 260], "ffffff", "controls");
+        let secret = App::start(&private, "사적인 창", work.join("private.log"), [380, 200, 300, 220], "ff00ff", "bare");
         let shot = b.ok("look", Op::Look { edge: None });
         let window = shot.windows.iter().find(|w| w.app == "시험 앱").unwrap_or_else(|| panic!("{:?}", shot.windows)).window;
         assert_eq!(shot.windows.iter().filter(|w| w.app == "시험 앱").count(), 1);
@@ -343,10 +383,22 @@ mod drive {
         app.wait_for("click:save");
         no_tint(&b, "allowed window in front");
 
+        step("왼쪽과 오른쪽을 바꿔 둔 마우스에서도 주 단추로 누른다");
+        let save = b.click(window, target::SAVE);
+        let _ = unsafe { SwapMouseButton(true) };
+        let step_taken = catch_unwind(AssertUnwindSafe(|| b.ok("save with swapped buttons", save)));
+        let _ = unsafe { SwapMouseButton(false) };
+        step_taken.expect("pressed");
+        app.wait_count("click:save", 2);
+
+        step("안을 스스로 그리는 창은 무엇인지 모르니 묻는다");
+        let blank = b.click(window, (20, 205));
+        let number = b.asks("blank", blank, "이름을 알 수 없는 곳 누르기", Danger::Unnamed);
+        b.answer(number, false).unwrap();
+
         step("결제 단추는 물어보고, 거절하면 누르지 않는다");
         let pay = b.click(window, target::PAY);
         let number = b.asks("pay", pay, "「결제하기」 누르기", Danger::Pay);
-        assert_eq!(number, 7);
         let (reply, _) = b.answer(number, false).expect("the pending question");
         assert_eq!(reply.error.as_deref(), Some("denied"));
         assert_eq!(app.count("click:pay"), 0);
@@ -377,6 +429,15 @@ mod drive {
         b.ok("end", Op::Key { keys: "end".into() });
         b.ok("paste", Op::Key { keys: "ctrl+v".into() });
         app.wait_for(&format!("note:{text}{text}"));
+        let (from, to) = (b.click(window, (40, target::NOTE.1)), b.click(window, (300, target::NOTE.1)));
+        let (Op::Click { shot, x, y, .. }, Op::Click { x: to_x, y: to_y, .. }) = (from, to) else { unreachable!() };
+        b.ok("drag over the text", Op::Drag { shot, x, y, to_x, to_y });
+        b.ok("write over it", Op::Type { text: "끝".into() });
+        let start = Instant::now();
+        while app.lines().last().is_none_or(|l| !l.contains("끝") || l.len() >= format!("note:{text}{text}").len()) {
+            assert!(start.elapsed() < Duration::from_secs(5), "the dragged text was not replaced: {:?}", app.lines().last());
+            std::thread::sleep(Duration::from_millis(50));
+        }
 
         step("비밀번호 칸에는 치지 않는다");
         let field = b.click(window, target::SECRET);
@@ -391,11 +452,21 @@ mod drive {
         let bare = b.click_screen((screen.width() - 5, 5));
         b.refused("desktop", bare, "app_not_allowed");
         let save = b.click(window, target::SAVE);
-        let cover = App::start(&private, "덮개", work.join("cover.log"), [60, 60, 300, 160], "00ff00", false);
+        let cover = App::start(&private, "덮개", work.join("cover.log"), [60, 60, 300, 160], "00ff00", "bare");
         b.refused("covered button", save, "screen_changed");
-        assert_eq!(app.count("click:save"), 1, "the covered button was not pressed again");
+        assert_eq!(app.count("click:save"), 2, "the covered button was not pressed again");
         drop(cover);
         b.refused("old picture", Op::Click { shot: "1".into(), x: 10, y: 10, button: Default::default(), count: 1 }, "stale_shot");
+
+        step("허용한 앱의 비치는 창으로 뒤의 창이 새지 않는다");
+        for (shape, left) in [("glass", 400), ("absent", 420)] {
+            let clear = App::start(&allowed, "비치는 창", work.join(format!("{shape}.log")), [left, 220, 260, 180], "ffffff", shape);
+            b.ok(shape, Op::Look { edge: None });
+            let raw = b.desk.real.capture(screen).unwrap().pixel(560, 340).unwrap();
+            println!("    {shape}: 화면 {raw:?}");
+            assert_eq!(b.sent_pixel(560, 340), MASK, "{shape}: the private window is right behind");
+            drop(clear);
+        }
 
         step("긴 글을 치는 도중에도 멈춘다");
         b.ok("look", Op::Look { edge: None });
@@ -417,18 +488,21 @@ mod drive {
 
         step("사람이 만지면 비킨다");
         b.ok("look", Op::Look { edge: None });
-        std::thread::sleep(Duration::from_millis(400));
-        assert!(Process::new(&me).arg("--poke").status().unwrap().success());
+        let field = b.click(window, target::NOTE);
+        b.ok("note", field);
+        let hand = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(1200));
+            assert!(Process::new(&me).arg("--poke").status().unwrap().success());
+        });
+        let note = b.refused("touched while typing", Op::Type { text: "나".repeat(1500) }, "user_active");
+        hand.join().unwrap();
+        println!("  {note}");
         let save = b.click(window, target::SAVE);
         b.refused("someone is using it", save, "user_active");
         std::thread::sleep(Duration::from_millis(10_300));
         let save = b.click(window, target::SAVE);
         b.ok("after they left", save);
-        let start = Instant::now();
-        while app.count("click:save") < 2 {
-            assert!(start.elapsed() < Duration::from_secs(5), "{:?}", app.lines());
-            std::thread::sleep(Duration::from_millis(50));
-        }
+        app.wait_count("click:save", 3);
         drop(secret);
         println!("그림 {}장, 명령 {}개", b.pictures, b.commands);
     }

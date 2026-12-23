@@ -498,8 +498,8 @@ mod play {
         let (shop, other) = (work.join("shop.exe"), work.join("other.exe"));
         std::fs::copy(&me, &shop).unwrap();
         std::fs::copy(&me, &other).unwrap();
-        let app = App::start(&shop, APP, work.join("shop.log"), [20, 120, 400, 260], "ffffff", true);
-        let _other = App::start(&other, "맡기지 않은 창", work.join("other.log"), [20, 420, 400, 200], "ffe0c0", false);
+        let app = App::start(&shop, APP, work.join("shop.log"), [20, 120, 400, 260], "ffffff", "controls");
+        let _other = App::start(&other, "맡기지 않은 창", work.join("other.log"), [20, 420, 400, 200], "ffe0c0", "bare");
 
         step("짝짓기 파일을 골라 연다");
         let mut child = start(&data, None);
@@ -551,6 +551,16 @@ mod play {
         assert!(unsafe { IsIconic(window) }.as_bool(), "out of the way while it works");
         eyes.keep("조작 중");
 
+        step("모니터가 바뀌어 화면 밖에 남은 띠는 돌아온다");
+        let banner = find(BANNER).unwrap();
+        let screen = eyes.desk.screen().unwrap();
+        unsafe { SetWindowPos(banner, None, screen.right + 200, screen.bottom + 50, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) }.unwrap();
+        unsafe { PostMessageW(Some(banner), WM_DISPLAYCHANGE, WPARAM(32), LPARAM(0)) }.unwrap();
+        until("every button of the banner is on the screen", || {
+            let inside = |p: HWND| { let a = area_of(p); a.left >= screen.left && a.right <= screen.right && a.top >= screen.top && a.bottom <= screen.bottom };
+            parts(banner).into_iter().all(inside).then_some(())
+        });
+
         step("보고 누른다");
         // 방금 마우스를 만진 것은 사람이다 — 자리를 비울 때까지 손대지 않는다.
         std::thread::sleep(Duration::from_millis(10_500));
@@ -582,7 +592,11 @@ mod play {
         assert!(matches!(answer, Ok(Some(Answer::Done(Reply { ok: true, .. }, _)))), "{answer:?}");
 
         step("띠의 [멈춤]과 [계속]");
-        eyes.press_button(BANNER, "멈춤");
+        let button = parts(find(BANNER).unwrap()).into_iter().find(|p| text_of(*p) == "멈춤").unwrap();
+        eyes.press(button);
+        eyes.press(button); // 급하면 두 번 누른다
+        eyes.reads(BANNER, "멈췄습니다");
+        std::thread::sleep(Duration::from_millis(2000));
         eyes.reads(BANNER, "멈췄습니다");
         eyes.keep("멈춤");
         hears(&phone, "PC 앞에서 멈췄습니다");

@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use hande_pc::desktop::{MouseButton, Picture};
+use hande_pc::desktop::{Body, MouseButton, Picture};
 use hande_pc::geometry::{Rect, MARK, MASK};
 use hande_pc::policy::{AppRule, Danger, Element, Kind, Mode};
 use hande_pc::proto::{Command, Op, Reply, Shot, VERSION};
@@ -161,6 +161,33 @@ fn a_window_that_just_closed_leaves_no_trace() {
     }));
     b.ok(Op::Look { edge: None });
     assert_eq!(b.desk.sent_pixel(350, 250), MASK, "where the diary was a moment ago");
+}
+
+#[test]
+fn a_title_that_turns_private_while_the_picture_is_taken_hides_it() {
+    let mut b = Bench::new();
+    b.desk.world().on_capture = Some(Box::new(|w| w.app(1).window.title = "비밀번호 관리자".into()));
+    b.ok(Op::Look { edge: None });
+    assert_eq!(b.desk.sent_pixel(50, 50), MASK);
+}
+
+#[test]
+fn a_see_through_window_shows_only_over_what_may_be_seen() {
+    let mut b = Bench::new();
+    {
+        let mut w = b.desk.world();
+        // 가게와 일기장 위에 걸친, 뒤가 비치는 대화 창.
+        let mut chat = app(4, CHAT, "대화", Rect::new(100, 150, 600, 250), GREEN);
+        chat.window.body = Body::Clear;
+        w.apps.insert(0, chat);
+    }
+    b.ok(Op::Look { edge: None });
+    assert_eq!(b.desk.sent_pixel(150, 200), GREEN, "over the shop");
+    assert_eq!(b.desk.sent_pixel(500, 220), MASK, "the diary would shine through");
+    // 허용하지 않은 앱의 비치는 창은 가린다.
+    b.desk.world().app(4).window.path = DIARY.into();
+    b.ok(Op::Look { edge: None });
+    assert_eq!(b.desk.sent_pixel(150, 200), MASK);
 }
 
 #[test]
@@ -526,6 +553,14 @@ fn text_goes_into_the_chosen_field_only() {
     assert_eq!(b.fails(typed(&"가".repeat(2001))), "bad_command");
     assert_eq!(b.fails(typed("a\u{8}")), "bad_command", "control characters are keys in disguise");
     assert_eq!(b.fails(typed("a\tb")), "bad_command", "a tab moves on to another field");
+}
+
+#[test]
+fn a_tab_inside_the_text_is_not_typed() {
+    let mut b = Bench::new();
+    b.desk.world().focus = Some(part("검색", Kind::Edit));
+    assert_eq!(b.fails(typed("우유\t결제")), "bad_command");
+    assert!(b.log().is_empty());
 }
 
 #[test]
