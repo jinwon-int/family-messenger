@@ -4,13 +4,14 @@ use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
 use family_mls_ios_ffi::{HttpTransport, RoomError};
+use native_mls_host::api::actor_of;
 use native_mls_host::policy::Member;
 
 use crate::desktop::Brake;
 use crate::pairing::{Pairing, Registration};
 use crate::rooms::{passing, reason, Item, Rooms};
 use crate::store::{load_json, save_json, Store};
-use crate::trust::{actor_of, only_us, Owners};
+use crate::trust::{only_us, Owners};
 use crate::words::{closes_cards, word, Word};
 
 /// 이만큼 릴레이를 못 본 뒤에 온 명령은 언제 보낸 것인지 알 수 없다.

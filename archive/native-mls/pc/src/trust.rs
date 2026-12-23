@@ -2,15 +2,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use native_mls_host::{api::ref_hex, policy::Member};
+use native_mls_host::api::{actor_of, ref_hex};
+use native_mls_host::policy::Member;
 use serde::{Deserialize, Serialize};
 
 use crate::rooms::{Change, Item};
-
-/// 기기 이름에서 사람(또는 봇) 부분: 첫 `-` 앞.
-pub fn actor_of(device: &str) -> &str {
-    device.split('-').next().unwrap_or(device)
-}
 
 /// 허락을 받아들일 오너 기기들. 대화방에 처음 들어갈 때 있던 기기의 열쇠를 적어 두고, 그 뒤에는 적힌 기기가 데려온 것만 더한다.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

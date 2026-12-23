@@ -9,14 +9,13 @@ use family_mls_ios_ffi::{
     HttpTransport, LobbyObserver, MlsInvite, MlsLobby, MlsLobbySlot, MlsRemove, MlsRoom, MlsWatchRoom, PendingInvite, RoomError, RoomEvent,
     RoomObserver, RoomSyncState, SendResult,
 };
-use native_mls_host::api::ref_hex;
+use native_mls_host::api::{actor_of, ref_hex};
 use native_mls_host::policy::{parse_roster, Member};
 use native_mls_host::{b64, file_v2};
 use serde::{Deserialize, Serialize};
 
 use crate::pairing::Registration;
 use crate::store::{load_json, save_json, Store};
-use crate::trust::actor_of;
 
 /// 방에서 받은 것 하나.
 #[derive(Clone, Debug, PartialEq, Eq)]
