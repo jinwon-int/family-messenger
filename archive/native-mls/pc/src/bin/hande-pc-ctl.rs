@@ -177,7 +177,7 @@ fn pair(mut args: Args, mut setup: Setup, store: Arc<dyn Store>) -> Result<Value
     let text = serde_json::to_vec_pretty(&pairing).map_err(|err| Failure::Failed("tool", err.to_string()))?;
     private().create_new(true).open(&out).and_then(|mut file| file.write_all(&text)).map_err(at(&out))?;
     setup.save(&*store)?;
-    Ok(json!({ "ok": true, "file": out, "device": pairing.device, "next": "이 파일을 PC 에서 열고, PC 가 보여 주는 등록 기록을 릴레이에 등록한 뒤 invite 하세요. 옮긴 뒤에는 파일을 지우세요" }))
+    Ok(json!({ "ok": true, "file": out, "device": pairing.device, "next": "이 파일을 PC에서 열고, PC가 보여 주는 등록 기록을 릴레이에 등록한 뒤 invite 하세요. 옮긴 뒤에는 파일을 지우세요" }))
 }
 
 /// 노드의 봇이 쓰는 것과 같은 모양의 서비스 토큰 파일.
@@ -209,7 +209,7 @@ fn operate(command: &str, mut args: Args, setup: &Setup, store: Arc<dyn Store>, 
     let name = match (args.flag("pc"), setup.pcs.len()) {
         (Some(name), _) => name,
         (None, 1) => setup.pcs.keys().next().cloned().unwrap_or_default(),
-        (None, _) => return usage(format!("--pc 로 PC 를 골라 주세요: {}", setup.pcs.keys().cloned().collect::<Vec<_>>().join(", "))),
+        (None, _) => return usage(format!("--pc 로 PC를 골라 주세요: {}", setup.pcs.keys().cloned().collect::<Vec<_>>().join(", "))),
     };
     let patience = Duration::from_secs(args.number("patience")?.unwrap_or(PATIENCE));
     let given = args.flag("shot");
@@ -292,7 +292,7 @@ fn show(answer: Answer, name: &str, home: &Path) -> Result<(Value, u8), Failure>
     let (reply, picture, code) = match answer {
         Answer::Done(reply, picture) => (reply, picture, None),
         Answer::Asking(reply) => (reply, None, Some(3)),
-        Answer::Silent => return Ok((json!({ "ok": false, "error": "no_answer", "note": "PC 가 답하지 않습니다. 꺼져 있거나 인터넷이 끊겼을 수 있습니다. result 로 더 기다릴 수 있습니다" }), 3)),
+        Answer::Silent => return Ok((json!({ "ok": false, "error": "no_answer", "note": "PC가 답하지 않습니다. 꺼져 있거나 인터넷이 끊겼을 수 있습니다. result 로 더 기다릴 수 있습니다" }), 3)),
     };
     let code = code.unwrap_or(if reply.ok { 0 } else { 1 });
     let file = picture.map(|bytes| keep_picture(&home.join("pictures"), name, &reply, &bytes)).transpose()?;

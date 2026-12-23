@@ -131,7 +131,7 @@ impl HttpTransport for Http {
         // 릴레이의 오류는 모두 JSON 이다. 그 밖의 것은 앞문이나 그 앞의 서버가 쓴 안내 페이지다.
         match answer.status {
             300..=399 | 401 | 403 | 500..=599 if answer.body.first() == Some(&b'{') => Ok(answer),
-            300..=399 | 401 | 403 => Err(host("릴레이 앞문이 이 PC 의 출입증을 받지 않습니다. 짝짓기 파일을 새로 받아 주세요.")),
+            300..=399 | 401 | 403 => Err(host("릴레이 앞문이 이 PC의 출입증을 받지 않습니다. 짝짓기 파일을 새로 받아 주세요.")),
             500..=599 => Err(host(format!("릴레이가 잠시 답하지 않습니다({}).", answer.status))),
             _ => Ok(answer),
         }
@@ -146,7 +146,7 @@ fn said(err: &Error) -> String {
             format!("릴레이에 닿지 않습니다. 인터넷 연결을 확인해 주세요({code}).")
         }
         ERROR_WINHTTP_SECURE_FAILURE | ERROR_WINHTTP_SECURE_CHANNEL_ERROR => {
-            format!("안전한 연결을 맺지 못했습니다. PC 의 날짜와 시각을 확인해 주세요({code}).")
+            format!("안전한 연결을 맺지 못했습니다. PC의 날짜와 시각을 확인해 주세요({code}).")
         }
         _ => format!("연결하지 못했습니다({code})."),
     }

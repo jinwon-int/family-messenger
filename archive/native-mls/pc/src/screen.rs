@@ -79,7 +79,7 @@ fn connected(shown: &Shown) -> View {
         Some(Standing::Unregistered(record)) => View {
             action: Some(Action::CopyRecord(record.clone())),
             ..say(
-                "이 PC 를 등록해야 합니다",
+                "이 PC를 등록해야 합니다",
                 "아래 단추로 등록 기록을 복사해 한데를 운영하는 분에게 보내 주세요. 비밀은 들어 있지 않습니다. 등록이 끝나면 저절로 넘어갑니다.".into(),
             )
         },
@@ -126,7 +126,7 @@ fn running(shown: &Shown, seconds: u64) -> View {
         (None, _, Some(Standing::Offline(_))) => ("조작 중입니다", "연결이 끊겨 다시 연결하고 있습니다.", "연결이 끊겨 다시 연결하는 중".to_string()),
         (None, Some(what), _) => ("조작 중입니다", "오너의 허락을 기다리고 있습니다.", format!("오너의 허락을 기다리는 중: {what}")),
         (None, None, _) => {
-            ("조작 중입니다", "맡긴 앱만 보고 만집니다. 마우스나 키보드를 만지면 잠시 비켜섭니다.", "한데가 이 PC 를 조작하는 중".to_string())
+            ("조작 중입니다", "맡긴 앱만 보고 만집니다. 마우스나 키보드를 만지면 잠시 비켜섭니다.", "한데가 이 PC를 조작하는 중".to_string())
         }
     };
     View {
@@ -234,7 +234,7 @@ mod tests {
         let mut shown = ready_with(&["owner-phone"], &[]);
         shown.status.seconds_left = Some(61);
         let banner = |shown: &Shown| view(true, shown).banner.expect("a banner");
-        assert_eq!(banner(&shown), Banner { text: "한데가 이 PC 를 조작하는 중 · 2분 남음".into(), halted: false });
+        assert_eq!(banner(&shown), Banner { text: "한데가 이 PC를 조작하는 중 · 2분 남음".into(), halted: false });
         shown.status.asking = Some("「결제하기」 누르기".into());
         assert!(banner(&shown).text.contains("허락을 기다리는 중: 「결제하기」 누르기"));
         shown.status.standing = Some(Standing::Offline("x".into()));

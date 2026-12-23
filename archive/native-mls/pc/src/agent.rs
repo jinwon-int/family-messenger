@@ -157,9 +157,9 @@ impl Agent {
             Event::Standing(standing) => {
                 // 대화방이 없으면 물을 수도 멈출 수도 없고, 통로에 다른 기기가 있으면 그림을 보낼 수 없다.
                 match &standing {
-                    Standing::Waiting { .. } => self.end("이 PC 가 방에서 빠졌습니다"),
+                    Standing::Waiting { .. } => self.end("이 PC가 방에서 빠졌습니다"),
                     Standing::Stranger => self.end("조작 통로에 다른 기기가 들어왔습니다"),
-                    Standing::Unregistered(_) => self.end("이 PC 의 등록이 풀렸습니다"),
+                    Standing::Unregistered(_) => self.end("이 PC의 등록이 풀렸습니다"),
                     Standing::Offline(_) | Standing::Ready { .. } => {}
                 }
                 self.standing = Some(standing);

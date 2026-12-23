@@ -59,7 +59,7 @@ impl Setup {
     /// 새 PC 의 짝짓기 파일. `relay` 는 PC 에서 닿는 주소이고 `fingerprint` 는 이 도구의 열쇠 지문이다.
     pub fn pair(&mut self, name: &str, actor: &str, talk: &str, relay: &str, pass: Option<Pass>, fingerprint: &str) -> Result<Pairing, String> {
         if !PC_ACTORS.contains(&actor) {
-            return Err(format!("PC 의 이름 앞부분은 {} 가운데 하나입니다", PC_ACTORS.join(" · ")));
+            return Err(format!("PC의 이름 앞부분은 {} 가운데 하나입니다", PC_ACTORS.join(" · ")));
         }
         // 아직 초대하지 않은 이름은 다시 짝지어도 된다(방 이름을 잘못 적었을 때).
         if self.pcs.get(name).is_some_and(|pc| pc.fingerprint.is_some()) {
@@ -112,7 +112,7 @@ pub struct Node {
 impl Node {
     /// `name` PC 의 통로를 연다.
     pub fn open(setup: &Setup, name: &str, transport: Arc<dyn HttpTransport>, store: Arc<dyn Store>) -> Result<Node, RoomError> {
-        let pc = setup.pcs.get(name).cloned().ok_or_else(|| host(format!("{name}: 짝지은 PC 가 아닙니다")))?;
+        let pc = setup.pcs.get(name).cloned().ok_or_else(|| host(format!("{name}: 짝지은 PC가 아닙니다")))?;
         let rooms = Rooms::open(&setup.device, &setup.relay, transport, store.clone(), &[&pc.control])?;
         let name = format!("memory-{name}");
         let memory = load_json(&*store, &name)?.unwrap_or_default();
@@ -134,7 +134,7 @@ impl Node {
         }
         self.settle(|| match self.rooms.invite(room, &pc.device_id)? {
             MlsInvite::Invited { .. } => Ok(true),
-            MlsInvite::NoKeyPackage => Err(host("PC 가 아직 초대받을 준비를 하지 않았습니다. 등록한 뒤 프로그램을 켜 두어야 합니다")),
+            MlsInvite::NoKeyPackage => Err(host("PC가 아직 초대받을 준비를 하지 않았습니다. 등록한 뒤 프로그램을 켜 두어야 합니다")),
             MlsInvite::Posted { .. } | MlsInvite::Pending | MlsInvite::Raced => Ok(self.just_us(&fingerprint)),
         })?;
         if self.just_us(&fingerprint) {
@@ -211,7 +211,7 @@ impl Node {
         self.rooms.poll(&self.pc.control)?;
         let trusted = self.pc.fingerprint.as_deref().is_some_and(|key| self.just_us(key));
         if !trusted {
-            return Err(host("조작 통로에 PC 가 없거나 다른 기기가 있습니다. 다시 초대해야 합니다"));
+            return Err(host("조작 통로에 PC가 없거나 다른 기기가 있습니다. 다시 초대해야 합니다"));
         }
         let id = random_id()[..8].to_string();
         let sid = self.memory.sid.clone().filter(|_| op != Op::Hello {});
@@ -280,7 +280,7 @@ impl Node {
     fn keep(&mut self, mut reply: Reply) -> Result<(), RoomError> {
         let mut picture = None;
         if let Some(image) = reply.shot.as_ref().and_then(|s| s.image.as_ref()) {
-            let descriptor = self.files.remove(&image.blob).ok_or_else(|| host("PC 가 올린 그림이 오지 않았습니다"));
+            let descriptor = self.files.remove(&image.blob).ok_or_else(|| host("PC가 올린 그림이 오지 않았습니다"));
             match descriptor.and_then(|d| self.rooms.open_file(&self.pc.control, d)) {
                 Ok(bytes) => picture = Some(bytes),
                 Err(err) => reply.note = Some(format!("그림을 받지 못했습니다: {err}")),

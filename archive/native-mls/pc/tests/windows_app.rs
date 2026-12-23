@@ -516,7 +516,7 @@ mod play {
         until("the pairing file is gone", || (!file.exists()).then_some(()));
 
         step("등록 기록을 복사해 보낸다");
-        eyes.reads(MAIN, "이 PC 를 등록해야 합니다");
+        eyes.reads(MAIN, "이 PC를 등록해야 합니다");
         eyes.keep("등록");
         eyes.press_button(MAIN, "등록 기록 복사");
         eyes.answer_box("복사했습니다", 0);

@@ -319,7 +319,7 @@ impl Session {
         let mut waited = Duration::ZERO;
         while desk.human_idle().is_some_and(|idle| idle < HANDS_OFF) {
             if waited >= HANDS_OFF_LIMIT {
-                return fail("user_active", "허락은 받았지만 사람이 PC 를 계속 쓰고 있어 하지 않았습니다");
+                return fail("user_active", "허락은 받았지만 사람이 PC를 계속 쓰고 있어 하지 않았습니다");
             }
             uninterrupted(desk)?;
             desk.sleep(HANDS_OFF_STEP);
@@ -403,7 +403,7 @@ impl Session {
 
     fn plan(&self, op: &Op, desk: &dyn Desktop) -> Result<Plan, Fail> {
         if desk.human_idle().is_some_and(|idle| idle < HUMAN_QUIET) {
-            return fail("user_active", "지금 사람이 PC 를 쓰고 있습니다. 잠시 뒤 다시 하세요");
+            return fail("user_active", "지금 사람이 PC를 쓰고 있습니다. 잠시 뒤 다시 하세요");
         }
         match op {
             Op::Click { shot, x, y, button, count } => {
@@ -593,7 +593,7 @@ fn write(text: &str, target: &Target, desk: &dyn Desktop) -> Result<(), Fail> {
         let why = if desk.interrupted() {
             Some(("stopped", "멈췄습니다"))
         } else if touched {
-            Some(("user_active", "사람이 PC 를 만져서 그만뒀습니다"))
+            Some(("user_active", "사람이 PC를 만져서 그만뒀습니다"))
         } else if !target.in_place(desk) {
             Some(("screen_changed", "다른 창이 앞으로 나와서 그만뒀습니다"))
         } else {

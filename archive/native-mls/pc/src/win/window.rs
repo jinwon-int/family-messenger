@@ -427,7 +427,7 @@ impl Ui {
             Err(why) => return alert(Some(self.main), &why, MB_ICONWARNING),
         };
         let before = self.paired.get();
-        if before && !confirm(self.main, "이미 짝지은 PC 입니다. 이 파일의 짝짓기로 바꿀까요?") {
+        if before && !confirm(self.main, "이미 짝지은 PC입니다. 이 파일의 짝짓기로 바꿀까요?") {
             return;
         }
         if let Err(err) = save_json(&self.vault, PAIRING, &pairing) {
