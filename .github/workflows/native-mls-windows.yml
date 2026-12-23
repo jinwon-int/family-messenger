@@ -1,0 +1,57 @@
+name: Native MLS track — Windows PC host
+# 한데에서 시켜 윈도우 PC 를 조작하는 프로그램(#1200). 예산: Linux 규칙 시험 1 job ≤10분, 윈도우 진짜 화면 1 job ≤20분(결정 E 규칙 2).
+# main 필수 체크가 아니므로 워크플로 수준 paths 필터를 쓴다. 운영 서버·실계정 무관 — 화면에 뜨는 것은 시험용 가짜 앱과 메모장뿐이다.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "archive/native-mls/pc/**"
+      - ".github/workflows/native-mls-windows.yml"
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+env:
+  RUST_TOOLCHAIN: 1.91.1
+defaults:
+  run:
+    shell: bash
+jobs:
+  rules:
+    name: Rules and session (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+      - name: Unit tests
+        working-directory: archive/native-mls/pc
+        run: cargo "+$RUST_TOOLCHAIN" test --locked
+  desktop:
+    name: Real desktop (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+      - name: Unit tests
+        working-directory: archive/native-mls/pc
+        run: cargo "+$RUST_TOOLCHAIN" test --locked --lib
+      # 이 러너의 진짜 화면에서 마우스와 글쇠를 움직인다. 그림은 아래 산출물로 남는다.
+      - name: See, click and type on a real desktop
+        working-directory: archive/native-mls/pc
+        env:
+          HANDE_PC_DRIVE_THIS_DESKTOP: "1"
+          HANDE_PC_SHOTS: ${{ runner.temp }}/hande-pc-shots
+        run: cargo "+$RUST_TOOLCHAIN" test --locked --test windows_desktop
+      - name: Upload the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hande-pc-pictures
+          path: ${{ runner.temp }}/hande-pc-shots
+          retention-days: 14
+          if-no-files-found: warn

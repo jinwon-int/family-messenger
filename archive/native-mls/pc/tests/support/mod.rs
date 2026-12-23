@@ -1,0 +1,219 @@
+//! 시험용 가짜 화면: 색칠한 창 몇 개와 그 안의 단추·칸. 받은 입력을 글로 적어 둔다. 시계는 `sleep` 만큼만 간다.
+#![allow(dead_code)] // 시험 파일마다 쓰는 부분이 다르다
+
+use std::cell::{Ref, RefCell, RefMut};
+use std::time::Duration;
+
+use hande_pc::desktop::{Act, DeskError, DeskResult, Desktop, Picture, Window};
+use hande_pc::geometry::{Pixels, Point, Rect};
+use hande_pc::policy::{Element, Kind};
+
+pub const SCREEN: Rect = Rect::new(0, 0, 800, 600);
+
+pub struct App {
+    pub window: Window,
+    pub color: [u8; 4],
+    /// 창 안의 요소와 그 자리(화면 좌표).
+    pub parts: Vec<(Rect, Element)>,
+}
+
+type Effect = Box<dyn FnOnce(&mut World)>;
+
+#[derive(Default)]
+pub struct World {
+    /// 위에서 아래 순서. 맨 앞 창은 `front`.
+    pub apps: Vec<App>,
+    pub front: Option<u64>,
+    pub focus: Option<Element>,
+    pub idle: Option<Duration>,
+    /// 사람이 손을 떼지 않는다.
+    pub keeps_moving: bool,
+    pub clipboard: u32,
+    pub interrupted: bool,
+    pub refuses_focus: bool,
+    /// 받은 입력.
+    pub log: Vec<String>,
+    /// 보낸(가린 뒤의) 마지막 화면.
+    pub sent: Option<Pixels>,
+    pub slept: Duration,
+    /// n 번째 입력 바로 뒤에 일어날 일.
+    pub after_act: Option<(usize, Effect)>,
+    /// 화면을 찍는 바로 그 순간에 일어날 일.
+    pub on_capture: Option<Effect>,
+    /// 요소를 읽는 동안 일어날 일.
+    pub on_read: Option<Effect>,
+}
+
+#[derive(Default)]
+pub struct Fake(RefCell<World>);
+
+impl Fake {
+    pub fn world(&self) -> RefMut<'_, World> {
+        self.0.borrow_mut()
+    }
+
+    pub fn see(&self) -> Ref<'_, World> {
+        self.0.borrow()
+    }
+
+    pub fn log(&self) -> Vec<String> {
+        self.0.borrow().log.clone()
+    }
+
+    pub fn sent_pixel(&self, x: u32, y: u32) -> [u8; 4] {
+        self.0.borrow().sent.as_ref().expect("a picture").pixel(x, y).expect("on screen")
+    }
+
+    fn happen(&self, take: impl FnOnce(&mut World) -> Option<Effect>) {
+        let effect = take(&mut self.0.borrow_mut());
+        if let Some(effect) = effect {
+            effect(&mut self.0.borrow_mut());
+        }
+    }
+}
+
+pub fn app(id: u64, path: &str, title: &str, area: Rect, color: [u8; 4]) -> App {
+    App { window: Window { id, path: path.into(), title: title.into(), area, own: false }, color, parts: Vec::new() }
+}
+
+pub fn part(name: &str, kind: Kind) -> Element {
+    Element { name: name.into(), kind, password: false }
+}
+
+impl World {
+    pub fn app(&mut self, id: u64) -> &mut App {
+        self.apps.iter_mut().find(|a| a.window.id == id).expect("window")
+    }
+
+    /// 창을 맨 앞으로.
+    pub fn raise(&mut self, id: u64) {
+        let at = self.apps.iter().position(|a| a.window.id == id).expect("window");
+        let app = self.apps.remove(at);
+        self.apps.insert(0, app);
+        self.front = Some(id);
+    }
+
+    fn top(&self, at: Point) -> Option<&App> {
+        self.apps.iter().find(|a| a.window.area.contains(at))
+    }
+
+    fn element(&self, at: Point) -> Option<Element> {
+        let app = self.top(at)?;
+        Some(app.parts.iter().find(|(r, _)| r.contains(at)).map(|(_, e)| e.clone()).unwrap_or_default())
+    }
+}
+
+impl Desktop for Fake {
+    fn screen(&self) -> DeskResult<Rect> {
+        Ok(SCREEN)
+    }
+
+    fn windows(&self) -> DeskResult<Vec<Window>> {
+        Ok(self.see().apps.iter().map(|a| a.window.clone()).collect())
+    }
+
+    fn foreground(&self) -> Option<u64> {
+        self.see().front
+    }
+
+    fn window_at(&self, at: Point) -> Option<u64> {
+        self.see().top(at).map(|a| a.window.id)
+    }
+
+    fn capture(&self, area: Rect) -> DeskResult<Pixels> {
+        self.happen(|w| w.on_capture.take());
+        let mut out = Pixels::new(area.width() as u32, area.height() as u32, [9, 9, 9, 9]);
+        for app in self.see().apps.iter().rev() {
+            let Some(hit) = app.window.area.intersect(&area) else { continue };
+            for y in hit.top..hit.bottom {
+                for x in hit.left..hit.right {
+                    let at = (y as usize * out.width as usize + x as usize) * 4;
+                    out.data[at..at + 4].copy_from_slice(&app.color);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    fn encode(&self, pixels: &Pixels, width: u32, height: u32) -> DeskResult<Picture> {
+        self.world().sent = Some(pixels.clone());
+        Ok(Picture { bytes: b"picture".to_vec(), mime: "image/png", width, height })
+    }
+
+    fn element_at(&self, at: Point) -> Option<Element> {
+        let found = self.see().element(at);
+        self.happen(|w| w.on_read.take());
+        found
+    }
+
+    fn focused(&self) -> Option<Element> {
+        self.see().focus.clone()
+    }
+
+    fn act(&self, act: &Act) -> DeskResult<()> {
+        let mut w = self.world();
+        let name = |w: &World, at: Point| w.element(at).map(|e| e.name).unwrap_or_default();
+        match act {
+            Act::Click { at, count, .. } => {
+                let line = format!("click {} x{count}", name(&w, *at));
+                w.log.push(line);
+                let hit = w.top(*at).map(|a| a.window.id);
+                if let Some(id) = hit {
+                    w.focus = w.element(*at);
+                    w.front = Some(id);
+                }
+            }
+            Act::Text(text) => match w.log.last_mut().filter(|l| l.starts_with("text ")) {
+                Some(line) => line.push_str(text),
+                None => w.log.push(format!("text {text}")),
+            },
+            Act::Key(chord) => w.log.push(format!("key {:?}", chord.key)),
+            Act::Drag { from, to } => {
+                let line = format!("drag {} to {},{}", name(&w, *from), to.x, to.y);
+                w.log.push(line);
+            }
+            Act::Scroll { down, right, .. } => w.log.push(format!("scroll {down} {right}")),
+            Act::Move(at) => w.log.push(format!("move {},{}", at.x, at.y)),
+        }
+        match w.after_act.take() {
+            Some((1, effect)) => effect(&mut w),
+            Some((n, effect)) => w.after_act = Some((n - 1, effect)),
+            None => {}
+        }
+        Ok(())
+    }
+
+    fn open(&self, path: &str) -> DeskResult<()> {
+        self.world().log.push(format!("open {path}"));
+        Ok(())
+    }
+
+    fn focus(&self, window: u64) -> DeskResult<()> {
+        let mut w = self.world();
+        if w.refuses_focus || !w.apps.iter().any(|a| a.window.id == window) {
+            return Err(DeskError("focus".into()));
+        }
+        w.log.push(format!("focus {window}"));
+        w.raise(window);
+        Ok(())
+    }
+
+    fn human_idle(&self) -> Option<Duration> {
+        let w = self.see();
+        if w.keeps_moving { Some(Duration::from_millis(100)) } else { w.idle }
+    }
+
+    fn clipboard_version(&self) -> u32 {
+        self.see().clipboard
+    }
+
+    fn interrupted(&self) -> bool {
+        self.see().interrupted
+    }
+
+    fn sleep(&self, time: Duration) {
+        let mut w = self.world();
+        w.slept += time;
+        w.idle = w.idle.map(|i| i + time);
+    }
+}

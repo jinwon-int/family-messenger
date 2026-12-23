@@ -18,7 +18,7 @@ MLS 파사드). main 필수 체크 `native-mls`와 `native-mls-ios` · `native-m
 
 | 경로 | 내용 | 상태 |
 |---|---|---|
-| `native-mls/` | 한데 릴레이 `server/`(Go) · 에이전트 봇 `bot/`(Rust) · 한데 웹 `web/hande/` · iOS `ios/`(+ Rust 파사드 `ios-ffi/`) · Android `android/` · 봇과 파사드가 함께 쓰는 Rust 코어 `host-core/` · 스모크와 공유 벡터 `tests/` · 계약 문서 | **운영 중.** [native-mls/README.md](native-mls/README.md) |
+| `native-mls/` | 한데 릴레이 `server/`(Go) · 에이전트 봇 `bot/`(Rust) · 한데 웹 `web/hande/` · iOS `ios/`(+ Rust 파사드 `ios-ffi/`) · Android `android/` · 봇과 파사드가 함께 쓰는 Rust 코어 `host-core/` · 윈도우 PC 조작 프로그램 `pc/`(만드는 중) · 스모크와 공유 벡터 `tests/` · 계약 문서 | **운영 중.** [native-mls/README.md](native-mls/README.md) |
 | `experiments/openmls-browser/` | OpenMLS 0.9 MLS 파사드 크레이트(`src/`) — iOS · Android · 한데 웹이 함께 쓴다. 브라우저 워커(`web/`), 핀 빌드 스크립트 `build.sh` | **운영 중**(파사드) |
 
 ## 이력 — M0에서 제거한 것 (#177 §1.3 D1–D8)

@@ -1,0 +1,264 @@
+//! 화면 좌표와 가림 계산. 운영체제를 모르는 순수 함수라 리눅스에서 시험한다.
+//!
+//! 좌표는 모두 물리 픽셀, 가상 화면 기준이다(왼쪽·위 모니터는 음수가 될 수 있다).
+
+/// 화면 위의 한 점.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Point {
+    pub x: i32,
+    pub y: i32,
+}
+
+/// 사각형. `right`·`bottom` 은 포함하지 않는다.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rect {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+
+impl Rect {
+    pub const fn new(left: i32, top: i32, right: i32, bottom: i32) -> Rect {
+        Rect { left, top, right, bottom }
+    }
+
+    pub fn width(&self) -> i32 {
+        self.right.saturating_sub(self.left).max(0)
+    }
+
+    pub fn height(&self) -> i32 {
+        self.bottom.saturating_sub(self.top).max(0)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.width() == 0 || self.height() == 0
+    }
+
+    pub fn contains(&self, p: Point) -> bool {
+        p.x >= self.left && p.x < self.right && p.y >= self.top && p.y < self.bottom
+    }
+
+    pub fn center(&self) -> Point {
+        Point { x: self.left + self.width() / 2, y: self.top + self.height() / 2 }
+    }
+
+    pub fn intersect(&self, other: &Rect) -> Option<Rect> {
+        let hit = Rect::new(
+            self.left.max(other.left),
+            self.top.max(other.top),
+            self.right.min(other.right),
+            self.bottom.min(other.bottom),
+        );
+        if hit.is_empty() { None } else { Some(hit) }
+    }
+
+    /// `self` 에서 `other` 를 뺀 나머지. 서로 겹치지 않는 조각 최대 4개.
+    pub fn subtract(&self, other: &Rect) -> Vec<Rect> {
+        let Some(hit) = self.intersect(other) else {
+            return if self.is_empty() { Vec::new() } else { vec![*self] };
+        };
+        [
+            Rect::new(self.left, self.top, self.right, hit.top),
+            Rect::new(self.left, hit.bottom, self.right, self.bottom),
+            Rect::new(self.left, hit.top, hit.left, hit.bottom),
+            Rect::new(hit.right, hit.top, self.right, hit.bottom),
+        ]
+        .into_iter()
+        .filter(|r| !r.is_empty())
+        .collect()
+    }
+}
+
+/// 보내도 되는 화면 조각. `windows` 는 위에서 아래 순서의 `(자리, 허용했는가)` 다.
+///
+/// 허용한 창이라도 **실제로 보이는 부분만** 돌려준다. 다른 창에 덮인 자리, 바탕화면, 작업 표시줄은 들어가지 않는다 —
+/// 부르는 쪽은 돌려받은 조각만 남기고 모두 칠한다([`Pixels::keep_only`]).
+pub fn visible_regions(screen: Rect, windows: &[(Rect, bool)]) -> Vec<Rect> {
+    let mut uncovered = vec![screen];
+    let mut shown = Vec::new();
+    for (rect, allowed) in windows {
+        let mut rest = Vec::with_capacity(uncovered.len());
+        for piece in &uncovered {
+            if let Some(hit) = piece.intersect(rect) {
+                if *allowed {
+                    shown.push(hit);
+                }
+                rest.extend(piece.subtract(rect));
+            } else {
+                rest.push(*piece);
+            }
+        }
+        uncovered = rest;
+        if uncovered.is_empty() {
+            break;
+        }
+    }
+    shown
+}
+
+/// 위에서 아래로 한 줄씩, 픽셀 하나가 B·G·R·(안 씀) 4바이트인 화면.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Pixels {
+    pub width: u32,
+    pub height: u32,
+    pub data: Vec<u8>,
+}
+
+impl std::fmt::Debug for Pixels {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Pixels({}x{})", self.width, self.height)
+    }
+}
+
+/// 가린 자리의 색(회색). 화면에 흔한 흰색·검은색과 구별된다.
+pub const MASK: [u8; 4] = [0x80, 0x80, 0x80, 0xff];
+
+impl Pixels {
+    pub fn new(width: u32, height: u32, fill: [u8; 4]) -> Pixels {
+        Pixels { width, height, data: fill.repeat(width as usize * height as usize) }
+    }
+
+    pub fn pixel(&self, x: u32, y: u32) -> Option<[u8; 4]> {
+        if x >= self.width || y >= self.height {
+            return None;
+        }
+        let at = (y as usize * self.width as usize + x as usize) * 4;
+        self.data.get(at..at + 4).and_then(|p| p.try_into().ok())
+    }
+
+    /// `regions`(화면 좌표)만 남기고 전부 [`MASK`] 로 칠한 새 화면. `area` 는 이 픽셀들이 놓인 화면 자리다.
+    /// 칠한 바탕에 허용한 조각을 옮겨 담으므로, 계산에서 빠진 곳은 보이지 않는 쪽으로 틀린다.
+    pub fn keep_only(&self, area: Rect, regions: &[Rect]) -> Pixels {
+        let mut out = Pixels::new(self.width, self.height, MASK);
+        let bounds = Rect::new(area.left, area.top, area.left + self.width as i32, area.top + self.height as i32);
+        for region in regions {
+            let Some(hit) = region.intersect(&bounds) else { continue };
+            let bytes = hit.width() as usize * 4;
+            let x = (hit.left - area.left) as usize;
+            for row in (hit.top - area.top)..(hit.bottom - area.top) {
+                let at = (row as usize * self.width as usize + x) * 4;
+                out.data[at..at + bytes].copy_from_slice(&self.data[at..at + bytes]);
+            }
+        }
+        out
+    }
+}
+
+/// 보낼 그림의 크기: 비율을 지키면서 긴 변을 `max_edge` 아래로 줄인다. 키우지는 않는다.
+pub fn fit(width: u32, height: u32, max_edge: u32) -> (u32, u32) {
+    let long = width.max(height);
+    if long <= max_edge || long == 0 {
+        return (width, height);
+    }
+    let scale = |v: u32| ((v as u64 * max_edge as u64 + long as u64 / 2) / long as u64).max(1) as u32;
+    (scale(width), scale(height))
+}
+
+/// 보낸 그림 한 장이 화면의 어디를 얼마로 줄인 것인지. 그림 위의 좌표를 화면 좌표로 되돌린다.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct View {
+    pub area: Rect,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl View {
+    /// 그림 위의 (x, y) → 화면의 점(그 픽셀이 덮는 자리의 가운데). 그림 밖이면 `None`.
+    pub fn to_screen(&self, x: i32, y: i32) -> Option<Point> {
+        if x < 0 || y < 0 || x as u32 >= self.width || y as u32 >= self.height {
+            return None;
+        }
+        let map = |v: i32, from: u32, to: i32| ((2 * v as i64 + 1) * to as i64 / (2 * from as i64)) as i32;
+        Some(Point {
+            x: self.area.left + map(x, self.width, self.area.width()),
+            y: self.area.top + map(y, self.height, self.area.height()),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn covered(regions: &[Rect]) -> i64 {
+        regions.iter().map(|r| r.width() as i64 * r.height() as i64).sum()
+    }
+
+    #[test]
+    fn subtract_leaves_disjoint_pieces_that_add_up() {
+        let base = Rect::new(0, 0, 100, 80);
+        for hole in [Rect::new(20, 10, 60, 50), Rect::new(-5, -5, 30, 30), Rect::new(90, 70, 200, 200), Rect::new(0, 0, 100, 80)] {
+            let rest = base.subtract(&hole);
+            let hit = base.intersect(&hole).map_or(0, |r| covered(&[r]));
+            assert_eq!(covered(&rest) + hit, covered(&[base]), "{hole:?}");
+            for (i, a) in rest.iter().enumerate() {
+                assert!(a.intersect(&hole).is_none(), "{a:?} still overlaps {hole:?}");
+                assert!(rest[i + 1..].iter().all(|b| a.intersect(b).is_none()), "pieces overlap");
+            }
+        }
+        assert_eq!(base.subtract(&Rect::new(200, 200, 300, 300)), vec![base], "no overlap keeps the whole");
+    }
+
+    #[test]
+    fn a_private_window_on_top_hides_the_allowed_one_beneath() {
+        let screen = Rect::new(0, 0, 100, 100);
+        let allowed = Rect::new(10, 10, 90, 90);
+        let private = Rect::new(40, 40, 100, 100);
+        let shown = visible_regions(screen, &[(private, false), (allowed, true), (screen, false)]);
+        assert_eq!(covered(&shown), 80 * 80 - 50 * 50);
+        assert!(shown.iter().all(|r| r.intersect(&private).is_none()), "{shown:?}");
+    }
+
+    #[test]
+    fn a_window_hidden_behind_an_allowed_one_never_shows() {
+        let screen = Rect::new(0, 0, 100, 100);
+        let front = Rect::new(0, 0, 100, 60);
+        let private = Rect::new(0, 30, 100, 100);
+        let shown = visible_regions(screen, &[(front, true), (private, false), (screen, false)]);
+        assert_eq!(shown, vec![front]);
+    }
+
+    #[test]
+    fn nothing_is_shown_without_an_allowed_window() {
+        let screen = Rect::new(0, 0, 100, 100);
+        assert!(visible_regions(screen, &[]).is_empty(), "an unlisted screen stays hidden");
+        assert!(visible_regions(screen, &[(screen, false)]).is_empty());
+    }
+
+    #[test]
+    fn keep_only_paints_everything_else() {
+        let area = Rect::new(-10, 5, 10, 25);
+        let full = Pixels::new(20, 20, [1, 2, 3, 0xff]);
+        let kept = full.keep_only(area, &[Rect::new(-10, 5, -5, 10), Rect::new(8, 20, 500, 500)]);
+        assert_eq!(kept.pixel(0, 0), Some([1, 2, 3, 0xff]));
+        assert_eq!(kept.pixel(4, 4), Some([1, 2, 3, 0xff]));
+        assert_eq!(kept.pixel(5, 0), Some(MASK));
+        assert_eq!(kept.pixel(0, 5), Some(MASK));
+        assert_eq!(kept.pixel(19, 19), Some([1, 2, 3, 0xff]), "a region past the edge is clipped, not a panic");
+        assert_eq!(kept.pixel(17, 14), Some(MASK));
+        assert_eq!(kept.pixel(20, 0), None);
+    }
+
+    #[test]
+    fn fit_shrinks_and_never_enlarges() {
+        assert_eq!(fit(1920, 1080, 1568), (1568, 882));
+        assert_eq!(fit(1080, 1920, 1568), (882, 1568));
+        assert_eq!(fit(1024, 768, 1568), (1024, 768));
+        assert_eq!(fit(4000, 1, 1000), (1000, 1), "a thin strip keeps one row");
+        assert_eq!(fit(0, 0, 1000), (0, 0));
+    }
+
+    #[test]
+    fn image_points_map_back_into_the_screen_area() {
+        let view = View { area: Rect::new(-1920, 100, 0, 1180), width: 1568, height: 882 };
+        let first = view.to_screen(0, 0).unwrap();
+        let last = view.to_screen(1567, 881).unwrap();
+        assert!(view.area.contains(first) && view.area.contains(last), "{first:?} {last:?}");
+        assert_eq!(view.to_screen(784, 441).unwrap(), Point { x: -1920 + 960, y: 100 + 540 });
+        assert_eq!(view.to_screen(1568, 0), None);
+        assert_eq!(view.to_screen(-1, 0), None);
+        let same = View { area: Rect::new(0, 0, 640, 480), width: 640, height: 480 };
+        assert_eq!(same.to_screen(123, 45), Some(Point { x: 123, y: 45 }), "an unscaled image maps one to one");
+    }
+}

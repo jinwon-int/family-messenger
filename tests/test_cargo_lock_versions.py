@@ -23,6 +23,7 @@ KNOWN = {
     'thiserror-impl': '2.0.20 2.0.21',
     'unicode-ident': '1.0.24 1.0.26',
     'uuid': '1.26.0 1.26.1 1.27.0',
+    'windows-link': '0.2.1 0.101.0',
     'x-wing': '0.1.0 0.1.1',
     'zerocopy': '0.8.56 0.8.59',
     'zerocopy-derive': '0.8.56 0.8.59',
