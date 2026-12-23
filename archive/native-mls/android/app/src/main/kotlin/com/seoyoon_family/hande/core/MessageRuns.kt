@@ -10,9 +10,10 @@ object MessageRuns {
 
     /**
      * 화면에 놓이는 글 하나. [sender] = 화면에 보이는 이름(같은 사람의 폰과 노트북도 한 묶음이다). [at] = 보낸 시각, 모르면 null.
-     * [card] = 보고서 · 알림 · 열린 질문이나 허락처럼 제 머리를 가진 것 — 앞뒤와 잇지 않는다. [failed] = 못 보낸 글, 다음 글을 잇지 않는다(아래에 단추가 붙는다).
+     * [card] = 보고서 · 알림 · 답을 기다리는 질문처럼 제 머리를 가진 것 — 앞뒤와 잇지 않는다.
+     * [ends] = 앞 글에는 이어지지만 다음 글은 이어지지 않는 글: 아래에 줄이 하나 더 붙는다(보내지 못한 글의 단추, 답한 질문의 고른 답).
      */
-    data class Row(val at: Long?, val mine: Boolean, val sender: String, val card: Boolean = false, val failed: Boolean = false)
+    data class Row(val at: Long?, val mine: Boolean, val sender: String, val card: Boolean = false, val ends: Boolean = false)
 
     /** 앞 글에 이어 쓴 글의 번호([rows] 의 자리). [rows] = 화면 순서(오래된 것부터). 날짜는 [zone] 의 달력으로 가른다. */
     fun followUps(rows: List<Row>, zone: ZoneId): Set<Int> {
@@ -21,7 +22,7 @@ object MessageRuns {
         rows.forEachIndexed { i, row ->
             val before = previous
             if (before != null && !row.card && continues(before, row, zone)) out += i
-            previous = row.takeUnless { it.card || it.failed }
+            previous = row.takeUnless { it.card || it.ends }
         }
         return out
     }

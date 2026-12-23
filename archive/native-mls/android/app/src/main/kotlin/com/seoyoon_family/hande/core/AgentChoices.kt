@@ -132,9 +132,14 @@ data class AgentChoices(
         /** 권장 번호(규격 §1.7): 권장 번호 모두의 첫 번호, 없으면 null(옛 필드 — 하위 호환). */
         private fun recommendedOf(items: List<AgentChoiceItem>): Int? = recommendedNumbersOf(items).firstOrNull()
 
-        /** v2 명시 블록 하나(판정 중). `mode` 가 null 이면 머리줄이 없는 블록. `header` = 머리줄의 줄 번호. */
-        private class ExplicitBlock(val items: MutableList<AgentChoiceItem>, val mode: Mode?, val header: Int) {
+        /**
+         * v2 명시 블록 하나(판정 중). `mode` 가 null 이면 머리줄이 없는 블록. 줄의 자리는 화면이 쓴다([AgentQuestionCard]):
+         * `header` = 머리줄의 줄 번호, `end` = 블록 다음 줄의 번호, `more` = 번호 → 그 항목 아래에 들여쓴 줄(라벨에는 들지 않는다).
+         */
+        internal class ExplicitBlock(val items: MutableList<AgentChoiceItem>, val mode: Mode?, val header: Int) {
             var invalid = false
+            var end = 0
+            val more = mutableMapOf<Int, MutableList<String>>()
         }
 
         /**
@@ -142,7 +147,7 @@ data class AgentChoices(
          * 머리줄 = 펜스 밖, 블록 첫 항목 바로 위의 비어 있지 않은 줄. 마지막 유효 명시 블록(항목 1~9)이 결과.
          * 닫힌 블록은 뒤의 번호 줄로 무효가 되지 않는다(무효는 열린 블록만).
          */
-        private fun explicitBlock(lines: List<String>): ExplicitBlock? {
+        internal fun explicitBlock(lines: List<String>): ExplicitBlock? {
             var found: ExplicitBlock? = null
             var block: ExplicitBlock? = null // 열린 블록(닫히면 null)
             var prev = -1 // 바로 앞의 비어 있지 않은 줄의 번호
@@ -181,11 +186,17 @@ data class AgentChoices(
                         current != null && number == current.items.last().number + 1 -> { current.items += AgentChoiceItem(number, label) }
                         current != null -> { current.invalid = true; finish() }
                     }
+                    block?.end = at + 1
                     prev = at; prevFenced = false
                     continue
                 }
                 if (blankLine(line)) continue
-                if (block != null && indentedLine(line)) continue // 이어지는 줄(라벨엔 넣지 않는다)
+                val open = block
+                if (open != null && indentedLine(line)) { // 이어지는 줄(라벨엔 넣지 않는다)
+                    open.more.getOrPut(open.items.last().number) { mutableListOf() } += line
+                    open.end = at + 1
+                    continue
+                }
                 finish(); prev = at; prevFenced = false
             }
             finish()
@@ -207,8 +218,8 @@ data class AgentChoices(
 
         internal fun splitLines(text: String): List<String> = text.replace("\r\n", "\n").split("\n")
 
-        /** [parse] 가 고른 블록의 머리줄이 몇 번째 줄인가(선택지가 없으면 null) — 질문 글([AgentQuestion])이 그 줄과 바로 위 문단을 본다. */
-        internal fun headerLine(lines: List<String>): Int? = explicitBlock(lines)?.header
+        /** §1 항목 줄(`N. …`)이면 정리한 라벨(§1.6), 아니면 null. */
+        internal fun itemLabel(line: String): String? = ITEM.matchEntire(line)?.let { cleanLabel(it.groupValues[2]) }
 
         private fun trimChar(c: Char) = c == ' ' || c == '\t' || c == '\n' || c == '\r'
         private fun digit(c: Char) = c in '0'..'9'

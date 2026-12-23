@@ -115,16 +115,20 @@ private fun ReportTool(line: HandeLine, label: String, onClick: () -> Unit) {
 /**
  * 플릿 알림 한 장: 첫 줄이 제목이고 그 오른쪽에 「공유」와 「⋯」(접기 · 복사). 본문은 마크다운으로 풀지 않은 글 그대로다([plain] — 허용 링크와 `#번호` 이동만).
  * [text] = 복사와 공유가 담는 글(끝의 ok/hold 블록을 뗀 것, `AlertRefs.shareText`). [below] = 본문 아래의 링크 카드.
+ * [inCard] = 질문 카드 안에 든 알림: 여백은 그 카드가 이미 두었고, 도구 단추만 오른쪽으로 10 내밀어 그림의 끝을 글 끝에 맞춘다.
  */
 @Composable
-internal fun AlertCard(text: String, plain: AnnotatedString, ink: BubbleInk, modifier: Modifier, onCollapse: () -> Unit, below: @Composable () -> Unit) {
+internal fun AlertCard(
+    text: String, plain: AnnotatedString, ink: BubbleInk, modifier: Modifier, inCard: Boolean, onCollapse: () -> Unit, below: @Composable () -> Unit,
+) {
     val colors = LocalHandeColors.current
     val actions = cardActions(text)
     var menu by remember { mutableStateOf(false) }
     val cut = plain.text.indexOf('\n')
     val head = if (cut < 0) plain else plain.subSequence(0, cut)
     val rest = if (cut < 0) null else plain.subSequence(cut + 1, plain.length)
-    Column(modifier.padding(start = Side, top = 8.dp, end = 8.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    val inside = if (inCard) Modifier.outset(end = 10.dp) else Modifier.padding(start = Side, top = 8.dp, end = 8.dp, bottom = 14.dp)
+    Column(modifier.then(inside), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f).heightIn(min = 44.dp), contentAlignment = Alignment.CenterStart) {
                 Text(head, Modifier.semantics { heading() }, color = ink.text, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)

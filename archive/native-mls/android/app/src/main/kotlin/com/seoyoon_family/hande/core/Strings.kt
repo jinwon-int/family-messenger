@@ -278,19 +278,15 @@ object Strings {
         return if (tail.isEmpty()) head else "$head — $tail"
     }
 
-    // 「내 차례」 가족(리디자인 4차 1b · #954 ④) — 웹 strings.js `choices.*`(turn · kindOne · kindMany · alertKind · chooseWho · confirmWho · sendIdle ·
-    // askKind · askWho · askHint · askWrite · elsewhere · dismiss · dismissLabel · dismissed · dockChoice · dockJump)와 같은 말: 카드 머리 · 도크 ·
-    // 직접 답변 카드 · 접힌 줄 꼬리말.
+    // 「내 차례」 가족(리디자인 4차 1b · #954 ④) — 웹 strings.js `choices.*`(turn · kindOne · kindMany · alertKind · sendIdle · sendPicked ·
+    // askKind · askHint · askWrite · elsewhere · dismiss · dismissLabel · dismissed · dockJump)와 같은 말: 카드 머리 · 도크 · 직접 답변 카드 · 답한 뒤의 줄.
     const val choiceTurn = "내 차례"
     const val choiceKindOne = "하나만 선택"
     const val choiceKindMany = "여러 개 선택"
     const val choiceAlertKind = "알림 확인"
-    fun choiceChooseWho(name: String) = "$name${subjectParticle(name)} 선택을 기다립니다"
-    fun choiceConfirmWho(name: String) = "$name${subjectParticle(name)} 확인을 기다립니다"
     const val choiceSendIdle = "고른 뒤 보내기"
-    const val choiceSending = "보내는 중…"
     const val choiceAskKind = "직접 답변"
-    fun choiceAskWho(name: String) = name + roomTurnWait(name)
+    /** 접근성: 「답 쓰기」가 하는 일. */
     const val choiceAskHint = "입력창에 이 질문을 인용해 둡니다. 답은 평소처럼 씁니다."
     const val choiceAskWrite = "답 쓰기"
     const val choiceElsewhere = "다른 기기에서 보냄"
@@ -298,27 +294,23 @@ object Strings {
     const val choiceDismiss = "답변 안 함"
     /** [답변 안 함] 접근성 라벨. */
     const val choiceDismissLabel = "답하지 않고 이 질문 닫기"
-    /** 「답변 안 함」으로 닫은 카드의 접힌 한 줄. */
+    /** 「답변 안 함」으로 닫은 질문 아래의 한 줄. */
     const val choiceDismissed = "— 답변 안 함"
     const val choiceDockJump = "질문으로 가기"
     /** #1039(§10.1): 질문 관리번호 — 질문 글의 릴레이 seq(웹 strings.choices.qLabel · iOS Strings.questionNumber). 카드 머리·도크 줄. */
     fun questionNumber(seq: Long): String = "Q$seq"
     /** #1039(§10.6): 7일 넘게 열린 질문 — 도크에 표시만 한다(자동으로 닫지 않는다, 웹 strings.choices.stale · iOS Strings.turnStale). */
     const val turnStale = "오래됨"
-    /** 카드 머리의 종류: 「하나만 선택」/「여러 개 선택」 — 알림 전용 서비스 봇(플릿 알림)이 물으면 앞에 「알림 확인 · 」. */
+    /** 카드 머리의 종류. 알림 전용 서비스 봇의 질문은 고르는 법보다 알림이라는 것이 먼저다. */
     fun choiceKind(mode: AgentChoices.Mode, service: Boolean): String =
-        (if (service) "$choiceAlertKind · " else "") + (if (mode == AgentChoices.Mode.MANY) choiceKindMany else choiceKindOne)
-    /** 카드 주 버튼: 고르기 전 「고른 뒤 보내기」(비활성) → 「1, 3번 보내기」 → 보내는 동안 「보내는 중…」. */
-    fun choiceSendButton(numbers: Collection<Int>, sending: Boolean): String = when {
-        sending -> choiceSending
-        numbers.isEmpty() -> choiceSendIdle
-        else -> choiceSendLabel(numbers)
+        if (service) choiceAlertKind else if (mode == AgentChoices.Mode.MANY) choiceKindMany else choiceKindOne
+    /** 카드 주 단추: 고르기 전 「고른 뒤 보내기」(꺼짐) → 「이 답 보내기」 · 「2개 보내기」 → 「보내는 중…」. 어느 번호를 보내는지는 접근성 이름([choiceSendLabel])이 말한다. */
+    fun choiceSendButton(count: Int, sending: Boolean): String = when {
+        sending -> outgoingSending
+        count == 0 -> choiceSendIdle
+        count == 1 -> "이 답 보내기"
+        else -> "${count}개 보내기"
     }
-    /** 도크 한 줄 「하나만 선택 · 1. (권장) 웹부터 구현」(방향안 1b) — 개수는 카드에 있으니 뺀다. */
-    fun choiceDockChoice(a: AgentChoices.RoomAnswer): String =
-        "${if (a.mode == AgentChoices.Mode.MANY) choiceKindMany else choiceKindOne} · ${a.number}. ${a.label}"
-    /** 도크 한 줄(직접 답변) — 웹 도크와 같이 목록 미리보기 글 「직접 답변 · 질문」. */
-    fun choiceDockAsk(question: String): String = askNeededPreview(question)
 
     /** 이름 뒤 주격 조사(웹 `subjectParticle`): 끝에서부터 첫 한글 음절에 받침이 없으면 「가」, 있거나 한글이 없으면 「이」. */
     fun subjectParticle(name: String): String {
@@ -578,17 +570,14 @@ object Strings {
     const val answerNeededPill = "답변 필요"
     /** #1039(§10.6): 열린 질문이 여럿이면 「답변 필요 N」(웹 strings.rooms.answerBadgeCount · iOS Strings.answerNeededPill(count:)). */
     fun answerNeededCount(count: Int): String = if (count >= 2) "$answerNeededPill $count" else answerNeededPill
-    /** 답을 기다리는 방의 미리보기 = 질문 문장(`AgentQuestion`). 요청 글이 없는 허락 요청은 번호로 부른다. */
+    /** 답을 기다리는 방의 미리보기와 도크의 줄 = 질문 문장(`AgentQuestion`). 요청 글이 없는 허락 요청은 번호로 부른다. */
     fun turnPreview(turn: AgentChoices.Turn, messages: List<MessageUi>): String = AgentQuestion.turnQuestion(turn, messages)
-        .ifEmpty { (turn as? AgentChoices.Turn.Approval)?.let { approvalNeededPreview(it.number, "") }.orEmpty() }
-    /** §7.1(#954): 「직접 답변」으로 물은 질문의 도크 한 줄 「직접 답변 · 질문」. */
-    fun askNeededPreview(question: String): String = "$directAnswerLabel · $question"
-    /** #954 4번 · #1058: 열린 허락 요청의 도크 한 줄 「허락 요청 #3 · 기기를 방에 초대」. */
-    fun approvalNeededPreview(number: Long, label: String): String = if (label.isEmpty()) "허락 요청 #$number" else "허락 요청 #$number · $label"
+        .ifEmpty { (turn as? AgentChoices.Turn.Approval)?.let { "허락 요청 #${it.number}" }.orEmpty() }
 
     // 허락 카드(#1058, 웹 strings.js `approval.*` · iOS Strings.approval* 와 같은 문구): 에이전트 봇의 `⚠️ 승인 필요 #n` 요청.
     // 버튼은 「승인 n」/「거절 n」 글을 보낸다(`AgentApproval.compose`).
-    fun approvalTitle(name: String): String = if (name.isEmpty()) "허락을 구합니다" else "$name${subjectParticle(name)} 허락을 구합니다"
+    /** 카드 머리의 종류. */
+    const val approvalKind = "허락을 구합니다"
     fun approvalNumber(n: Long): String = "#$n"
     const val approvalTarget = "대상"
     const val approvalSummary = "내용"
@@ -601,6 +590,9 @@ object Strings {
     const val approvalAllowed = "허락했습니다"
     const val approvalDenied = "거절했습니다"
     const val approvalClosed = "더는 답할 수 없는 요청입니다"
+    /** 허락 요청에 답한 내 글의 첫 줄: 어느 요청인지 — 「#11 새 기기를 가족 방에 초대」. */
+    fun approvalAnswerLine(request: AgentApproval.Request): String =
+        listOf(approvalNumber(request.number), request.summary).filter { it.isNotEmpty() }.joinToString(" ")
 
     // ---- 방 목록(리디자인 4차 1a · #954 ⑤ → 「A 둘레」 #1174) — 웹 strings.rooms.working · waiting · turnTitle · turnWait · kindLabel · noMessages 와 같은 말
     const val roomWorking = "작업 중"

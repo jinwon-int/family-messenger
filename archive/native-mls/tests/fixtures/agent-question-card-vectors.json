@@ -1,5 +1,5 @@
 {
- "_comment": "질문 카드에 담을 글(AGENT-CHOICES-V1.md §3 choiceLayout · §10.6 questionAnswer) 공유 벡터 — 웹 agent-choices.js, iOS AgentQuestionCard.swift 가 같은 답을 내야 한다. 화면에 보일 글만 정한다(카드 판정 · 답 판정 · 보내는 글은 agent-choices-vectors.json). expected null = 선택 카드가 없는 글 / 질문에 답한 글이 아님.",
+ "_comment": "질문 카드에 담을 글(AGENT-CHOICES-V1.md §3 choiceLayout · §10.6 questionAnswer) 공유 벡터 — 웹 agent-choices.js, iOS AgentQuestionCard.swift, Android AgentQuestionCard.kt 가 같은 답을 내야 한다. 화면에 보일 글만 정한다(카드 판정 · 답 판정 · 보내는 글은 agent-choices-vectors.json). expected null = 선택 카드가 없는 글 / 질문에 답한 글이 아님.",
  "spec": "archive/native-mls/AGENT-CHOICES-V1.md",
  "layout": [
   {

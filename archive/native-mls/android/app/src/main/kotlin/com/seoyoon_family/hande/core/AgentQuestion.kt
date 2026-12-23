@@ -11,22 +11,14 @@ object AgentQuestion {
     fun turnQuestion(turn: AgentChoices.Turn, messages: List<MessageUi>): String = when (turn) {
         is AgentChoices.Turn.Ask -> turn.ask
         is AgentChoices.Turn.Approval -> turn.label
-        is AgentChoices.Turn.Choice -> messages.getOrNull(turn.index)?.let { choiceQuestion(it.text) } ?: shownLabel(turn.answer.label)
+        is AgentChoices.Turn.Choice ->
+            messages.getOrNull(turn.index)?.let { AgentQuestionCard.layout(it.text)?.question } ?: shownLabel(turn.answer.label)
     }
 
     /** 화면에 보일 선택지 글: 앞의 「(권장)」은 알약이 대신한다. 보내는 글은 라벨 그대로다. */
     fun shownLabel(label: String): String =
         if (!label.startsWith(AgentChoices.RECOMMENDED_PREFIX)) label
         else label.removePrefix(AgentChoices.RECOMMENDED_PREFIX).trim(::anySpace).ifEmpty { AgentChoices.EMPTY_LABEL }
-
-    /** 선택지가 든 글의 질문 문장: ① 머리줄에 같이 적은 문장 ② 머리줄 바로 위 문단의 문장. 없으면 null. */
-    private fun choiceQuestion(text: String): String? {
-        val lines = AgentChoices.splitLines(text)
-        val header = AgentChoices.headerLine(lines) ?: return null
-        askingSentence(headerRest(lines[header]))?.let { return it }
-        val above = AgentMarkdown.parseBlocks(lines.take(header).joinToString("\n")).lastOrNull()
-        return (above as? AgentMarkdown.Block.Paragraph)?.let { askingSentence(it.text) }
-    }
 
     // ---- 머리줄 ----
 
@@ -36,10 +28,10 @@ object AgentQuestion {
     )
 
     /** 머리 낱말을 뺀 자리에 남는 구분 기호. */
-    private const val HEADER_LEAD = " \t#>*_·:,—–-"
+    internal const val HEADER_LEAD = " \t#>*_·:,—–-"
 
     /** 머리줄에서 머리 낱말과 빈 괄호, 앞의 구분 기호를 뺀 나머지. */
-    private fun headerRest(line: String): String {
+    internal fun headerRest(line: String): String {
         val plain = StringBuilder()
         var i = 0
         while (i < line.length) {
@@ -61,8 +53,8 @@ object AgentQuestion {
 
     // ---- 질문 문장 ----
 
-    private const val SENTENCE_ENDS = ".!?。？！"
-    private const val SENTENCE_CLOSERS = ")]」』”\"'"
+    internal const val SENTENCE_ENDS = ".!?。？！"
+    internal const val SENTENCE_CLOSERS = ")]」』”\"'"
     /** 문장 끝에서 떼고 보는 글자 — 물음표는 남긴다(묻는 문장의 표시다). */
     private const val SENTENCE_TAIL = ".!。！)]」』”\"' \t"
     /** 묻는 문장의 끝 · 해 달라는 문장의 끝. */
@@ -70,11 +62,14 @@ object AgentQuestion {
     private val REQUESTING = listOf("세요", "십시오", "바랍니다", "부탁드립니다", "부탁합니다", "부탁드려요")
 
     /** 글에서 질문 문장 하나: 묻는 문장이 먼저, 없으면 해 달라는 문장. 없으면 null. */
-    private fun askingSentence(text: String): String? {
-        val all = sentences(AgentChoices.cleanLabel(withoutLinks(text).replace('\n', ' ')))
+    internal fun askingSentence(text: String): String? {
+        val all = sentences(plain(text))
         fun ends(sentence: String, endings: List<String>) = sentence.trimEnd { it in SENTENCE_TAIL }.let { bare -> endings.any { bare.endsWith(it) } }
         return all.firstOrNull { ends(it, ASKING) } ?: all.firstOrNull { ends(it, REQUESTING) }
     }
+
+    /** 서식 기호와 링크 주소를 걷은 글(연속 공백과 줄바꿈은 한 칸). */
+    internal fun plain(text: String): String = AgentChoices.cleanLabel(withoutLinks(text).replace('\n', ' '))
 
     /** 마침표 뒤의 공백에서만 나눈다(판 번호 `0.1.0` 을 자르지 않게). 양끝 공백을 떼고 빈 것은 버린다. */
     private fun sentences(text: String): List<String> {
@@ -121,5 +116,5 @@ object AgentQuestion {
     private fun spaceOrTab(c: Char) = c == ' ' || c == '\t'
 
     /** JS `\s` · `trim()` 의 공백(전각 공백 · 줄 나눔 기호 포함). */
-    private fun anySpace(c: Char) = c in "\t\n\u000B\u000C\r \u00A0\u1680\u2028\u2029\u202F\u205F\u3000\uFEFF" || c in '\u2000'..'\u200A'
+    internal fun anySpace(c: Char) = c in "\t\n\u000B\u000C\r \u00A0\u1680\u2028\u2029\u202F\u205F\u3000\uFEFF" || c in '\u2000'..'\u200A'
 }

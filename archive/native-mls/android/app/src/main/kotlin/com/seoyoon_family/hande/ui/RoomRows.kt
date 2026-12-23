@@ -45,6 +45,7 @@ import com.seoyoon_family.hande.core.RoomListSlot
 import com.seoyoon_family.hande.core.RoomRing
 import com.seoyoon_family.hande.core.RoomUi
 import com.seoyoon_family.hande.core.Strings
+import com.seoyoon_family.hande.ui.theme.ButtonKind
 import com.seoyoon_family.hande.ui.theme.Hande
 import com.seoyoon_family.hande.ui.theme.HandeButton
 import com.seoyoon_family.hande.ui.theme.HandeCard
@@ -279,7 +280,7 @@ private fun StepButton(line: HandeLine, label: String, enabled: Boolean, onClick
     Box(
         Modifier
             .size(44.dp)
-            .handeButton(colors, RoundedCornerShape(Hande.radiusS), primary = false, enabled = enabled, onClick = onClick)
+            .handeButton(colors, RoundedCornerShape(Hande.radiusS), ButtonKind.SECONDARY, enabled, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { HandeLineIcon(line, color = if (enabled) colors.text else colors.disabledFg) }
@@ -298,7 +299,7 @@ internal fun CandidateCard(c: CandidateUi, modifier: Modifier = Modifier, onComp
     val compare: @Composable (Modifier) -> Unit = { place ->
         HandeButton(if (c.busy) Strings.approving else Strings.candidateCompareButton, place, enabled = !c.busy, onClick = onCompare)
     }
-    val ignore: @Composable (Modifier) -> Unit = { place -> HandeButton(Strings.ignoreButton, place, primary = false, enabled = !c.busy, onClick = onIgnore) }
+    val ignore: @Composable (Modifier) -> Unit = { place -> HandeButton(Strings.ignoreButton, place, ButtonKind.SECONDARY, enabled = !c.busy, onClick = onIgnore) }
     HandeCard(modifier, padding = 0.dp) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {

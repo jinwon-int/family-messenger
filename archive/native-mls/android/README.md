@@ -137,15 +137,16 @@ End 는 세 상황 모두에서 Esc 와 같다(#831). 누르고 있어 반복되
 - **누르는 것**: 새로 옮긴 화면의 단추와 누르는 반응은 `ui/theme/HandeButtons.kt`다. 누르는 동안 면만 바뀌고 번지는 움직임이 없어 e-ink에 잔상이 남지 않는다. 꺼진 단추는 흐리게 하지 않고 점선 테두리와
   `disabledFg` 글자로 그린다.
 - **대화방**: 뼈대와 동작(스크롤 · 키 · 방별 초안)은 `ui/Screens.kt`의 `RoomScreen`이고, 그리는 조각은 `ui/RoomHeader.kt`(머리와 띠) · `MessageRow.kt`(글 하나) · `RoomBubbles.kt`(말풍선의 면과 색) ·
-  `Composer.kt`(입력줄) · `AgentReportCard.kt` · `AgentMarkdownView.kt`(보고서와 표) · `AttachmentBubble.kt` · `LinkPreviewCard.kt`다. 말풍선 안의 글자색과 안쪽 면은 놓인 면에 따라 `BubbleInk`가 한 벌로 준다.
+  `Composer.kt`(입력줄) · `AgentReportCard.kt` · `AgentMarkdownView.kt`(보고서와 표) · `TurnCards.kt`(질문과 허락 카드) · `TurnDock.kt`(입력줄 위의 도크) · `AttachmentBubble.kt` · `LinkPreviewCard.kt`다.
+  글마다 말풍선 · 보고서 · 카드 가운데 무엇으로 그릴지는 `core/MessageShape.kt`가 정한다(JVM 시험). 말풍선 안의 글자색과 안쪽 면은 놓인 면에 따라 `BubbleInk`가 한 벌로 준다.
 - **글자**(`HandeTheme.kt`의 `HandeTypography`): 자간은 모두 0이고 줄은 낱말 사이에서만 바꾼다(웹 `word-break: keep-all`, iOS와 같다). 이 줄바꿈을 모르는 옛 Android에서는 글자 사이에서도 바뀐다.
 - **선 아이콘**: `ui/theme/HandeLineIcon.kt`. 모양은 웹 `icons.js`의 path 그대로이고 위 시험이 대조한다. 옛 한 벌(`HandeIcons.kt`)은 아직 옮기지 않은 화면이 쓴다.
 - **Material 3**: 입력칸 · 대화상자와 아직 옮기지 않은 화면의 단추(`ui/theme/HandeKit.kt`)는 M3 것을 쓰고, 색은 `HandeTheme`이 `colorScheme`으로 이어 준다.
 - **앱이 뜨기 전의 창 바탕**(`res/values/styles.xml`)은 밤의 `bg`다. 정본에서 바뀌면 위 시험이 실패한다.
 - **테마 고르기**: 설정 「화면」 → `Settings.theme`(`day` · `sun` · `auto`, 없으면 밤). 낮불 · 볕이면 `MainActivity`가 시스템 막대의 아이콘을 어둡게 바꾼다.
 
-**장면 촬영** — 화면을 고치면 찍어 본다. 장면은 `app/src/androidTest/…/scenes/ShotScenes.kt`(지어낸 대화 · 이름, 서버에 붙지 않음)에 있고 49개다. 폰 크기 43개와 긴 화면 4개를 테마 셋으로,
-그중 18개를 큰 글자로, 5개를 태블릿 크기로 찍는다. PR마다 CI 작업 `android-scenes`가 찍어 산출물 `hande-android-scenes`로 올린다. 시각 · 움직임 · 자판 · 상태 표시줄을 고정하므로 같은 코드면 같은 그림이 나온다.
+**장면 촬영** — 화면을 고치면 찍어 본다. 장면은 `app/src/androidTest/…/scenes/ShotScenes.kt`(지어낸 대화 · 이름, 서버에 붙지 않음)에 있고 52개다. 폰 크기 46개와 긴 화면 4개를 테마 셋으로,
+그중 19개를 큰 글자로, 5개를 태블릿 크기로 찍는다. PR마다 CI 작업 `android-scenes`가 찍어 산출물 `hande-android-scenes`로 올린다. 시각 · 움직임 · 자판 · 상태 표시줄을 고정하므로 같은 코드면 같은 그림이 나온다.
 PR 없이 찍을 때는 Actions에서 직접 돌리되 `bundle`을 끈다(켜면 출시용 번들까지 만든다).
 
 ```bash

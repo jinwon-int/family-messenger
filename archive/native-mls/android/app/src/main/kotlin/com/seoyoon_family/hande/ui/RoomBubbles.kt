@@ -107,6 +107,10 @@ internal fun HandeColors.bubble(look: BubbleLook, mine: Boolean = false): Bubble
     BubbleLook.UNREADABLE -> BubbleFace(BubbleTone.PLAIN, Color.Transparent, lineStrong, lineWidth, disabledFg, mine = mine, dashed = true)
 }
 
+/** 답을 기다리는 카드: 묻는 쪽의 말풍선 면에 불빛 테두리. [service] = 알림 봇이 확인을 청하는 카드. */
+internal fun HandeColors.asking(service: Boolean): BubbleFace =
+    bubble(if (service) BubbleLook.OTHER else BubbleLook.AGENT).copy(line = accent, width = cardLineWidth)
+
 internal fun Modifier.bubbleFace(face: BubbleFace): Modifier = clip(face.shape)
     .background(face.fill)
     .then(if (face.dashed) Modifier.dashedBorder(face.width, face.line, face.shape) else Modifier.border(face.width, face.line, face.shape))
@@ -227,6 +231,14 @@ internal fun WrapRow(modifier: Modifier = Modifier, gap: Dp, content: @Composabl
             placeables.forEachIndexed { i, placeable -> placeable.place(xs[i], ys[i]) }
         }
     }
+}
+
+/** 놓인 폭보다 양옆으로 [start] · [end] 만큼 넓게 쓴다: 누르는 면은 넓히고 그 안의 글은 다른 글과 왼쪽 끝을 맞출 때. */
+internal fun Modifier.outset(start: Dp = 0.dp, end: Dp = start): Modifier = layout { measurable, constraints ->
+    val left = start.roundToPx()
+    val spare = left + end.roundToPx()
+    val placeable = measurable.measure(constraints.offset(horizontal = spare))
+    layout((placeable.width - spare).coerceAtLeast(0), placeable.height) { placeable.place(-left, 0) }
 }
 
 /** 대화 칸의 좌우 여백: 폰은 14, 가로 2단([paned])은 웹 PC 의 24. */

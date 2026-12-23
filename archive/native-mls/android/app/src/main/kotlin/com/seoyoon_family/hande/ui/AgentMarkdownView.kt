@@ -69,11 +69,13 @@ internal val ReportTitle: TextStyle = HandeType.bubble.copy(fontSize = 20.sp, li
 /**
  * 서식 글의 블록을 위에서 아래로. [ink] = 놓인 면의 색 한 벌.
  * [report] = 보고서 카드의 본문: 간격이 넓고, 코드 블록은 「코드 N줄」 뒤로 접힌다. [side] = 블록마다 두는 좌우 여백 — 옆으로 미는 표만 카드 끝까지 닿는다.
+ * [base] = 문단과 목록의 글자(질문 카드는 질문을 굵게, 선택지에 딸린 글을 작게 쓴다).
  * 블록마다 그릴 글은 `remember` 로 붙잡는다(긴 대화에서 다시 그릴 때마다 줄 안 서식을 다시 나누지 않게).
  */
 @Composable
-internal fun AgentMarkdownBody(blocks: List<AgentMarkdown.Block>, ink: BubbleInk, modifier: Modifier = Modifier, report: Boolean = false, side: Dp = 0.dp) {
-    val base = HandeType.bubble
+internal fun AgentMarkdownBody(
+    blocks: List<AgentMarkdown.Block>, ink: BubbleInk, modifier: Modifier = Modifier, report: Boolean = false, side: Dp = 0.dp, base: TextStyle = HandeType.bubble,
+) {
     Column(modifier) {
         blocks.forEachIndexed { index, block ->
             if (index > 0) Spacer(Modifier.height(gapAbove(blocks[index - 1], block, report)))
@@ -85,7 +87,7 @@ internal fun AgentMarkdownBody(blocks: List<AgentMarkdown.Block>, ink: BubbleInk
                 )
                 is AgentMarkdown.Block.Paragraph -> Text(remember(block, ink) { inlineText(block.text, ink) }, place, color = ink.text, style = base)
                 is AgentMarkdown.Block.Items -> Column(place, verticalArrangement = Arrangement.spacedBy(if (report) 4.dp else 0.dp)) {
-                    for (item in block.items) ItemLine(item, ink, report)
+                    for (item in block.items) ItemLine(item, ink, report, base)
                 }
                 is AgentMarkdown.Block.Quote -> Text(
                     remember(block, ink) { inlineText(block.text, ink) },
@@ -116,8 +118,7 @@ private val InsetShape = RoundedCornerShape(Hande.radiusS)
 
 /** 목록 한 줄: 점이나 번호, 그 옆의 글. 단계(0~4)마다 19 들여 쓴다. 점은 글자 크기를 따라 자라고 첫 줄 가운데에 온다. */
 @Composable
-private fun ItemLine(item: AgentMarkdown.Item, ink: BubbleInk, report: Boolean) {
-    val base = HandeType.bubble
+private fun ItemLine(item: AgentMarkdown.Item, ink: BubbleInk, report: Boolean, base: TextStyle) {
     val gap = if (report) 10.dp else if (item.marker == null) 8.dp else 5.dp
     Row(Modifier.padding(start = (19 * item.level).dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
         val marker = item.marker
@@ -168,7 +169,7 @@ private fun CodeBlock(text: String, ink: BubbleInk) {
 // ---- 줄 안 서식 ----
 
 /** 글 한 덩어리(문단·제목·목록 항목·인용·표 칸) → 서식과 링크를 입힌 글. 토막 나누기는 `AgentMarkdown.runs`(순수 로직, JVM 테스트). */
-private fun inlineText(text: String, ink: BubbleInk): AnnotatedString = buildAnnotatedString { appendRuns(text, ink) }
+internal fun inlineText(text: String, ink: BubbleInk): AnnotatedString = buildAnnotatedString { appendRuns(text, ink) }
 
 /** 「직접 답변」(#913): 라벨과 질문을 한 글로 이어 그린다. 질문은 굵게 밑줄이고, 줄 안 코드는 고정폭 그대로다. */
 private fun askLine(text: String, ink: BubbleInk): AnnotatedString = buildAnnotatedString {

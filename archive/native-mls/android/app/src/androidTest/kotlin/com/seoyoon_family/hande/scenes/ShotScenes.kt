@@ -5,13 +5,17 @@ package com.seoyoon_family.hande.scenes
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import com.seoyoon_family.hande.core.AgentApproval
 import com.seoyoon_family.hande.core.CandidateUi
 import com.seoyoon_family.hande.core.FingerprintRows
 import com.seoyoon_family.hande.core.HandeThemeMode
+import com.seoyoon_family.hande.core.OutgoingUi
 import com.seoyoon_family.hande.core.Phase
 import com.seoyoon_family.hande.core.RoomListSlot
 import com.seoyoon_family.hande.core.SelfService
@@ -32,6 +36,8 @@ import com.seoyoon_family.hande.ui.RoomListScreen
 import com.seoyoon_family.hande.ui.RoomScreen
 import com.seoyoon_family.hande.ui.SettingsScreen
 import com.seoyoon_family.hande.ui.SetupScreen
+import com.seoyoon_family.hande.ui.TurnDock
+import com.seoyoon_family.hande.ui.TurnDockRow
 import com.seoyoon_family.hande.ui.TwoPaneLayout
 import com.seoyoon_family.hande.ui.theme.HandeTheme
 import com.seoyoon_family.hande.ui.theme.LinkButton
@@ -94,7 +100,12 @@ class ShotScenes(private val context: Context) {
         Shot("questions", ShotSet.PHONE, ShotSet.LARGE) { RoomPane(ShotTalks.questions()) },
         Shot("questionsfull", ShotSet.TALL) { RoomPane(ShotTalks.questions()) },
         Shot("answering", ShotSet.PHONE, after = { tap("기차표 알림 켜기"); tap("숙소 근처 식당 세 곳 찾기") }) { RoomPane(ShotTalks.questions()) },
+        // 답을 보내는 동안 잠긴 카드: 고른 답, 그리고 허락.
+        Shot("sending", ShotSet.PHONE, after = { tap("기차표 알림 켜기"); tap(Strings.choiceSendLabel(listOf(1))) }) { RoomPane(ShotTalks.questions()) },
         Shot("approval", ShotSet.PHONE, ShotSet.LARGE) { RoomPane(ShotTalks.approval()) },
+        Shot("approving", ShotSet.PHONE) { RoomPane(ShotTalks.approval().with { copy(outgoing = listOf(OutgoingUi(1, AgentApproval.compose(12, true)))) }) },
+        // 입력줄 위의 도크만: 한 줄, 그리고 오래된 질문이 섞인 두 줄. 방 안에 뜬 모습은 `report` 에 있다.
+        Shot("dock", ShotSet.PHONE, ShotSet.LARGE) { Docks() },
         Shot("stays", ShotSet.PHONE) { RoomPane(ShotTalks.stays()) },
         Shot("family", ShotSet.PHONE, ShotSet.LARGE) { RoomPane(ShotTalks.family()) },
         Shot("familyfull", ShotSet.TALL) { RoomPane(ShotTalks.family()) },
@@ -182,6 +193,18 @@ class ShotScenes(private val context: Context) {
             room.ui, ShotStage.hub(listOf(room), phase = if (live) Phase.Ready else Phase.Stored, connecting = !live), onBack = {}, onSend = {}, onNoticeShown = {},
             previews = if (live) previews else null, onOpenAttachment = { room.open(it) }, onSendAttachment = { _, _ -> },
             onAttachmentPreview = { room.preview(it) }, live = live, onRetrySend = {}, onLoadOlder = {}, onSwitchRoom = {}, showBack = showBack,
+        )
+    }
+
+    @Composable
+    private fun Docks() = Column(Modifier.statusBarsPadding()) {
+        TurnDock(listOf(TurnDockRow(0, "로그인 화면 문구를 골라 주세요.", number = null, stale = false)), onJump = {})
+        TurnDock(
+            listOf(
+                TurnDockRow(0, "숙소 예약 번호를 알려 주세요.", number = 298, stale = true),
+                TurnDockRow(1, "여행 준비에서 이어서 할 일을 골라 주세요.", number = 306, stale = false),
+            ),
+            onJump = {},
         )
     }
 
