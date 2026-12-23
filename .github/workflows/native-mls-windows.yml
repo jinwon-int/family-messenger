@@ -1,5 +1,5 @@
 name: Native MLS track — Windows PC host
-# 한데에서 시켜 윈도우 PC 를 조작하는 프로그램(#1200). 예산: Linux 시험과 진짜 릴레이 1 job ≤15분, 윈도우 진짜 화면 1 job ≤20분(결정 E 규칙 2).
+# 한데에서 시켜 윈도우 PC 를 조작하는 프로그램(#1200). 예산: Linux 시험과 진짜 릴레이 1 job ≤15분, 윈도우 2 job(화면 · 프로그램) 각 ≤20분(결정 E 규칙 2).
 # main 필수 체크가 아니므로 워크플로 수준 paths 필터를 쓴다. 운영 서버·실계정 무관 — 화면에 뜨는 것은 시험용 가짜 앱과 메모장뿐이다.
 on:
   workflow_dispatch:
@@ -67,11 +67,29 @@ jobs:
           HANDE_PC_DRIVE_THIS_DESKTOP: "1"
           HANDE_PC_SHOTS: ${{ runner.temp }}/hande-pc-shots
         run: cargo "+$RUST_TOOLCHAIN" test --locked --test windows_desktop
-      # 설치할 파일을 만들고, 바로 그 파일을 켜서 짝짓기부터 끝까지 눌러 본다. 릴레이는 이 러너 안의 메모리 릴레이다.
-      - name: Build the program
+      - name: Upload the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hande-pc-pictures
+          path: ${{ runner.temp }}/hande-pc-shots
+          retention-days: 14
+          if-no-files-found: warn
+  # 설치할 파일을 만들고, 바로 그 파일을 켜서 짝짓기부터 끝까지 눌러 본다. 릴레이는 이 러너 안의 메모리 릴레이다.
+  program:
+    name: The program itself (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+      - name: Build the program and its test
         working-directory: archive/native-mls/pc
         run: |
+          cargo "+$RUST_TOOLCHAIN" test --locked --test windows_app --no-run &
           cargo "+$RUST_TOOLCHAIN" build --locked --release --bin hande-pc
+          wait $!
           mkdir "$RUNNER_TEMP/hande-pc" && cp target/release/hande-pc.exe "$RUNNER_TEMP/hande-pc/"
           cd "$RUNNER_TEMP/hande-pc" && sha256sum hande-pc.exe | tee hande-pc.exe.sha256 && ls -l
       - name: Pair, operate and stop with the real program
@@ -92,7 +110,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: hande-pc-pictures
+          name: hande-pc-program-pictures
           path: ${{ runner.temp }}/hande-pc-shots
           retention-days: 14
           if-no-files-found: warn

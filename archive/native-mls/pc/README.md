@@ -111,8 +111,8 @@ cargo +1.91.1 build --release --locked --bin hande-pc
 - `tests/windows_app.rs`: 진짜 프로그램(`HANDE_PC_EXE` 로 고른다)을 켜서 짝짓기 · 등록 · 초대 · 앱 고르기 · 시작 · 결제 허락 · 멈춤 · 다시 켜기까지 눌러 본다.
   릴레이는 시험 안에서 여는 메모리 릴레이다.
 
-CI: `.github/workflows/native-mls-windows.yml`(경로 필터, main 필수 체크 아님). 찍은 그림은 산출물 `hande-pc-pictures` 로, 시험을 통과한 바로 그 파일은 SHA-256 과
-함께 `hande-pc-program` 으로 남는다.
+CI: `.github/workflows/native-mls-windows.yml`(경로 필터, main 필수 체크 아님). 찍은 그림은 산출물 `hande-pc-pictures`(화면 시험)와 `hande-pc-program-pictures`
+(프로그램 시험)로, 시험을 통과한 바로 그 파일은 SHA-256 과 함께 `hande-pc-program` 으로 남는다.
 
 ## 의존성 (#177 원칙 5)
 
