@@ -145,15 +145,19 @@ pub struct Session {
     pending: Option<Pending>,
     /// 우리가 복사한 뒤의 클립보드 번호. 다르면 사람이 복사해 둔 것이라 붙여 넣지 않는다.
     copied: Option<u32>,
+    /// 한데 대화 화면이 있는 호스트들. 그 페이지 안은 허락이 있어도 만지지 않는다.
+    our_sites: Vec<String>,
     shots: u64,
     next_ask: u32,
 }
 
 impl Session {
     /// `next_ask` = 다음 허락 번호. 재시작 뒤에도 이어 세어야 옛 「승인 3」이 새 3번에 걸리지 않는다.
-    pub fn new(sid: String, rules: Vec<AppRule>, until: u64, next_ask: u32) -> Session {
+    /// `our_chat` = 한데 대화 화면이 있는 웹 주소들.
+    pub fn new(sid: String, rules: Vec<AppRule>, until: u64, next_ask: u32, our_chat: &[&str]) -> Session {
         let rules = rules.into_iter().filter(|r| !policy::never_allowed(&r.path)).collect();
-        Session { sid, rules, until, halted: None, seen: None, pending: None, copied: None, shots: 0, next_ask: next_ask.max(1) }
+        let our_sites = our_chat.iter().map(|url| policy::site_of(url)).filter(|site| !site.is_empty()).collect();
+        Session { sid, rules, until, halted: None, seen: None, pending: None, copied: None, our_sites, shots: 0, next_ask: next_ask.max(1) }
     }
 
     pub fn next_ask(&self) -> u32 {
@@ -378,6 +382,7 @@ impl Session {
                 let (window, label) = self.touchable(at, desk)?;
                 let element = desk.element_at(at);
                 let verdict = match button {
+                    _ if self.in_our_chat(element.as_ref()) => Verdict::Refuse(Refusal::OurChat),
                     MouseButton::Right => Verdict::Allow,
                     _ => policy::judge_press(&place(&window), element.as_ref()),
                 };
@@ -398,8 +403,12 @@ impl Session {
                 let to = self.locate(shot, *to_x, *to_y)?;
                 let (window, label) = self.touchable(from, desk)?;
                 let (end, _) = self.touchable(to, desk)?;
-                let verdict = policy::judge_drag(&place(&window), &place(&end), window.id == end.id);
                 let element = desk.element_at(from);
+                let verdict = if self.in_our_chat(element.as_ref()) || self.in_our_chat(desk.element_at(to).as_ref()) {
+                    Verdict::Refuse(Refusal::OurChat)
+                } else {
+                    policy::judge_drag(&place(&window), &place(&end), window.id == end.id)
+                };
                 let target = Target { at: Some(from), element, drop: Some((to, end.id)), ..Target::window(window.id) };
                 Ok(Plan { deed: Deed::Act(Act::Drag { from, to }), target, app: label, title: window.title, verdict })
             }
@@ -474,6 +483,11 @@ impl Session {
         }
     }
 
+    /// 창 제목으로는 앞에 나온 탭만 안다 — 한 창을 둘로 나눠 띄운 한데 화면은 페이지의 주소로 가려낸다.
+    fn in_our_chat(&self, element: Option<&Element>) -> bool {
+        element.is_some_and(|e| e.sites.iter().any(|site| self.our_sites.contains(site)))
+    }
+
     fn pointing(&self, at: Point, deed: Deed, desk: &dyn Desktop) -> Result<Plan, Fail> {
         let (window, app) = self.touchable(at, desk)?;
         Ok(Plan { deed, target: Target { at: Some(at), ..Target::window(window.id) }, app, title: window.title, verdict: Verdict::Allow })
@@ -484,7 +498,7 @@ impl Session {
         let window = desk.windows()?.into_iter().find(|w| Some(w.id) == front);
         let (window, app) = self.usable(window)?;
         let element = desk.focused();
-        let verdict = judge(&place(&window), element.as_ref());
+        let verdict = if self.in_our_chat(element.as_ref()) { Verdict::Refuse(Refusal::OurChat) } else { judge(&place(&window), element.as_ref()) };
         Ok(Plan { deed, target: Target { element, ..Target::window(window.id) }, app, title: window.title, verdict })
     }
 
@@ -576,6 +590,7 @@ fn refusal_note(why: Refusal) -> &'static str {
         Refusal::Address => "이 주소는 열지 않습니다",
         Refusal::Key => "이 글쇠는 쓰지 않습니다",
         Refusal::ViewOnly => "보기만 허용한 앱입니다",
+        Refusal::OurChat => "한데 대화 화면은 조작하지 않습니다",
     }
 }
 

@@ -27,6 +27,8 @@ pub struct Element {
     pub name: String,
     pub kind: Kind,
     pub password: bool,
+    /// 웹 페이지 안이면 그 페이지와, 그 페이지를 담은 바깥 페이지들의 호스트(소문자).
+    pub sites: Vec<String>,
 }
 
 /// 묻는 까닭.
@@ -61,6 +63,8 @@ pub enum Refusal {
     Address,
     Key,
     ViewOnly,
+    /// 한데 대화 화면. 이 PC 의 브라우저에 오너로 로그인해 있으면, 그것을 누르는 쪽이 오너인 척 허락하고 말할 수 있다.
+    OurChat,
 }
 
 impl Refusal {
@@ -71,6 +75,7 @@ impl Refusal {
             Refusal::Address => "blocked_address",
             Refusal::Key => "blocked_key",
             Refusal::ViewOnly => "view_only_app",
+            Refusal::OurChat => "hande_itself",
         }
     }
 }
@@ -144,7 +149,26 @@ fn title_has(title: &str, words: &[&str]) -> bool {
 }
 
 pub fn is_private_title(title: &str) -> bool {
-    title_has(title, PRIVATE_TITLES)
+    title_has(title, PRIVATE_TITLES) || is_our_chat(title)
+}
+
+/// 한데 웹(`web/hande/index.html` 의 제목)을 띄운 창. 브라우저는 제목 뒤에 제 이름이나 「외 n페이지」를 붙인다.
+/// 「한데 모은 소식」처럼 문장이 이어지는 제목은 아니다.
+fn is_our_chat(title: &str) -> bool {
+    let Some(rest) = title.trim().strip_prefix("한데") else { return false };
+    rest.is_empty() || [" -", " –", " —", " 외 ", " and "].iter().any(|next| rest.starts_with(next))
+}
+
+/// 주소에서 호스트만. 주소가 아니거나 호스트가 없으면(`file:`) 빈 글.
+pub fn site_of(url: &str) -> String {
+    let Some((_, rest)) = url.split_once("://") else { return String::new() };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = authority.rsplit('@').next().unwrap_or_default();
+    let host = match host.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or_default(),
+        None => host.split(':').next().unwrap_or_default(),
+    };
+    host.trim_end_matches('.').to_lowercase()
 }
 
 /// 창 하나에 대해 판정이 보는 것: 실행 파일 이름(소문자)과 제목.
@@ -435,7 +459,7 @@ mod tests {
     const TALK: Place<'_> = Place { exe: "KakaoTalk.exe", title: "엄마" };
 
     fn el(kind: Kind, name: &str) -> Element {
-        Element { name: name.into(), kind, password: false }
+        Element { name: name.into(), kind, ..Element::default() }
     }
 
     #[test]
@@ -517,7 +541,7 @@ mod tests {
 
     #[test]
     fn password_fields_are_never_typed_into() {
-        let secret = Element { name: "비밀번호".into(), kind: Kind::Edit, password: true };
+        let secret = Element { name: "비밀번호".into(), kind: Kind::Edit, password: true, ..Element::default() };
         assert_eq!(judge_type(&NEWS, Some(&secret), "hunter2"), Verdict::Refuse(Refusal::Password));
         let one = Chord::parse("a").unwrap();
         assert_eq!(judge_key(&NEWS, Some(&secret), &one), Verdict::Refuse(Refusal::Password), "nor letter by letter");
@@ -591,5 +615,34 @@ mod tests {
             assert!(is_private_title(title), "{title}");
         }
         assert!(!is_private_title("장보기 목록 - 메모장"));
+    }
+
+    #[test]
+    fn our_own_chat_is_private_in_every_browser() {
+        // 웹의 제목이 바뀌면 이 규칙도 함께 바뀌어야 한다.
+        let page = include_str!("../../web/hande/index.html");
+        let title = page.split_once("<title>").and_then(|(_, t)| t.split_once("</title>")).map(|(t, _)| t).expect("a title");
+        for suffix in ["", " - Chrome", " - Google Chrome", " — Mozilla Firefox", " 외 페이지 2개 - 개인 - Microsoft\u{200b} Edge", " and 2 more pages - Personal - Microsoft Edge"] {
+            assert!(is_private_title(&format!("{title}{suffix}")), "{title}{suffix}");
+        }
+        for other in ["한데 모은 오늘의 소식 - Chrome", "한데서 자는 고양이 - Chrome", "추운 한데 - Chrome"] {
+            assert!(!is_private_title(other), "{other}");
+        }
+    }
+
+    #[test]
+    fn a_site_is_the_host_of_an_address() {
+        for (url, site) in [
+            ("https://Chat.Example.org/?x=https://other.test/", "chat.example.org"),
+            ("https://user:pw@chat.example.org:8443/a", "chat.example.org"),
+            ("https://chat.example.org.", "chat.example.org"),
+            ("https://other.test#@chat.example.org", "other.test"),
+            ("http://[::1]:80/", "::1"),
+            ("file:///C:/page.html", ""),
+            ("about:blank", ""),
+            ("", ""),
+        ] {
+            assert_eq!(site_of(url), site, "{url}");
+        }
     }
 }

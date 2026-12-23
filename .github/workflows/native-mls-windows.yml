@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - "archive/native-mls/pc/**"
+      - "archive/native-mls/web/hande/index.html" # 한데 창을 제목으로 가려낸다
       - ".github/workflows/native-mls-windows.yml"
 permissions:
   contents: read

@@ -9,17 +9,18 @@ use windows::core::{Interface, BSTR};
 use windows::Win32::Foundation::POINT;
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 use windows::Win32::UI::Accessibility::{
-    CUIAutomation8, IUIAutomation, IUIAutomation2, IUIAutomationElement, IUIAutomationTreeWalker, UIA_ButtonControlTypeId, UIA_CheckBoxControlTypeId,
+    CUIAutomation8, IUIAutomation, IUIAutomation2, IUIAutomationElement, IUIAutomationTreeWalker, IUIAutomationValuePattern, UIA_ButtonControlTypeId,
+    UIA_CheckBoxControlTypeId,
     UIA_ComboBoxControlTypeId, UIA_CustomControlTypeId, UIA_DataItemControlTypeId, UIA_DocumentControlTypeId, UIA_EditControlTypeId,
     UIA_HeaderItemControlTypeId, UIA_HyperlinkControlTypeId, UIA_ImageControlTypeId, UIA_InvokePatternId, UIA_ListItemControlTypeId,
     UIA_MenuItemControlTypeId, UIA_PaneControlTypeId, UIA_RadioButtonControlTypeId, UIA_SplitButtonControlTypeId, UIA_TabItemControlTypeId,
-    UIA_TreeItemControlTypeId, UIA_WindowControlTypeId, UIA_CONTROLTYPE_ID,
+    UIA_TreeItemControlTypeId, UIA_ValuePatternId, UIA_WindowControlTypeId, UIA_CONTROLTYPE_ID,
 };
 
 use super::os_error;
 use crate::desktop::DeskResult;
 use crate::geometry::Point;
-use crate::policy::{Element, Kind};
+use crate::policy::{site_of, Element, Kind};
 
 /// 답하지 않는 앱 하나 때문에 멈춰 있지 않게.
 const TIMEOUT_MS: u32 = 2000;
@@ -27,6 +28,8 @@ const TIMEOUT_MS: u32 = 2000;
 const CLIMB: usize = 6;
 /// 누르는 일이 달린 바깥 상자를 찾는 층수. 페이지 전체에 달아 둔 것까지 세면 모든 곳이 단추가 된다.
 const CLICK_HANDLER_NEAR: usize = 2;
+/// 요소가 든 페이지들(문서 뿌리)을 찾아 올라가는 층수.
+const PAGE_CLIMB: usize = 100;
 /// 이름 없는 단추를 부를 글을 그 안에서 찾을 때 볼 요소 수와 깊이.
 const INNER_NODES: usize = 12;
 const INNER_DEPTH: usize = 2;
@@ -72,7 +75,9 @@ impl Reader {
             if attempt > 0 {
                 std::thread::sleep(RETRY_WAIT);
             }
-            let (element, whole_page) = self.describe(find()?)?;
+            let found = find()?;
+            let (mut element, whole_page) = self.describe(found.clone())?;
+            element.sites = self.sites(found);
             if !whole_page {
                 return Some(element);
             }
@@ -85,7 +90,7 @@ impl Reader {
     fn describe(&self, first: IUIAutomationElement) -> Option<(Element, bool)> {
         let seen = read(&first)?;
         if seen.web_page {
-            return Some((Element { name: String::new(), kind: Kind::Unknown, password: false }, true));
+            return Some((Element { kind: Kind::Unknown, ..Element::default() }, true));
         }
         let own_kind = kind_of(seen.role);
         if matches!(own_kind, Kind::Button | Kind::Link | Kind::Edit) {
@@ -113,6 +118,27 @@ impl Reader {
         let Some(button) = clickable else { return Some((element(&first, own_kind, seen.name), false)) };
         let name = if seen.name.is_empty() { self.words_inside(&button) } else { seen.name };
         Some((element(&first, Kind::Button, name), false))
+    }
+
+    /// 이 요소가 든 웹 페이지와 그 바깥 페이지들의 호스트. 크로뮴과 파이어폭스는 문서의 「값」으로 주소를 알려 준다.
+    fn sites(&self, element: IUIAutomationElement) -> Vec<String> {
+        let mut sites = Vec::new();
+        if !in_browser_engine(&element) {
+            return sites;
+        }
+        let mut here = element;
+        for _ in 0..PAGE_CLIMB {
+            if unsafe { here.CurrentControlType() }.is_ok_and(|role| role == UIA_DocumentControlTypeId) {
+                let value = unsafe { here.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId) };
+                let site = site_of(&text(value.and_then(|v| unsafe { v.CurrentValue() })));
+                if !site.is_empty() && !sites.contains(&site) {
+                    sites.push(site);
+                }
+            }
+            let Ok(parent) = (unsafe { self.walker.GetParentElement(&here) }) else { break };
+            here = parent;
+        }
+        sites
     }
 
     /// 단추라고 밝히지 않은 단추는 이름도 없기 쉽다 — 안에 보이는 글로 부른다.
@@ -144,7 +170,7 @@ fn invokable(element: &IUIAutomationElement) -> bool {
 fn element(source: &IUIAutomationElement, kind: Kind, name: String) -> Element {
     // 읽지 못하면 비밀번호 칸으로 친다: 틀리면 입력을 안 하는 쪽으로.
     let password = kind == Kind::Edit && unsafe { source.CurrentIsPassword() }.map_or(true, |b| b.as_bool());
-    Element { name, kind, password }
+    Element { name, kind, password, ..Element::default() }
 }
 
 fn read(element: &IUIAutomationElement) -> Option<Seen> {

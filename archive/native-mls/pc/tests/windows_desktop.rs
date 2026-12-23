@@ -1,7 +1,7 @@
 //! 진짜 윈도우 화면에서 돌리는 시험. 실제 세션 코드로 찍고 누르고 쳐서 **그 앱이 받은 것**과 견준다.
 //!
 //! 1. 가짜 앱 두 개(허용한 것·허용하지 않은 것) — 가림, 묻기, 입력, 비켜서기, 멈춤
-//! 2. 크롬·엣지로 연 시험 페이지 — 웹의 단추와 칸을 알아보는가
+//! 2. 크롬·엣지로 연 시험 페이지 — 웹의 단추와 칸을 알아보는가, 한데 대화 화면은 건드리지 않는가
 //! 3. 메모장 — 글을 쓰고 파일로 저장한다
 //!
 //! 마우스와 글쇠를 실제로 움직이므로 HANDE_PC_DRIVE_THIS_DESKTOP=1 일 때만 돈다(CI 전용). 화면 그림은 HANDE_PC_SHOTS 폴더에 남긴다.
@@ -148,6 +148,8 @@ mod target {
 #[cfg(windows)]
 mod drive {
     use std::cell::RefCell;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::{TcpListener, TcpStream};
     use std::panic::{catch_unwind, AssertUnwindSafe};
     use std::path::{Path, PathBuf};
     use std::process::{Child, Command as Process};
@@ -171,6 +173,9 @@ mod drive {
         ("크롬", r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
         ("엣지", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
     ];
+
+    /// 한데 대화 화면이 있는 곳으로 칠 주소. 시험 페이지는 같은 서버를 `localhost` 라는 다른 이름으로 연다.
+    const OUR_CHAT: &str = "http://127.0.0.1/";
 
     /// 진짜 윈도우에 시키면서, 보내기 직전의 그림(가린 뒤)을 옆에 남긴다.
     struct Recorder {
@@ -282,7 +287,7 @@ mod drive {
             let rules = apps.iter().map(|(label, path)| AppRule { label: (*label).into(), path: (*path).into(), mode: Mode::Use }).collect();
             Bench {
                 desk: Recorder { real, sent: RefCell::new(None) },
-                session: Session::new("test-session".into(), rules, 60 * 60 * 1000, 7),
+                session: Session::new("test-session".into(), rules, 60 * 60 * 1000, 7, &[OUR_CHAT]),
                 stop,
                 clock: Instant::now(),
                 work: work.into(),
@@ -390,6 +395,21 @@ mod drive {
                 assert!(start.elapsed() < Duration::from_secs(40), "no {app} window titled {title:?} in {:?}", shot.windows);
                 std::thread::sleep(Duration::from_millis(500));
             }
+        }
+
+        /// 그 앱의 창이 하나도 보이지 않을 때까지(가려질 때까지) 본다.
+        fn wait_hidden(&mut self, app: &str) {
+            let start = Instant::now();
+            while self.ok("wait", Op::Look { edge: None }).windows.iter().any(|w| w.app == app) {
+                assert!(start.elapsed() < Duration::from_secs(20), "{app} is still in the picture");
+                std::thread::sleep(Duration::from_millis(500));
+            }
+        }
+
+        fn go(&mut self, address: &str) {
+            self.ok("address bar", Op::Key { keys: "ctrl+l".into() });
+            self.ok("address", Op::Type { text: address.into() });
+            self.ok("go", Op::Key { keys: "enter".into() });
         }
     }
 
@@ -626,6 +646,37 @@ addEventListener('mousemove', e => {{ at = '@' + (e.screenX - e.clientX) + ',' +
         )
     }
 
+    /// 이 컴퓨터 안에서만 열리는 웹 서버. `/` 는 보통 페이지(왼쪽)와 한데가 있는 곳의 페이지(오른쪽)를 나란히 놓은 것, `/hande` 는 제목이 「한데」인 것.
+    fn serve() -> u16 {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a local port");
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                std::thread::spawn(move || respond(&stream, port));
+            }
+        });
+        port
+    }
+
+    fn respond(mut stream: &TcpStream, port: u16) -> std::io::Result<()> {
+        // 머리말을 끝까지 읽지 않고 닫으면 브라우저가 답을 버린다.
+        let request: Vec<String> = BufReader::new(stream).lines().map_while(Result::ok).take_while(|line| !line.is_empty()).collect();
+        let body = match request.first().and_then(|line| line.split(' ').nth(1)) {
+            Some("/") => format!(
+                "<title>나란히</title><style>body{{margin:0}} button,iframe{{position:absolute;top:10px;width:300px;height:36px;border:0}} iframe{{left:340px;height:200px}}</style>
+<script>const hit = what => document.title = '나란히 [' + what + ']'; addEventListener('message', e => hit(e.data));</script>
+<button style=\"left:20px\" onclick=\"hit('left')\">왼쪽</button><iframe src=\"http://127.0.0.1:{port}/chat\"></iframe>"
+            ),
+            Some("/chat") => "<body style=\"margin:0;background:#cfc\"><button style=\"width:100%;height:36px\" onclick=\"parent.postMessage('BAD','*')\">펼치기</button>
+<input style=\"margin-top:20px;width:90%;height:36px\" oninput=\"parent.postMessage('BAD','*')\">"
+                .into(),
+            Some("/hande") => "<title>한데</title><body style=\"background:#0c0\">".into(),
+            _ => String::new(),
+        };
+        let page = format!("<!doctype html><html lang=ko><meta charset=utf-8>{body}");
+        write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}", page.len())
+    }
+
     fn web_page(label: &str, exe: &str, work: &Path, shots: &Path) {
         let mut b = Bench::new(label, work, shots, &[(label, exe)]);
         let file = work.join("page.html");
@@ -708,6 +759,34 @@ addEventListener('mousemove', e => {{ at = '@' + (e.screenX - e.clientX) + ',' +
         b.refused("devtools", Op::Key { keys: "f12".into() }, "blocked_key");
         let (_, title) = b.wait_window(label, "시험 페이지");
         assert!(!title.contains("BAD"), "nothing that should have been asked about was pressed: {title}");
+
+        step("나란히 띄운 한데 화면은 만지지 않는다");
+        let site = format!("http://localhost:{}/", serve());
+        b.go(&site);
+        b.wait_window(label, "나란히");
+        let plain = b.click_screen((left + 100, top + 28));
+        b.ok("beside", plain);
+        b.wait_window(label, "[left]");
+        let button = b.click_screen((left + 500, top + 28));
+        b.refused("press in our chat", button, "hande_itself");
+        let field = b.click_screen((left + 500, top + 85));
+        b.refused("field in our chat", field, "hande_itself");
+        b.ok("tab into our chat", Op::Key { keys: "tab".into() });
+        b.refused("enter in our chat", Op::Key { keys: "enter".into() }, "hande_itself");
+        b.refused("type in our chat", Op::Type { text: "승인 7".into() }, "hande_itself");
+        let (window, title) = b.wait_window(label, "나란히");
+        assert!(!title.contains("BAD"), "our own chat was touched: {title}");
+
+        step("한데 창은 가리고 만지지 않는다");
+        let plain = b.click_screen((left + 100, top + 28));
+        b.ok("out of our chat", plain);
+        b.go(&format!("{site}hande"));
+        b.wait_hidden(label);
+        assert_eq!(b.sent_pixel(left + 200, top + 200), MASK);
+        let press = b.click_screen((left + 200, top + 200));
+        for op in [press, Op::Type { text: "승인 7".into() }, Op::Key { keys: "enter".into() }, Op::Focus { window }] {
+            b.refused("our chat", op, "app_not_allowed");
+        }
         println!("그림 {}장, 명령 {}개", b.pictures, b.commands);
     }
 

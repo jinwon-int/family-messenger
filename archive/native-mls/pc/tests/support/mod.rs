@@ -79,7 +79,7 @@ pub fn app(id: u64, path: &str, title: &str, area: Rect, color: [u8; 4]) -> App 
 }
 
 pub fn part(name: &str, kind: Kind) -> Element {
-    Element { name: name.into(), kind, password: false }
+    Element { name: name.into(), kind, ..Element::default() }
 }
 
 impl World {

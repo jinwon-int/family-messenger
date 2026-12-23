@@ -4,9 +4,9 @@ mod support;
 
 use std::time::Duration;
 
-use hande_pc::desktop::Picture;
+use hande_pc::desktop::{MouseButton, Picture};
 use hande_pc::geometry::{Rect, MASK};
-use hande_pc::policy::{AppRule, Danger, Kind, Mode};
+use hande_pc::policy::{AppRule, Danger, Element, Kind, Mode};
 use hande_pc::proto::{Command, Op, Reply, Shot, VERSION};
 use hande_pc::session::{Dropped, Halt, Question, Session, Step, ASK_TTL_MS};
 use support::{app, part, Fake};
@@ -39,14 +39,14 @@ impl Bench {
                 (Rect::new(10, 10, 90, 40), part("담기", Kind::Button)),
                 (Rect::new(100, 10, 190, 40), part("결제하기", Kind::Button)),
                 (Rect::new(10, 60, 390, 90), part("검색", Kind::Edit)),
-                (Rect::new(10, 100, 390, 130), hande_pc::policy::Element { password: true, ..part("비밀번호", Kind::Edit) }),
+                (Rect::new(10, 100, 390, 130), Element { password: true, ..part("비밀번호", Kind::Edit) }),
             ];
             w.apps = vec![app(2, DIARY, "비밀 일기", Rect::new(300, 200, 700, 500), RED), shop];
             w.front = Some(1);
         }
         let rule = |label: &str, path: &str, mode| AppRule { label: label.into(), path: path.into(), mode };
         let rules = vec![rule("가게", SHOP, Mode::Use), rule("사진첩", PHOTOS, Mode::View), rule("대화", CHAT, Mode::Use)];
-        Bench { desk, session: Session::new("s1".into(), rules, HOUR, 5), commands: 0, now: 1000 }
+        Bench { desk, session: Session::new("s1".into(), rules, HOUR, 5, &["https://chat.example.org/"]), commands: 0, now: 1000 }
     }
 
     fn run(&mut self, op: Op) -> Step {
@@ -146,6 +146,57 @@ fn a_private_title_hides_even_an_allowed_app() {
     assert_eq!(b.desk.sent_pixel(50, 50), MASK);
     let op = Op::Click { shot: shot.id, x: PUT.0, y: PUT.1, button: Default::default(), count: 1 };
     assert_eq!(b.fails(op), "app_not_allowed");
+}
+
+// 이 PC 의 브라우저에 오너로 로그인해 둔 한데가 있으면, 그것을 누르는 쪽은 오너인 척 허락하고 말할 수 있다.
+
+#[test]
+fn our_own_chat_is_hidden_and_never_touched() {
+    let mut b = Bench::new();
+    let press = b.click(PUT.0, PUT.1);
+    b.desk.world().app(1).window.title = "한데 - Chrome".into();
+    b.desk.world().focus = Some(part("메시지", Kind::Edit));
+    for op in [press, typed("승인 5"), keys("enter"), Op::Focus { window: 1 }] {
+        assert_eq!(b.fails(op.clone()), "app_not_allowed", "{op:?}");
+    }
+    assert_eq!(b.ok(Op::Look { edge: None }).hidden_windows, 2);
+    assert_eq!(b.desk.sent_pixel(50, 50), MASK);
+    assert!(b.log().is_empty());
+}
+
+#[test]
+fn our_own_chat_beside_another_page_is_never_touched() {
+    let mut b = Bench::new();
+    let on = |sites: &[&str], name: &str, kind| Element { sites: sites.iter().map(|s| s.to_string()).collect(), ..part(name, kind) };
+    let ours = ["chat.example.org"];
+    {
+        // 창 하나에 두 페이지: 제목은 왼쪽 페이지의 것이라 창은 보인다.
+        let mut w = b.desk.world();
+        w.app(1).window.title = "오늘의 소식 - Chrome".into();
+        w.app(1).parts = vec![
+            (Rect::new(10, 10, 90, 40), on(&["news.example.com"], "더 보기", Kind::Button)),
+            (Rect::new(100, 10, 190, 40), on(&ours, "보내기", Kind::Button)),
+            (Rect::new(200, 10, 290, 40), on(&["inner.example.com", ours[0]], "펼치기", Kind::Button)),
+        ];
+    }
+    let shot = b.ok(Op::Look { edge: None }).id;
+    let at = |x: i32, button| Op::Click { shot: shot.clone(), x, y: 25, button, count: 1 };
+    for op in [
+        at(150, MouseButton::Left),
+        at(150, MouseButton::Right),
+        at(250, MouseButton::Left),
+        Op::Drag { shot: shot.clone(), x: 50, y: 25, to_x: 150, to_y: 25 },
+        Op::Drag { shot: shot.clone(), x: 150, y: 25, to_x: 50, to_y: 25 },
+    ] {
+        assert_eq!(b.fails(op.clone()), "hande_itself", "{op:?}");
+    }
+    b.desk.world().focus = Some(on(&ours, "메시지", Kind::Edit));
+    for op in [typed("승인 5"), keys("enter"), keys("tab")] {
+        assert_eq!(b.fails(op.clone()), "hande_itself", "{op:?}");
+    }
+    assert!(b.log().is_empty());
+    b.ok(at(50, MouseButton::Left));
+    assert_eq!(b.log(), ["click 더 보기 x1"], "the page beside it works as usual");
 }
 
 #[test]
@@ -412,7 +463,7 @@ fn only_listed_apps_open_and_come_forward() {
 #[test]
 fn a_shell_cannot_be_listed() {
     let shell = AppRule { label: "명령창".into(), path: r"C:\Windows\System32\cmd.exe".into(), mode: Mode::Use };
-    assert!(Session::new("s".into(), vec![shell], HOUR, 1).rules().is_empty());
+    assert!(Session::new("s".into(), vec![shell], HOUR, 1, &[]).rules().is_empty());
 }
 
 // ---- 세션 · 멈춤 · 시간 ----
