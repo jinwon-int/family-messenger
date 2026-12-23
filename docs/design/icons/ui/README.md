@@ -7,7 +7,7 @@
 
 | id | 뜻 | iOS | Android |
 |---|---|---|---|
-| flame-1/2/3 | 불 세기 | `FlameIcon(level:)` | `FlameIcon(level)` |
+| flame-1/2/3 | 불 세기 | `FlameIcon(level:)` | — |
 | embers-out | 꺼진 자리 | — | — |
 | keeper | 불지기 | — | — |
 | fingerprint-rows | 지문(대조) | — | — |

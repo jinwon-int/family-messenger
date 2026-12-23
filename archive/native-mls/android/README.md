@@ -129,12 +129,12 @@ End 는 세 상황 모두에서 Esc 와 같다(#831). 누르고 있어 반복되
 
 ## 디자인 — 「A 둘레」(2026-12-22, #1174)
 
-화면 묶음별로 옮기는 중이고, 어디까지 옮겼는지는 그 이슈에 있다. 토큰의 정본은 [`docs/design/hande-tokens.json`](../../../docs/design/hande-tokens.json), 규칙은
+모든 화면이 이 모양이다. 토큰의 정본은 [`docs/design/hande-tokens.json`](../../../docs/design/hande-tokens.json), 규칙은
 [`HANDE-DESIGN-SYSTEM.md`](../../../docs/design/HANDE-DESIGN-SYSTEM.md) 맨 위의 「A 둘레」다.
 
 - **색과 선**: `ui/theme/HandeTheme.kt`의 `HandeColors.Night`(밤, 기본) · `Day`(낮불 = e-ink · 강한 햇빛) · `Sun`(볕 = 밝은 곳 일반). 색 55개의 이름과 값은 정본 그대로이고, 웹 시험
   `web/hande/tests/app-tokens.test.mjs`가 색 · 선 굵기 · 반지름을 하나씩 대조한다. 화면은 `LocalHandeColors`의 역할 이름만 쓰고 색 값을 직접 적지 않는다(같은 시험이 막는다).
-- **누르는 것**: 새로 옮긴 화면의 단추와 누르는 반응은 `ui/theme/HandeButtons.kt`다. 누르는 동안 면만 바뀌고 번지는 움직임이 없어 e-ink에 잔상이 남지 않는다. 꺼진 단추는 흐리게 하지 않고 점선 테두리와
+- **누르는 것**: 단추와 누르는 반응은 `ui/theme/HandeButtons.kt`다. 누르는 동안 면만 바뀌고 번지는 움직임이 없어 e-ink에 잔상이 남지 않는다. 꺼진 단추는 흐리게 하지 않고 점선 테두리와
   `disabledFg` 글자로 그린다.
 - **대화방**: 뼈대와 동작(스크롤 · 키 · 방별 초안)은 `ui/Screens.kt`의 `RoomScreen`이고, 그리는 조각은 `ui/RoomHeader.kt`(머리와 띠) · `MessageRow.kt`(글 하나) · `RoomBubbles.kt`(말풍선의 면과 색) ·
   `Composer.kt`(입력줄) · `AgentReportCard.kt` · `AgentMarkdownView.kt`(보고서와 표) · `TurnCards.kt`(질문과 허락 카드) · `TurnDock.kt`(입력줄 위의 도크) · `AttachmentBubble.kt` · `LinkPreviewCard.kt`다.
@@ -142,9 +142,10 @@ End 는 세 상황 모두에서 Esc 와 같다(#831). 누르고 있어 반복되
 - **시트**: 설정 · 내 기기 · 새 기기 승인 · 되돌릴 수 없는 일의 확인 · 글 선택은 보던 화면 위에 겹친다. 틀과 움직임은 `ui/SheetFrame.kt`(`HandeSheet`), 줄 · 카드 · 입력칸 같은 조각은
   `SheetKit.kt`, 내용은 `SettingsSheet.kt` · `DevicesSheet.kt` · `ConfirmSheet.kt` · `SelectTextSheet.kt`다. 시트마다 창(Dialog)이 하나라 뒤로 가기는 위에서부터 하나씩 닫고, 알림 한 줄은
   맨 위 시트에만 뜬다. 창을 화면 끝까지 펴는 설정은 `DialogWindow.kt`의 `SheetWindow`에 까닭과 함께 있다.
+- **시작 화면**: 서버 → 이름 → 로그인 → 등록, 그리고 여는 중 · 열지 못함은 `ui/StartScreens.kt`다. 틀(단계 막대 · 제목과 한 줄 · 본문 · 맨 아래 단추)은 하나이고 줄 · 카드 · 입력칸은 `SheetKit.kt`의 것이다.
 - **글자**(`HandeTheme.kt`의 `HandeTypography`): 자간은 모두 0이고 줄은 낱말 사이에서만 바꾼다(웹 `word-break: keep-all`, iOS와 같다). 이 줄바꿈을 모르는 옛 Android에서는 글자 사이에서도 바뀐다.
-- **선 아이콘**: `ui/theme/HandeLineIcon.kt`. 모양은 웹 `icons.js`의 path 그대로이고 위 시험이 대조한다. 옛 한 벌(`HandeIcons.kt`)은 아직 옮기지 않은 화면이 쓴다.
-- **Material 3**: 메뉴와 아직 옮기지 않은 화면의 단추 · 입력칸(`ui/theme/HandeKit.kt`)은 M3 것을 쓰고, 색은 `HandeTheme`이 `colorScheme`으로 이어 준다.
+- **선 아이콘**: `ui/theme/HandeLineIcon.kt`. 모양은 웹 `icons.js`의 path 그대로이고 위 시험이 대조한다.
+- **Material 3**: 글자 · 메뉴 · 화면 틀(`Scaffold`) · 목록의 알림줄 · 사진과 PDF 보기의 글자 단추는 M3 것을 쓰고, 색은 `HandeTheme`이 `colorScheme`으로 이어 준다.
 - **앱이 뜨기 전의 창 바탕**(`res/values/styles.xml`)은 밤의 `bg`다. 정본에서 바뀌면 위 시험이 실패한다.
 - **테마 고르기**: 설정 「화면」 → `Settings.theme`(`day` · `sun` · `auto`, 없으면 밤). 낮불 · 볕이면 `MainActivity`가 시스템 막대의 아이콘을 어둡게 바꾼다.
 
@@ -160,7 +161,7 @@ scripts/shoot-scenes.sh <그림을 둘 빈 폴더>
 
 ### 앞선 기록 — 디자인 1차 ~ 3차 (2026-10-31)
 
-> 그때의 기록이다. 색 이름과 값, 화면마다 깔리던 「잉걸불」 배경처럼 지금과 다른 것은 위가 맞다.
+> 그때의 기록이다. 색 이름과 값, `HandeKit.kt`의 M3 단추 · 입력칸, `HandeIcons.kt` · `core/IconPaths`(2026-12-23에 지움), 화면마다 깔리던 「잉걸불」 배경처럼 지금과 다른 것은 위가 맞다.
 
 **1차** — 색·타이포·반경의 정본은 [`docs/design/hande-tokens.json`](../../../docs/design/hande-tokens.json)(화면 규칙·용어표는 [`HANDE-DESIGN-SYSTEM.md`](../../../docs/design/HANDE-DESIGN-SYSTEM.md)) — `app/src/main/kotlin/.../ui/theme/HandeTheme.kt` 의 `HandeColors.Night`/`Day` 가 그 hex 값을 그대로 가지며(iOS `Hande.*`·웹 `styles.css` `:root` 와 같은 값), `HandeTheme` 가 `LocalHandeColors` 와 M3 `colorScheme`/`Typography`/`Shapes` 매핑을 함께 제공한다. **밤이 기본·고정**(시스템 라이트 모드를 따르지 않음), **낮불**(e-ink·밝은 곳)은 설정 → 「화면」에서 고르고 `Settings.theme`(`"day"`, 없으면 밤)에 남는다 — `MainActivity` 가 모드에 맞춰 `enableEdgeToEdge` 시스템 바 아이콘 색도 바꾼다. 화면의 말은 2026-12-22 부터 쉬운 말이다(대화방 · 에이전트 · 승인 담당 · 보내지 못함 — 정본은 웹 `strings.js`, 시험은 `StringsTest.plainTerminology`; 아래 2차-A · 3차-A 절의 「…」 에는 그때의 문구가 남아 있다). 화면: 목록 = 대화방(불 세기 불꽃 벡터 · 좌석 점 · 안 읽음 주황 점 · 닫힌 방 장작; 에이전트 배지는 오너 결정 #613/#540 으로 없음) · 대화 = 말풍선(면/불/파랑) + 알약 입력창. 에이전트 판정은 `core/AgentActors`(웹 `strings.js` `AGENT_ACTORS`·`agentNames` 와 같은 목록, JVM 테스트). 새 의존성 없음(아이콘은 `PathParser` 벡터, 글꼴은 시스템 — Pretendard 는 2차).
 
@@ -200,7 +201,7 @@ scripts/shoot-scenes.sh <그림을 둘 빈 폴더>
 
 ### ① SDK 36 · Android 16 동작 변경
 - `compileSdk`/`targetSdk` **36**(신규 앱 요건; 기존 앱은 2026-08-31 이후 35+). AGP `8.10.1`(API 36 지원 첫 안정 계열, 최소 Gradle 8.11.1 = CI 핀 그대로, Build Tools 35.0.0 — 러너 내장). KGP 2.1.20 유지(의존성 표의 이유).
-- **edge-to-edge 강제**(35 에서 선택 해제 가능했던 것이 36 에서 불가): 화면은 전부 Material3 `Scaffold`/`TopAppBar`(인셋 처리)이고, `adjustResize` 가 더는 키보드에 맞춰 줄이지 않으므로 입력 화면(처음 설정·로그인·대화)에 `imePadding` 을 넣었다. 오류·시작 화면은 `safeDrawingPadding`.
+- **edge-to-edge 강제**(35 에서 선택 해제 가능했던 것이 36 에서 불가): 목록과 대화는 Material3 `Scaffold`(인셋 처리)이고, `adjustResize` 가 더는 키보드에 맞춰 줄이지 않으므로 대화에 `imePadding` 을 넣었다. 시작 화면(처음 설정·로그인·등록·여는 중·오류)은 시스템 막대와 키보드를 함께 비키는 `safeDrawingPadding`.
 - **predictive back 기본 켜짐**(`enableOnBackInvokedCallback` 기본 true): 떠 있는 시트를 위에서부터 하나씩, 그다음 대화를 닫는다(전에는 어느 화면에서든 뒤로가기 = 앱 종료).
 - **16 KB 페이지**(targetSdk 35+ 앱, 2025-11-01 이후 제출): 64비트 `.so` 의 LOAD 정렬 16 KB. `../ios-ffi/build-android.sh` 가 `-Wl,-z,max-page-size=16384` 를 명시하고 `llvm-readelf` 로 검증(`build-report.txt` 의 `16 KB page alignment: ok`, CI 수용 기준). JNA 의 `libjnidispatch.so`(5.17.0 aar, sha256 `4dbeffff…cf38`)도 arm64-v8a·x86_64·armeabi-v7a 모두 LOAD Align 0x4000(2026-10-29 `readelf` 확인) — CI 번들 job 이 AAB 안의 64비트 `.so` 전부를 다시 검사한다. 압축 없이 패키징(`useLegacyPackaging = false`).
 - 대형 화면 방향·크기 제한 무시(36): 이 앱은 방향을 고정하지 않아 해당 없음. 권한은 `INTERNET` 과 `POST_NOTIFICATIONS`(#904 D — Android 13+ 에서 한 번 묻는다)이고, FCM 라이브러리가 매니페스트 병합으로 `WAKE_LOCK`·`ACCESS_NETWORK_STATE`·`com.google.android.c2dm.permission.RECEIVE` 를 더한다. 개인정보처리방침(`docs/hande/privacy.md`, 2026-12-17 시행 개정)과 Play 「데이터 보안」 입력표(`docs/hande/play-data-safety.md`)에 알림·FCM 을 반영했다 — 알림이 든 빌드를 올릴 때 콘솔 양식을 다시 열어 확인한다.

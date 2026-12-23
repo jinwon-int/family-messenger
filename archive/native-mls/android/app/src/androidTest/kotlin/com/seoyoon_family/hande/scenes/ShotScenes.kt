@@ -26,10 +26,11 @@ import com.seoyoon_family.hande.ui.ApproveSheet
 import com.seoyoon_family.hande.ui.BotNameUi
 import com.seoyoon_family.hande.ui.DevicesSheet
 import com.seoyoon_family.hande.ui.EnrollScreen
+import com.seoyoon_family.hande.ui.FatalScreen
 import com.seoyoon_family.hande.ui.LocalNicknameOwners
 import com.seoyoon_family.hande.ui.LocalNicknames
 import com.seoyoon_family.hande.ui.LoginScreen
-import com.seoyoon_family.hande.ui.MessageScreen
+import com.seoyoon_family.hande.ui.KindlingScreen
 import com.seoyoon_family.hande.ui.MyNameUi
 import com.seoyoon_family.hande.ui.PickRoomPlaceholder
 import com.seoyoon_family.hande.ui.RoomListScreen
@@ -40,7 +41,6 @@ import com.seoyoon_family.hande.ui.TurnDock
 import com.seoyoon_family.hande.ui.TurnDockRow
 import com.seoyoon_family.hande.ui.TwoPaneLayout
 import com.seoyoon_family.hande.ui.theme.HandeTheme
-import com.seoyoon_family.hande.ui.theme.LinkButton
 import com.seoyoon_family.hande.ui.theme.LocalHandeColors
 import kotlinx.coroutines.awaitCancellation
 
@@ -161,8 +161,8 @@ class ShotScenes(private val context: Context) {
         Shot("enroll", ShotSet.PHONE, ShotSet.LARGE) { Enroll(SelfService.EnrollMode.SIBLING, expiresAt = ShotClock.at(17, 15)) },
         Shot("enrollfirst", ShotSet.PHONE) { Enroll(SelfService.EnrollMode.OPERATOR) },
         Shot("enrolltaken", ShotSet.PHONE) { Enroll(SelfService.EnrollMode.ID_TAKEN) },
-        Shot("starting", ShotSet.PHONE) { MessageScreen(Strings.appName, Strings.starting) },
-        Shot("fatal", ShotSet.PHONE) { MessageScreen(Strings.fatalTitle, "방 저장소 응답 없음", action = { LinkButton(Strings.settingsButton) {} }) },
+        Shot("kindling", ShotSet.PHONE) { KindlingScreen() },
+        Shot("fatal", ShotSet.PHONE) { FatalScreen("방 저장소 응답 없음") {} },
     )
 
     // ---- 가로 2단 ----

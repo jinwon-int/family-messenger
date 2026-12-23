@@ -50,6 +50,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -269,16 +272,21 @@ internal fun SheetState(title: String, text: String) {
 
 // ---- 입력과 단추 ----
 
-/** 이름표 · 입력칸 · 안내 한 벌. 고칠 것이 있으면([failed]) 테두리가 위험 선이 된다. 까닭은 단추 줄에 쓴다. */
+/**
+ * 이름표 · 입력칸 · 안내 한 벌. 고칠 것이 있으면([failed]) 테두리가 위험 선이 된다. 까닭은 시트에서는 단추 줄에 쓰고, [explain] 이면 칸 바로 밑에 느낌표와 함께 쓴다.
+ * [mono] = 주소 · 기기 이름처럼 글자를 하나씩 봐야 하는 값, [secure] = 점으로 가리는 값.
+ */
 @Composable
 internal fun SheetField(
-    label: String, value: String, placeholder: String, hint: String, enabled: Boolean, failed: String?, onDone: () -> Unit, onValue: (String) -> Unit,
+    label: String, value: String, placeholder: String, hint: String?, enabled: Boolean, failed: String?, explain: Boolean = false, mono: Boolean = false,
+    secure: Boolean = false, keyboard: KeyboardType = KeyboardType.Text, onDone: () -> Unit, onValue: (String) -> Unit,
 ) {
     val colors = LocalHandeColors.current
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val shape = RoundedCornerShape(Hande.radiusM)
-    val style = FieldText.copy(color = if (enabled) colors.text else colors.disabledFg)
+    val face = if (mono) FieldText.copy(fontFamily = FontFamily.Monospace) else FieldText
+    val style = face.copy(color = if (enabled) colors.text else colors.disabledFg)
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Text(
             label, Modifier.clearAndSetSemantics {}, color = colors.text, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
@@ -286,7 +294,9 @@ internal fun SheetField(
         BasicTextField(
             value, onValue, Modifier.fillMaxWidth().semantics { contentDescription = label; if (failed != null) error(failed) }, enabled = enabled, textStyle = style,
             singleLine = true, interactionSource = interactions, cursorBrush = SolidColor(colors.accentText),
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { onDone() }),
+            visualTransformation = if (secure) PasswordVisualTransformation() else VisualTransformation.None,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, keyboardType = if (secure) KeyboardType.Password else keyboard, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onDone() }),
             decorationBox = { field ->
                 val line = when {
                     failed != null -> Modifier.border(2.dp, colors.warn, shape)
@@ -298,12 +308,18 @@ internal fun SheetField(
                     Modifier.background(colors.fieldBg, shape).then(line).heightIn(min = 50.dp).padding(horizontal = 16.dp, vertical = 10.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
-                    if (value.isEmpty()) Text(placeholder, color = colors.text2, style = FieldText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (value.isEmpty()) Text(placeholder, color = colors.text2, style = face, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     field()
                 }
             },
         )
-        SheetHint(hint, small = true)
+        if (failed != null && explain) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                HandeLineIcon(HandeLine.ALERT, Modifier.padding(top = 1.dp), size = 18.dp, color = colors.warnText)
+                Text(failed, Modifier.weight(1f), color = colors.warnText, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        if (hint != null) SheetHint(hint, small = true)
     }
 }
 

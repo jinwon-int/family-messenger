@@ -1,4 +1,4 @@
-// 화면 공용 조각: 한 줄 알림(`NoticeHost`) · 오류 카드(`ErrorCard`) · 「내 차례」 알약(`TurnPill`). 여러 화면이 같이 쓰므로 `internal`.
+// 화면 공용 조각: 한 줄 알림(`NoticeHost`) · 「내 차례」 알약(`TurnPill`). 여러 화면이 같이 쓰므로 `internal`.
 package com.seoyoon_family.hande.ui
 
 import androidx.compose.foundation.background
@@ -18,7 +18,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.seoyoon_family.hande.core.Strings
-import com.seoyoon_family.hande.ui.theme.HandeCard
 import com.seoyoon_family.hande.ui.theme.HandeToast
 import com.seoyoon_family.hande.ui.theme.LocalHandeColors
 import kotlinx.coroutines.delay
@@ -30,13 +29,6 @@ internal fun NoticeHost(notice: String?, onShown: () -> Unit) {
         LaunchedEffect(notice) { delay(3_000); onShown() }
         HandeToast(notice)
     }
-}
-
-/** 오류 카드(2차-A): 카드 자리에 위험 면 + 위험 선 + 1줄. */
-@Composable
-internal fun ErrorCard(text: String) {
-    val colors = LocalHandeColors.current
-    HandeCard(fill = colors.warnSoft, stroke = colors.warn, lineWidth = colors.warnLineWidth) { Text(text, color = colors.text, fontSize = 14.sp, lineHeight = 20.sp) }
 }
 
 /**

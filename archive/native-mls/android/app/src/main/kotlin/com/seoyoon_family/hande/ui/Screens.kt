@@ -5,7 +5,7 @@
 //   Android 16(targetSdk 36)은 edge-to-edge 강제(adjustResize 무효) → 입력 화면은 `imePadding`/`safeDrawingPadding`, 뒤로가기는 `BackHandler`(predictive back 기본 켜짐).
 // 「A 둘레」(#1174, docs/design/HANDE-DESIGN-SYSTEM.md): 대화방은 뼈대와 동작만 여기에 있고 조각은 RoomHeader.kt · RoomBubbles.kt · MessageRow.kt · TurnCards.kt · TurnDock.kt ·
 //   Composer.kt 에 있다. 설정 · 내 기기 · 새 기기 승인 · 지우기 확인 · 글 선택은 화면 위에 겹치는 시트다(SheetFrame.kt · SettingsSheet.kt · DevicesSheet.kt · ConfirmSheet.kt · SelectTextSheet.kt).
-//   처음 설정 네 단계(① 서버 찾기 → ② 이름 → ③ 가족 로그인 → ④ 이 기기 등록)는 아직 앞 디자인의 조각(`ui/theme/HandeKit.kt`)을 쓴다.
+//   처음 설정(서버 → 이름 → 로그인 → 등록)과 여는 중 · 열지 못함은 StartScreens.kt 에 있다.
 //   Android 에 데이터가 없는 것(알림함·오프닝·로그아웃·서버 바꾸기·입력 중·폐기)은 그리지 않는다.
 //   전송 상태 말풍선(#837): 보내는 즉시 「보내는 중…」, 실패하면 「보내지 못함 · 다시 보내기」(`RoomUi.outgoing` → `OutgoingRow`). 「연결되면」은 없다(대기열 글도 보내는 중).
 // #833 하드웨어 키보드 단축키(iOS 규칙 전체, End = Esc): 대화방(작성창 · 대화 읽기 · 선택 모드 + 「선택해서 복사」 시트) ·
@@ -37,10 +37,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -64,8 +62,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -118,17 +114,12 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.seoyoon_family.hande.BuildConfig
 import com.seoyoon_family.hande.core.ActivityLine
 import com.seoyoon_family.hande.core.AgentActors
 import com.seoyoon_family.hande.core.AgentApproval
@@ -142,7 +133,6 @@ import com.seoyoon_family.hande.core.RoomNotice
 import com.seoyoon_family.hande.core.AppLogin
 import com.seoyoon_family.hande.core.BottomFollow
 import com.seoyoon_family.hande.core.DeviceHub
-import com.seoyoon_family.hande.core.FingerprintRows
 import com.seoyoon_family.hande.core.HardwareKeys
 import com.seoyoon_family.hande.core.HardwareKeys.RoomAction
 import com.seoyoon_family.hande.core.HardwareKeys.RoomMode
@@ -158,32 +148,13 @@ import com.seoyoon_family.hande.core.Nicknames
 import com.seoyoon_family.hande.core.Phase
 import com.seoyoon_family.hande.core.PhotoSwipePage
 import com.seoyoon_family.hande.core.RoomUi
-import com.seoyoon_family.hande.core.SelfService
-import com.seoyoon_family.hande.core.ServerDiscovery
-import com.seoyoon_family.hande.core.Settings
 import com.seoyoon_family.hande.core.Strings
 import com.seoyoon_family.hande.core.ThumbSource
 import com.seoyoon_family.hande.core.ThumbnailSizing
 import com.seoyoon_family.hande.core.TimelineStamps
 import com.seoyoon_family.hande.core.TwoPane
-import com.seoyoon_family.hande.ui.theme.Chevron
-import com.seoyoon_family.hande.ui.theme.DangerButton
-import com.seoyoon_family.hande.ui.theme.DetailDisclosure
-import com.seoyoon_family.hande.ui.theme.DotsRow
-import com.seoyoon_family.hande.ui.theme.FieldLabel
-import com.seoyoon_family.hande.ui.theme.HandeCard
-import com.seoyoon_family.hande.ui.theme.HandeIcons
-import com.seoyoon_family.hande.ui.theme.HandeOutlinedField
 import com.seoyoon_family.hande.ui.theme.HandeTextButton
-import com.seoyoon_family.hande.ui.theme.HandeWordmark
-import com.seoyoon_family.hande.ui.theme.LinkButton
 import com.seoyoon_family.hande.ui.theme.LocalHandeColors
-import com.seoyoon_family.hande.ui.theme.OnboardingTitle
-import com.seoyoon_family.hande.ui.theme.PrimaryButton
-import com.seoyoon_family.hande.ui.theme.SeatDot
-import com.seoyoon_family.hande.ui.theme.SecondaryButton
-import com.seoyoon_family.hande.ui.theme.SectionRow
-import com.seoyoon_family.hande.ui.theme.StepBar
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -261,8 +232,8 @@ fun HandeRoot(hub: DeviceHub, themeMode: HandeThemeMode = HandeThemeMode.NIGHT, 
                 val context = LocalContext.current
                 LoginScreen(hub.settings, page, onGoogle = { hub.beginLogin(context) }, onSaved = { hub.reconfigure() }, onSettings = { showSettings = true }, onNoticeShown = hub::clearNotice)
             }
-            is Phase.Fatal -> MessageScreen(Strings.fatalTitle, phase.message, action = { LinkButton(Strings.settingsButton) { showSettings = true } })
-            Phase.Starting -> MessageScreen(Strings.appName, Strings.starting)
+            is Phase.Fatal -> FatalScreen(phase.message, onSettings = { showSettings = true })
+            Phase.Starting -> KindlingScreen()
             // #766 B: `Stored`(저장된 방·대화 먼저 — 세션 확인 전)와 `Ready` 는 같은 가지다 — `Ready` 로 넘어가도 열린 방·스크롤·작성 중인 글이 그대로다.
             // `Stored` 에서는 세션이 필요한 것(보내기·첨부·선택지 답·링크 미리보기·내 기기)을 꺼 둔다. 「연결 중입니다…」는 `ui.connecting` 이 보인다.
             Phase.Stored, Phase.Ready -> {
@@ -390,20 +361,7 @@ internal fun PickRoomPlaceholder() {
 internal fun clock(ms: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
 
 /** 릴레이 호스트(표시용): `https://relay.example/` → `relay.example`. */
-private fun hostOf(url: String): String = url.substringAfter("://").substringBefore('/')
-
-@Composable
-internal fun MessageScreen(title: String, body: String, action: (@Composable () -> Unit)? = null) {
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.Center) {
-        Text(title, style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(12.dp))
-        Text(body)
-        if (action != null) {
-            Spacer(Modifier.height(12.dp))
-            action()
-        }
-    }
-}
+internal fun hostOf(url: String): String = url.substringAfter("://").substringBefore('/')
 
 /** 정책 링크(#584 Play): 브라우저(Custom Tabs, 없으면 ACTION_VIEW)로 연다. 브라우저가 아예 없으면 `onFailed`. */
 internal fun openPolicy(context: Context, url: String, onFailed: () -> Unit) {
@@ -415,285 +373,12 @@ internal fun openPolicy(context: Context, url: String, onFailed: () -> Unit) {
 }
 
 /** 「등록 정보 공유」: 시스템 공유 시트(ACTION_SEND, text/plain). 받을 앱이 없으면 `onFailed`(호출처가 클립보드로 대신한다). */
-private fun shareText(context: Context, text: String, onFailed: () -> Unit) {
+internal fun shareText(context: Context, text: String, onFailed: () -> Unit) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
     try {
         context.startActivity(Intent.createChooser(send, null))
     } catch (_: ActivityNotFoundException) {
         onFailed()
-    }
-}
-
-// ---- 온보딩 4단계(2차-A §A2) ----
-
-/**
- * 온보딩 화면 틀: 진행 막대(4칸) + (뒤로 / 오른쪽 위 링크) + (워드마크) + 제목 28/600 + 내용(스크롤) + 아래 버튼 칸(좌우 24·상하 12).
- * `safeDrawingPadding` 이 시스템 바·키보드를 모두 피한다(edge-to-edge). 알림은 맨 아래 토스트.
- */
-@Composable
-private fun OnboardingFrame(
-    step: Int,
-    title: String?,
-    wordmark: Boolean = false,
-    onBack: (() -> Unit)? = null,
-    topEnd: (@Composable () -> Unit)? = null,
-    notice: String? = null,
-    onNoticeShown: () -> Unit = {},
-    footer: @Composable ColumnScope.() -> Unit,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Column(Modifier.fillMaxSize()) {
-            StepBar(step, modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp))
-            Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                if (onBack != null || topEnd != null) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        if (onBack != null) LinkButton("‹ ${Strings.onboardingBack}", onClick = onBack)
-                        Spacer(Modifier.weight(1f))
-                        topEnd?.invoke()
-                    }
-                }
-                if (wordmark) HandeWordmark()
-                if (title != null) OnboardingTitle(title)
-                content()
-            }
-            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = footer)
-        }
-        Box(Modifier.align(Alignment.BottomCenter)) { NoticeHost(notice, onNoticeShown) }
-    }
-}
-
-/**
- * 처음 설정(#584 PR 3 → 2차-A ①②): ① 서버 찾기 — 「서버 찾기」가 `.well-known/hande` 로 릴레이를 찾아 이름·주소 카드를 보여 주고 버튼이 「이 서버로 계속」으로 바뀐다
- * (릴레이 주소를 그대로 적은 옛 길은 문서가 없을 때의 폴백으로 그대로). ② 이름 — 이미 정해진 기기(`settings.actor != null`)는 건너뛰고 바로 저장.
- * 운영자용 세션 값은 ③ 가족 로그인의 「직접 입력」으로 옮겼다(같은 `Settings.accessToken`). 정책 링크는 로그인 전에도 보인다(#584 Play).
- */
-@Composable
-fun SetupScreen(settings: Settings, onDiscover: suspend (String) -> ServerDiscovery.Result, onSaved: () -> Unit) {
-    val colors = LocalHandeColors.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    // #1031 B: 「이름 다시 입력」 뒤에는 서버가 남고 이름만 없다(서버는 이름과 함께만 저장되므로 이 조합은 그때뿐) — ② 이름부터, 뒤로 가면 ① 서버.
-    var step by rememberSaveable { mutableStateOf(if (settings.relayUrl != null && settings.actor == null) 2 else 1) }
-    var server by rememberSaveable { mutableStateOf(settings.relayUrl ?: "") }
-    var actor by rememberSaveable { mutableStateOf(settings.actor ?: "") }
-    var error by remember { mutableStateOf<String?>(null) }
-    var linkError by remember { mutableStateOf<String?>(null) }
-    var actorInvalid by remember { mutableStateOf(false) }
-    var searching by remember { mutableStateOf(false) }
-    var found by remember { mutableStateOf<ServerDiscovery.Result.Found?>(null) }
-    val needsActor = settings.actor == null
-
-    fun save(f: ServerDiscovery.Result.Found) {
-        settings.relayUrl = f.baseUrl
-        settings.serverName = f.name
-        if (settings.actor == null) settings.actor = actor.trim()
-        onSaved()
-    }
-
-    fun discover(then: ((ServerDiscovery.Result.Found) -> Unit)? = null) {
-        if (searching) return
-        searching = true; error = null; found = null
-        scope.launch {
-            val r = onDiscover(server)
-            searching = false
-            when (r) {
-                is ServerDiscovery.Result.Found -> { found = r; then?.invoke(r) }
-                ServerDiscovery.Result.BadInput -> error = Strings.serverBadInput
-                is ServerDiscovery.Result.TooOld -> error = Strings.serverTooOld(r.required, r.current)
-                is ServerDiscovery.Result.Unreachable -> error = Strings.serverUnreachable(r.baseUrl, r.detail)
-            }
-        }
-    }
-
-    fun confirmActor() {
-        if (!Settings.validActor(actor.trim())) { actorInvalid = true; return }
-        actorInvalid = false
-        val f = found
-        if (f != null) save(f) else discover { save(it) } // 회전 등으로 찾은 서버를 잃었으면 다시 찾고 저장
-    }
-
-    BackHandler(enabled = step == 2) { step = 1 }
-
-    if (step == 1) {
-        val f = found
-        OnboardingFrame(
-            step = 1, title = Strings.serverStepTitle, wordmark = true,
-            notice = linkError, onNoticeShown = { linkError = null },
-            footer = {
-                if (f != null && error == null) {
-                    PrimaryButton(Strings.serverContinue, enabled = !searching) { if (needsActor) step = 2 else save(f) }
-                } else {
-                    PrimaryButton(if (searching) Strings.findingServer else Strings.findServer, enabled = !searching && server.isNotBlank()) { discover() }
-                }
-            },
-        ) {
-            // #584 PR 4(가이드라인 4.2 대비): 서버 주소가 없어도 앱이 무엇인지 알 수 있는 선언 — 첫 화면 맨 위 카드.
-            HandeCard {
-                Text(Strings.serverDeclaration, color = colors.text, fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium)
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // 3차-A: M3 OutlinedTextField — 라벨이 선 위에 뜨고, 찾기 실패는 isError + supportingText(오류 카드 대신).
-                HandeOutlinedField(
-                    server, { server = it; found = null; error = null }, label = Strings.serverAddressLabel, placeholder = Strings.serverAddressPlaceholder, mono = true,
-                    error = error, enabled = !searching, keyboardType = KeyboardType.Uri, onDone = { discover() },
-                )
-                DetailDisclosure(hint = Strings.serverAddressHint, detail = Strings.serverAddressDetail)
-                // 로그인 전에도 보이는 정책 링크(#584 Play: 개인정보처리방침은 앱 안에서 열려야 한다). 삭제 안내는 설정 화면에도 있다.
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    LinkButton(Strings.privacyPolicy, size = 13.sp) { openPolicy(context, BuildConfig.PRIVACY_URL) { linkError = Strings.openLinkFailed } }
-                    LinkButton(Strings.deleteAccount, size = 13.sp) { openPolicy(context, BuildConfig.DELETE_ACCOUNT_URL) { linkError = Strings.openLinkFailed } }
-                }
-            }
-            if (f != null && error == null) {
-                HandeCard {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            SeatDot(agent = false); SeatDot(agent = false); SeatDot(agent = true)
-                        }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(f.name ?: Strings.serverUnnamed, color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                            Text(hostOf(f.baseUrl), color = colors.text2, fontSize = 13.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Text(Strings.serverFound, color = colors.text2, fontSize = 13.sp)
-                    }
-                    if (f.wellKnown == null) Text(Strings.serverDirect, Modifier.padding(top = 8.dp), color = colors.text2, fontSize = 13.sp)
-                    if (!f.healthOk) Text(Strings.serverGated, Modifier.padding(top = 4.dp), color = colors.text2, fontSize = 13.sp)
-                }
-            }
-        }
-    } else {
-        OnboardingFrame(
-            step = 2, title = Strings.actorStepTitle, onBack = { step = 1 },
-            footer = { PrimaryButton(Strings.save, enabled = !searching && actor.isNotBlank()) { confirmActor() } },
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // 형식 오류는 isError + supportingText 주의 글자색(판정은 `Settings.validActor` 그대로).
-                HandeOutlinedField(
-                    actor, { actor = it.lowercase(); actorInvalid = false }, label = Strings.actorStepLabel, placeholder = Strings.actorStepPlaceholder, mono = true,
-                    error = if (actorInvalid) Strings.actorStepInvalid else null, enabled = !searching, keyboardType = KeyboardType.Ascii, onDone = { confirmActor() },
-                )
-                DetailDisclosure(hint = Strings.actorStepHint, detail = Strings.actorStepDetail)
-            }
-            error?.let { ErrorCard(it) }
-        }
-    }
-}
-
-/**
- * 가족 로그인(B2 → 2차-A ③, iOS LoginView 와 같은 구성): 1줄 + 「자세히」 + 주 단추 「Google 계정으로 로그인」(화면의 할 일이 하나).
- * 운영자용 세션 값 붙여넣기는 맨 아래 접힌 행 「직접 입력(운영자용)」 — 숨기지 않되 가족 눈에 덜 띄게. 저장은 그대로 `Settings.accessToken` → `onSaved`.
- */
-@Composable
-fun LoginScreen(settings: Settings, ui: HubUi, onGoogle: () -> Unit, onSaved: () -> Unit, onSettings: () -> Unit, onNoticeShown: () -> Unit) {
-    val colors = LocalHandeColors.current
-    var token by rememberSaveable { mutableStateOf("") }
-    var manualExpanded by rememberSaveable { mutableStateOf(false) }
-    fun connect() {
-        if (token.isBlank()) return
-        settings.accessToken = token
-        token = ""
-        onSaved()
-    }
-    OnboardingFrame(
-        step = 3, title = Strings.loginTitle, topEnd = { LinkButton(Strings.settingsButton, onClick = onSettings) },
-        notice = ui.notice?.text, onNoticeShown = onNoticeShown,
-        footer = {
-            HandeCard(padding = 0.dp) {
-                SectionRow(divider = false, onClick = { manualExpanded = !manualExpanded }) {
-                    Text(Strings.loginManualTitle, Modifier.weight(1f), color = colors.text2, fontSize = 15.sp)
-                    Chevron(down = manualExpanded)
-                }
-                if (manualExpanded) {
-                    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        HandeOutlinedField(token, { token = it }, label = Strings.loginField, mono = true, secure = true, onDone = { connect() })
-                        SecondaryButton(Strings.loginButton, enabled = token.isNotBlank()) { connect() }
-                        Text(Strings.loginManualHint, color = colors.text2, fontSize = 13.sp, lineHeight = 18.sp)
-                    }
-                }
-            }
-        },
-    ) {
-        DetailDisclosure(hint = Strings.loginStepLine, detail = Strings.loginStepDetail, hintSize = 16.sp)
-        PrimaryButton(Strings.loginGoogle, Modifier.padding(top = 8.dp), enabled = settings.relayUrl != null, height = 52.dp) { onGoogle() }
-    }
-}
-
-/**
- * 이 기기 등록(#574 → 2차-A ④): 1줄 + 「자세히」(모드별 긴 안내) + 지문 1열 8행(승인 화면과 같은 행·번호) + 기기 이름 모노 +
- * 「운영자 승인을 기다리는 중」/「다른 기기의 승인을 기다리는 중 · HH:mm까지」(점 3개 고정, 만료는 시각만) + 「등록 정보 공유」(시스템 공유; 못 열면 클립보드) + 「등록 확인」.
- * 운영자 JSON 은 「운영자 등록 정보 보기」로 접어 둔다(복사 버튼 포함). 옛 문구의 기술값 「(403 device_subject_mismatch)」는 화면에서 뺐다.
- * ID_TAKEN(409 `device_exists`, #574 후속)에는 「지우고 새로 시작」 — 설정 화면의 「이 기기 지우기」와 같은 확인 시트·같은 동작(`onWipe`).
- */
-@Composable
-fun EnrollScreen(ui: HubUi, phase: Phase.WaitingEnrollment, onSettings: () -> Unit, onWipe: () -> Unit, onRechoose: () -> Unit, onRetry: () -> Unit) {
-    val colors = LocalHandeColors.current
-    val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
-    var toast by remember { mutableStateOf<String?>(null) }
-    var operatorShown by rememberSaveable { mutableStateOf(false) }
-    var confirmWipe by rememberSaveable { mutableStateOf(false) }
-    var confirmRechoose by rememberSaveable { mutableStateOf(false) }
-    val mode = phase.mode
-    val json = phase.json
-    val detail = when (mode) {
-        SelfService.EnrollMode.SIBLING -> Strings.enrollSiblingBody
-        SelfService.EnrollMode.ID_TAKEN -> Strings.enrollIdTaken
-        SelfService.EnrollMode.OPERATOR -> "${Strings.enrollBody} ${Strings.enrollOperatorOnly}"
-    }
-    val status = when (mode) {
-        SelfService.EnrollMode.SIBLING -> phase.expiresAt?.let { Strings.enrollWaitingSiblingUntil(clock(it)) } ?: Strings.enrollWaitingSibling
-        SelfService.EnrollMode.ID_TAKEN, SelfService.EnrollMode.OPERATOR -> Strings.enrollWaitingOperator
-    }
-    val rows = remember(ui.fingerprint) { FingerprintRows.make(ui.fingerprint ?: "") }
-    fun copyJson() { clipboard.setText(AnnotatedString(json)); toast = Strings.copiedToast }
-
-    OnboardingFrame(
-        step = 4, title = Strings.enrollTitle, topEnd = { LinkButton(Strings.settingsButton, onClick = onSettings) },
-        notice = toast, onNoticeShown = { toast = null },
-        footer = {
-            if (mode != SelfService.EnrollMode.ID_TAKEN && json.isNotEmpty()) {
-                // 3차-A: OutlinedButton + share 아이콘 → 시스템 공유 시트.
-                SecondaryButton(
-                    Strings.shareRegistration,
-                    icon = { Icon(HandeIcons.share(colors.text), contentDescription = null, Modifier.size(20.dp), tint = Color.Unspecified) },
-                ) { shareText(context, json) { copyJson() } }
-            }
-            LinkButton(Strings.enrolledButton, Modifier.align(Alignment.CenterHorizontally), onClick = onRetry)
-            // #1031 B: 체인에 오른 적 없는 기기만(`HubUi.rechoose`, 허브가 누를 때 `/v2/me` 로 다시 판정) — 잘못 넣은 이름을 등록 전에 고친다.
-            if (ui.rechoose && mode != SelfService.EnrollMode.ID_TAKEN) {
-                LinkButton(Strings.rechooseButton, Modifier.align(Alignment.CenterHorizontally)) { confirmRechoose = true }
-            }
-        },
-    ) {
-        DetailDisclosure(hint = Strings.enrollStepLine, detail = detail, hintSize = 15.sp)
-        if (mode == SelfService.EnrollMode.ID_TAKEN) {
-            ErrorCard(Strings.enrollIdTaken)
-            DangerButton(Strings.wipeAndRestart) { confirmWipe = true }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                FieldLabel(Strings.fingerprintLabel)
-                FingerprintList(rows, Strings.fingerprintLabel)
-            }
-            Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                DotsRow(colors.person)
-                Text(status, color = colors.text, fontSize = 15.sp)
-            }
-        }
-        Text("${Strings.deviceIdLabel} ${ui.deviceId ?: ""}", Modifier.padding(horizontal = 4.dp), color = colors.text2, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
-        // 운영자 CLI(`-add-device`)에 줄 등록 JSON — 접어 두되 숨기지 않는다.
-        LinkButton(if (operatorShown) Strings.hideOperatorInfo else Strings.showOperatorInfo) { operatorShown = !operatorShown }
-        if (operatorShown) {
-            HandeCard(padding = 12.dp) { Text(json, color = colors.text, fontSize = 12.sp, lineHeight = 17.sp, fontFamily = FontFamily.Monospace) }
-            SecondaryButton(Strings.copyRegistration, height = 44.dp) { copyJson() }
-        }
-    }
-    if (confirmWipe) WipeSheet(onConfirm = { confirmWipe = false; onWipe() }, onClose = { confirmWipe = false })
-    if (confirmRechoose) {
-        RechooseSheet(ui.deviceId?.substringBefore('-') ?: "", onConfirm = { confirmRechoose = false; onRechoose() }, onClose = { confirmRechoose = false })
     }
 }
 

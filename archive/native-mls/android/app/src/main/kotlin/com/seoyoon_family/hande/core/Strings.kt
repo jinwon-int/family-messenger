@@ -15,11 +15,11 @@ object Strings {
     /** 내용을 보일 수 없을 때의 알림 제목 = 앱 이름. */
     const val pushGenericTitle = "한데"
 
-    const val appName = "한데"
     const val starting = "불을 피우는 중…"
     const val connecting = "연결 중입니다…"
     /** 앱을 시작할 수 없는 화면(`Phase.Fatal`)의 제목 — iOS `Strings.fatalTitle` 과 같은 말. */
     const val fatalTitle = "앱을 시작할 수 없습니다"
+    const val fatalLine = "앱을 완전히 종료했다가 다시 열어도 같으면 아래 내용을 운영자에게 보내 주세요."
 
     // 서버 선택(#584 PR 3): 도메인만 적으면 `.well-known/hande` 로 릴레이를 찾는다. 릴레이 주소(https://…)를 그대로 적는 옛 길도 된다.
     const val findServer = "서버 찾기"
@@ -33,19 +33,17 @@ object Strings {
     const val save = "확인"
 
     const val enrollTitle = "이 기기 등록"
-    const val enrollBody = "아래 지문과 등록 정보를 가족 운영자에게 보내면 운영자가 이 기기를 등록합니다. 이미 쓰는 기기가 있으면 그 기기의 「새 기기 승인」에서 지문을 맞춰 보고 승인합니다."
+    const val enrollBody = "이 지문과 등록 정보를 가족 운영자에게 보내면 운영자가 이 기기를 등록합니다. 이미 쓰는 기기가 있으면 그 기기의 「새 기기 승인」에서 지문을 맞춰 보고 승인합니다."
     const val fingerprintLabel = "이 기기의 지문"
     const val copyRegistration = "등록 정보 복사"
-    const val enrolledButton = "등록 확인"
+    const val enrolledButton = "지금 확인"
 
     // 기기 셀프서비스(#574, 웹 `strings.js` enroll/candidates/devices 와 같은 말)
-    const val enrollSiblingBody = "이미 쓰고 있는 한데 기기(폰·PC)를 열면 「새 기기 승인」 카드가 뜹니다. 그 화면의 지문을 아래 여덟 줄과 한 줄씩 맞춰 보고 승인하세요. 승인되면 이 화면이 저절로 넘어갑니다."
+    const val enrollSiblingBody = "이미 쓰고 있는 한데 기기(폰·PC)를 열면 「새 기기 승인」 카드가 뜹니다. 그 화면의 지문을 이 화면의 여덟 줄과 한 줄씩 맞춰 보고 승인하세요. 승인되면 이 화면이 저절로 넘어갑니다."
     const val enrollIdTaken = "이 기기 이름은 이미 등록되어 있습니다. 한 번 쓴 이름은 다시 쓸 수 없으니, 이 기기를 지우고 새로 시작하세요."
     /** 409 `device_exists` 뒤(#574 후속): 설정 화면의 「이 기기 지우기」와 같은 동작·같은 확인 시트 — 지운 뒤 처음 설정, 새 기기 이름. */
     const val wipeAndRestart = "지우고 새로 시작"
     const val enrollOperatorOnly = "첫 기기(또는 셀프서비스가 없는 서버)는 운영자가 등록합니다."
-    const val showOperatorInfo = "운영자 등록 정보 보기"
-    const val hideOperatorInfo = "운영자 등록 정보 닫기"
     const val enrolledNow = "이 기기가 등록되었습니다."
     fun siblingWelcome(from: String, room: String) = "내 기기 ${from}에서 「$room」 대화방에 초대했습니다. 자동으로 참여합니다."
     fun roomJoined(room: String) = "$room 대화방에 참여했습니다"
@@ -102,7 +100,7 @@ object Strings {
     const val loginTitle = "가족 로그인"
     const val loginGoogle = "Google 계정으로 로그인"
     const val loginManualTitle = "직접 입력(운영자용)"
-    const val loginManualHint = "PC 브라우저의 세션 값(CF_Authorization)을 붙여넣는 운영자용 방법입니다. 가족은 위의 로그인 버튼을 쓰세요."
+    const val loginManualHint = "PC 브라우저의 세션 값(CF_Authorization)을 붙여넣는 운영자용 방법입니다. 가족은 아래의 「Google 계정으로 로그인」을 쓰세요."
     const val loginField = "세션 값"
     const val loginButton = "연결"
     fun loginFailed(reason: String) = "로그인하지 못했습니다: $reason"
@@ -344,7 +342,7 @@ object Strings {
     const val wordmark = "hande"
     const val onboardingMore = "자세히"
     const val onboardingLess = "접기"
-    const val onboardingBack = "뒤로"
+    val onboardingSteps = listOf("서버", "이름", "로그인", "등록")
     fun onboardingStep(step: Int, total: Int) = "${total}단계 중 ${step}단계"
     /** 지문 행 접근성: 「3번, 1a2b 3c4d, 맞춤 표시 안 됨」(표시가 없는 목록은 번호·값만). */
     fun fingerprintRowLabel(number: Int, value: String, ticked: Boolean?): String =
@@ -357,20 +355,23 @@ object Strings {
     const val copiedToast = "복사했습니다"
 
     // ① 서버 찾기
-    const val serverStepTitle = "가족 서버를\n찾아 주세요"
+    const val serverStepTitle = "가족 서버를 찾아 주세요"
     const val serverDeclaration = "한데에는 회원가입이 없습니다. 가족 운영자가 등록해 줍니다."
     const val serverAddressLabel = "서버 주소"
     const val serverAddressPlaceholder = "example.com"
-    const val serverAddressHint = "운영자에게 받은 주소를 입력하세요."
+    const val serverAddressHint = "운영자에게 받은 주소를 입력하세요"
     const val serverAddressDetail = "도메인(예: example.com)이나 https:// 주소. http 주소는 쓸 수 없습니다."
     const val serverFound = "찾았어요"
     const val serverContinue = "이 서버로 계속"
+    /** 이름 화면의 맨 아래 줄. 옆의 「다른 서버 선택」은 서버 화면으로 되돌아간다. */
+    fun serverCurrentLine(name: String) = "지금 서버 · $name"
+    const val serverOther = "다른 서버 선택"
 
     // ② 이름
-    const val actorStepTitle = "이 기기를 쓰는 분의\n이름"
+    const val actorStepTitle = "이 기기를 쓰는 분의 이름"
     const val actorStepLabel = "운영자가 정해 준 영문 이름"
     const val actorStepPlaceholder = "영문 이름"
-    const val actorStepHint = "한 번 정하면 바꿀 수 없어요."
+    const val actorStepHint = "한 번 정하면 바꿀 수 없어요"
     /**
      * #1031 B: 웹 #1023 `actorDetail` 과 같은 앞부분(등록 전 「이름 다시 입력」). 등록 뒤는 Android 의 실제 동작대로 — 설정의 「이 기기 지우기」가
      * 이름까지 지우므로 그것으로 지우고 새 기기로 다시 등록한다(웹·iOS 는 지우기가 이름을 남긴다).
@@ -384,10 +385,10 @@ object Strings {
     const val loginStepDetail = "로그인 창은 브라우저가 열고, 비밀번호는 앱에 전달되지 않습니다. 끝나면 자동으로 돌아옵니다."
 
     // ④ 이 기기 등록
-    const val enrollStepLine = "이미 쓰는 내 기기나 운영자가 지문 여덟 줄을 맞춰 보고 승인합니다."
+    const val enrollStepLine = "이미 쓰는 내 기기나 운영자가 아래 여덟 줄을 맞춰 보고 승인합니다."
     const val enrollWaitingOperator = "운영자 승인을 기다리는 중"
     const val enrollWaitingSibling = "다른 기기의 승인을 기다리는 중"
-    fun enrollWaitingSiblingUntil(at: String) = "$enrollWaitingSibling · ${at}까지"
+    fun enrollUntil(at: String) = "${at}까지"
     const val shareRegistration = "등록 정보 공유"
     const val deviceIdLabel = "기기 이름"
 
