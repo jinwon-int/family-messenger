@@ -46,8 +46,9 @@ x/text는 링크 미리보기에서 UTF-8이 아닌 페이지의 글자를 UTF-8
 ## 한데 PC 프로그램
 
 `archive/native-mls/pc/Cargo.lock`은 윈도우 빌드에만 `windows` 0.101.0과 같은 저장소의 하위 크레이트
-(https://github.com/microsoft/windows-rs, MIT OR Apache-2.0)를 고정합니다. 화면·입력·접근성 API의 바인딩이며,
-빌드한 프로그램을 배포할 때 upstream 고지를 함께 넣습니다.
+(https://github.com/microsoft/windows-rs, MIT OR Apache-2.0)를 고정합니다. 화면·입력·접근성 API의 바인딩입니다.
+나머지는 앱의 공유 코어(`archive/native-mls/ios-ffi`)와 같은 크레이트이고, 그 안에 `uniffi`와 `hpke-rs`(MPL-2.0)가 있습니다.
+빌드한 프로그램을 배포할 때 이들의 upstream 고지를 함께 넣습니다.
 
 ## 암호화·브라우저 실험
 
