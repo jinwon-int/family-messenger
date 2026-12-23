@@ -21,7 +21,7 @@
 
 /* ===== 토큰 시작 — tools/tokens.mjs 가 docs/design/hande-tokens.json 에서 만든다. 손으로 고치지 않는다. =====
  * 1층 공통 — 글꼴 · 글자 크기 · 간격 · 폭. :root 한 곳에만 둔다.
- * 2층 테마 역할 67개(색 55 + 모양 12) — :root(= 밤, 기본) · 낮불 · 볕 · office 가 같은 이름을 빠짐없이 선언한다.
+ * 2층 테마 역할 68개(색 56 + 모양 12) — :root(= 밤, 기본) · 낮불 · 볕 · office 가 같은 이름을 빠짐없이 선언한다.
  *   하나라도 빠지면 밤 값이 새어 나온다(#1099).
  * 3층 부품 별칭 — :root 한 곳에서 2층을 가리킨다. 테마마다 다른 것만 「3층 예외」에 이유와 함께 둔다.
  * 「시스템 따라가기」(auto)는 theme.js 가 밤 / 볕으로 풀어 data-theme 에 쓴다 — auto 블록은 없다. */
@@ -96,7 +96,8 @@
   --accent-text: #F7A24B;          /* 「새 글」 글자, 알림 점 */
   --accent-soft: #3B3226;          /* 「권장」 알약 바탕 */
   --rec-text: #FFC385;             /* 「권장」 알약 글자 */
-  --flame: #F7A24B;                /* 둘레 표지 가운데 불 */
+  --flame: #F7A24B;                /* 달아오른 숯과 연기, 큰 둘레 그림의 불 */
+  --coal: #A3734F;                 /* 둘레 표지의 식어 가는 숯 */
   --ring-bg: #262D3F;              /* 둘레 표지 바탕 */
   --ring-line: #465069;            /* 둘레 표지 고리 */
   --sel: #262E42;                  /* 목록에서 열린 방 */
@@ -179,6 +180,7 @@ html[data-theme="day"] {
   --accent-soft: transparent;
   --rec-text: #111111;
   --flame: #111111;
+  --coal: #111111;
   --ring-bg: #FFFFFF;
   --ring-line: #9A9A96;
   --sel: #ECECE8;
@@ -251,6 +253,7 @@ html[data-theme="sun"] {
   --accent-soft: #FBE6D6;
   --rec-text: #8F3A00;
   --flame: #D9600F;
+  --coal: #AD8163;
   --ring-bg: #FFFFFF;
   --ring-line: #C3CFDB;
   --sel: #FFFFFF;
@@ -323,6 +326,7 @@ html[data-theme="office"] {
   --accent-soft: #DDEAF7;
   --rec-text: #0E4C8A;
   --flame: #0E4C8A;
+  --coal: #7F8B98;
   --ring-bg: #FFFFFF;
   --ring-line: #B9C3CD;
   --sel: #FFFFFF;
@@ -731,12 +735,51 @@ html[data-theme="office"] .pane-list .order-toggle.primary { background: var(--o
   ul.rooms > li.reorderable { min-height: 60px; }
 }
 
-/* 둘레 표지(icons.js ringMark · bigRing): 바탕 원 → 고리 → 불 → 점. 점마다 바탕색 테두리 2 를 둘러 고리에서 떼어 놓는다.
+/* 둘레 표지(icons.js ringMark · bigRing): 바탕 원 → 고리 → 점 → 가운데 그림. 에이전트와 둘이 쓰는 방은 그림만 크게 둔다(「불씨」, #1233). 점마다 바탕색 테두리 2 를 둘러 고리에서 떼어 놓는다.
  * 에이전트 점은 밤 · 볕 ●, 낮불 · office ◆(--ic-seat-*). 낮불만 바탕 원에 먹 테두리(--pane-edge-w). */
 .ring { display: block; flex: none; }
 .ring-bg { fill: var(--ring-bg); stroke: var(--line); stroke-width: var(--pane-edge-w); }
 .ring-line { fill: none; stroke: var(--ring-line); stroke-width: 1.5; }
 .ring-fire { fill: var(--flame); }
+/* 원의 바탕을 칠하는 것은 답변 필요뿐이다. 타는 불은 에이전트의 파랑, 달아오른 숯과 연기는 불색이다. 낮불은 식은 숯의 속을 비워 달아오른 숯과 가른다. */
+.ring-bg.ring-turn { fill: var(--accent); }
+.mark path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.mark .mk-ask { stroke: var(--on-accent); stroke-width: 4.2; }
+.mark .mk-seed { fill: var(--on-accent); }
+.mark .mk-flame { fill: var(--agent); }
+.mark .mk-heart { fill: var(--ring-bg); }
+.mark .mk-hollow { stroke: var(--agent); stroke-width: 2.6; stroke-linecap: butt; }
+.mark .mk-smoke { stroke: var(--flame); stroke-width: 3.8; }
+.mark .mk-hot { stroke: var(--flame); stroke-width: 5.2; }
+.mark .mk-gap { stroke: var(--ring-bg); stroke-width: 8; }
+.mark .mk-cool { stroke: var(--coal); stroke-width: 4.8; }
+.mark-read .mk-gap { stroke-width: 7.6; }
+.mark .mk-core { display: none; stroke: var(--ring-bg); stroke-width: 1.8; }
+html[data-theme="day"] .mark .mk-core { display: inline; }
+.mark-small .mk-hollow { stroke-width: 1.8; }
+.mark-small .mk-smoke { stroke-width: 2; }
+.mark-small .mk-hot { stroke-width: 2.5; }
+.mark-small .mk-gap { stroke-width: 4; }
+/* 상태가 바뀐 그때 한 번만 움직인다(icons.js playMarkChange). 되풀이하는 움직임은 두지 않는다 — 여러 줄이 일렁이면 답변 필요가 묻힌다. */
+.ring[data-from] { --mark-foot: 22px 37.6px; }
+.ring[data-from] .mark-small { --mark-foot: 22px 28.9px; }
+.ring[data-from] > :is(.mark-work, .mark-wait) { transform-origin: var(--mark-foot); animation: mark-up .32s cubic-bezier(.2,.8,.3,1) both; }
+.ring[data-from] > .ring-turn { transform-origin: 22px 22px; animation: mark-fill .2s cubic-bezier(.2,.8,.3,1) both; }
+.ring[data-from] > .mark-answer { animation: mark-show .12s .12s linear both; }
+.ring[data-from] > .mark-unread > :is(.mk-hot, .mk-gap) { animation: mark-show .1s .12s linear both; }
+.ring[data-from] > .mark-unread > .mk-smoke { stroke-dasharray: 30; animation: mark-draw .24s .16s ease-out both; }
+.ring[data-from] > .mark-read { animation: mark-show .16s linear both; }
+.mark-leaving:is(.leaving-work, .leaving-wait) > .mark { transform-origin: var(--mark-foot); animation: mark-down .2s cubic-bezier(.5,0,.8,.4) both; }
+.mark-leaving:is(.leaving-unread, .leaving-read) > .mark { animation: mark-gone .16s linear both; }
+.mark-leaving.leaving-answer > .ring-turn { transform-origin: 22px 22px; animation: mark-drain .2s cubic-bezier(.4,0,.7,.5) both; }
+.ring[data-mark="answer"] > .mark-leaving > .mark { animation: none; }
+@keyframes mark-up { from { transform: scale(.7,.15); } to { transform: none; } }
+@keyframes mark-down { from { transform: none; opacity: 1; } to { transform: scale(.7,.1); opacity: 0; } }
+@keyframes mark-fill { from { transform: scale(0); } to { transform: none; } }
+@keyframes mark-drain { from { transform: none; } to { transform: scale(0); } }
+@keyframes mark-show { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mark-gone { from { opacity: 1; } to { opacity: 0; } }
+@keyframes mark-draw { from { stroke-dashoffset: 30; } to { stroke-dashoffset: 0; } }
 .ring-seat { stroke: var(--ring-bg); stroke-width: 2; }
 .ring-seat.person { fill: var(--person); }
 .ring-seat.agent { fill: var(--agent); }

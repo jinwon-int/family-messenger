@@ -170,7 +170,7 @@ PC·폰이 두 명으로 서지 않고 사람 행 아래에 기기 줄(종류 ·
   값과 `owners` 없는 릴레이(v1)에서는 고정 표 그대로. 주인 표는 localStorage `hande:nickname-owners`. 설정 → 「내 봇」(내가 주인인
   봇만) → 「바꾸기」는 같은 시트를 봇 문구로 열고, 같은 규칙·겹침 검사(그 봇의 고정 이름은 겹침 아님) 뒤
   `PUT /v2/actors/{actor}/nickname`. 403 `not_owner` 는 「주인만」 문구, 404 는 「지원 안 함」.
-- 행(2026-12-22 「A 둘레」, #1174): 왼쪽 둘레 표지(누가 있는 방인지 — `strings.js ringSeats`·`icons.js ringMark`, 볼 것이 있으면 가운데 불), 첫 줄에 이름과
+- 행(2026-12-22 「A 둘레」, #1174): 왼쪽 둘레 표지(에이전트의 지금 상태를 보이는 모닥불 「불씨」, #1233 — `icons.js ringMark`. 사람들이 있는 방은 둘레에 누가 있는지 점으로 — `strings.js ringSeats`), 첫 줄에 이름과
   상태 한 칸(답변 필요 > 작업 중 > 새 글과 시각 > 대기 중 > 시각 — `roomStatusKind`), 둘째 줄에 미리보기(답변 필요인 방은 질문 글 — AGENT-CHOICES §7.3).
 - 안 읽은 방은 「새 글」(보조기기에는 "새 메시지" — 판정은 iOS 와 같은 readSeq: 마지막 글이 남의 글이고 이 기기가 본 seq 보다
   뒤일 때만. 본 위치는 localStorage `hande:readSeq:<device>:<room>` 라 새로고침 뒤 보관 이력이 다시 들어와도 켜지지 않는다, #541.

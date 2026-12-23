@@ -3,7 +3,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { renderShell } from '../ui.js';
-import { bigRing, LINE_ICON_IDS, lineIcon, lineIconSpec, ringMark, ringPoints, RING_MAX } from '../icons.js';
+import { bigRing, LINE_ICON_IDS, lineIcon, lineIconSpec, ringMark, ringPoints, RING_MARKS, RING_MAX } from '../icons.js';
 import { strings } from '../strings.js';
 import { installFakeDom } from './_fakes.mjs';
 
@@ -49,17 +49,42 @@ test('표지: 사람은 점 하나, 에이전트는 ●와 ◆를 둘 다 두고
   assert.equal(seatNodes.length, 4, '점은 모두 svg 바로 아래에 있다');
 });
 
-test('표지의 상태: 볼 것이 있으면 가운데 불 · 초대 대기는 점 없음 · 멈춘 방과 닫힌 방에는 불이 없다 · 알림만 오는 방은 종', () => {
-  assert.equal(ringMark({ lit: true }).querySelectorAll('.ring-fire').length, 1);
-  assert.equal(ringMark({ lit: false }).querySelectorAll('.ring-fire').length, 0);
-  const pending = ringMark({ seats: ['p', 'a'], lit: true, state: 'pending' });
-  assert.equal(pending.querySelectorAll('.ring-seat').length + pending.querySelectorAll('.ring-fire').length, 0);
-  const out = ringMark({ seats: ['p', 'a'], lit: true, state: 'out' });
-  assert.equal(out.querySelectorAll('.ring-fire').length, 0);
-  assert.equal(out.querySelectorAll('.ring-seat.person').length, 1, '누가 있던 방인지는 그대로 보인다(속이 빈 점)');
-  const service = ringMark({ kind: 'service', seats: ['p', 'a'], lit: true });
+test('불씨: 에이전트와 둘이 쓰는 방은 상태 그림 하나만 크게, 사람들이 있는 방은 점을 두고 가운데에 작게', () => {
+  assert.deepEqual(RING_MARKS, ['answer', 'work', 'unread', 'wait', 'read']);
+  const shapes = new Set();
+  for (const mark of RING_MARKS) {
+    const svg = ringMark({ kind: 'agent', seats: ['p', 'a'], mark });
+    assert.equal(svg.getAttribute('data-mark'), mark);
+    const drawing = one(svg, '.mark');
+    assert.ok(drawing.classList.contains(`mark-${mark}`) && !drawing.classList.contains('mark-small'), mark);
+    assert.equal(svg.querySelectorAll('.ring-seat').length + svg.querySelectorAll('.ring-line').length, 0, `${mark}: 점과 고리는 없다`);
+    assert.equal(svg.querySelectorAll('.ring-turn').length, mark === 'answer' ? 1 : 0, '원의 바탕을 칠하는 것은 답변 필요뿐이다');
+    shapes.add(drawing.children.map((path) => path.getAttribute('d')).join('|'));
+  }
+  assert.equal(shapes.size, RING_MARKS.length, '색이 없어도 모양으로 갈린다');
+  assert.equal(ringMark({ kind: 'agent' }).getAttribute('data-mark'), 'read', '상태를 보이지 않는 곳은 읽은 모습');
+  for (const mark of ['work', 'unread', 'wait']) {
+    const svg = ringMark({ seats: ['p', 'p', 'a'], mark });
+    assert.equal(svg.getAttribute('data-seats'), 'ppa', mark);
+    assert.ok(one(svg, '.mark').classList.contains('mark-small'), mark);
+  }
+  assert.equal(ringMark({ seats: ['p', 'p', 'a'], mark: 'read' }).querySelectorAll('.mark').length, 0, '다 읽은 방은 점만');
+  const turn = ringMark({ seats: ['p', 'p', 'a'], mark: 'answer' });
+  assert.equal(turn.querySelectorAll('.ring-seat').length, 0, '답변 필요는 어느 방이든 같은 그림이다');
+  assert.equal(turn.querySelectorAll('.ring-turn').length, 1);
+});
+
+test('초대 대기는 점 없음 · 멈춘 방과 닫힌 방에는 그림이 없다(에이전트 방이어도) · 알림만 오는 방은 종', () => {
+  const pending = ringMark({ seats: ['p', 'a'], mark: 'unread', state: 'pending' });
+  assert.equal(pending.querySelectorAll('.ring-seat').length + pending.querySelectorAll('.mark').length, 0);
+  for (const kind of ['person', 'agent']) {
+    const out = ringMark({ kind, seats: ['p', 'a'], mark: 'answer', state: 'out' });
+    assert.equal(out.querySelectorAll('.mark').length + out.querySelectorAll('.ring-turn').length, 0, kind);
+    assert.equal(out.querySelectorAll('.ring-seat.person').length, 1, '누가 있던 방인지는 그대로 보인다(속이 빈 점)');
+  }
+  const service = ringMark({ kind: 'service', seats: ['p', 'a'], mark: 'unread' });
   assert.equal(service.querySelectorAll('.ring-bell').length, 1);
-  assert.equal(service.querySelectorAll('.ring-seat').length + service.querySelectorAll('.ring-line').length, 0);
+  assert.equal(service.querySelectorAll('.ring-seat').length + service.querySelectorAll('.ring-line').length + service.querySelectorAll('.mark').length, 0);
   assert.equal(ringMark({ seats: Array(9).fill('p') }).querySelectorAll('.ring-seat').length, RING_MAX, '많아도 다섯');
 });
 
@@ -95,7 +120,7 @@ test('선 아이콘 한 벌: 24 격자 · 장식 · 색 없음(currentColor 는 
 
 // ---- 방 줄 ----
 
-test('방 줄: 표지에 그 방의 자리가 찍히고, 불이 켜진 줄에는 「답변 필요」나 「새 글」 글자가 늘 같이 있다', () => {
+test('방 줄: 표지의 그림과 오른쪽 상태 글자는 늘 같은 상태다', () => {
   const root = draw({ rooms: [
     row('ask', { kind: 'agent', seats: ['p', 'a'], answer: ask('어느 쪽으로 할까요?', 2) }),
     row('new', { seats: ['p', 'p', 'a'], unread: true, time: '09:12' }),
@@ -108,12 +133,12 @@ test('방 줄: 표지에 그 방의 자리가 찍히고, 불이 켜진 줄에는
   ] });
   const seen = Object.fromEntries(root.querySelectorAll('[data-testid="room-item"]').map((node) => {
     const ring = ringOf(node);
-    return [node.dataset.roomId, [ring.getAttribute('data-seats'), ring.querySelectorAll('.ring-fire').length === 1, node.querySelector('[data-testid="room-status"]')?.dataset.status]];
+    return [node.dataset.roomId, [ring.getAttribute('data-seats'), ring.getAttribute('data-mark'), node.querySelector('[data-testid="room-status"]')?.dataset.status]];
   }));
   assert.deepEqual(seen, {
-    ask: ['pa', true, 'answer'], new: ['ppa', true, 'unread'],
-    busy: ['pa', false, 'working'], wait: ['pa', false, 'waiting'], quiet: ['pp', false, 'time'],
-    pend: [null, false, 'state'], halt: ['pp', false, 'state'], bell: [null, false, 'unread'],
+    ask: [null, 'answer', 'answer'], new: ['ppa', 'unread', 'unread'],
+    busy: [null, 'work', 'working'], wait: [null, 'wait', 'waiting'], quiet: ['pp', 'read', 'time'],
+    pend: [null, null, 'state'], halt: ['pp', null, 'state'], bell: [null, null, 'unread'],
   });
   assert.equal(item(root, 'ask').querySelector('.answer-pill').textContent, '답변 필요 2');
   assert.equal(item(root, 'ask').querySelector('.preview').textContent, '어느 쪽으로 할까요?', '설명이 아니라 질문 글');
@@ -126,7 +151,9 @@ test('방의 종류는 표지가 아니라 숨긴 글로도 있다 · 명단을 
   const root = draw({ rooms: [row('a', { kind: 'agent', seats: undefined }), row('s', { kind: 'service' }), row('m', { muted: true })] });
   assert.match(item(root, 'a').textContent, /^에이전트 방/);
   assert.match(item(root, 's').textContent, /^알림만 오는 방/);
-  assert.equal(ringOf(item(root, 'a')).getAttribute('data-seats'), 'pa', '명단을 받기 전의 에이전트 방 = 나와 에이전트');
+  assert.equal(ringOf(item(root, 'a')).querySelectorAll('.mark').length, 1, '에이전트 방은 명단을 받기 전에도 상태 그림을 그린다');
+  const halted = draw({ rooms: [row('a', { kind: 'agent', seats: undefined, state: 'halted' })] });
+  assert.equal(ringOf(item(halted, 'a')).getAttribute('data-seats'), 'pa', '명단을 받기 전의 에이전트 방 = 나와 에이전트');
   const muted = one(item(root, 'm'), '[data-testid="room-muted"]');
   assert.equal(muted.textContent, strings.rooms.mutedLabel);
   assert.equal(muted.querySelectorAll('svg.ln-bell-off').length, 1);
@@ -194,9 +221,20 @@ test('내 차례 줄: 답을 기다리는 방마다 한 줄, 목록 순서 그�
   assert.equal(root.querySelectorAll('[data-testid="turn-rooms"]').length, 0);
 });
 
+// ---- 방 머리 ----
+
+test('방 머리의 표지: 목록의 그 방과 같은 상태, 열어 둔 방은 읽은 것이라 연기가 없다', () => {
+  const opened = { roomId: 'a', name: 'a', kind: 'agent', seats: ['p', 'a'], joined: true, members: [], timeline: [], statuses: [] };
+  const mark = (more) => { const root = draw({ rooms: [row('a', { kind: 'agent', seats: ['p', 'a'], ...more })] }, { room: opened }); return ringOf(one(root, '.room-bar')).getAttribute('data-mark'); };
+  assert.equal(mark({ answer: ask('?') }), 'answer');
+  assert.equal(mark({ working: '⏳ Working — 10s | Bash: ls' }), 'work');
+  assert.equal(mark({ working: '⏳ 대기 중 · PR #1 CI' }), 'wait');
+  assert.equal(mark({ unread: true }), 'read');
+});
+
 // ---- 순서 바꾸기 ----
 
-test('순서 바꾸기: 손잡이 · 표지 · 이름과 위아래 단추만 남고, 내 차례 줄 · 상태 · 불은 없다', () => {
+test('순서 바꾸기: 손잡이 · 표지 · 이름과 위아래 단추만 남고, 내 차례 줄과 상태는 없다', () => {
   const moved = [];
   const toggled = [];
   const root = draw({
@@ -204,7 +242,7 @@ test('순서 바꾸기: 손잡이 · 표지 · 이름과 위아래 단추만 남
     onMoveRoom: (...args) => moved.push(args), onToggleOrderEdit: () => toggled.push(true),
   });
   assert.equal(root.querySelectorAll('[data-testid="turn-rooms"]').length, 0);
-  assert.equal(root.querySelectorAll('ul.rooms .ring-fire').length, 0, '곁에 상태 글자가 없으므로 불만 켜 두지 않는다');
+  assert.equal(root.querySelectorAll('ul.rooms .mark').length, 0, '곁에 상태 글자가 없으므로 그림으로도 보이지 않는다');
   assert.equal(root.querySelectorAll('[data-testid="room-status"]').length + root.querySelectorAll('.preview').length, 0);
   const items = root.querySelectorAll('ul.rooms > li.reorderable');
   assert.equal(items.length, 3);

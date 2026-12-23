@@ -1,0 +1,17 @@
+{
+  "description": "에이전트가 말을 마쳤는가(#1233): agent = 마지막 글이 에이전트의 글, waiting = 「대기 중」 줄이 보임, age_ms = 지금 - 글 시각(null = 모름). wait_ms: 0 = 마쳤다, 양수 = 아직 말하는 중이고 그만큼 뒤에 마친 것으로 본다.",
+  "settle_ms": 10000,
+  "cases": [
+    {"name": "사람의 글은 보내면 끝난 말이다", "agent": false, "waiting": false, "age_ms": 0, "wait_ms": 0},
+    {"name": "에이전트의 글 바로 뒤", "agent": true, "waiting": false, "age_ms": 0, "wait_ms": 10000},
+    {"name": "4초 뒤", "agent": true, "waiting": false, "age_ms": 4000, "wait_ms": 6000},
+    {"name": "10초가 되기 1밀리초 전", "agent": true, "waiting": false, "age_ms": 9999, "wait_ms": 1},
+    {"name": "10초가 되면 끝난 말이다", "agent": true, "waiting": false, "age_ms": 10000, "wait_ms": 0},
+    {"name": "오래된 글", "agent": true, "waiting": false, "age_ms": 3600000, "wait_ms": 0},
+    {"name": "대기 중이면 턴이 끝났다", "agent": true, "waiting": true, "age_ms": 0, "wait_ms": 0},
+    {"name": "글 시각을 모르면 기다리지 않는다", "agent": true, "waiting": false, "age_ms": null, "wait_ms": 0},
+    {"name": "기기 시계가 조금 늦으면 그만큼 더 기다린다", "agent": true, "waiting": false, "age_ms": -3000, "wait_ms": 13000},
+    {"name": "기기 시계가 10초 늦은 데까지 기다린다", "agent": true, "waiting": false, "age_ms": -10000, "wait_ms": 20000},
+    {"name": "기기 시계가 더 늦으면 기다리지 않는다", "agent": true, "waiting": false, "age_ms": -10001, "wait_ms": 0}
+  ]
+}
