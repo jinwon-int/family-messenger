@@ -147,17 +147,7 @@ func (s *relay) blobAccess(tx *sql.Tx, room, device string) (roomRow, error) {
 	if _, _, err := s.authorizeEvent(tx, room, eventInput{device: device, kind: "application"}); err != nil {
 		return roomRow{}, err
 	}
-	row, err := readRoom(tx, room)
-	if errors.Is(err, sql.ErrNoRows) {
-		return roomRow{}, errNoRoom
-	}
-	if err != nil {
-		return roomRow{}, err
-	}
-	if row.closed {
-		return roomRow{}, errClosed
-	}
-	return row, nil
+	return openLiveRoom(tx, room)
 }
 
 // checkBlobAccess runs the gate read-only before an upload body is read, so

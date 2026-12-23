@@ -86,15 +86,8 @@ func (s *relay) setMute(room, device string, muted bool) (bool, error) {
 		return false, err
 	}
 	defer tx.Rollback()
-	row, err := readRoom(tx, room)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, errNoRoom
-	}
-	if err != nil {
+	if _, err := openLiveRoom(tx, room); err != nil {
 		return false, err
-	}
-	if row.closed {
-		return false, errClosed
 	}
 	active, err := s.enforceDevicePolicy()
 	if err != nil {

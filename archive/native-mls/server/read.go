@@ -100,15 +100,9 @@ func (s *relay) markRead(room, device string, seq int64) (int64, error) {
 		return 0, err
 	}
 	defer tx.Rollback()
-	row, err := readRoom(tx, room)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, errNoRoom
-	}
+	row, err := openLiveRoom(tx, room)
 	if err != nil {
 		return 0, err
-	}
-	if row.closed {
-		return 0, errClosed
 	}
 	active, err := s.enforceDevicePolicy()
 	if err != nil {
