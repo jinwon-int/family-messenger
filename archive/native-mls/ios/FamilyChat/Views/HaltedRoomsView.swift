@@ -20,18 +20,18 @@ struct HaltedRoomsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    DotsRow(color: p.ash, size: 12)
+                    DotsRow(color: p.disabledFg, size: 12)
                         .padding(.top, 48)
                     if let first {
                         Text(Strings.haltedDeviceTitle)
-                            .font(.system(size: 28, weight: .semibold)).foregroundStyle(p.ink)
+                            .font(.system(size: 28, weight: .semibold)).foregroundStyle(p.text)
                             .lineSpacing(4)
                             .accessibilityAddTraits(.isHeader)
                         Text(Strings.haltGuidance(first.haltedReason ?? "").what)
-                            .font(.system(size: 17)).foregroundStyle(p.ink).lineSpacing(5)
+                            .font(.system(size: 17)).foregroundStyle(p.text).lineSpacing(5)
                             .fixedSize(horizontal: false, vertical: true)
                         Text(Strings.haltedDeviceHint)
-                            .font(.system(size: 15)).foregroundStyle(p.inkDim).lineSpacing(4)
+                            .font(.system(size: 15)).foregroundStyle(p.text2).lineSpacing(4)
                             .fixedSize(horizontal: false, vertical: true)
                         VStack(spacing: 10) {
                             Button(Strings.notifyCopyLogs) { copyReport(first) }
@@ -44,7 +44,7 @@ struct HaltedRoomsView: View {
                         .padding(.top, 10)
                     } else {
                         // 모든 방의 「다시 참여 준비」가 끝났다(또는 목록에서 지웠다).
-                        Text(Strings.rejoinPrepareDone).font(.system(size: 15)).foregroundStyle(p.inkDim)
+                        Text(Strings.rejoinPrepareDone).font(.system(size: 15)).foregroundStyle(p.text2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     // 방마다 한 장 — 사유 한 문장 + 다음 할 일 + 보고·지우기·다시 참여 준비.
@@ -56,8 +56,7 @@ struct HaltedRoomsView: View {
                 .padding(.horizontal, 24)
                 .padding(.bottom, 40)
             }
-            // 이 화면만 radial 번짐 없이 밤하늘 단색(디자인 2차 2f) — 불이 꺼졌다.
-            .background(p.bgTop.ignoresSafeArea())
+            .background(p.surfaceRaised.ignoresSafeArea())
             .navigationTitle(Strings.haltedRoomsTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(Strings.close) { dismiss() } } }
@@ -98,15 +97,15 @@ struct HaltedRoomCard: View {
         HStack(alignment: .top, spacing: 12) {
             LogIcon(size: 28)
             VStack(alignment: .leading, spacing: 6) {
-                Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(p.ink)
-                Text(body1).font(.system(size: 14)).foregroundStyle(p.inkDim).lineSpacing(3)
+                Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(p.text)
+                Text(body1).font(.system(size: 14)).foregroundStyle(p.text2).lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
                 if let body2 {
-                    Text(body2).font(.system(size: 14)).foregroundStyle(p.inkDim).lineSpacing(3)
+                    Text(body2).font(.system(size: 14)).foregroundStyle(p.text2).lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let message {
-                    Text(message).font(.system(size: 13)).foregroundStyle(p.warn)
+                    Text(message).font(.system(size: 13)).foregroundStyle(p.warnText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 // 작은 주황 링크 — 보고(공유) · 목록에서 지우기 · 다시 참여 준비. 사유 토큰은 보고 본문에만. 셋이 한 줄에 다 들어가지 않아 두 줄.
@@ -124,8 +123,8 @@ struct HaltedRoomCard: View {
                     }
                 }
                 .font(.system(size: 15, weight: p.isDay ? .semibold : .regular))
-                .foregroundStyle(p.isDay ? p.ink : p.ember)
-                .tint(p.isDay ? p.ink : p.ember)
+                .foregroundStyle(p.agentText)
+                .tint(p.agentText)
                 .underline(p.isDay)
                 .buttonStyle(.borderless)
                 .padding(.top, 4)
@@ -133,7 +132,7 @@ struct HaltedRoomCard: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .handeCard(fill: p.isDay ? p.surface : p.ink.opacity(0.05))
+        .handeCard(fill: p.group)
         .confirmationDialog(Strings.forgetRoomTitle, isPresented: $confirmForget, titleVisibility: .visible) {
             Button(Strings.forgetRoomTitle, role: .destructive) { Task { await forget() } }
             Button(Strings.close, role: .cancel) {}

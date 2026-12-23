@@ -1,6 +1,7 @@
 name: Native MLS track — iOS host
 # 독자 E2EE 트랙의 세 번째 호스트(iOS) 스파이크 (#271 §11·§12-A). 예산: host 게이트 1 job ≤15분, 격리 릴레이 스모크(Linux) ≤20분,
-# macOS 빌드 2 job — 본 시험 ≤25분 · A11y 순회 시간 측정 ≤30분(#1047 B-8, 오너 결정 2026-12-14로 측정 클래스 분리, #1121에서 20→30분).
+# macOS 빌드 3 job — 본 시험 ≤25분 · A11y 순회 시간 측정 ≤30분(#1047 B-8, 오너 결정 2026-12-14로 측정 클래스 분리, #1121에서 20→30분) ·
+# 장면 촬영 ≤30분(#1174 — 지어낸 대화로 화면을 그려 PNG 산출물로 올린다).
 # 결정 E 규칙 2(예산 명시). main 필수 체크가 아니므로 워크플로 수준 paths 필터를 쓴다. 운영 서버·실계정 무관.
 on:
   workflow_dispatch:
@@ -167,7 +168,9 @@ jobs:
     # main 줄은 이름 · 예산이 예전 그대로이고 그 클래스만 빼고 돌린다.
     # #1121: A11y 줄은 평소 14~19분이 걸려 20분 상한에 붙어 있었다 — 「120행 전체」 순회(3,496개 요소)가 23~93초로 흔들려
     # 변경과 무관한 거짓 실패가 났다(PR #1117). 상한을 30분으로 둔다. 값은 `simulator_test_seconds(a11y)` · `[a11y]` 줄로 계속 본다.
-    name: ${{ matrix.suite == 'main' && 'xcframework + Swift bindings + simulator XCTest' || 'simulator XCTest — A11y traversal timing' }}
+    # #1174: scenes 줄은 맞고 틀림이 아니라 눈으로 볼 그림을 만든다(FamilyChatTests/SceneShotsTests — `HANDE_SCENES_DIR` 를 준 실행에서만 돈다).
+    # 시험 시간을 먹지 않게 main 줄과 나눈다. 그림은 실행 화면 아래 산출물 `hande-ios-scenes`.
+    name: ${{ matrix.suite == 'main' && 'xcframework + Swift bindings + simulator XCTest' || matrix.suite == 'a11y' && 'simulator XCTest — A11y traversal timing' || 'simulator scene shots (PNG artifact)' }}
     runs-on: macos-latest
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
@@ -176,10 +179,13 @@ jobs:
         include:
           - suite: main
             timeout: 25
-            tests: "-skip-testing:FamilyChatUITests/A11yTraversalUITests"
+            tests: "-skip-testing:FamilyChatUITests/A11yTraversalUITests -skip-testing:FamilyChatTests/SceneShotsTests"
           - suite: a11y
             timeout: 30
             tests: "-only-testing:FamilyChatUITests/A11yTraversalUITests"
+          - suite: scenes
+            timeout: 30
+            tests: "-only-testing:FamilyChatTests/SceneShotsTests"
     steps:
       - uses: actions/checkout@v4
       - name: Toolchain versions
@@ -219,6 +225,10 @@ jobs:
           print(sorted(names)[-1] if names else "")')
           test -n "$name"
           echo "name=$name" | tee -a "$GITHUB_OUTPUT"
+      # xcodebuild 은 `TEST_RUNNER_` 가 붙은 환경 변수를 그 접두사를 떼고 시험 프로세스에 넘긴다.
+      - name: Folder for the scene shots
+        if: matrix.suite == 'scenes'
+        run: echo "TEST_RUNNER_HANDE_SCENES_DIR=$RUNNER_TEMP/hande-scenes" >> "$GITHUB_ENV"
       - name: Simulator XCTest — app state machine + Rust facade 2-device E2EE roundtrip
         working-directory: archive/native-mls/ios
         run: |
@@ -232,7 +242,7 @@ jobs:
         run: |
           log="$RUNNER_TEMP/xcodebuild-test.log"
           test -f "$log" || exit 0
-          grep -E '\[scenario\]|\[xproc\]|\[nse\]|\[swipe\]|\[photo\]|\[a11y\]|Test Case .*(Integration|RelaySmoke|CrossProcess|NotificationProcessor|PushRegistration|SwipeReply|PhotoViewer|A11yTraversal).*(passed|failed|skipped)|Executed [0-9]+ tests|: error: -\[|\*\* TEST (SUCCEEDED|FAILED) \*\*' "$log" \
+          grep -E '\[scenario\]|\[xproc\]|\[nse\]|\[swipe\]|\[photo\]|\[a11y\]|\[scene\]|Test Case .*(Integration|RelaySmoke|CrossProcess|NotificationProcessor|PushRegistration|SwipeReply|PhotoViewer|A11yTraversal|SceneShots).*(passed|failed|skipped)|Executed [0-9]+ tests|: error: -\[|\*\* TEST (SUCCEEDED|FAILED) \*\*' "$log" \
             | tee -a "$GITHUB_STEP_SUMMARY" || true
       - name: App size
         if: matrix.suite == 'main'
@@ -240,3 +250,12 @@ jobs:
         run: |
           app=$(find build/Build/Products -name 'FamilyChat.app' -maxdepth 3 | head -1)
           { echo "app: $app"; du -sh "$app"; } | tee -a "$GITHUB_STEP_SUMMARY"
+      # 한두 장면이 실패해도 찍은 것은 올린다.
+      - name: Upload the scene shots
+        if: ${{ !cancelled() && matrix.suite == 'scenes' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: hande-ios-scenes
+          path: ${{ runner.temp }}/hande-scenes/*.png
+          retention-days: 14
+          if-no-files-found: error

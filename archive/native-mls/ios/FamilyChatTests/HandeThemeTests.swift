@@ -3,7 +3,8 @@ import SwiftUI
 import FamilyMLSCore
 @testable import FamilyChat
 
-/// 디자인 1차(2026-10-31) 테마: 밤이 기본·고정, 낮불은 설정에서 고르는 별도 고대비 테마. 토큰 정본 docs/design/hande-tokens.json.
+/// 테마: 밤이 기본·고정, 낮불은 설정에서 고르는 별도 고대비 테마. 색 55개와 선 · 반지름 값은 웹 시험 `app-tokens.test.mjs` 가
+/// 정본 docs/design/hande-tokens.json 과 하나씩 대조한다 — 여기서는 값이 아니라 테마마다 지켜야 하는 규칙을 본다.
 final class HandeThemeTests: XCTestCase {
     func testNightIsTheDefaultAndUnknownValuesFallBack() {
         XCTAssertEqual(HandeThemeMode.from(nil), .night)
@@ -17,19 +18,14 @@ final class HandeThemeTests: XCTestCase {
         XCTAssertEqual(HandeThemeMode.allCases, [.night, .day, .sun, .auto], "설정 타일 순서: 밤 · 낮불 · 볕 · 시스템")
     }
 
-    /// 테마 리디자인 5차(2026-12-16): 볕 = 밝은 바탕 + 밤과 같은 모양 규칙(● · 실선), 시스템 = 라이트면 볕 · 아니면 밤.
+    /// 볕 = 밝은 바탕 + 밤과 같은 모양 규칙(● · 실선), 시스템 = 라이트면 볕 · 아니면 밤.
     func testSunAndSystemFollow() {
         let sun = HandePalette.sun
-        XCTAssertTrue(sun.isLight)
         XCTAssertFalse(sun.isDay, "볕은 e-ink 모양 규칙(점선 · ◆)을 쓰지 않는다")
         XCTAssertTrue(sun.agentDash.isEmpty)
         XCTAssertEqual(sun.lineWidth, 1)
-        XCTAssertEqual(sun.bgTop, Color(hande: 0xFBF7EF))
-        XCTAssertEqual(sun.ember, Color(hande: 0xF59E42), "불 색 · 내 말풍선은 밤과 같다")
-        XCTAssertEqual(sun.primaryLine, Color(hande: 0xC26A12), "불 색이 밝은 바탕에서 2:1 — 주 버튼에 진한 선")
-        XCTAssertEqual(sun.buttonFace(.primary, pressed: false).stroke, Color(hande: 0xC26A12))
-        XCTAssertEqual(sun.buttonFace(.cream, pressed: false).fill, sun.surface, "볕 크림 버튼 = 흰 면 + 선(밤의 크림 면은 밝은 바탕에서 안 보인다)")
-        XCTAssertEqual(sun.toastText, Color(hande: 0xFBF7EF))
+        XCTAssertNil(sun.edgeGlow, "잉걸불은 밤의 목록 아래에만")
+        XCTAssertEqual(sun.paneEdge, .clear, "볕의 묶음은 면 색으로 갈라진다 — 테두리는 낮불만")
         XCTAssertEqual(HandeThemeMode.sun.colorScheme, .light)
         XCTAssertNil(HandeThemeMode.auto.colorScheme, "시스템 = 색 체계를 비워 iPhone 을 따른다")
         XCTAssertEqual(HandeThemeMode.auto.resolved(systemLight: true), .sun)
@@ -40,37 +36,42 @@ final class HandeThemeTests: XCTestCase {
         XCTAssertEqual(Strings.themeModeName(.sun), "볕")
         XCTAssertEqual(Strings.themeModeName(.auto), "시스템")
         XCTAssertTrue(Strings.themeModeHint(.auto).contains("볕"))
-        XCTAssertFalse(HandePalette.night.isLight)
-        XCTAssertTrue(HandePalette.day.isLight)
-        // 대화 목록 머리 hande 워드마크: 볕 종이 바탕에서 크림이면 묻힌다(오너 2026-12-17) — 밝은 바탕은 먹, 밤만 크림.
-        XCTAssertEqual(sun.wordmarkColor, sun.ink)
-        XCTAssertEqual(HandePalette.day.wordmarkColor, HandePalette.day.ink)
-        XCTAssertEqual(HandePalette.night.wordmarkColor, OpeningArt.wordmark)
+        // 대화 목록 머리 hande 워드마크는 머리 글자색이다 — 볕 바탕에서 크림이면 묻힌다(오너 2026-12-17).
+        for palette in [HandePalette.night, .day, .sun] { XCTAssertEqual(palette.onHead, palette.text) }
     }
 
     func testDayThemeIsFlatAndHighContrast() {
         let day = HandePalette.day, night = HandePalette.night
-        XCTAssertNil(day.bgGlow, "낮불: 그라데이션 금지")
-        XCTAssertNotNil(night.bgGlow)
+        XCTAssertNil(day.edgeGlow, "낮불: 그라데이션 금지")
+        XCTAssertNotNil(night.edgeGlow)
         XCTAssertEqual(day.lineWidth, 1.5, "e-ink 1px 끊김 방지")
         XCTAssertEqual(night.lineWidth, 1)
         XCTAssertEqual(day.glow, 0, "낮불: 빛남·그림자 0")
-        XCTAssertEqual(night.surface, Color(hande: 0x1C2030), "테마 리디자인 5차: 반투명 흰 7% → 불투명 카드")
+        XCTAssertEqual(day.paneEdge, day.line, "낮불은 면이 모두 흰색이라 묶음을 먹 선으로 가른다")
+        XCTAssertEqual(night.paneEdge, .clear)
         XCTAssertEqual(day.agentDash, [6, 4], "낮불 에이전트는 점선 — 회색 16단계에서도 모양으로 구별")
         XCTAssertTrue(night.agentDash.isEmpty)
         XCTAssertEqual(HandeThemeMode.day.colorScheme, .light)
         XCTAssertEqual(HandeThemeMode.night.colorScheme, .dark)
     }
 
-    /// 정적 별칭 `Hande.*` 는 밤 팔레트와 같은 값이다(옛 호출부·오프닝이 쓴다).
-    func testStaticAliasesMatchTheNightPalette() {
-        XCTAssertEqual(Hande.ember, HandePalette.night.ember)
-        XCTAssertEqual(Hande.agent, HandePalette.night.agent)
-        XCTAssertEqual(Hande.cream, HandePalette.night.person)
-        XCTAssertEqual(AgentPalette.accent, Hande.agent)
-        XCTAssertEqual(Hande.radiusS, 10)
-        XCTAssertEqual(Hande.radiusM, 16)
-        XCTAssertEqual(Hande.radiusL, 24)
+    /// 낮불에서 주황은 보내기와 답 쓰기에만 쓴다. 다른 강조는 모두 먹이고, 내 말풍선도 불색이 아니다.
+    func testOrangeInTheDayThemeIsForSendingOnly() {
+        let day = HandePalette.day
+        XCTAssertEqual(day.buttonFace(.send, pressed: false).fill, day.primary)
+        XCTAssertNotEqual(day.primary, day.accent)
+        for color in [day.accent, day.accentText, day.flame, day.me, day.warn, day.buttonFace(.primary, pressed: false).fill] {
+            XCTAssertEqual(color, day.text)
+        }
+        for palette in [HandePalette.night, .day, .sun] { XCTAssertNotEqual(palette.me, palette.primary) }
+    }
+
+    /// 사람과 에이전트는 색으로도 갈린다(모양은 낮불의 ◆ · 점선이 맡는다).
+    func testPeopleAndAgentsNeverShareAColour() {
+        for palette in [HandePalette.night, .day, .sun] {
+            XCTAssertNotEqual(palette.person, palette.agent)
+            XCTAssertNotEqual(palette.text2, palette.agentText)
+        }
     }
 
     /// 벡터 아이콘의 path 가 파서(M/L/H/V/C/Q/A/Z)로 끝까지 읽힌다 — 반쯤 그려지는 일이 없게. 2차-B 정본(HandeIconArt)은 호(`a`)를 쓴다.

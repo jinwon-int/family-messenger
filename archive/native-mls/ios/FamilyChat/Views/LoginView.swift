@@ -29,24 +29,24 @@ struct LoginView: View {
                 Task { await signIn() }
             } label: {
                 HStack(spacing: 8) {
-                    if busy { ProgressView().tint(p.onEmber) }
+                    if busy { ProgressView().tint(p.disabledFg) }
                     Text(Strings.loginGoogle)
                 }
             }
-            .buttonStyle(HandeCreamButtonStyle())
+            .buttonStyle(HandePrimaryButtonStyle(minHeight: 52))
             .disabled(busy || model.relayURL == nil)
             .padding(.top, 8)
 
             if model.relayURL == nil {
                 Text(Strings.relayNotConfigured)
                     .font(.system(size: 14))
-                    .foregroundStyle(p.inkDim)
+                    .foregroundStyle(p.text2)
                     .padding(.horizontal, 4)
             }
             if let failure {
                 Text(failure)
                     .font(.system(size: 14))
-                    .foregroundStyle(p.warn)
+                    .foregroundStyle(p.warnText)
                     .padding(.horizontal, 4)
             }
             // #584: 현재 서버 + 「다른 서버 선택」(빌드 기본 서버가 자동으로 잡힌 설치의 출구)
@@ -66,11 +66,11 @@ struct LoginView: View {
                     HStack {
                         Text(Strings.loginManualTitle)
                             .font(.system(size: 15))
-                            .foregroundStyle(p.inkDim)
+                            .foregroundStyle(p.text2)
                         Spacer()
                         Image(systemName: manualExpanded ? "chevron.down" : "chevron.right")
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(p.inkDim)
+                            .foregroundStyle(p.text2)
                     }
                     .padding(.horizontal, 16)
                     .frame(minHeight: 48)
@@ -86,7 +86,7 @@ struct LoginView: View {
                             .disabled(trimmedValue.isEmpty)
                         Text(Strings.loginManualHint)
                             .font(.system(size: 13))
-                            .foregroundStyle(p.inkDim)
+                            .foregroundStyle(p.text2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.horizontal, 16)

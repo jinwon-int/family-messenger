@@ -74,40 +74,10 @@ struct RootView: View {
     private var theme: HandeThemeMode { HandeThemeMode.from(themeRaw) }
 
     var body: some View {
-        Group {
-            if holdingOpening {
-                // 4차 후속: 확인이 금방 끝나도 오프닝 그림이 최소 시간은 보이게 — 다음 화면은 그 뒤에.
-                OpeningView()
-            } else {
-                switch model.phase {
-                case .starting, .checking:
-                    // #654: 등록 확인 중(.checking)은 오프닝 — 확인이 실패하거나 상한을 넘기면 AppModel 이 방 목록(연결 중)으로 넘긴다.
-                    if sawOnboarding { KindlingView() } else { OpeningView() }
-                case .needsServer:
-                    ServerSelectView()
-                case .needsActor:
-                    ActorSetupView()
-                case .needsLogin:
-                    LoginView()
-                case .needsEnrollment:
-                    EnrollView()
-                case .ready, .halted:
-                    NavigationStack(path: $navigator.path) { RoomListView() }
-                        .environmentObject(navigator)
-                        .environmentObject(model.localPrefs)
-                case .fatal(let reason):
-                    FatalView(reason: reason)
-                }
-            }
-        }
-        .overlay(alignment: .top) {
-            VStack(spacing: 0) {
-                if !holdingOpening, case .halted(let reason) = model.phase { HaltedBanner(reason: reason) }
-                // #520: 미리보기 「항상」이면 잠금화면에 본문이 보인다 — 방 목록이 보이는 동안 경고(「나중에」는 이 실행에서만 닫힘).
-                if canShowRooms, !holdingOpening, model.lockScreenPreview.needsWarning, !previewWarningDismissed {
-                    LockPreviewWarningBanner { previewWarningDismissed = true }
-                }
-            }
+        // 전역 배너는 화면 위에 겹치지 않고 자리를 차지한다 — 겹치면 방 목록의 단추와 방의 뒤로 가기를 가리고 누르지도 못한다.
+        VStack(spacing: 0) {
+            banners
+            screen
         }
         .animation(.easeOut(duration: 0.35), value: model.settled)
         .animation(.easeOut(duration: 0.35), value: holdingOpening)
@@ -148,6 +118,42 @@ struct RootView: View {
 }
 
 extension RootView {
+    /// 화면 맨 위의 전역 배너(없으면 자리도 없다). 오프닝 그림을 붙잡는 동안에는 띄우지 않는다.
+    @ViewBuilder private var banners: some View {
+        if !holdingOpening, case .halted(let reason) = model.phase { HaltedBanner(reason: reason) }
+        // #520: 미리보기 「항상」이면 잠금화면에 본문이 보인다 — 방 목록이 보이는 동안 경고(「나중에」는 이 실행에서만 닫힘).
+        if canShowRooms, !holdingOpening, model.lockScreenPreview.needsWarning, !previewWarningDismissed {
+            LockPreviewWarningBanner { previewWarningDismissed = true }
+        }
+    }
+
+    @ViewBuilder private var screen: some View {
+        if holdingOpening {
+            // 4차 후속: 확인이 금방 끝나도 오프닝 그림이 최소 시간은 보이게 — 다음 화면은 그 뒤에.
+            OpeningView()
+        } else {
+            switch model.phase {
+            case .starting, .checking:
+                // #654: 등록 확인 중(.checking)은 오프닝 — 확인이 실패하거나 상한을 넘기면 AppModel 이 방 목록(연결 중)으로 넘긴다.
+                if sawOnboarding { KindlingView() } else { OpeningView() }
+            case .needsServer:
+                ServerSelectView()
+            case .needsActor:
+                ActorSetupView()
+            case .needsLogin:
+                LoginView()
+            case .needsEnrollment:
+                EnrollView()
+            case .ready, .halted:
+                NavigationStack(path: $navigator.path) { RoomListView() }
+                    .environmentObject(navigator)
+                    .environmentObject(model.localPrefs)
+            case .fatal(let reason):
+                FatalView(reason: reason)
+            }
+        }
+    }
+
     private var canShowRooms: Bool {
         switch model.phase { case .ready, .halted: return true; default: return false }
     }

@@ -326,6 +326,14 @@ final class InMemoryRelay: RelayTransport, RelayControl {
         }
     }
 
+    // MARK: 링크 미리보기 사이트(#690 계약 v2) — 기본(nil)은 라우트 없는 옛 릴레이(404): 앱은 내장 목록을 쓴다.
+
+    var previewSiteList: PreviewSites?
+    func previewSites() async throws -> PreviewSites {
+        guard let previewSiteList else { throw RelayError.refused(code: "not_found", status: 404) }
+        return previewSiteList
+    }
+
     // MARK: 방별 알림(server/mute.go) — (방, actor) 에 한 값. actor 는 읽음 위치와 같이 기기 ID 접두.
 
     private var mutes: [RoomID: Set<String>] = [:]

@@ -4,7 +4,7 @@
 |---|---|---|
 | `FamilyMLSCore/` | 순수 Swift 계약 층(프로토콜·와이어 타입·참조 구현·계약 테스트). Linux `swift test` | 계약: CONTRACTS.md PR · 구현: L1(`Store/File*`) · L3(`Relay/URLSession*`, `Sync/`, `Policy/`) |
 | `FamilyChat/` | 앱 타깃: `AppModel` 상태기계(starting→needsServer→needsActor→needsLogin→needsEnrollment→ready⇄halted), 화면(§9), `FfiEngine`(xcframework 어댑터) | 파이널라이저 |
-| `FamilyChatTests/` | 시뮬레이터 XCTest: 상태기계(가짜 엔진) + Rust 파사드 2기기 E2EE 왕복 | 파이널라이저 |
+| `FamilyChatTests/` | 시뮬레이터 XCTest: 상태기계(가짜 엔진) + Rust 파사드 2기기 E2EE 왕복 + 장면 촬영(`SceneShotsTests` · `Scenes/`, CI `scenes` 줄이 PNG를 산출물로 올린다) | 파이널라이저 |
 | `project.yml` | XcodeGen 정의(생성물 커밋 금지) | 파이널라이저 |
 
 ```bash
@@ -14,13 +14,14 @@ xcodebuild -project FamilyChat.xcodeproj -scheme FamilyChat \
   -destination 'platform=iOS Simulator,name=<iPhone>' CODE_SIGNING_ALLOWED=NO test
 ```
 
-디자인 1차(2026-10-31, Claude Design 「한데앱 및 웹 디자인 개선 – Hande 1차」): 토큰 정본 `docs/design/hande-tokens.json` ·
-규칙 `docs/design/HANDE-DESIGN-SYSTEM.md`. `Views/Theme.swift` — `HandePalette.night/.day`(밤 기본·고정, 낮불 = e-ink·밝은 곳 고대비, 설정 「화면」,
-`UserDefaults` `hande.theme`), 뷰는 `@Environment(\.hande)` 로 받는다(정적 `Hande.*` 는 밤 별칭). 벡터 `FlameIcon`(오늘의 불 세기 1~3,
-`RoomGlance.fireLevel` = 24h 글 수)·`LogIcon`·`SeatDot`(사람 ● / 에이전트 ●·낮불 ◆), 버튼 스타일 3종. 용어는 2026-12-22 부터 쉬운 말이다(대화방 · 에이전트 · 새 대화방 · 입력 중 · 새 메시지 — 정본은 웹 `strings.js`). 모닥불 말은 오프닝 · 빈 목록 · 온보딩에만 남는다.
-디자인 2차-B(2026-10-31): 한데 고유 UI 아이콘 14종 `HandeIcon`/`HandeIconView`(path 정본 `Views/HandeIconArt.swift` = `docs/design/icons/ui/*.svg`,
-Core `SVGPathData` 가 호 `A/a`·매끈한 3차 `S/s` 를 베지어로 읽는다) · 컴포넌트 상태표 값 `HandePalette.buttonFace`/`disabled*`/`pressedSurface`/`warnText` ·
-낮불 세부(목록 「새 글」 알약·점선 꺼진 자리, 승인 먹 체크·네모 경고, 설정 먹 세그먼트·밑줄 링크, 점선 비활성 버튼).
+디자인 「A 둘레」(2026-12-22, #1174 — 화면 묶음별로 옮기는 중이고, 어디까지 옮겼는지는 그 이슈에 있다): 토큰 정본 `docs/design/hande-tokens.json` ·
+규칙 `docs/design/HANDE-DESIGN-SYSTEM.md`. `Views/Theme.swift` — `HandePalette.night/.day/.sun`(밤 = 기본, 낮불 = e-ink·강한 햇빛, 볕 = 밝은 곳 일반,
+설정 「화면」, `UserDefaults` `hande.theme`). 색 55개의 이름과 값은 정본 그대로이고, 웹 시험 `web/hande/tests/app-tokens.test.mjs` 가 하나씩 대조한다.
+뷰는 `@Environment(\.hande)` 로 받고 색 값을 직접 적지 않는다. 단추의 기본 · 눌림 · 꺼짐은 `HandePalette.buttonFace`(주 · 보내기 · 둘째 · 위험)에 있다.
+벡터 `FlameIcon`(오늘의 불 세기 1~3, `RoomGlance.fireLevel` = 24h 글 수)·`LogIcon`·`SeatDot`(사람 ● / 에이전트 ●·낮불 ◆).
+한데 고유 UI 아이콘 14종은 `HandeIcon`/`HandeIconView`(path 정본 `Views/HandeIconArt.swift` = `docs/design/icons/ui/*.svg`,
+Core `SVGPathData` 가 호 `A/a`·매끈한 3차 `S/s` 를 베지어로 읽는다).
+용어는 2026-12-22 부터 쉬운 말이다(대화방 · 에이전트 · 새 대화방 · 입력 중 · 새 메시지 — 정본은 웹 `strings.js`). 모닥불 말은 오프닝 · 빈 목록 · 온보딩에만 남는다.
 
 새 기기 셀프서비스(#574 PR 3, 2026-10-29): 등록 대기 화면이 후보를 릴레이 우편함에 올리고(`AppModel.enrollment`), 같은 계정의 다른 기기가
 🔔 알림 → 「새 기기 승인」에서 지문을 비교해 승인하면(`sign_approval`, `Views/DevicesView.swift`) 그 기기가 참여한 대화방에 자동 초대된다

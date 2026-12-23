@@ -18,7 +18,7 @@ struct OpeningView: View {
                     .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
                 VStack(spacing: 0) {
-                    HandeWordmark(size: 42)
+                    HandeWordmark(size: 42, color: OpeningArt.wordmark)
                     Text(Strings.openingKorean)
                         .font(.footnote.weight(.medium))
                         .kerning(8)
@@ -38,14 +38,14 @@ struct OpeningView: View {
             .ignoresSafeArea()
         }
         .ignoresSafeArea()
-        // 그림은 테마와 무관하게 늘 밤하늘이다 — 낮불 팔레트를 받으면 워드마크·자리 점이 먹색이 되어 하늘에 묻힌다. 밤 팔레트로 고정.
+        // 그림은 테마와 무관하게 늘 밤하늘이다 — 낮불 팔레트를 받으면 자리 점이 먹색이 되어 하늘에 묻힌다. 밤 팔레트로 고정.
         .environment(\.hande, .night)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Strings.openingAccessibility)
     }
 }
 
-/// 준비 중 표시(디자인 2차-A §A3): 페이지 표시가 아니라 자리 점 — 크림 2(사람) + 파랑 1(불지기)이 차례로 밝아지며 "자리에 모이는 중".
+/// 준비 중 표시(디자인 2차-A §A3): 페이지 표시가 아니라 자리 점 — 사람 2 + 에이전트 1이 차례로 밝아지며 "자리에 모이는 중".
 /// reduce motion 이면 세 점 모두 켜진 채 고정(SeatLoader).
 private struct LoadingEmbers: View {
     var body: some View {

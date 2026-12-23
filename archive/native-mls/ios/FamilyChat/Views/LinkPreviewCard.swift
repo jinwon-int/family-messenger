@@ -1,7 +1,7 @@
 // 링크 미리보기 카드(#683 2단계 계약 v1 · #690 계약 v2 클라이언트 절): 사람·서비스 봇 글 말풍선 아래. 이미지(있으면, 최대 높이 200·비율 유지) ·
 // 사이트 이름(응답 `site`, 작게, #690) · 제목(og:title, 1줄) · 본문(og:description, 최대 4줄).
 // 카드 탭 = 말풍선의 그 링크(클라이언트가 가진 원 링크 — 응답 `url` 아님) 열기(시스템 openURL — 1단계 링크 탭과 같다).
-// 받기·캐시는 `LinkPreviewStore`(App/LinkPreviews.swift), 여기는 그리기만. 면 + 선(남의 말풍선과 같은 재질, AgentChoicesCard 반경 M).
+// 받기·캐시는 `LinkPreviewStore`(App/LinkPreviews.swift), 여기는 그리기만. 면 + 선(남의 말풍선과 같은 재질).
 import SwiftUI
 import FamilyMLSCore
 
@@ -44,29 +44,29 @@ struct LinkPreviewCard: View {
                     // #690: 어느 사이트의 카드인지 작게(응답 `site`, 예: YouTube · 네이버 뉴스).
                     Text(site)
                         .font(.caption2)
-                        .foregroundStyle(p.inkDim)
+                        .foregroundStyle(p.text2)
                         .lineLimit(Self.siteLines)
                         .accessibilityIdentifier("link-preview-site")
                 }
                 if let title = card.preview.shownTitle {
                     Text(title)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(p.ink)
+                        .foregroundStyle(p.text)
                         .lineLimit(Self.titleLines)
                 }
                 if let description = card.preview.shownDescription {
                     Text(description)
                         .font(.footnote)
-                        .foregroundStyle(p.ink)
+                        .foregroundStyle(p.text2)
                         .lineLimit(Self.descriptionLines)
                         .multilineTextAlignment(.leading)
                 }
             }
             .padding(Self.inset)
             .frame(maxWidth: Self.maxWidth, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Hande.radiusM).fill(p.surface))
-            .overlay(RoundedRectangle(cornerRadius: Hande.radiusM).stroke(p.stroke, lineWidth: p.lineWidth))
-            .contentShape(RoundedRectangle(cornerRadius: Hande.radiusM))
+            .background(RoundedRectangle(cornerRadius: Hande.radius).fill(p.you))
+            .overlay(RoundedRectangle(cornerRadius: Hande.radius).stroke(p.youLine, lineWidth: p.lineWidth))
+            .contentShape(RoundedRectangle(cornerRadius: Hande.radius))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)

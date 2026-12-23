@@ -62,73 +62,51 @@ final class DesignRound2BTests: XCTestCase {
         _ = LogIcon(size: 24)
     }
 
-    /// B3 비활성: 낮불 = 종이 면 + 점선 #8A8178 + 회색 글자(투명도 0) / 밤 = 불 18% 면 + 먹 45% 글자.
-    func testDisabledTokens() {
-        let day = HandePalette.day, night = HandePalette.night
-        XCTAssertEqual(day.disabledFill, day.bgTop)
-        XCTAssertEqual(day.disabledStroke, day.ash)
-        XCTAssertEqual(day.disabledText, day.ash)
-        XCTAssertEqual(day.disabledDash, [5, 4])
-        XCTAssertEqual(day.ash, Color(hande: 0x6E665E), "테마 리디자인 5차: 꺼짐 글자 #8A8178 → #6E665E(5.1:1)")
-        XCTAssertEqual(night.disabledFill, night.ember.opacity(0.18))
-        XCTAssertEqual(night.disabledText, night.ink.opacity(0.45))
-        XCTAssertEqual(night.disabledStroke, .clear)
-        XCTAssertTrue(night.disabledDash.isEmpty)
-        // 낮불은 네 버튼 모두 같은 비활성(점선) — 밤은 종류별 값.
-        for kind in HandePalette.ButtonKind.allCases {
-            let face = day.buttonFace(kind, pressed: false, enabled: false)
-            XCTAssertEqual(face.fill, day.bgTop, "\(kind)")
-            XCTAssertEqual(face.stroke, day.ash, "\(kind)")
-            XCTAssertEqual(face.text, day.ash, "\(kind)")
-            XCTAssertEqual(face.lineWidth, 1.5, "\(kind)")
-            XCTAssertEqual(face.dash, [5, 4], "\(kind)")
-            XCTAssertTrue(night.buttonFace(kind, pressed: false, enabled: false).dash.isEmpty, "\(kind)")
+    /// 꺼진 단추: 세 테마의 네 단추가 모두 같다 — 바탕 없이 점선 테두리 + 꺼진 글자색(투명도로 흐리지 않는다).
+    func testDisabledButtons() {
+        for palette in [HandePalette.night, .day, .sun] {
+            for kind in HandePalette.ButtonKind.allCases {
+                let off = HandeButtonFace(fill: .clear, stroke: palette.lineStrong, text: palette.disabledFg,
+                                          lineWidth: palette.lineWidth, dash: [5, 4])
+                XCTAssertEqual(palette.buttonFace(kind, pressed: false, enabled: false), off, "\(kind)")
+                XCTAssertEqual(palette.buttonFace(kind, pressed: true, enabled: false), off, "\(kind)")
+                XCTAssertTrue(palette.buttonFace(kind, pressed: false).dash.isEmpty, "켜진 단추에는 점선이 없다: \(kind)")
+            }
         }
-        let nightPrimaryOff = night.buttonFace(.primary, pressed: false, enabled: false)
-        XCTAssertEqual(nightPrimaryOff.fill, night.ember.opacity(0.18))
-        XCTAssertEqual(nightPrimaryOff.text, night.ink.opacity(0.45))
-        XCTAssertEqual(night.buttonFace(.secondary, pressed: false, enabled: false).fill, Color.white.opacity(0.04))
-        XCTAssertEqual(night.buttonFace(.danger, pressed: false, enabled: false).stroke, night.warn.opacity(0.25))
-        XCTAssertEqual(night.buttonFace(.cream, pressed: false, enabled: false).fill, night.ink.opacity(0.18))
     }
 
-    /// B3 눌림: 주 = 깊은 불(#B8650F / #E8833A) · 보조·크림 낮불 #E9E4DA, 밤 흰 13% / 크림 밤 #E3D3BA · 위험 낮불 warn 면 + 종이 글자, 밤 22% + #FFD0C2.
-    func testPressedTokens() {
-        let day = HandePalette.day, night = HandePalette.night
-        XCTAssertEqual(day.pressedSurface, Color(hande: 0xE9E4DA))
-        XCTAssertEqual(night.pressedSurface, Color(hande: 0x353947), "v2 --press(불투명)")
-        XCTAssertEqual(day.buttonFace(.primary, pressed: true).fill, Color(hande: 0xC46E16), "테마 리디자인 5차: 눌림 #B8650F → #C46E16(먹 글자 4.8:1)")
-        XCTAssertEqual(night.buttonFace(.primary, pressed: true).fill, Color(hande: 0xE8833A))
-        XCTAssertEqual(day.buttonFace(.primary, pressed: false).fill, Color(hande: 0xD97A1E))
-        XCTAssertEqual(day.buttonFace(.primary, pressed: false).stroke, day.ink, "낮불 주 버튼 1.5 먹 선")
-        XCTAssertEqual(night.buttonFace(.primary, pressed: false).stroke, .clear)
-        XCTAssertEqual(day.buttonFace(.secondary, pressed: true).fill, day.pressedSurface)
-        XCTAssertEqual(night.buttonFace(.secondary, pressed: true).fill, night.pressedSurface)
-        XCTAssertEqual(day.buttonFace(.danger, pressed: true).fill, day.warn)
-        XCTAssertEqual(day.buttonFace(.danger, pressed: true).text, day.bgTop)
-        XCTAssertEqual(day.buttonFace(.danger, pressed: false).fill, day.surface)
-        XCTAssertEqual(day.buttonFace(.danger, pressed: false).lineWidth, 2)
-        XCTAssertEqual(night.buttonFace(.danger, pressed: true).fill, night.warn.opacity(0.22))
-        XCTAssertEqual(night.buttonFace(.danger, pressed: true).text, Color(hande: 0xFFD0C2))
-        XCTAssertEqual(night.buttonFace(.danger, pressed: false).text, Color(hande: 0xF08A70))
-        XCTAssertEqual(day.buttonFace(.cream, pressed: true).fill, day.pressedSurface)
-        XCTAssertEqual(day.buttonFace(.cream, pressed: false).fill, day.surface, "낮불 크림 = 흰 면 + 2px 먹(불은 주 버튼만)")
-        XCTAssertEqual(day.buttonFace(.cream, pressed: false).lineWidth, 2)
-        XCTAssertEqual(night.buttonFace(.cream, pressed: true).fill, Color(hande: 0xE3D3BA))
-        XCTAssertEqual(night.buttonFace(.cream, pressed: false).fill, Color(hande: 0xF3E6D3))
+    /// 켜진 단추와 눌림(웹 styles.css 의 `button.primary` · 보내기 · `.secondary` · `.danger` 와 같은 짝).
+    func testPressedButtons() {
+        for palette in [HandePalette.night, .day, .sun] {
+            let primary = palette.buttonFace(.primary, pressed: false)
+            XCTAssertEqual(primary.fill, palette.accent)
+            XCTAssertEqual(primary.text, palette.onAccent)
+            XCTAssertEqual(primary.stroke, .clear, "주 단추에는 테두리가 없다")
+            XCTAssertEqual(palette.buttonFace(.primary, pressed: true).fill, palette.accentPress)
+            let send = palette.buttonFace(.send, pressed: false)
+            XCTAssertEqual(send.fill, palette.primary)
+            XCTAssertEqual(send.text, palette.onPrimary)
+            XCTAssertEqual(send.stroke, palette.primaryLine)
+            XCTAssertEqual(palette.buttonFace(.send, pressed: true).fill, palette.primaryPress)
+            let secondary = palette.buttonFace(.secondary, pressed: false)
+            XCTAssertEqual(secondary.fill, .clear)
+            XCTAssertEqual(secondary.stroke, palette.lineStrong)
+            XCTAssertEqual(palette.buttonFace(.secondary, pressed: true).fill, palette.press)
+            let danger = palette.buttonFace(.danger, pressed: false)
+            XCTAssertEqual(danger.fill, palette.warnSoft)
+            XCTAssertEqual(danger.stroke, palette.warn)
+            XCTAssertEqual(danger.text, palette.warnText)
+            XCTAssertEqual(danger.lineWidth, palette.warnLineWidth)
+            XCTAssertEqual(palette.buttonFace(.danger, pressed: true).stroke, palette.warnText)
+        }
+        XCTAssertEqual(HandePalette.day.accentPress, HandePalette.day.accent, "낮불의 먹 단추는 더 어두워질 수 없다")
     }
 
-    /// B3 주의·오류·표시: 선 굵기 낮불 2 / 밤 1.5 · 주의 글자 밤 #F08A70 · 표시된 지문 행 낮불 #EFE9DC / 밤 불 8% · 토스트 밤 선 30%.
-    func testWarnAndTickTokens() {
+    /// 위험은 낮불에서 굵은 선으로도 말한다(먹 한 색이라 색으로는 갈리지 않는다).
+    func testWarnLines() {
         let day = HandePalette.day, night = HandePalette.night
-        XCTAssertEqual(day.warnLineWidth, 2)
-        XCTAssertEqual(night.warnLineWidth, 1.5)
-        XCTAssertEqual(day.warnText, day.warn)
-        XCTAssertEqual(night.warnText, Color(hande: 0xF08A70))
-        XCTAssertEqual(day.tickedRowFill, Color(hande: 0xEFE8DB), "v2 --accent-soft")
-        XCTAssertEqual(night.tickedRowFill, Color(hande: 0x342929), "v2 --accent-soft(불투명)")
-        XCTAssertEqual(HandeToast.nightFill, Color(hande: 0x1C2136))
-        XCTAssertEqual(HandeToast.nightStroke, Color(hande: 0xFFBF78).opacity(0.3))
+        XCTAssertGreaterThan(day.warnLineWidth, day.lineWidth)
+        XCTAssertEqual(night.warnLineWidth, night.lineWidth)
         XCTAssertEqual(HandeButtonFace(fill: .clear, stroke: .clear, text: .clear, lineWidth: 1.5, dash: [5, 4]).strokeStyle.dash, [5, 4])
         _ = HandeFieldHelper(Strings.actorStepInvalid)
         XCTAssertEqual(Strings.unreadPill, "새 글")

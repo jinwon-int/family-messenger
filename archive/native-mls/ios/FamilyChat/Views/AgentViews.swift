@@ -6,14 +6,6 @@ import SwiftUI
 import Combine
 import FamilyMLSCore
 
-/// 에이전트 색(앱 아이콘의 파란 점) — 디자인 1차부터 `Hande`(밤 토큰)의 별칭. 테마를 따라야 하는 뷰는 `@Environment(\.hande)`.
-enum AgentPalette {
-    static let accent = Hande.agent
-    static let cardFill = Hande.agent.opacity(0.10)
-    static let cardStroke = Hande.agent.opacity(0.35)
-    static let ember = Hande.ember
-}
-
 /// 에이전트 이름 머리줄: ● 이름 — 화면에는 이름만, 「에이전트」는 화면 낭독기에만 읽힌다(점 모양 · 색을 못 보는 자리).
 struct AgentHeader: View {
     let name: String
@@ -28,7 +20,7 @@ struct AgentHeader: View {
     }
 }
 
-/// 에이전트 답장: 말풍선 대신 화면 폭 카드 + 마크다운 블록. 밤 = 파랑 fill 10% / stroke 35%, 낮불 = 흰 면 + 파랑 점선(1d).
+/// 에이전트 답장: 말풍선 대신 화면 폭 카드 + 마크다운 블록. 밤 · 볕 = 에이전트 면, 낮불 = 흰 면 + 에이전트색 점선(1d).
 struct AgentMessageCard: View {
     let name: String
     let text: String
@@ -47,20 +39,20 @@ struct AgentMessageCard: View {
             if !blocks.isEmpty {
                 MarkdownBlocksView(blocks: blocks)
                     // 링크 색 = 카드 글자색(+ InlineMarkdown 의 밑줄) — 디자인 시스템 「링크 = 밑줄(색 대신)」, 말풍선(#824)과 같다.
-                    .tint(p.ink)
+                    .tint(p.text)
             }
             if !split.skills.isEmpty { SkillChipsRow(skills: split.skills) }
             // 시간은 카드 오른쪽 아래(오너 2026-10-30 — 전에는 머리줄 오른쪽 위). 글을 다 읽은 자리에 둔다.
             if let time {
-                Text(Strings.messageTime(time)).font(.caption2).foregroundStyle(p.inkDim)
+                Text(Strings.messageTime(time)).font(.caption2).foregroundStyle(p.text2)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .foregroundStyle(p.ink)
-        .background(RoundedRectangle(cornerRadius: 18).fill(p.agentFill))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(p.agentStroke, style: StrokeStyle(lineWidth: p.lineWidth, dash: p.agentDash)))
+        .foregroundStyle(p.text)
+        .background(RoundedRectangle(cornerRadius: 18).fill(p.agentSoft))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(p.agentLine, style: StrokeStyle(lineWidth: p.lineWidth, dash: p.agentDash)))
         // 복사는 카드 바깥(MessageRow)의 꾹 누르기 메뉴 「복사」·「선택해서 복사」가 맡는다(2026-10-30). 종전 `.textSelection(.enabled)` 는
         // 블록(문단)마다 따로 전체 복사만 됐고, 그 길게 누르기가 카드 메뉴를 가로채서 뺐다.
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18))
@@ -97,8 +89,8 @@ struct AgentReportCard: View {
         return AgentMarkdown.reportSummary(String(text.unicodeScalars.prefix(while: { $0 != "\n" })))
     }
 
-    /// 머리 버튼(접기 · 복사 · 공유) 글자색: 에이전트 파랑은 에이전트 글에만(제품 원칙 1번) — 플릿 알림은 먹.
-    private var actionColor: Color { plain == nil ? p.agentText : p.ink }
+    /// 머리 버튼(접기 · 복사 · 공유) 글자색: 에이전트 색은 에이전트 글에만(제품 원칙 1번) — 플릿 알림은 본문 글자색.
+    private var actionColor: Color { plain == nil ? p.agentText : p.text }
 
     /// 펼친 본문 블록 — 판정 상한(`maxSource`)을 넘는 긴 글은 블록으로 나누지 않고 한 문단(웹 `reportBody` 와 같다).
     private var blocks: [AgentMarkdown.Block] {
@@ -111,7 +103,7 @@ struct AgentReportCard: View {
         VStack(alignment: .leading, spacing: 10) {
             if plain == nil { AgentHeader(name: name) }
             HStack(spacing: 12) {
-                Text(Strings.reportHead(time)).font(.caption).foregroundStyle(p.inkDim)
+                Text(Strings.reportHead(time)).font(.caption).foregroundStyle(p.text2)
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 Button(collapsed ? Strings.reportExpand : Strings.reportCollapse) { collapsed.toggle() }
@@ -149,21 +141,21 @@ struct AgentReportCard: View {
                 // 플릿 알림: 평문 그대로(허용 링크 · `#번호` 이동) — 마크다운으로 풀지 않는다(노드 출력은 서식 글이 아니다). 글 크기 · 줄 높이만 보고서에 맞춘다.
                 Text(plain).font(.body)
                     .lineSpacing(6)
-                    .tint(p.ink)
+                    .tint(p.text)
             } else {
                 MarkdownBlocksView(blocks: blocks, report: true)
                     // 웹 보고서 줄 높이 1.7 에 가깝게.
                     .lineSpacing(6)
-                    .tint(p.ink)
+                    .tint(p.text)
                 if !skills.isEmpty { SkillChipsRow(skills: skills) }
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .foregroundStyle(p.ink)
-        // 플릿 알림 = 서비스 봇 말풍선의 면 · 실선(웹 `.fleet-report` — 종이 면).
-        .background(RoundedRectangle(cornerRadius: 18).fill(plain == nil ? p.agentFill : p.surface))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(plain == nil ? p.agentStroke : p.stroke,
+        .foregroundStyle(p.text)
+        // 플릿 알림 = 서비스 봇 말풍선의 면 · 실선(웹 `.fleet-report`).
+        .background(RoundedRectangle(cornerRadius: 18).fill(plain == nil ? p.agentSoft : p.you))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(plain == nil ? p.agentLine : p.youLine,
                                                            style: StrokeStyle(lineWidth: p.lineWidth, dash: plain == nil ? p.agentDash : [])))
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18))
     }
@@ -184,8 +176,8 @@ struct SkillChipsRow: View {
                         .foregroundStyle(p.agentText)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 2)
-                        .background(Capsule().fill(p.agentFill))
-                        .overlay(Capsule().stroke(p.agentStroke, style: StrokeStyle(lineWidth: p.lineWidth, dash: p.agentDash)))
+                        .background(Capsule().fill(p.chipBg))
+                        .overlay(Capsule().stroke(p.agentLine, lineWidth: p.lineWidth))
                 }
             }
         }
@@ -301,7 +293,7 @@ struct ReportCodeBlock: View {
             }
             .buttonStyle(.borderless)
             .font(.footnote)
-            .foregroundStyle(p.inkDim)
+            .foregroundStyle(p.text2)
             .accessibilityIdentifier("report-code")
             if expanded {
                 MarkdownCodeBox(text: text)
@@ -504,7 +496,7 @@ struct InlineMarkdown: View {
 }
 
 /// 봇의 `⚠️ 승인 필요 #n` 을 카드로. 버튼은 「승인 n」/「거절 n」 글을 대신 보낸다(봇이 owner actor 의 답만 받는다).
-/// 디자인 1차 1c 허락 카드: 에이전트 파랑 테두리 + fill · 머리 「공명이 허락을 구합니다」 · 본문 줄(머리말 + 내용) · 허락(불)/거절(면) 48pt
+/// 디자인 1차 1c 허락 카드: 에이전트 면 + 열려 있는 동안 강조 테두리 · 머리 「…이 허락을 구합니다」 · 본문 줄(머리말 + 내용) · 허락/거절 48pt
 /// → 처리 기다림 → 결과(글자·아이콘으로만, 초록/빨강 없음). 본문은 봇이 보낸 대상·내용·영향 3줄(#619, 방 명령), 없으면 「내용」 1줄.
 struct ApprovalCard: View {
     let name: String
@@ -521,7 +513,7 @@ struct ApprovalCard: View {
                 SeatDot(agent: true, size: 8)
                 Text(Strings.approvalTitle(name)).font(.subheadline.weight(.semibold)).foregroundStyle(p.agentText)
                 Spacer()
-                Text("#\(request.number)").font(.caption).foregroundStyle(p.inkDim)
+                Text("#\(request.number)").font(.caption).foregroundStyle(p.text2)
             }
             // #619: 봇이 대상·내용·영향 줄을 보냈으면 3줄(디자인 1c 고정 순서), 아니면 지금처럼 「내용」 1줄(요약).
             if request.isStructured {
@@ -541,32 +533,32 @@ struct ApprovalCard: View {
                 }
                 .disabled(!enabled)
             case .answered:
-                Label(Strings.approvalSending, systemImage: "hourglass").font(.footnote).foregroundStyle(p.inkDim)
+                Label(Strings.approvalSending, systemImage: "hourglass").font(.footnote).foregroundStyle(p.text2)
             case .allowed:
-                Label(Strings.approvalAllowed, systemImage: "checkmark.circle").font(.footnote).foregroundStyle(p.ink)
+                Label(Strings.approvalAllowed, systemImage: "checkmark.circle").font(.footnote).foregroundStyle(p.text)
             case .denied:
-                Label(Strings.approvalDenied, systemImage: "xmark.circle").font(.footnote).foregroundStyle(p.ink)
+                Label(Strings.approvalDenied, systemImage: "xmark.circle").font(.footnote).foregroundStyle(p.text)
             case .closed:
-                Label(Strings.approvalClosed, systemImage: "minus.circle").font(.footnote).foregroundStyle(p.inkDim)
+                Label(Strings.approvalClosed, systemImage: "minus.circle").font(.footnote).foregroundStyle(p.text2)
             }
             // 시간은 카드 오른쪽 아래(오너 2026-10-30, AgentMessageCard 와 같은 자리).
             if let time {
-                Text(Strings.messageTime(time)).font(.caption2).foregroundStyle(p.inkDim)
+                Text(Strings.messageTime(time)).font(.caption2).foregroundStyle(p.text2)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 20).fill(p.isDay ? p.surface : p.agent.opacity(state == .open ? 0.08 : 0.05)))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(state == .open ? p.agent.opacity(p.isDay ? 1 : 0.45) : p.agentStroke,
-                                                          lineWidth: state == .open ? p.lineWidth + 0.5 : p.lineWidth))
+        .background(RoundedRectangle(cornerRadius: 20).fill(p.agentSoft))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(state == .open ? p.accent : p.agentLine,
+                                                          lineWidth: state == .open ? p.cardLineWidth : p.lineWidth))
     }
 
     /// 본문 한 줄: 머리말(대상·내용·영향) + 값.
     private func row(_ label: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(label).font(.subheadline).foregroundStyle(p.inkDim).frame(width: 40, alignment: .leading)
-            Text(value).font(.subheadline).foregroundStyle(p.ink).textSelection(.enabled)
+            Text(label).font(.subheadline).foregroundStyle(p.text2).frame(width: 40, alignment: .leading)
+            Text(value).font(.subheadline).foregroundStyle(p.text).textSelection(.enabled)
         }
     }
 }
@@ -589,7 +581,7 @@ struct AgentChoicesCard: View {
     var sending = false
     /// 묻는 쪽 이름 — 머리 아래 줄 「공명이 선택을 기다립니다」(서비스 봇은 「…확인을 기다립니다」). nil 이면 그 줄 없음.
     var asker: String? = nil
-    /// 묻는 쪽이 알림 전용 서비스 봇(플릿 알림) — 종류 앞 「알림 확인 · 」 + 파랑 대신 중립 선(사람도 에이전트도 아님).
+    /// 묻는 쪽이 알림 전용 서비스 봇(플릿 알림) — 종류 앞 「알림 확인 · 」 + 에이전트 면 대신 남의 말풍선 면(사람도 에이전트도 아님).
     var service = false
     /// answered·dismissed 로 판정된 내 글을 이 기기가 아닌 곳(내 다른 기기)에서 보냈다 — 접힌 줄 아래 「다른 기기에서 보냄」.
     var elsewhere = false
@@ -608,7 +600,7 @@ struct AgentChoicesCard: View {
                 if HardwareKeyboard.isConnected {
                     Text(Strings.choiceKeyHint)
                         .font(.caption2)
-                        .foregroundStyle(p.inkDim)
+                        .foregroundStyle(p.text2)
                         .padding(.horizontal, 4)
                 }
             }
@@ -628,14 +620,14 @@ struct AgentChoicesCard: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(line)
                 .font(.footnote)
-                .foregroundStyle(p.inkDim)
+                .foregroundStyle(p.text2)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .accessibilityIdentifier(id)
             if elsewhere {
                 Text(Strings.turnElsewhere)
                     .font(.caption2)
-                    .foregroundStyle(p.inkDim)
+                    .foregroundStyle(p.text2)
                     .accessibilityIdentifier("choice-elsewhere")
             }
         }
@@ -646,7 +638,7 @@ struct AgentChoicesCard: View {
     /// [보내기] 가능: many = 하나 이상 · one = 정확히 하나(규격 §5.1).
     private var canSend: Bool { isOne ? selected.count == 1 : !selected.isEmpty }
 
-    /// 4차 1b 「내 차례」 카드: 머리(차례 표지 · 종류 · 누가) → 한 묶음(반경 14) 안 줄 선으로 나눈 행 → 불 버튼 하나(48 · 반경 16)
+    /// 4차 1b 「내 차례」 카드: 머리(차례 표지 · 종류 · 누가) → 한 묶음(반경 14) 안 줄 선으로 나눈 행 → 보내기 버튼 하나(48 · 반경 16)
     /// + 그 옆 조용한 [답변 안 함](#1009). 카드 전체가 `enabled` 로 잠기므로 두 버튼은 같이 잠긴다(보내는 중 · 참여 전 · 꺼진 자리).
     private var openCard: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -655,13 +647,13 @@ struct AgentChoicesCard: View {
             VStack(spacing: 0) {
                 ForEach(Array(choices.items.enumerated()), id: \.element.number) { index, item in
                     if index > 0 {
-                        Rectangle().fill(p.stroke).frame(height: p.lineWidth).accessibilityHidden(true)
+                        Rectangle().fill(innerLine).frame(height: p.lineWidth).accessibilityHidden(true)
                     }
                     row(item)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.stroke, lineWidth: p.lineWidth))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(innerLine, lineWidth: p.lineWidth))
             .opacity(sending ? 0.7 : 1)
             HStack(spacing: 10) {
                 Button {
@@ -683,11 +675,14 @@ struct AgentChoicesCard: View {
         .opacity(enabled || sending ? 1 : 0.6)
     }
 
+    /// 카드 안의 줄 선: 에이전트 면 위와 서비스 봇(남의 말풍선 면) 위가 다르다.
+    private var innerLine: Color { service ? p.sheetLine : p.agentInner }
+
     /// #671 PR B(규격 §5.1): 「하나만」 블록 = 라디오(바꿔 고르기). many·v1 은 체크 상자 그대로.
     private var isOne: Bool { choices.mode == .one }
 
     /// 행 = 체크 상자(둥근 사각 — 복수 선택 관례, `one` 이면 둥근 라디오) + 번호 + 라벨(최대 3줄) + 권장 알약.
-    /// 선택 표시는 고른 줄 면 `agentPick`(v2 `--agent-pick` — 주황은 보내기 버튼만) — 4차 1b: 행 테두리 없이 묶음 안에서 줄 선으로 나눈다, 최소 높이 50.
+    /// 선택 표시는 고른 칸의 강조색 하나로 말한다(줄 면은 칠하지 않는다) — 4차 1b: 행 테두리 없이 묶음 안에서 줄 선으로 나눈다, 최소 높이 50.
     /// 탭은 Core `AgentChoices.toggle`(⌥N 과 같은 규칙).
     private func row(_ item: AgentChoices.Item) -> some View {
         let isSelected = selected.contains(item.number)
@@ -700,30 +695,29 @@ struct AgentChoicesCard: View {
                                         : (isSelected ? "checkmark.square.fill" : "square"))
                     .font(.system(size: 20))
                     .frame(width: 20, height: 20)
-                    .foregroundStyle(isSelected ? p.agent : p.inkDim)
+                    .foregroundStyle(isSelected ? p.accent : p.lineStrong)
                 Text("\(item.number)")
                     .font(.callout.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(p.ink)
+                    .foregroundStyle(p.text)
                 Text(item.label)
                     .font(.callout)
-                    .foregroundStyle(p.ink)
+                    .foregroundStyle(p.text)
                     .lineLimit(3)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if isRecommended {
                     Text(Strings.choiceRecommended)
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(p.agentText)
+                        .foregroundStyle(p.recText)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 2)
-                        .background(Capsule().fill(p.agent.opacity(0.14)))
-                        .overlay(Capsule().stroke(p.agent.opacity(0.5), lineWidth: 1))
+                        .background(Capsule().fill(p.accentSoft))
+                        .overlay(Capsule().stroke(p.isDay ? p.recText : .clear, lineWidth: p.lineWidth))
                 }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-            .background(isSelected ? p.agentPick : Color.clear)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -737,18 +731,17 @@ struct AgentChoicesCard: View {
 // MARK: - 리디자인 4차 1b 「내 차례」 가족(#954 조각 ④) — 웹 ui.js turnHead · askCard · turnDock · styles.css .turn-*
 
 /// 차례 표지(알약): 높이 20 · 12/700. 카드 머리와 입력창 위 도크 · 목록 모음에 같은 모양.
-/// 테마 리디자인 2단계(웹 `--turn-*`): 밤 · 볕 = 불 채움 + 불 위 글자(볕은 진한 선 #C26A12 1pt), 낮불 = 먹 채움 + 종이 글자(주황은 보내기 버튼에만).
+/// 강조 채움 + 그 위 글자: 밤 · 볕 = 불색, 낮불 = 먹(주황은 보내기 버튼에만).
 struct TurnPill: View {
     @Environment(\.hande) private var p
     var body: some View {
         Text(Strings.turnPill)
             .font(.system(size: 12, weight: .bold))
-            .foregroundStyle(p.turnText)
+            .foregroundStyle(p.onAccent)
             .lineLimit(1)
             .padding(.horizontal, 8)
             .frame(height: 20)
-            .background(Capsule().fill(p.turnFill))
-            .overlay(Capsule().strokeBorder(p.turnLine, lineWidth: 1))
+            .background(Capsule().fill(p.accent))
             .fixedSize()
             .accessibilityIdentifier("turn-pill")
     }
@@ -765,26 +758,25 @@ struct TurnHead: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 TurnPill()
-                Text(kind).font(.subheadline.weight(.semibold)).foregroundStyle(p.ink).lineLimit(1)
+                Text(kind).font(.subheadline.weight(.semibold)).foregroundStyle(p.text).lineLimit(1)
                 if let number {
                     Text(Strings.questionNumber(number))
                         .font(.caption.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(p.inkDim)
+                        .foregroundStyle(p.text2)
                         .lineLimit(1)
                         .accessibilityIdentifier("turn-q")
                 }
             }
             if let who {
-                Text(who).font(.caption).foregroundStyle(p.inkDim)
+                Text(who).font(.caption).foregroundStyle(p.text2)
             }
         }
         .accessibilityElement(children: .combine)
     }
 }
 
-/// 「내 차례」 카드 틀: 반경 20 · 안쪽 14/16/16. 묻는 쪽이 에이전트면 테마 리디자인 2단계(웹 `.turn-card`) 그대로 — 면 `agentSoft` +
-/// 실선 `agentLine`, 굵기 `cardLineWidth`(밤 · 볕 1.5 / 낮불 2 — 낮불도 점선이 아니라 실선, 점선은 짧은 말풍선만).
-/// 서비스 봇(플릿 알림)이면 따뜻한 중립 선(#FFBF78 40%, 밝은 바탕은 선 색) 1.5 + 면.
+/// 「내 차례」 카드 틀(웹 `.turn-card`): 반경 20 · 안쪽 14/16/16 · 강조색 실선, 굵기 `cardLineWidth`(밤 · 볕 1.5 / 낮불 2).
+/// 면은 묻는 쪽을 따른다 — 에이전트면 `agentSoft`, 서비스 봇(플릿 알림)이면 남의 말풍선 면 `you`.
 struct TurnCardFrame: ViewModifier {
     let service: Bool
     @Environment(\.hande) private var p
@@ -793,23 +785,17 @@ struct TurnCardFrame: ViewModifier {
         content
             .padding(EdgeInsets(top: 14, leading: 16, bottom: 16, trailing: 16))
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 20).fill(fill))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(stroke, lineWidth: service ? 1.5 : p.cardLineWidth))
-    }
-
-    private var fill: Color { service ? p.surface : p.agentSoft }
-    private var stroke: Color {
-        if service { return p.isLight ? p.stroke : Color(hande: 0xFFBF78).opacity(0.4) }
-        return p.agentLine
+            .background(RoundedRectangle(cornerRadius: 20).fill(service ? p.you : p.agentSoft))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(p.accent, lineWidth: p.cardLineWidth))
     }
 }
 
-/// 「내 차례」 주 버튼: 높이 48 · 반경 16 · 불(#F59E42) / 눌림 #E8833A / 비활성 면 18% — 면·글자는 `HandePrimaryButtonStyle` 과 같은 상태표.
+/// 「내 차례」 주 버튼(보내기 · 답 쓰기): 높이 48 · 반경 16 · 불색 — 낮불에서 주황이 남는 자리. 상태표는 `HandePalette.buttonFace(.send)`.
 struct TurnPrimaryButtonStyle: ButtonStyle {
     @Environment(\.hande) private var p
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        let face = p.buttonFace(.primary, pressed: configuration.isPressed, enabled: enabled)
+        let face = p.buttonFace(.send, pressed: configuration.isPressed, enabled: enabled)
         return configuration.label
             .font(.body.weight(.bold))
             .foregroundStyle(face.text)
@@ -837,22 +823,22 @@ struct TurnDismissButton: View {
     }
 }
 
-/// 「내 차례」 둘째 버튼: 높이 48 · 반경 16 · 면 없음 + 선 · 흐린 글자 600 — 불(주황)은 주 버튼에만 쓴다(웹 styles.css `.turn-skip`).
-/// 글자만큼만 차지한다(주 버튼이 남은 폭을 쓴다). 비활성은 55% 흐림.
+/// 「내 차례」 둘째 버튼: 높이 48 · 반경 16 · 면 없음 + 선 — 불색은 주 버튼에만 쓴다(웹 styles.css `.turn-skip`).
+/// 글자만큼만 차지한다(주 버튼이 남은 폭을 쓴다). 꺼지면 점선(`HandePalette.buttonFace`).
 struct TurnQuietButtonStyle: ButtonStyle {
     @Environment(\.hande) private var p
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        let face = p.buttonFace(.secondary, pressed: configuration.isPressed, enabled: enabled)
+        return configuration.label
             .font(.body.weight(.semibold))
-            .foregroundStyle(configuration.isPressed ? p.ink : p.inkDim)
+            .foregroundStyle(face.text)
             .lineLimit(1)
             .padding(.horizontal, 16)
             .frame(minHeight: 48)
-            .background(RoundedRectangle(cornerRadius: 16).fill(configuration.isPressed ? p.surface : Color.clear))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(p.stroke, lineWidth: p.lineWidth))
+            .background(RoundedRectangle(cornerRadius: 16).fill(face.fill))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(face.stroke, style: face.strokeStyle))
             .contentShape(RoundedRectangle(cornerRadius: 16))
-            .opacity(enabled ? 1 : 0.55)
             .fixedSize()
     }
 }
@@ -862,7 +848,7 @@ struct TurnQuietButtonStyle: ButtonStyle {
 /// #1009: 「답 쓰기」 옆 [답변 안 함] — 내 글은 무엇이든 이 질문을 닫으므로(§9.3) `답변 안 함` 한 줄도 닫는다.
 struct AgentAskCard: View {
     let question: String
-    /// 묻는 쪽 이름 — 「순욱이 답을 기다립니다」. nil 이면 그 줄 없음.
+    /// 묻는 쪽 이름 — 「…이 답을 기다립니다」. nil 이면 그 줄 없음.
     var asker: String? = nil
     var service = false
     /// 방이 준비됐다(쓸 수 있다) — [답변 안 함]을 보내는 중이거나 꺼진 자리면 false(두 버튼이 같이 잠긴다).
@@ -878,10 +864,10 @@ struct AgentAskCard: View {
         VStack(alignment: .leading, spacing: 12) {
             TurnHead(kind: Strings.turnAskKind, who: asker.map { Strings.turnAskWho($0) }, number: number)
             Text(question).bold().underline()
-                .foregroundStyle(p.ink)
+                .foregroundStyle(p.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("ask-question")
-            Text(Strings.turnAskHint).font(.caption).foregroundStyle(p.inkDim)
+            Text(Strings.turnAskHint).font(.caption).foregroundStyle(p.text2)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
                 Button(action: write) {
@@ -927,22 +913,22 @@ struct TurnDock: View {
                         if let number = row.number {
                             Text(Strings.questionNumber(number))
                                 .font(.caption.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(p.inkDim)
+                                .foregroundStyle(p.text2)
                                 .fixedSize()
                                 .accessibilityIdentifier("turn-dock-q")
                         }
                         Text(row.summary)
                             .font(.footnote)
-                            .foregroundStyle(p.ink)
+                            .foregroundStyle(p.text)
                             .lineLimit(1)
                             .truncationMode(.tail)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if row.stale {
                             Text(Strings.turnStale)
                                 .font(.caption2.weight(.semibold))
-                                .foregroundStyle(p.inkDim)
+                                .foregroundStyle(p.text2)
                                 .padding(.horizontal, 6)
-                                .overlay(Capsule().stroke(p.inkDim, lineWidth: p.lineWidth))
+                                .overlay(Capsule().stroke(p.lineStrong, lineWidth: p.lineWidth))
                                 .fixedSize()
                                 .accessibilityIdentifier("turn-stale")
                         }
@@ -960,9 +946,8 @@ struct TurnDock: View {
         .padding(.leading, 10)
         .padding(.trailing, 6)
         .padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 14).fill(p.isDay ? p.surface : p.agent.opacity(0.08)))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.isDay ? p.agent : p.agent.opacity(0.45),
-                                                          style: StrokeStyle(lineWidth: 1.5, dash: p.agentDash)))
+        .background(RoundedRectangle(cornerRadius: 14).fill(p.surface))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.accent, lineWidth: p.isDay ? p.cardLineWidth : p.lineWidth))
         .padding(.horizontal, 12)
         .padding(.top, 8)
         .accessibilityElement(children: .contain)
@@ -1088,13 +1073,13 @@ struct LastSentBar: View {
             HStack(spacing: 0) {
                 Button(action: tapBar) {
                     HStack(spacing: 8) {
-                        Image(systemName: "arrow.turn.down.right").font(.caption).foregroundStyle(p.ember)
+                        Image(systemName: "arrow.turn.down.right").font(.caption).foregroundStyle(p.text2)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(Strings.lastSentLabel).font(.caption2).foregroundStyle(.secondary)
+                            Text(Strings.lastSentLabel).font(.caption2).foregroundStyle(p.text2)
                             Text(Self.preview(lastSent.record)).font(.footnote).lineLimit(1)
                         }
                         Spacer(minLength: 8)
-                        Text(Strings.lastSentReplies(lastSent.repliesAfter)).font(.caption).foregroundStyle(.secondary)
+                        Text(Strings.lastSentReplies(lastSent.repliesAfter)).font(.caption).foregroundStyle(p.text2)
                     }
                     .padding(.leading, 14)
                     .padding(.trailing, earlier.isEmpty ? 14 : 4)
@@ -1108,7 +1093,7 @@ struct LastSentBar: View {
                     Button { setExpanded(!expanded) } label: {
                         Image(systemName: expanded ? "chevron.up" : "chevron.down")
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(p.text2)
                             .frame(width: 44, height: 40)
                             .contentShape(Rectangle())
                     }
@@ -1118,7 +1103,7 @@ struct LastSentBar: View {
                 }
             }
             if showsEarlier {
-                Divider()
+                Divider().overlay(p.sheetLine)
                 // 몇 개뿐이면 그대로, 많으면(보통 10개 이상) 높이 상한 안에서 스크롤 — ScrollView 는 내용이 짧아도 상한까지 늘어나므로 나눈다.
                 Group {
                     if earlier.count > Self.earlierUnscrolledMax {
@@ -1132,9 +1117,9 @@ struct LastSentBar: View {
                 .accessibilityIdentifier("last-sent-earlier")
             }
         }
-        // 테마 리디자인 2단계(웹 `.last-sent`): 떠 있는 반투명 띠 대신 방 머리 아래 평평한 한 줄 — 불투명 면(밤 · 낮불 면, 볕 면 2).
+        // 테마 리디자인 2단계(웹 `.last-sent`): 떠 있는 반투명 띠 대신 방 머리 아래 평평한 한 줄 — 불투명 면.
         // 아래 선은 방 화면 패널(`lastSentPanel`)이 긋는다.
-        .background(p.lastSentFill)
+        .background(p.surface)
         .onAppear { UserDefaults.standard.removeObject(forKey: Self.legacyExpandedKey(room)) }
         // 방을 떠나면 접는다(iPad 처럼 화면이 남아 있어도). 사진 전체 화면 보기로 가려진 것은 떠난 것이 아니다(RoomView.onDisappear 와 같은 기준).
         .onDisappear { if !PhotoViewerPresence.active { expanded = false } }
@@ -1146,7 +1131,7 @@ struct LastSentBar: View {
                 Button { jump(item.record.seq) } label: { earlierRow(item) }
                     .buttonStyle(.plain)
                     .accessibilityHint(Strings.lastSentJumpHint)
-                Divider().padding(.leading, 14)
+                Divider().overlay(p.sheetLine).padding(.leading, 14)
             }
         }
     }
@@ -1156,8 +1141,8 @@ struct LastSentBar: View {
             Text(Self.preview(item.record)).font(.footnote).lineLimit(2)
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 1) {
-                Text(Strings.lastSentReplies(item.repliesAfter)).font(.caption2).foregroundStyle(.secondary)
-                Text(Strings.lastSentTime(item.record.receivedAt)).font(.caption2).foregroundStyle(.secondary)
+                Text(Strings.lastSentReplies(item.repliesAfter)).font(.caption2).foregroundStyle(p.text2)
+                Text(Strings.lastSentTime(item.record.receivedAt)).font(.caption2).foregroundStyle(p.text2)
             }
         }
         .padding(.horizontal, 14)
