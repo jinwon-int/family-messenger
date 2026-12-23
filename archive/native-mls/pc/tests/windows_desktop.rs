@@ -615,6 +615,8 @@ addEventListener('mousemove', e => {{ at = '@' + (e.screenX - e.clientX) + ',' +
                 "--no-default-browser-check",
                 "--disable-sync",
                 &format!("--host-resolver-rules=MAP {SITE} 127.0.0.1"),
+                // 위의 것을 썼다는 안내 줄이 페이지를 밀어 내리지 않게.
+                "--test-type",
                 "--disable-features=HttpsUpgrades,HttpsFirstBalancedModeAutoEnable",
                 "--window-position=30,10",
                 "--window-size=900,730",
