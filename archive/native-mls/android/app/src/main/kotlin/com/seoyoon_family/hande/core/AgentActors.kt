@@ -93,7 +93,7 @@ object AgentActors {
         return device.substringAfter('-', "").substringBefore('-')
     }
 
-    /** 봇의 기본 이름(고정 표 — 웹 `botDefaultName`): 에이전트 → 알림 봇 → actor. 「내 에이전트」 대화상자 제목·되돌리기 안내가 쓴다. */
+    /** 봇의 기본 이름(고정 표 — 웹 `botDefaultName`): 에이전트 → 알림 봇 → actor. 「이름 바꾸기」 시트 제목·되돌리기 안내가 쓴다. */
     fun botDefaultName(actor: String): String = NAMES[actor] ?: SERVICE_NAMES[actor] ?: actor
 
     /**

@@ -129,7 +129,7 @@ data class HubUi(
      * (`AgentActors.displayName(device, table)`). 같은 표가 `AgentActors.nicknames` 에도 있다(화면 밖 — 알림 제목).
      */
     val nicknames: Map<String, String> = emptyMap(),
-    /** 릴레이가 닉네임을 아는가(#1077) — 옛 릴레이(404)면 false: 설정에 「바꾸기」 대신 「지원 안 함」 안내. */
+    /** 릴레이가 닉네임을 아는가(#1077) — 옛 릴레이(404)면 false: 설정에 「이름 바꾸기」 대신 「지원 안 함」 안내. */
     val nicknameSupported: Boolean = true,
     /**
      * 봇 주인 표(#1077 v1.1 — 봇 actor → 주인 actor, `NicknameSync.owners`). 여기 있는 봇만 릴레이 닉네임으로 그린다(`AgentActors.botName`),
@@ -675,9 +675,9 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
     // ---- 봇 이름(#1077 v1.1 봇 닉네임은 봇 주인이) ----
 
     /**
-     * 설정 「내 에이전트」 → 「바꾸기」 저장(웹 app.js `openBotNickname` 의 onSave 와 같은 순서): 앞뒤 공백 걷기 → 규칙(`Nicknames.problem`) →
+     * 설정에서 내 에이전트의 「이름 바꾸기」 저장(웹 app.js `openBotNickname` 의 onSave 와 같은 순서): 앞뒤 공백 걷기 → 규칙(`Nicknames.problem`) →
      * 겹침(`Nicknames.takenBy` — 「자기」는 그 봇이라 그 봇의 고정 이름은 겹침이 아니다) → `PUT /v2/actors/{actor}/nickname`.
-     * 실패면 대화상자 안에 보일 문구(403 `not_owner` 는 「주인만」), 저장했으면 null(결과 문구는 알림 줄). 주인 판정은 릴레이가 한다.
+     * 실패면 시트 안에 보일 문구(403 `not_owner` 는 「주인만」), 저장했으면 null(결과 문구는 알림 줄). 주인 판정은 릴레이가 한다.
      */
     suspend fun changeBotNickname(actor: String, input: String): String? {
         if (settings.actor == null) return Strings.nicknameNetwork
@@ -689,7 +689,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
         return null
     }
 
-    /** 「기본 이름으로 되돌리기」(봇): `""` 를 보낸다 → 그 봇은 고정 이름. 실패면 대화상자 안에 보일 문구, 되돌렸으면 null. */
+    /** 「기본 이름으로 되돌리기」(봇): `""` 를 보낸다 → 그 봇은 고정 이름. 실패면 시트 안에 보일 문구, 되돌렸으면 null. */
     suspend fun resetBotNickname(actor: String): String? {
         if (settings.actor == null) return Strings.nicknameNetwork
         Strings.nicknameFailure(saveBotNickname(actor, ""))?.let { return it }
@@ -1447,7 +1447,7 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
     fun clearNotice() = _ui.update { it.copy(notice = null) }
 
     /**
-     * 이 기기 지우기(#584 Play 「계정 삭제」의 앱 내 경로 · iOS §9-5 상당, 설정 화면의 확인 대화상자 뒤): poll 을 멈추고 로비·방 객체를 닫은 뒤
+     * 이 기기 지우기(#584 Play 「계정 삭제」의 앱 내 경로 · iOS §9-5 상당, 설정의 확인 시트 뒤): poll 을 멈추고 로비·방 객체를 닫은 뒤
      * `files/mls`(봉인된 MLS 상태·로비 슬롯·정지 마커) · `messages.db` · SharedPreferences(세션 값·기기 ID 접미 포함) · Keystore 봉인 키를 지운다.
      * 다음 처음 설정은 **새 기기**(새 접미) — 옛 기기 ID 는 릴레이 체인에 남아 다시 쓸 수 없고, 그 폐기(E3)·방 데이터 삭제는 앱 권한 밖이라
      * 웹 안내(`BuildConfig.DELETE_ACCOUNT_URL`, docs/hande/delete-account.md)로 요청한다. 처음 설정 뒤 `start` 를 다시 부를 수 있도록 `loop` 를 멈춘다.

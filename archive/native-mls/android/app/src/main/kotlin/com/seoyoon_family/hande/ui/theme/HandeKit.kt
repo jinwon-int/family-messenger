@@ -33,9 +33,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,7 +53,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -232,75 +228,6 @@ fun DetailDisclosure(hint: String?, detail: String, modifier: Modifier = Modifie
     }
 }
 
-// ---- 지문 1열(§A1 ①) ----
-
-/**
- * 지문 1열: 행 42dp · 번호 13(28dp 칸) · 값 모노 19 자간 .06em(`HandeType.fingerprint`). `ticked` 를 주면 행마다 눌러 표시(표시 원 22dp, 표시된 행은 옅은 강조 면 — 낮불은 굵게).
- * 등록 화면(표시 없음)과 승인 화면(표시 있음)이 같은 행·같은 번호를 보인다. 접근성 「N번, 값, 맞춤 표시 됨/안 됨」.
- */
-@Composable
-fun FingerprintList(
-    rows: List<String>,
-    modifier: Modifier = Modifier,
-    ticked: Set<Int>? = null,
-    enabled: Boolean = true,
-    onToggle: ((Int) -> Unit)? = null,
-) {
-    val colors = LocalHandeColors.current
-    val shape = RoundedCornerShape(Hande.radius)
-    Column(modifier.fillMaxWidth().clip(shape).background(colors.group).border(colors.lineWidth, colors.paneEdge, shape)) {
-        rows.forEachIndexed { index, value ->
-            if (index > 0) Box(Modifier.fillMaxWidth().height(colors.lineWidth).background(colors.sheetLine))
-            val on: Boolean? = ticked?.contains(index)
-            val label = Strings.fingerprintRowLabel(index + 1, value, on)
-            val tap = if (ticked != null && onToggle != null) Modifier.clickable(enabled = enabled, role = Role.Checkbox) { onToggle(index) } else Modifier
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(42.dp)
-                    .then(tap)
-                    .background(if (on == true) colors.accentSoft else Color.Transparent)
-                    .padding(horizontal = 14.dp)
-                    .semantics(mergeDescendants = true) { contentDescription = label },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("${index + 1}", Modifier.width(28.dp), color = colors.text2, fontSize = 13.sp)
-                Text(
-                    value, Modifier.weight(1f), color = colors.text, style = HandeType.fingerprint,
-                    fontWeight = if (on == true && colors.isDay) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                if (on != null) TickCircle(on)
-            }
-        }
-    }
-}
-
-/**
- * 고정 크기(dp) 상자 안에 넣는 표시 글리프(✓ 등)의 글자 크기: 시스템 글자 크기 배율을 상쇄해 언제나 [size] dp 로 그린다.
- * 글이 아니라 아이콘 노릇을 하는 글자에만 쓴다 — 읽는 글은 sp 그대로(배율을 따른다).
- */
-@Composable
-fun fixedSp(size: Dp): TextUnit = with(LocalDensity.current) { size.toSp() }
-
-/** 표시 원 22dp: 빈 원(선 1.5dp) / 켜짐(강조 채움 + ✓). */
-@Composable
-fun TickCircle(on: Boolean, modifier: Modifier = Modifier) {
-    val colors = LocalHandeColors.current
-    Box(
-        modifier.size(22.dp).drawBehind {
-            if (on) {
-                drawCircle(colors.accent)
-            } else {
-                val w = 1.5.dp.toPx()
-                drawCircle(colors.lineStrong, radius = size.minDimension / 2f - w / 2f, style = Stroke(width = w))
-            }
-        },
-        contentAlignment = Alignment.Center,
-    ) {
-        if (on) Text("✓", color = colors.onAccent, fontSize = fixedSp(12.dp), fontWeight = FontWeight.Bold) // 고정 22dp 원 안의 표시 — 글자 크기 설정을 따라 커지지 않게
-    }
-}
-
 /** 점 N개(고정 — #601: 움직이는 점은 일하는 중을 암시하므로 대기 문구 옆에는 고정). */
 @Composable
 fun DotsRow(color: Color, size: Dp = 6.dp, count: Int = 3, modifier: Modifier = Modifier) {
@@ -397,23 +324,6 @@ fun LinkButton(text: String, modifier: Modifier = Modifier, size: TextUnit = 15.
 
 // ---- 설정 칸(§A5) ----
 
-/** 칸 머리 14/500 보조색. 위험 구역은 `color = warnText`. */
-@Composable
-fun SectionHeader(text: String, modifier: Modifier = Modifier, color: Color? = null) {
-    Text(
-        text, modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
-        color = color ?: LocalHandeColors.current.text2, fontSize = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.02.em,
-    )
-}
-
-/** 칸 카드(시트 속 묶음: 좌우 16 여백 · 반경 16 · 테두리는 낮불만) — 안에 `SectionRow` 를 쌓는다. */
-@Composable
-fun SectionCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val c = LocalHandeColors.current
-    val shape = RoundedCornerShape(Hande.radius)
-    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(shape).background(c.group).border(c.lineWidth, c.paneEdge, shape), content = content)
-}
-
 /** 칸 행(M3 ListItem 크기): 높이 56 이상 · 좌우 16 · 위에 구분선(첫 행은 `divider = false`). `onClick` 을 주면 행 전체가 눌린다. */
 @Composable
 fun SectionRow(divider: Boolean = true, onClick: (() -> Unit)? = null, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
@@ -450,55 +360,7 @@ fun Chevron(down: Boolean = false, modifier: Modifier = Modifier, color: Color? 
     }
 }
 
-/** 한 줄 고르기 = M3 `SingleChoiceSegmentedButtonRow` 40dp: 고른 칸 = 강조 채움 + ✓(M3 기본 아이콘) + 글자 600, 나머지 = 입력칸 면 + 보조 글자. 낮불은 먹 선 · 반경 12(알약 아님 — 2차-B). */
-@Composable
-fun HandeSegmented(options: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
-    val c = LocalHandeColors.current
-    val colors = SegmentedButtonDefaults.colors(
-        activeContainerColor = c.accent, activeContentColor = c.onAccent, activeBorderColor = c.paneEdge,
-        inactiveContainerColor = c.fieldBg, inactiveContentColor = c.text2, inactiveBorderColor = c.paneEdge,
-    )
-    SingleChoiceSegmentedButtonRow(modifier.fillMaxWidth().height(40.dp)) {
-        options.forEachIndexed { i, label ->
-            val on = i == selected
-            SegmentedButton(
-                selected = on,
-                onClick = { onSelect(i) },
-                shape = if (c.isDay) SegmentedButtonDefaults.itemShape(index = i, count = options.size, baseShape = RoundedCornerShape(Hande.radiusM))
-                else SegmentedButtonDefaults.itemShape(index = i, count = options.size),
-                colors = colors,
-                border = SegmentedButtonDefaults.borderStroke(c.paneEdge, c.lineWidth),
-                label = { Text(label, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium) },
-            )
-        }
-    }
-}
-
-// ---- 경고 · 배너 · 토스트 ----
-
-/** 경고 상자: 위험 면 + 위험 선(낮불 2dp) + 표지 + 글자 15/500(낮불 600). 표지는 점 8dp, 낮불은 네모 9dp(사람 ●·에이전트 ◆와 다른 모양). 문구 고정, 닫기 없음. */
-@Composable
-fun WarnBox(text: String, modifier: Modifier = Modifier) {
-    val c = LocalHandeColors.current
-    val shape = RoundedCornerShape(14.dp)
-    Row(
-        modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(c.warnSoft)
-            .border(c.warnLineWidth, c.warn, shape)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        if (c.isDay) {
-            Box(Modifier.padding(top = 7.dp).size(9.dp).background(c.warnText))
-        } else {
-            Box(Modifier.padding(top = 7.dp).size(8.dp).clip(CircleShape).background(c.warnText))
-        }
-        Text(text, color = c.text, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = if (c.isDay) FontWeight.SemiBold else FontWeight.Medium)
-    }
-}
+// ---- 토스트 ----
 
 /** 토스트 한 줄(「복사했습니다」 등): 토스트 면 + 진한 선 · 반경 20. 밝은 테마도 어두운 면이라 눈에 띈다. 사라짐은 호출처가(`NoticeHost`). */
 @Composable

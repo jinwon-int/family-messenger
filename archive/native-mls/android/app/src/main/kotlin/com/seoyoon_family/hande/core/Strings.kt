@@ -41,7 +41,7 @@ object Strings {
     // 기기 셀프서비스(#574, 웹 `strings.js` enroll/candidates/devices 와 같은 말)
     const val enrollSiblingBody = "이미 쓰고 있는 한데 기기(폰·PC)를 열면 「새 기기 승인」 카드가 뜹니다. 그 화면의 지문을 아래 여덟 줄과 한 줄씩 맞춰 보고 승인하세요. 승인되면 이 화면이 저절로 넘어갑니다."
     const val enrollIdTaken = "이 기기 이름은 이미 등록되어 있습니다. 한 번 쓴 이름은 다시 쓸 수 없으니, 이 기기를 지우고 새로 시작하세요."
-    /** 409 `device_exists` 뒤(#574 후속): 설정 화면의 「이 기기 지우기」와 같은 동작·같은 확인 대화상자 — 지운 뒤 처음 설정, 새 기기 이름. */
+    /** 409 `device_exists` 뒤(#574 후속): 설정 화면의 「이 기기 지우기」와 같은 동작·같은 확인 시트 — 지운 뒤 처음 설정, 새 기기 이름. */
     const val wipeAndRestart = "지우고 새로 시작"
     const val enrollOperatorOnly = "첫 기기(또는 셀프서비스가 없는 서버)는 운영자가 등록합니다."
     const val showOperatorInfo = "운영자 등록 정보 보기"
@@ -78,7 +78,7 @@ object Strings {
     /** #875: 명단에는 있는데 30분 넘게 들어오지 못한 내 기기를 그 방에서 내보내고 다시 초대한다(방마다 하루 한 번). */
     fun siblingRepaired(target: String, room: String) = "$target 기기가 「$room」 대화방에 들어오지 못해 내보내고 다시 초대합니다."
     fun siblingRescanned(devices: Int, rooms: Int) = "내 다른 기기 ${devices}대를 대화방 ${rooms}개에 다시 넣었습니다."
-    /** #616 설정 「기기 관리」 토글(iOS `siblingRescanTitle`·`siblingRescanHint` 와 같은 문구). */
+    /** #616 설정 「기기」의 켜고 끄는 줄(iOS `siblingRescanTitle`·`siblingRescanHint` 와 같은 문구). */
     const val siblingRescanTitle = "빠진 방 다시 찾기"
     const val siblingRescanHint = "앱을 열 때, 최소 6시간 간격으로 확인합니다. 일부러 내보낸 방은 건너뜁니다."
 
@@ -91,6 +91,8 @@ object Strings {
     const val grantButton = "승인 담당으로 지정"
     const val releaseButton = "승인 담당 해제"
     const val lastRegistrarNote = "하나뿐인 승인 담당이라 해제할 수 없습니다. 다른 기기를 먼저 지정하세요."
+    const val showFingerprint = "지문 보기"
+    const val rolesCannotSign = "이 기기에서는 승인 담당을 바꿀 수 없습니다. 승인 담당이 아니거나 폐기된 기기입니다."
     fun devicesUnknown(id: String) = "$id 기기는 이 계정의 목록에 없습니다."
     fun rolesDone(id: String, grant: Boolean) = if (grant) "$id 기기를 승인 담당으로 지정했습니다." else "$id 기기를 승인 담당에서 해제했습니다."
     fun rolesRejected(detail: String) = "서버가 승인 담당 변경을 거절했습니다: $detail"
@@ -332,7 +334,6 @@ object Strings {
     const val deleteAccount = "계정 및 데이터 삭제"
     const val openLinkFailed = "링크를 열 브라우저가 없습니다."
     const val wipeDevice = "이 기기 지우기"
-    const val wipeDeviceHint = "이 기기의 암호화 키·대화 기록·설정·로그인 세션을 모두 지우고 처음 설정으로 돌아갑니다. 지운 기기 이름은 다시 쓸 수 없고 새 이름으로 다시 등록합니다. 서버의 기기 기록은 이 앱이 지울 수 없으며 「계정 및 데이터 삭제」 안내로 요청합니다."
     const val cancel = "취소"
     const val wipeDone = "이 기기의 자료를 지웠습니다. 새 기기로 다시 설정합니다."
 
@@ -349,6 +350,9 @@ object Strings {
     fun fingerprintRowLabel(number: Int, value: String, ticked: Boolean?): String =
         if (ticked == null) "${number}번, $value" else "${number}번, $value, 맞춤 표시 ${if (ticked) "됨" else "안 됨"}"
     const val close = "닫기"
+    /** 줄 끝의 짧은 단추 「열기」와, 그것을 무엇을 여는지까지 읽어 줄 이름. */
+    const val openButton = "열기"
+    fun openLabel(title: String) = "$title 열기"
     const val copyAction = "복사"
     const val copiedToast = "복사했습니다"
 
@@ -387,7 +391,7 @@ object Strings {
     const val shareRegistration = "등록 정보 공유"
     const val deviceIdLabel = "기기 이름"
 
-    // 새 기기 승인(§A1) — 후보 카드 · ApproveScreen
+    // 새 기기 승인(§A1) — 후보 카드 · 승인 시트
     const val candidateIncoming = "새 기기가 들어오려고 합니다"
     /** 「21:10에 요청했고 21:40에 끝납니다.」 — 시각만, 카운트다운 없음. 요청 시각을 모르면 끝나는 시각만, 둘 다 모르면 null. */
     fun candidateTimes(created: String?, expires: String?): String? = when {
@@ -401,12 +405,16 @@ object Strings {
      * [owner] = 그 기기 주인의 보이는 이름, [until] = 끝나는 시각(모르면 null). 기기 이름은 승인 화면에서 본다.
      */
     fun candidateBody(owner: String, device: String, until: String?): String {
-        val who = "${owner}의 ${DEVICE_KINDS[device.split('-').getOrNull(1)?.lowercase()] ?: "새 기기"}"
+        val who = deviceOwner(owner, device)
         return if (until == null) "$who. 지문이 같을 때만 승인하세요." else "$who. ${until}까지 승인할 수 있습니다."
     }
     /** 기기 이름의 둘째 마디(`mom-iphone-27a879`) → 종류. */
+    fun deviceKind(device: String): String? = DEVICE_KINDS[device.split('-').getOrNull(1)?.lowercase()]
+    /** 「오너의 안드로이드」. 종류를 모르면 「오너의 새 기기」. */
+    fun deviceOwner(owner: String, device: String): String = "${owner}의 ${deviceKind(device) ?: "새 기기"}"
     private val DEVICE_KINDS = mapOf("iphone" to "아이폰", "ipad" to "아이패드", "pc" to "PC", "web" to "PC", "android" to "안드로이드", "mac" to "맥")
     const val candidateCompareButton = "지문 맞춰 보기"
+    const val candidateFingerprintLabel = "새 기기의 지문"
     const val approveCompareTitle = "새 기기 화면과 한 줄씩 맞춰 보고, 같은 줄을 누르세요."
     fun approveProgress(ticked: Int, total: Int) = "$ticked / $total"
     const val approveAllMatched = "모두 맞췄습니다"
@@ -451,36 +459,25 @@ object Strings {
     const val haltedDeviceHint = "운영자에게 알려 주세요. 위 사유 코드를 함께 보내면 원인을 찾을 수 있습니다."
 
     // 설정(§A5)
-    const val settingsServer = "서버"
-    const val settingsThisDevice = "이 기기"
-    const val settingsDeviceManage = "기기 관리"
-    const val settingsDanger = "위험 구역"
+    const val settingsDevice = "기기"
+    /** 「내 기기」 줄의 설명 — 승인을 기다리는 새 기기가 있을 때만. */
+    const val devicesWaiting = "승인을 기다리는 새 기기가 있습니다."
+    const val themeLabel = "테마"
     const val themeChipNight = "밤"
     const val themeChipDay = "낮불"
     const val themeNightHint = "밤이 기본입니다. 시스템 다크/라이트를 따르지 않습니다."
     const val themeDayHint = "e-ink·강한 햇빛용. 종이 바탕에 먹 글자, 고대비에 움직임이 꺼집니다."
-    // 테마 리디자인 5차: 볕 · 시스템 + 목록 줄 설명.
     const val themeChipSun = "볕"
     const val themeChipAuto = "시스템"
     const val themeSunHint = "밝은 곳의 일반 화면입니다. 부드러운 종이 색에 불 색은 밤과 같습니다."
     const val themeAutoHint = "기기가 다크 모드면 밤, 아니면 볕으로 바뀝니다."
-    const val themeNightDesc = "기본. 오래 읽어도 편한 어두운 화면"
-    const val themeDayDesc = "e-ink·강한 햇빛. 고대비, 움직임 없음"
-    const val themeSunDesc = "밝은 곳의 일반 화면. 부드러운 종이 색"
-    const val themeAutoDesc = "기기가 다크 모드면 밤, 아니면 볕"
     fun themeModeName(mode: HandeThemeMode): String = when (mode) {
         HandeThemeMode.NIGHT -> themeChipNight
         HandeThemeMode.DAY -> themeChipDay
         HandeThemeMode.SUN -> themeChipSun
         HandeThemeMode.AUTO -> themeChipAuto
     }
-    fun themeModeDesc(mode: HandeThemeMode): String = when (mode) {
-        HandeThemeMode.NIGHT -> themeNightDesc
-        HandeThemeMode.DAY -> themeDayDesc
-        HandeThemeMode.SUN -> themeSunDesc
-        HandeThemeMode.AUTO -> themeAutoDesc
-    }
-    /** 목록 아래 한 줄 안내 — 지금 고른 테마. */
+    /** 그림 아래 한 줄 안내 — 지금 고른 테마. */
     fun themeModeHint(mode: HandeThemeMode): String = when (mode) {
         HandeThemeMode.NIGHT -> themeNightHint
         HandeThemeMode.DAY -> themeDayHint
@@ -490,6 +487,8 @@ object Strings {
     const val operatorInfo = "운영자용 정보"
     const val relayLabel = "서버"
     const val lobbyHintPlain = "로비 키는 이 기기의 공개 키 묶음입니다. 앱을 열 때마다 채웁니다."
+    /** 「이 기기 지우기」 줄 끝의 단추. */
+    const val wipeShort = "지우기"
     const val wipeDangerBody = "이 기기의 키와 대화가 모두 지워집니다. 되돌릴 수 없습니다."
     /** 정보 칸의 링크 이름(목적지는 `BuildConfig.DELETE_ACCOUNT_URL` 그대로). */
     const val deleteDataGuide = "데이터 삭제 안내"
@@ -497,13 +496,12 @@ object Strings {
     fun versionLine(name: String, code: Int) = "$name ($code)"
 
     // ---- 사람 이름 바꾸기(#1077 nickname v1) — 웹 strings.js `settings2.myName…` · `nickname` 과 같은 말 ----
-    /** 설정 맨 위 「이름」 칸: 지금 보이는 내 이름 + 「바꾸기」. 릴레이가 이름 바꾸기를 모르면(404) 버튼 대신 안내 한 줄. */
+    /** 설정 맨 위 「이름」 칸: 지금 보이는 내 이름 + 「이름 바꾸기」. 릴레이가 이름 바꾸기를 모르면(404) 버튼 대신 안내 한 줄. */
     const val settingsMyName = "이름"
-    const val nicknameLabel = "가족에게 보이는 이름"
-    const val nicknameEdit = "바꾸기"
+    const val nicknameEdit = "이름 바꾸기"
     const val nicknameRowHint = "가족 모두에게 이 이름으로 보입니다."
     const val nicknameRowUnsupported = "이 서버는 아직 이름 바꾸기를 지원하지 않습니다."
-    /** 「이름 바꾸기」 대화상자(웹 시트). 규칙은 `core/Nicknames`(릴레이와 같은 규칙). */
+    /** 「이름 바꾸기」 시트. 규칙은 `core/Nicknames`(릴레이와 같은 규칙). */
     const val nicknameTitle = "이름 바꾸기"
     const val nicknameField = "가족에게 보이는 이름"
     const val nicknameSheetHint = "1~20자. 한글, 영문, 이모지를 쓸 수 있습니다. 영문 이름과 기기 이름은 바뀌지 않습니다."
@@ -526,7 +524,7 @@ object Strings {
     const val nicknameNetwork = "서버에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요."
     fun nicknameInvalid(detail: String) = "서버가 이 이름을 받지 않았습니다${if (detail.isNotEmpty()) ": $detail" else ""}."
     fun nicknameRejected(detail: String) = "서버가 이름을 저장하지 않았습니다${if (detail.isNotEmpty()) ": $detail" else ""}."
-    /** 저장 실패 → 대화상자 안에 보일 문구(웹 app.js `failure`). 저장됐으면 null. 사람·에이전트 이름 저장이 같이 쓴다. */
+    /** 저장 실패 → 시트 안에 보일 문구(웹 app.js `failure`). 저장됐으면 null. 사람·에이전트 이름 저장이 같이 쓴다. */
     fun nicknameFailure(result: NicknameSync.SaveResult): String? = when (result) {
         is NicknameSync.SaveResult.Saved -> null
         NicknameSync.SaveResult.Unsupported -> nicknameUnsupported
@@ -537,10 +535,10 @@ object Strings {
     }
 
     // ---- 에이전트 이름(#1077 v1.1 에이전트 이름은 그 주인이) — 웹 strings.js `settings2.myBots…` · `nickname.bot…` · `nickname.notOwner` 와 같은 말 ----
-    /** 설정 「내 에이전트」 칸: 내가 주인인 에이전트(릴레이 `owners`)마다 지금 이름 + 「바꾸기」(`nicknameEdit`). 없으면 칸이 없다. */
+    /** 내가 주인인 에이전트(릴레이 `owners`)는 「이름」 칸에서 내 이름 아래에 같은 줄로 선다. 내 이름이 없을 때만 칸의 제목이 된다. */
     const val settingsMyBots = "내 에이전트"
-    const val myBotsHint = "내가 주인인 에이전트입니다. 가족 모두에게 이 이름으로 보입니다."
-    /** 같은 「이름 바꾸기」 대화상자를 에이전트 문구로 연다 — 제목은 그 에이전트의 기본 이름(고정 표). */
+    const val myBotsHint = "나와 내 에이전트의 이름입니다. 가족 모두에게 이 이름으로 보입니다."
+    /** 같은 「이름 바꾸기」 시트를 에이전트 문구로 연다 — 제목은 그 에이전트의 기본 이름(고정 표). */
     fun botNicknameTitle(name: String) = "「${name}」 이름 바꾸기"
     const val botNicknameHint = "1~20자. 한글, 영문, 이모지를 쓸 수 있습니다. 가족 모두에게 이 이름으로 보이고, 에이전트의 영문 이름은 바뀌지 않습니다."
     const val botNicknamePlaceholder = "예: 등애🎭"
@@ -551,16 +549,18 @@ object Strings {
     // ---- 한데 디자인 3차-A(2026-10-31, Android Material 3 관용구) · 2차-B 낮불 세부
     /** 등록되면 목록 위 M3 Snackbar 한 줄(허브의 `HubNotice.Enrolled` 를 이 문구로 보인다). */
     const val enrolledSnackbar = "등록됐어요. 불 곁으로 오세요"
-    /** 「이 기기 지우기」 AlertDialog(반경 28) — 제목 24 · 본문 15 · TextButton 「취소」/「지우기」(error 색). */
+    /** 「이 기기 지우기」 확인 시트. 첫 문단은 경고 상자, `• ` 뒤는 목록이 된다(`ConfirmSheet`). */
     const val wipeDialogTitle = "이 기기를 지울까요"
-    const val wipeDialogBody = "이 기기의 키와 대화가 모두 지워집니다. 다시 쓰려면 새 기기로 등록하고 다른 기기에서 승인받아야 합니다."
+    const val wipeDialogBody = "되돌릴 수 없습니다. 이 기기의 암호화 키, 대화 기록, 설정, 로그인 세션을 모두 지우고 처음 설정으로 돌아갑니다.\n• 다시 쓰려면 새 기기로 등록하고 다른 기기에서 승인받아야 합니다. 지운 기기 이름은 다시 쓸 수 없습니다.\n• 서버의 기기 기록은 이 앱이 지울 수 없습니다. 「계정 및 데이터 삭제」 안내로 요청하세요."
     const val wipeDialogConfirm = "지우기"
+    /** 경고 상자에서 굵게 쓰는 말. */
+    const val wipeForever = "되돌릴 수 없습니다."
 
     // #1031 B: 등록 전 「이름 다시 입력」 — 체인에 오른 적 없는 기기의 등록 대기 화면에만(웹 #1021 `strings.rechoose` · iOS `Strings.rechoose*` 와 같은 문장).
     const val rechooseButton = "이름 다시 입력"
     const val rechooseDialogTitle = "이름 다시 입력"
     fun rechooseDialogBody(actor: String) =
-        "지금 이름($actor)을 지우고 이름 입력 화면으로 돌아갑니다.\n• 이 기기는 아직 등록되지 않아 잃는 대화가 없습니다.\n• 기기 이름과 지문이 새로 만들어집니다. 운영자에게 등록 정보를 이미 보냈다면 새 등록 정보를 다시 보내세요.\n계속할까요?"
+        "지금 이름($actor)을 지우고 이름 입력 화면으로 돌아갑니다.\n• 이 기기는 아직 등록되지 않아 잃는 대화가 없습니다.\n• 기기 이름과 지문이 새로 만들어집니다. 운영자에게 등록 정보를 이미 보냈다면 새 등록 정보를 다시 보내세요."
     const val rechooseDialogConfirm = "지우고 이름 다시 입력"
     const val rechooseDone = "지웠습니다. 이름을 다시 입력하세요."
     const val rechooseUnavailable = "지금은 이름을 다시 입력할 수 없습니다. 이 기기가 이미 등록됐거나 등록 여부를 확인하지 못했습니다. 잠시 뒤 다시 시도하세요."

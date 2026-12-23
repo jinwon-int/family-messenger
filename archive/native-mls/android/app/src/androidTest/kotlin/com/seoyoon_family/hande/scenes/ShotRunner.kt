@@ -216,10 +216,11 @@ class ShotHands(private val runner: ShotRunner) {
         check(reached(tallest())) { "${end}까지 가지 못함" }
     }
 
-    /** 화면에서 가장 높은 스크롤 칸(대화 · 목록)의 자리. */
+    /** 맨 위에 뜬 창(시트가 있으면 시트)에서 가장 높은 스크롤 칸의 자리. */
     private fun tallest(): ScrollAxisRange = runner.onMain {
-        nodes().mapNotNull { node -> node.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.let { node.size.height to it } }
-            .maxByOrNull { it.first }?.second ?: error("스크롤되는 칸이 없음")
+        windows().asReversed().firstNotNullOfOrNull { window ->
+            nodes(window).mapNotNull { node -> node.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.let { node.size.height to it } }.maxByOrNull { it.first }
+        }?.second ?: error("스크롤되는 칸이 없음")
     }
 
     private fun drag(from: Float, to: Float) {
@@ -258,7 +259,9 @@ class ShotHands(private val runner: ShotRunner) {
     }
 
     /** 떠 있는 창 전부의 이름표 — 나중에 뜬 창(메뉴 · 대화상자)이 먼저. */
-    private fun nodes(): List<SemanticsNode> = windows().asReversed().flatMap { roots(it) }.flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true) }
+    private fun nodes(): List<SemanticsNode> = windows().asReversed().flatMap(::nodes)
+
+    private fun nodes(window: View): List<SemanticsNode> = roots(window).flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true) }
 
     private fun windows(): List<View> = WindowInspector.getGlobalWindowViews()
 

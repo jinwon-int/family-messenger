@@ -22,9 +22,9 @@ import com.seoyoon_family.hande.core.SelfService
 import com.seoyoon_family.hande.core.ServerDiscovery
 import com.seoyoon_family.hande.core.Settings
 import com.seoyoon_family.hande.core.Strings
-import com.seoyoon_family.hande.ui.ApproveScreen
+import com.seoyoon_family.hande.ui.ApproveSheet
 import com.seoyoon_family.hande.ui.BotNameUi
-import com.seoyoon_family.hande.ui.DevicesScreen
+import com.seoyoon_family.hande.ui.DevicesSheet
 import com.seoyoon_family.hande.ui.EnrollScreen
 import com.seoyoon_family.hande.ui.LocalNicknameOwners
 import com.seoyoon_family.hande.ui.LocalNicknames
@@ -34,7 +34,7 @@ import com.seoyoon_family.hande.ui.MyNameUi
 import com.seoyoon_family.hande.ui.PickRoomPlaceholder
 import com.seoyoon_family.hande.ui.RoomListScreen
 import com.seoyoon_family.hande.ui.RoomScreen
-import com.seoyoon_family.hande.ui.SettingsScreen
+import com.seoyoon_family.hande.ui.SettingsSheet
 import com.seoyoon_family.hande.ui.SetupScreen
 import com.seoyoon_family.hande.ui.TurnDock
 import com.seoyoon_family.hande.ui.TurnDockRow
@@ -126,22 +126,21 @@ class ShotScenes(private val context: Context) {
         Shot("photo", ShotSet.PHONE, after = { tap(Strings.attachmentPhoto) }) { RoomPane(ShotTalks.family()) },
     )
 
-    // ---- 설정 · 내 기기 · 승인 ----
+    // ---- 시트: 설정 · 내 기기 · 승인 ----
 
     private fun sheets() = listOf(
         Shot("settings", ShotSet.PHONE, ShotSet.LARGE, ShotSet.TABLET) { mode -> SettingsPane(mode) },
-        Shot("settingsfull", ShotSet.TALL, ShotSet.LARGETALL) { mode -> SettingsPane(mode) },
-        Shot("nickname", ShotSet.PHONE, ShotSet.LARGE, after = { tap(Strings.nicknameEdit) }) { mode -> SettingsPane(mode) },
-        Shot("wipe", ShotSet.PHONE, after = { tap(Strings.wipeDevice) }) { mode -> SettingsPane(mode) },
-        Shot("devices", ShotSet.PHONE, ShotSet.LARGE) { DevicesScreen(ShotStage.hub(), onBack = {}, onGrant = {}, onRelease = {}, onNoticeShown = {}) },
+        // 시트는 화면이 길어도 792 까지만 선다 — 나머지는 끝까지 내려서 찍는다.
+        Shot("settingsfull", ShotSet.TALL, ShotSet.LARGETALL, after = { toBottom() }) { mode -> SettingsPane(mode) },
+        Shot("nickname", ShotSet.PHONE, ShotSet.LARGE, after = { tap(Strings.nicknameTitle) }) { mode -> SettingsPane(mode) },
+        Shot("wipe", ShotSet.PHONE, ShotSet.LARGE, after = { tap(Strings.wipeDevice) }) { mode -> SettingsPane(mode) },
+        Shot("devices", ShotSet.PHONE, ShotSet.LARGE) { DevicesPane() },
+        Shot("devicesnew", ShotSet.PHONE) { DevicesPane(listOf(ShotStage.candidate())) },
         Shot(
-            "approve", ShotSet.PHONE, ShotSet.LARGE,
+            "approve", ShotSet.PHONE, ShotSet.LARGE, ShotSet.WIDE,
             after = { FingerprintRows.make(ShotStage.FINGERPRINT).take(3).forEachIndexed { i, row -> tap(Strings.fingerprintRowLabel(i + 1, row, false)) } },
-        ) {
-            ApproveScreen(
-                ShotStage.hub(candidates = listOf(ShotStage.candidate())), ShotCast.NEW_PHONE, onApprove = {}, onIgnore = {}, onClose = {}, onNoticeShown = {},
-            )
-        },
+        ) { ApprovePane() },
+        Shot("rejected", ShotSet.PHONE, after = { tap(Strings.approveMismatchButton) }) { ApprovePane() },
     )
 
     // ---- 처음 설정 ----
@@ -211,11 +210,25 @@ class ShotScenes(private val context: Context) {
     @Composable
     private fun SettingsPane(mode: HandeThemeMode) {
         val bots = listOf("haram" to "하람✴️", "nuri" to "누리✳️").map { (actor, name) -> BotNameUi(actor, name, name, custom = false) }
-        SettingsScreen(
-            ShotStage.hub(), onBack = {}, onWipe = {}, onNoticeShown = {}, themeMode = mode, relayHost = ShotStage.SERVER, onDevices = {}, onSiblingRescan = {},
+        ListPane()
+        SettingsSheet(
+            ShotStage.hub(), onClose = {}, onWipe = {}, onNoticeShown = {}, themeMode = mode, relayHost = ShotStage.SERVER, onDevices = {}, onSiblingRescan = {},
             myName = MyNameUi("오너", custom = true, supported = true), onSaveNickname = { null }, onResetNickname = { null },
             myBots = bots, onSaveBotNickname = { _, _ -> null }, onResetBotNickname = { null },
         )
+    }
+
+    @Composable
+    private fun DevicesPane(candidates: List<CandidateUi> = emptyList()) {
+        ListPane(candidates = candidates)
+        DevicesSheet(ShotStage.hub(candidates = candidates), onClose = {}, onCompare = {}, onIgnore = {}, onGrant = {}, onRelease = {}, onNoticeShown = {})
+    }
+
+    @Composable
+    private fun ApprovePane() {
+        val candidates = listOf(ShotStage.candidate())
+        ListPane(candidates = candidates)
+        ApproveSheet(ShotStage.hub(candidates = candidates), ShotCast.NEW_PHONE, onApprove = {}, onIgnore = {}, onClose = {}, onNoticeShown = {})
     }
 
     /** [found] 를 주지 않으면 서버 찾기가 끝나지 않는다(누르지 않는 장면). */

@@ -49,7 +49,7 @@ import com.seoyoon_family.hande.ui.theme.dashedBorder
 import com.seoyoon_family.hande.ui.theme.handeClickable
 
 private val FieldShape = RoundedCornerShape(23.dp)
-private val FieldText: TextStyle = HandeType.bubble.copy(lineHeight = 24.sp)
+internal val FieldText: TextStyle = HandeType.bubble.copy(lineHeight = 24.sp)
 
 /**
  * 입력줄: 붙이기 · 입력칸(네 줄까지 자란다) · 보내기. [enabled] 가 거짓이면(#766 B 세션 확인 전) 글은 쓸 수 있고 붙이기와 보내기만 꺼진다.
