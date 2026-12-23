@@ -80,6 +80,8 @@ class ShotScenes(private val context: Context) {
         Shot("listorder", ShotSet.PHONE, ShotSet.LARGE, after = { tap(Strings.orderEditLabel) }) { ListPane() },
         Shot("listempty", ShotSet.PHONE) { ListPane(rooms = emptyList()) },
         Shot("listoffline", ShotSet.PHONE) { ListPane(connecting = true) },
+        // 들어가지 못했거나 멈춘 방은 맨 아래에 있어 끝까지 내려야 보인다.
+        Shot("listhalted", ShotSet.PHONE, after = { toBottom() }) { ListPane() },
     )
 
     // ---- 방 ----
@@ -156,18 +158,21 @@ class ShotScenes(private val context: Context) {
     // ---- 가로 2단 ----
 
     private fun panes() = listOf(
-        Shot("pair", ShotSet.WIDE) { TwoPaneLayout(list = { ListPane(selected = "haram") }, detail = { RoomPane(ShotTalks.work(), showBack = false) }) },
-        Shot("pairempty", ShotSet.WIDE) { TwoPaneLayout(list = { ListPane() }, detail = { PickRoomPlaceholder() }) },
+        Shot("pair", ShotSet.WIDE) { TwoPaneLayout(list = { ListPane(selected = "haram", paned = true) }, detail = { RoomPane(ShotTalks.work(), showBack = false) }) },
+        Shot("pairempty", ShotSet.WIDE) { TwoPaneLayout(list = { ListPane(paned = true) }, detail = { PickRoomPlaceholder() }) },
     )
 
     // ---- 화면 하나씩 ----
 
     @Composable
-    private fun ListPane(rooms: List<ShotRoom> = ShotTalks.list(), candidates: List<CandidateUi> = emptyList(), connecting: Boolean = false, selected: String? = null) {
+    private fun ListPane(
+        rooms: List<ShotRoom> = ShotTalks.list(), candidates: List<CandidateUi> = emptyList(), connecting: Boolean = false, selected: String? = null,
+        paned: Boolean = false,
+    ) {
         val hub = ShotStage.hub(rooms, phase = if (connecting) Phase.Stored else Phase.Ready, candidates = candidates, connecting = connecting)
         RoomListScreen(
             hub.copy(rooms = RoomListSlot.listed(hub.rooms) { it.halted }), onOpen = {}, onCompare = {}, onIgnore = {}, onSettings = {}, onNoticeShown = {},
-            selectedRoom = selected,
+            selectedRoom = selected, paned = paned, now = { ShotClock.at(17, 5) },
         )
     }
 

@@ -4,8 +4,10 @@
 package com.seoyoon_family.hande.ui.theme
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,9 +23,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
@@ -71,8 +71,6 @@ data class HandeColors(
     val warn: Color, val warnText: Color, val warnSoft: Color,
     // 키보드로 움직일 때의 굵은 선 · 토스트의 면과 글자.
     val focus: Color, val toastBg: Color, val toastFg: Color,
-    /** 빛남 배율 — 밤 1 · 볕 0.4 · 낮불 0. */
-    val glow: Float,
     val isDay: Boolean,
 ) {
     // 모양(정본 `role.shape` 과 별칭) — 이것도 같은 시험이 대조한다.
@@ -83,6 +81,10 @@ data class HandeColors(
     val cardLineWidth: Dp get() = if (isDay) 2.dp else 1.5.dp
     /** 위험 선 `warn-w`. */
     val warnLineWidth: Dp get() = if (isDay) 2.dp else 1.dp
+    /** 선 아이콘의 굵기 `icon-w`(24 격자의 단위라 dp 가 아니다). */
+    val iconWidth: Float get() = if (isDay) 2f else 1.75f
+    /** 키보드 자리의 굵은 선 — 낮불은 e-ink 에서도 보이게 더 굵다(#640). 정본에 없는 값이고 iOS 목록과 같다. */
+    val focusWidth: Dp get() = if (isDay) 4.5.dp else 3.dp
     /** 묶음 · 카드 · 띠의 테두리(`pane-edge-w`): 밤 · 볕은 면의 색으로 갈라지므로 선이 없고, 낮불은 면이 모두 흰색이라 먹 선으로 묶는다. */
     val paneEdge: Color get() = if (isDay) line else Color.Transparent
     /** 주 단추 눌림 `accent-press` — 낮불의 먹 단추는 더 어두워질 수 없어 그대로다. */
@@ -105,7 +107,7 @@ data class HandeColors(
             flame = Color(0xFFF7A24B), ringBg = Color(0xFF262D3F), ringLine = Color(0xFF465069), sel = Color(0xFF262E42), selLine = Color.Transparent,
             warn = Color(0xFFA8615A), warnText = Color(0xFFFFB3A3), warnSoft = Color(0xFF3A2529),
             focus = Color(0xFFF1DFBD), toastBg = Color(0xFF2B3348), toastFg = Color(0xFFF1EEE7),
-            glow = 1f, isDay = false,
+            isDay = false,
         )
 
         val Day = HandeColors(
@@ -124,7 +126,7 @@ data class HandeColors(
             flame = Color(0xFF111111), ringBg = Color(0xFFFFFFFF), ringLine = Color(0xFF9A9A96), sel = Color(0xFFECECE8), selLine = Color(0xFF111111),
             warn = Color(0xFF111111), warnText = Color(0xFF111111), warnSoft = Color(0xFFFFFFFF),
             focus = Color(0xFF111111), toastBg = Color(0xFF111111), toastFg = Color(0xFFFFFFFF),
-            glow = 0f, isDay = true,
+            isDay = true,
         )
 
         /** 볕: 밝은 곳의 일반 화면. 모양 규칙은 밤과 같다(● · 실선). */
@@ -144,7 +146,7 @@ data class HandeColors(
             flame = Color(0xFFD9600F), ringBg = Color(0xFFFFFFFF), ringLine = Color(0xFFC3CFDB), sel = Color(0xFFFFFFFF), selLine = Color.Transparent,
             warn = Color(0xFFC4675D), warnText = Color(0xFFA3261B), warnSoft = Color(0xFFFBE8E5),
             focus = Color(0xFF1A212A), toastBg = Color(0xFF1A212A), toastFg = Color(0xFFFFFFFF),
-            glow = 0.4f, isDay = false,
+            isDay = false,
         )
     }
 }
@@ -238,27 +240,21 @@ fun Modifier.campfireBackground(colors: HandeColors): Modifier = background(colo
 }
 
 /**
- * 자리 점: 사람 ●(`person`) / 에이전트 — 밤 · 볕 ●(`agent`, 은은한 빛남), 낮불 ◆(회색 16단계 e-ink 에서도 모양으로 구별한다).
- * `size` 는 점의 지름(◆ 는 같은 칸 안에 맞춘다).
+ * 자리 점 하나: 사람 ●(`person`) / 에이전트 ●(`agent`), 낮불의 에이전트는 ◆(회색 16단계 e-ink 에서도 모양으로 구별한다).
+ * 대기 중인 에이전트는 속이 비어 있다([hollow]). [size] 는 점의 지름이고, 곁에 늘 글자가 있는 장식이라 보조기기에는 숨는다.
  */
 @Composable
-fun SeatDot(agent: Boolean, size: Dp = 8.dp, modifier: Modifier = Modifier) {
+fun SeatDot(agent: Boolean, size: Dp = 8.dp, modifier: Modifier = Modifier, hollow: Boolean = false) {
     val colors = LocalHandeColors.current
     val color = if (agent) colors.agent else colors.person
-    if (agent && colors.isDay) {
-        Box(modifier.size(size), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(size * 0.72f).rotate(45f).background(color))
-        }
-    } else {
-        val halo = if (agent) 0.30f * colors.glow else 0f
-        Box(
-            modifier
-                .size(size)
-                .drawBehind { if (halo > 0f) drawCircle(color.copy(alpha = halo), radius = this.size.minDimension * 0.9f) }
-                .clip(CircleShape)
-                .background(color),
-        )
-    }
+    val diamond = agent && colors.isDay
+    val shape = if (diamond) RoundedCornerShape(1.dp) else CircleShape
+    Box(
+        modifier
+            .size(size)
+            .then(if (diamond) Modifier.rotate(45f) else Modifier)
+            .then(if (hollow) Modifier.border(2.dp, color, shape) else Modifier.padding(if (diamond) 0.5.dp else 0.dp).background(color, shape)),
+    )
 }
 
 /**

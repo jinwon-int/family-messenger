@@ -134,11 +134,14 @@ End 는 세 상황 모두에서 Esc 와 같다(#831). 누르고 있어 반복되
 
 - **색과 선**: `ui/theme/HandeTheme.kt`의 `HandeColors.Night`(밤, 기본) · `Day`(낮불 = e-ink · 강한 햇빛) · `Sun`(볕 = 밝은 곳 일반). 색 55개의 이름과 값은 정본 그대로이고, 웹 시험
   `web/hande/tests/app-tokens.test.mjs`가 색 · 선 굵기 · 반지름을 하나씩 대조한다. 화면은 `LocalHandeColors`의 역할 이름만 쓰고 색 값을 직접 적지 않는다(같은 시험이 막는다).
-- **Material 3**: 버튼 · 입력칸 · 대화상자는 M3 것을 쓰고, 색은 `HandeTheme`이 `colorScheme`으로 이어 준다. 꺼진 단추는 흐리게 하지 않고 점선 테두리와 `disabledFg` 글자로 그린다(`ui/theme/HandeKit.kt`).
+- **누르는 것**: 새로 옮긴 화면의 단추와 누르는 반응은 `ui/theme/HandeButtons.kt`다. 누르는 동안 면만 바뀌고 번지는 움직임이 없어 e-ink에 잔상이 남지 않는다. 꺼진 단추는 흐리게 하지 않고 점선 테두리와
+  `disabledFg` 글자로 그린다.
+- **선 아이콘**: `ui/theme/HandeLineIcon.kt`. 모양은 웹 `icons.js`의 path 그대로이고 위 시험이 대조한다. 옛 한 벌(`HandeIcons.kt`)은 아직 옮기지 않은 화면이 쓴다.
+- **Material 3**: 입력칸 · 대화상자와 아직 옮기지 않은 화면의 단추(`ui/theme/HandeKit.kt`)는 M3 것을 쓰고, 색은 `HandeTheme`이 `colorScheme`으로 이어 준다.
 - **앱이 뜨기 전의 창 바탕**(`res/values/styles.xml`)은 밤의 `bg`다. 정본에서 바뀌면 위 시험이 실패한다.
 - **테마 고르기**: 설정 「화면」 → `Settings.theme`(`day` · `sun` · `auto`, 없으면 밤). 낮불 · 볕이면 `MainActivity`가 시스템 막대의 아이콘을 어둡게 바꾼다.
 
-**장면 촬영** — 화면을 고치면 찍어 본다. 장면은 `app/src/androidTest/…/scenes/ShotScenes.kt`(지어낸 대화 · 이름, 서버에 붙지 않음)에 있고 48개다. 폰 크기 42개와 긴 화면 4개를 테마 셋으로,
+**장면 촬영** — 화면을 고치면 찍어 본다. 장면은 `app/src/androidTest/…/scenes/ShotScenes.kt`(지어낸 대화 · 이름, 서버에 붙지 않음)에 있고 49개다. 폰 크기 43개와 긴 화면 4개를 테마 셋으로,
 그중 18개를 큰 글자로, 5개를 태블릿 크기로 찍는다. PR마다 CI 작업 `android-scenes`가 찍어 산출물 `hande-android-scenes`로 올린다. 시각 · 움직임 · 자판 · 상태 표시줄을 고정하므로 같은 코드면 같은 그림이 나온다.
 PR 없이 찍을 때는 Actions에서 직접 돌리되 `bundle`을 끈다(켜면 출시용 번들까지 만든다).
 

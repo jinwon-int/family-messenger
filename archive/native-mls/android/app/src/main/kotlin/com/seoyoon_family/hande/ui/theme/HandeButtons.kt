@@ -1,0 +1,142 @@
+// 누르는 것 한 벌(「A 둘레」, #1174): 누르는 반응 · 글자 단추 둘(주 · 둘째) · 아이콘만 있는 도구 단추. 웹 styles.css · iOS `HandeButtons.swift` 와 같은 모양이다.
+// M3 단추(HandeKit)는 알약 모양에 리플이 번진다. 아직 옮기지 않은 화면이 쓰고, 화면을 옮기는 묶음마다 이것으로 바꾼다.
+package com.seoyoon_family.hande.ui.theme
+
+import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.FocusInteraction
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+
+/**
+ * 누르는 반응: 누르는 동안 [press] 면을 깔고, 키보드로 오면 안쪽에 굵은 선을 두른다. 번지는 움직임이 없어 e-ink 에 잔상이 남지 않는다.
+ * (리플을 끄기만 하면 키보드 자리 표시까지 사라진다.)
+ */
+@Immutable
+private data class HandePress(val press: Color, val focus: Color, val focusWidth: Dp, val shape: Shape) : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = HandePressNode(this, interactionSource)
+}
+
+private class HandePressNode(private val look: HandePress, private val source: InteractionSource) : Modifier.Node(), DrawModifierNode {
+    private var pressed by mutableStateOf(false)
+    private var focused by mutableStateOf(false)
+
+    override fun onAttach() {
+        coroutineScope.launch {
+            source.interactions.collect {
+                when (it) {
+                    is PressInteraction.Press -> pressed = true
+                    is PressInteraction.Release, is PressInteraction.Cancel -> pressed = false
+                    is FocusInteraction.Focus -> focused = true
+                    is FocusInteraction.Unfocus -> focused = false
+                }
+            }
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        if (pressed) drawOutline(look.shape.createOutline(size, layoutDirection, this), look.press)
+        drawContent()
+        if (focused) {
+            val width = look.focusWidth.toPx()
+            inset(width / 2f) { drawOutline(look.shape.createOutline(size, layoutDirection, this), look.focus, style = Stroke(width)) }
+        }
+    }
+}
+
+/** 누르는 자리 하나. [fill] = 평소의 면, [press] = 누르는 동안의 면. */
+internal fun Modifier.handeClickable(
+    colors: HandeColors, shape: Shape, fill: Color = Color.Transparent, press: Color = colors.press, enabled: Boolean = true, onClick: () -> Unit,
+): Modifier = clip(shape)
+    .background(fill)
+    .clickable(null, HandePress(press, colors.focus, colors.focusWidth, shape), enabled = enabled, role = Role.Button, onClick = onClick)
+
+/** 단추의 면과 선: 주 단추([primary]) = 강조 채움, 둘째 단추 = 바탕 없이 선. 꺼지면 둘 다 바탕 없이 점선이다(투명도로 흐리지 않는다). */
+internal fun Modifier.handeButton(colors: HandeColors, shape: Shape, primary: Boolean, enabled: Boolean = true, onClick: () -> Unit): Modifier {
+    val line = when {
+        !enabled -> Modifier.dashedBorder(colors.lineWidth, colors.lineStrong, shape)
+        primary -> Modifier
+        else -> Modifier.border(colors.lineWidth, colors.lineStrong, shape)
+    }
+    return then(line).handeClickable(
+        colors, shape, fill = if (primary && enabled) colors.accent else Color.Transparent, press = if (primary) colors.accentPress else colors.press,
+        enabled = enabled, onClick = onClick,
+    )
+}
+
+/** 글자 단추: 주 단추는 700, 둘째 단추는 600. 글자가 커지면 높이도 자란다. [label] = 보이는 글과 다르게 읽어 줄 이름. */
+@Composable
+fun HandeButton(
+    text: String, modifier: Modifier = Modifier, primary: Boolean = true, enabled: Boolean = true, minHeight: Dp = 44.dp, radius: Dp = Hande.radiusM,
+    insetX: Dp = 18.dp, label: String? = null, onClick: () -> Unit,
+) {
+    val colors = LocalHandeColors.current
+    Box(
+        modifier
+            .heightIn(min = minHeight)
+            .handeButton(colors, RoundedCornerShape(radius), primary, enabled, onClick)
+            .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)
+            .padding(horizontal = insetX, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text, color = if (!enabled) colors.disabledFg else if (primary) colors.onAccent else colors.text, fontSize = 15.sp, lineHeight = 20.sp,
+            fontWeight = if (primary) FontWeight.Bold else FontWeight.SemiBold, textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/**
+ * 아이콘만 있는 단추 한 칸(44): 평소에는 면이 없고 누르는 동안만 깐다. 꺼지면 다른 단추처럼 점선이다. [label] 은 보조기기에 읽힌다.
+ * [held] = 꺼진 것이 아니라 이미 그렇게 되어 있는 것(맨 위에 고정된 방의 핀) — 누를 수 없지만 색을 그대로 두고 그림을 채운다.
+ */
+@Composable
+fun HandeTool(
+    line: HandeLine, label: String, modifier: Modifier = Modifier, color: Color = LocalHandeColors.current.onHead, enabled: Boolean = true, held: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val colors = LocalHandeColors.current
+    val shape = RoundedCornerShape(Hande.radiusS)
+    val off = !enabled && !held
+    Box(
+        modifier
+            .size(44.dp)
+            .then(if (off) Modifier.dashedBorder(colors.lineWidth, colors.lineStrong, shape) else Modifier)
+            .handeClickable(colors, shape, enabled = enabled && !held, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { HandeLineIcon(line, color = if (off) colors.disabledFg else color, filled = held) }
+}

@@ -2,7 +2,7 @@
 // 역할색 채움(`data-role`)은 현재 `HandeColors` 로 칠한다: 불 `flame` · 깊은 불 `accentPress` · 사람 · 에이전트 · 글자(낮불은 에이전트만 파랑이고 나머지는 먹이다).
 // 불꽃은 켜진 갈래 = 채움(낮불은 먹 채움 + 먹 선), 꺼진 갈래 = 선만(밤 글자색 35% / 낮불 먹). 낮불 `seat` 의 에이전트 점은 ◆. 색이 들어 있으므로
 // `Icon(imageVector, contentDescription, tint = Color.Unspecified)` 로 그린다(tint 를 주면 역할색이 덮인다). VectorDrawable 리소스·아이콘 라이브러리 의존 없음.
-// 아래 「글리프」(뒤로·닫기·설정·더하기·보내기·공유·복사·열기·펼침)는 Material Symbols 짝의 선 그림 — 역할색 없이 한 가지 색(선 1.8~2.4).
+// 아래 「글리프」(뒤로·닫기·더하기·보내기·공유·복사·열기·펼침)는 Material Symbols 짝의 선 그림 — 역할색 없이 한 가지 색(선 1.8~2.4).
 package com.seoyoon_family.hande.ui.theme
 
 import androidx.compose.ui.graphics.Color
@@ -107,20 +107,14 @@ object HandeIcons {
     }
 
     fun inviteBell(c: HandeColors, line: Color = c.text): ImageVector = lineIcon("hande.invite-bell", IconPaths.inviteBell, c, line)
-    fun reorder(c: HandeColors, line: Color = c.text): ImageVector = lineIcon("hande.reorder", IconPaths.reorder, c, line)
     fun cover(c: HandeColors, line: Color = c.text): ImageVector = lineIcon("hande.cover", IconPaths.cover, c, line)
 
-    // ---- 글리프(Material Symbols 짝 — arrow_back · close · settings · add · arrow_upward · share · content_copy · reply · 선택 · open_in_new · expand_more). 디자인 3차-A 원문의 선 그림.
+    // ---- 글리프(Material Symbols 짝 — arrow_back · close · add · arrow_upward · share · content_copy · reply · 선택 · open_in_new · expand_more). 디자인 3차-A 원문의 선 그림.
 
     private fun glyph(name: String, d: String, color: Color, width: Float): ImageVector = builder(name).strokePath(d, color, width).build()
 
     fun back(color: Color): ImageVector = glyph("hande.glyph.back", "M20 12H5M11 6l-6 6 6 6", color, 2f)
     fun close(color: Color): ImageVector = glyph("hande.glyph.close", "M6 6l12 12M18 6L6 18", color, 2f)
-    fun settings(color: Color): ImageVector = glyph(
-        "hande.glyph.settings",
-        "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19.4 13.5l1.6 1.2-1.8 3.1-1.9-.7a7 7 0 0 1-2.1 1.2l-.3 2h-3.6l-.3-2a7 7 0 0 1-2.1-1.2l-1.9.7-1.8-3.1 1.6-1.2a7 7 0 0 1 0-3l-1.6-1.2 1.8-3.1 1.9.7a7 7 0 0 1 2.1-1.2l.3-2h3.6l.3 2a7 7 0 0 1 2.1 1.2l1.9-.7 1.8 3.1-1.6 1.2a7 7 0 0 1 0 3Z",
-        color, 1.6f,
-    )
     fun add(color: Color): ImageVector = glyph("hande.glyph.add", "M12 5v14M5 12h14", color, 2.2f)
     fun send(color: Color): ImageVector = glyph("hande.glyph.send", "M12 19V5M5 12l7-7 7 7", color, 2.4f)
     fun share(color: Color): ImageVector = glyph(

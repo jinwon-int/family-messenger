@@ -46,16 +46,6 @@ class RoomBoardTest {
         assertEquals(RoomBoard.Status.TIME, kind())
     }
 
-    @Test fun roomInitialSkipsEmojiAndMarkers() {
-        assertEquals("노", RoomBoard.roomInitial("노숙"))
-        assertEquals("육", RoomBoard.roomInitial("✳️ 육손"))
-        assertEquals("F", RoomBoard.roomInitial("🍎family"))
-        assertEquals("공", RoomBoard.roomInitial(AgentActors.roomLabel("gongmyoung")), "공명✴️")
-        assertEquals("가", RoomBoard.roomInitial(AgentActors.roomLabel("family")), "🏠 가족")
-        assertEquals("?", RoomBoard.roomInitial(""))
-        assertEquals("?", RoomBoard.roomInitial(null))
-    }
-
     /** 웹 app.js `kind`: 서비스 봇 방 · 에이전트 1:1 · 그 밖(같은 사람의 PC·폰은 한 명). */
     @Test fun roomKindFromMembers() {
         assertEquals(RoomBoard.RoomKind.SERVICE, RoomBoard.roomKind(listOf("owner-iphone-27a879", "fleet-bot")))

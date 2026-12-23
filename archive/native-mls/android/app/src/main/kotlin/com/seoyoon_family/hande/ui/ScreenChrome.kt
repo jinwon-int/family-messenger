@@ -1,5 +1,5 @@
 // 화면 공용 조각(#1047 B-2 1단계 — `Screens.kt` 에서 그대로 옮김, 동작 무변경): 투명 앱바(`HandeTopBar`) · 앱바 뒤로/닫기 버튼 · 한 줄 알림(`NoticeHost`) ·
-//   오류 카드(`ErrorCard`) · 작은 표지·목록 알약(`Pill` · `ListPill`). 여러 화면이 같이 쓰므로 `internal`.
+//   오류 카드(`ErrorCard`) · 작은 표지(`Pill`) · 「내 차례」 알약(`TurnPill`). 여러 화면이 같이 쓰므로 `internal`.
 package com.seoyoon_family.hande.ui
 
 import androidx.compose.foundation.background
@@ -81,20 +81,14 @@ internal fun Pill(text: String, color: Color, fill: Color = Color.Transparent, s
 }
 
 /**
- * 대화 목록 행의 알약(「새 글」·「답변 필요」): 면 색 + 12 굵은 글자 한 줄.
- * 높이를 20dp 로 고정하면 시스템 글자 크기를 키운 기기(예: 1.3배)에서 글자가 20dp 를 넘어 아래가 잘린다 —
- * 20dp 는 **최소** 높이로만 두고 글자에 맞춰 자라게 한다. 모서리는 높이의 절반(`CircleShape`)이라 자라도 알약 모양이다.
+ * 「내 차례」 · 「답변 필요」 알약: 강조색 면에 굵은 글자 한 줄. 목록 · 카드 머리 · 도크가 같은 모양을 쓴다.
+ * 높이는 최소값이라 글자가 커지면 함께 자란다(고정하면 시스템 글자를 키운 기기에서 글자 아래가 잘린다).
  */
 @Composable
-internal fun ListPill(label: String, fill: Color, text: Color, line: Color? = null) {
-    val width = LocalHandeColors.current.lineWidth
+internal fun TurnPill(text: String = Strings.choiceTurn) {
+    val colors = LocalHandeColors.current
     Box(
-        Modifier
-            .heightIn(min = 20.dp)
-            .clip(CircleShape)
-            .background(fill)
-            .then(if (line != null) Modifier.border(width, line, CircleShape) else Modifier)
-            .padding(horizontal = 7.dp, vertical = 1.dp),
+        Modifier.heightIn(min = 24.dp).clip(CircleShape).background(colors.accent).padding(horizontal = 9.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = text, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+    ) { Text(text, color = colors.onAccent, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
 }

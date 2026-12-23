@@ -152,8 +152,12 @@ object Strings {
     fun dayLabel(day: LocalDate, today: LocalDate): String = when (day) {
         today -> "오늘"
         today.minusDays(1) -> "어제"
-        else -> (if (day.year == today.year) "" else "${day.year}년 ") + "${day.monthValue}월 ${day.dayOfMonth}일 ${WEEKDAYS[day.dayOfWeek.value - 1]}"
+        else -> "${monthDay(day, today)} ${WEEKDAYS[day.dayOfWeek.value - 1]}"
     }
+
+    /** 「10월 18일」 · (다른 해) 「2025년 10월 18일」. */
+    private fun monthDay(day: LocalDate, today: LocalDate): String =
+        (if (day.year == today.year) "" else "${day.year}년 ") + "${day.monthValue}월 ${day.dayOfMonth}일"
 
     /** `DayOfWeek.value` 1(월) … 7(일). */
     private val WEEKDAYS = listOf("월요일", "화요일", "수요일", "목요일", "금요일", "토요일", "일요일")
@@ -163,16 +167,14 @@ object Strings {
     /** 「키 보관」 값: 봉인 키가 아직 없음(`KeystoreSealer`) · 봉인 키로 감싼 데이터 키를 씀(`EnvelopeSealer`). */
     const val keyCustodyNone = "키 없음(첫 저장 때 생성)"
     fun keyCustodyEnvelope(kek: String) = "$kek · 데이터 키 봉투"
-    /** 대화방 목록의 안 읽음 표시(#571 후속, 웹 N 배지와 같은 뜻 — 개수 대신 「새 글」). 1차 디자인에서는 주황 점 하나, 글자는 접근성 문구로만. */
+    /** 대화방 목록의 안 읽음 표시(#571 후속) — 개수 없이 글자로만 보인다. */
     const val unread = "새 글"
-    // #549 · #715 대화 목록 순서 편집 — iOS `Strings.orderEditLabel`/`orderModeTitle`/`orderDone`/`orderDoneLabel`/`orderPinTop`/`orderPinnedNote`/`orderUp`/`orderDown`
+    // #549 · #715 대화 목록 순서 편집 — iOS `Strings.orderEditLabel`/`orderDone`/`orderDoneLabel`/`orderPinTop`/`orderUp`/`orderDown`
     // 와 같은 말(웹 strings.js `rooms.order*` 와 같은 뜻). 안내 한 줄만 동기화 여부를 말한다(#715: 릴레이에 actor 단위로 저장, 옛 릴레이는 이 기기에만).
     const val orderEditLabel = "순서 바꾸기"
-    const val orderModeTitle = "순서 바꾸기"
     const val orderDone = "완료"
     const val orderDoneLabel = "순서 바꾸기 완료"
     const val orderPinTop = "맨 위로 고정"
-    const val orderPinnedNote = "맨 위 고정"
     fun orderHint(synced: Boolean) =
         "위아래 단추로 옮기세요. " + if (synced) "내 다른 기기에도 같은 순서로 보입니다." else "이 기기에만 저장됩니다."
     fun orderUp(room: String) = "${AgentActors.roomLabel(room)} 위로"
@@ -273,7 +275,7 @@ object Strings {
     const val choiceSendIdle = "고른 뒤 보내기"
     const val choiceSending = "보내는 중…"
     const val choiceAskKind = "직접 답변"
-    fun choiceAskWho(name: String) = "$name${subjectParticle(name)} 답을 기다립니다"
+    fun choiceAskWho(name: String) = name + roomTurnWait(name)
     const val choiceAskHint = "입력창에 이 질문을 인용해 둡니다. 답은 평소처럼 씁니다."
     const val choiceAskWrite = "답 쓰기"
     const val choiceElsewhere = "다른 기기에서 보냄"
@@ -387,6 +389,16 @@ object Strings {
         created != null -> "${created}에 요청했습니다."
         else -> null
     }
+    /**
+     * 목록 위 카드의 설명: 「오너의 안드로이드. 17:11까지 승인할 수 있습니다.」 — 웹 strings.js `candidates.cardBody` · `ownedDeviceLabel` 과 같은 글.
+     * [owner] = 그 기기 주인의 보이는 이름, [until] = 끝나는 시각(모르면 null). 기기 이름은 승인 화면에서 본다.
+     */
+    fun candidateBody(owner: String, device: String, until: String?): String {
+        val who = "${owner}의 ${DEVICE_KINDS[device.split('-').getOrNull(1)?.lowercase()] ?: "새 기기"}"
+        return if (until == null) "$who. 지문이 같을 때만 승인하세요." else "$who. ${until}까지 승인할 수 있습니다."
+    }
+    /** 기기 이름의 둘째 마디(`mom-iphone-27a879`) → 종류. */
+    private val DEVICE_KINDS = mapOf("iphone" to "아이폰", "ipad" to "아이패드", "pc" to "PC", "web" to "PC", "android" to "안드로이드", "mac" to "맥")
     const val candidateCompareButton = "지문 맞춰 보기"
     const val approveCompareTitle = "새 기기 화면과 한 줄씩 맞춰 보고, 같은 줄을 누르세요."
     fun approveProgress(ticked: Int, total: Int) = "$ticked / $total"
@@ -528,25 +540,19 @@ object Strings {
     const val rechooseDialogConfirm = "지우고 이름 다시 입력"
     const val rechooseDone = "지웠습니다. 이름을 다시 입력하세요."
     const val rechooseUnavailable = "지금은 이름을 다시 입력할 수 없습니다. 이 기기가 이미 등록됐거나 등록 여부를 확인하지 못했습니다. 잠시 뒤 다시 시도하세요."
-    /** 낮불 목록의 안 읽음 알약(먹 면 + 종이 글자) — 밤의 주황 점과 같은 뜻(`unread`). */
-    const val newPostPill = unread
 
-    // ---- #870(AGENT-CHOICES §7): 방 목록 「답변 필요」 — 웹 strings.rooms.answerBadge/answerPreview · iOS Strings+Agent 와 같은 말
-    /** 가장 최근 질문의 `[답변 필요]` 카드가 열린 방(§9.4 — 답할 때까지 남는다) — 이름 옆 알약(에이전트 색 면 + 종이 글자). */
+    // ---- #870(AGENT-CHOICES §7): 방 목록 「답변 필요」 — 웹 strings.rooms.answerBadge · iOS Strings+Agent 와 같은 말
+    /** 열린 질문이 있는 방의 알약(§9.4 — 답할 때까지 남는다). */
     const val answerNeededPill = "답변 필요"
     /** #1039(§10.6): 열린 질문이 여럿이면 「답변 필요 N」(웹 strings.rooms.answerBadgeCount · iOS Strings.answerNeededPill(count:)). */
     fun answerNeededCount(count: Int): String = if (count >= 2) "$answerNeededPill $count" else answerNeededPill
-    /** 미리보기 자리의 질문 요약. 한 줄 말줄임이라 짧은 머리(모드·개수)를 앞에 둔다: 「하나만 선택 · 3개 · 1. (권장) A안」. */
-    fun answerNeededPreview(a: AgentChoices.RoomAnswer): String =
-        "${if (a.mode == AgentChoices.Mode.MANY) "여러 개 선택" else "하나만 선택"} · ${a.count}개 · ${a.number}. ${a.label}"
-    /** 화면 낭독기: 「답변 필요, 하나만 선택 · 3개 · 1. …」. */
-    fun answerNeededA11y(a: AgentChoices.RoomAnswer): String = "$answerNeededPill, ${answerNeededPreview(a)}"
-    /** §7.1(#954): 카드 없이 「직접 답변」으로 물은 방 — 웹 `strings.rooms.askPreview` 와 같은 글 「직접 답변 · 질문」. */
+    /** 답을 기다리는 방의 미리보기 = 질문 문장(`AgentQuestion`). 요청 글이 없는 허락 요청은 번호로 부른다. */
+    fun turnPreview(turn: AgentChoices.Turn, messages: List<MessageUi>): String = AgentQuestion.turnQuestion(turn, messages)
+        .ifEmpty { (turn as? AgentChoices.Turn.Approval)?.let { approvalNeededPreview(it.number, "") }.orEmpty() }
+    /** §7.1(#954): 「직접 답변」으로 물은 질문의 도크 한 줄 「직접 답변 · 질문」. */
     fun askNeededPreview(question: String): String = "$directAnswerLabel · $question"
-    fun askNeededA11y(question: String): String = "$answerNeededPill, ${askNeededPreview(question)}"
-    /** #954 4번 · #1058: 열린 허락 요청 — 웹 `strings.rooms.approvalPreview` 와 같은 글 「허락 요청 #3 · 기기를 방에 초대」. 도크 한 줄도 같은 글. */
+    /** #954 4번 · #1058: 열린 허락 요청의 도크 한 줄 「허락 요청 #3 · 기기를 방에 초대」. */
     fun approvalNeededPreview(number: Long, label: String): String = if (label.isEmpty()) "허락 요청 #$number" else "허락 요청 #$number · $label"
-    fun approvalNeededA11y(number: Long, label: String): String = "$answerNeededPill, ${approvalNeededPreview(number, label)}"
 
     // 허락 카드(#1058, 웹 strings.js `approval.*` · iOS Strings.approval* 와 같은 문구): 에이전트 봇의 `⚠️ 승인 필요 #n` 요청.
     // 버튼은 「승인 n」/「거절 n」 글을 보낸다(`AgentApproval.compose`).
@@ -564,19 +570,46 @@ object Strings {
     const val approvalDenied = "거절했습니다"
     const val approvalClosed = "더는 답할 수 없는 요청입니다"
 
-    // ---- 목록 관제판(리디자인 4차 1a · #954 ⑤) — 웹 strings.rooms.working · waiting · turnTitle · turnHint · kindLabel 과 같은 말
+    // ---- 방 목록(리디자인 4차 1a · #954 ⑤ → 「A 둘레」 #1174) — 웹 strings.rooms.working · waiting · turnTitle · turnWait · kindLabel · noMessages 와 같은 말
     const val roomWorking = "작업 중"
     const val roomWaiting = "대기 중"
-    /** 맨 위 「내 차례」 모음의 접근성 이름 · 알약 옆 안내(개수 없음). */
+    /** 맨 위 「내 차례」 줄들의 접근성 이름(개수 없음). */
     const val turnTitle = "내 차례, 답을 기다리는 방"
-    const val turnHint = "답을 기다리는 방"
-    /** 행 왼쪽 표지 종류(보조기기용 — 표지 글자는 장식). */
+    /** 「내 차례」 줄에서 방 이름에 붙는 말: 「하람✴️」 + 「이 답을 기다립니다」. */
+    fun roomTurnWait(name: String) = "${subjectParticle(name)} 답을 기다립니다"
+    /** 글이 없는 방의 미리보기. */
+    const val roomNoMessages = "아직 아무도 말하지 않았어요"
+
+    /**
+     * 목록의 마지막 글 시각: 「방금」 · 「5분 전」 · 「3시간 전」 · 「6일 전」 · 그 앞은 날짜 — iOS `Strings.relativeTime` 과 같은 답.
+     * 보낸 기기의 시계가 앞서 미래인 글은 「방금」이다.
+     */
+    fun relativeTime(ms: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+        val minutes = (now - ms) / 60_000
+        val day = 24 * 60
+        return when {
+            minutes < 1 -> "방금"
+            minutes < 60 -> "${minutes}분 전"
+            minutes < day -> "${minutes / 60}시간 전"
+            minutes < 7 * day -> "${minutes / day}일 전"
+            else -> monthDay(Instant.ofEpochMilli(ms).atZone(zone).toLocalDate(), Instant.ofEpochMilli(now).atZone(zone).toLocalDate())
+        }
+    }
+
+    /** 미리보기 한 줄: 여러 줄을 잇고 줄 앞의 `#` `>` `|` 와 `**` · `` ` `` 를 걷어 낸다(웹 `previewLine` · iOS 와 같은 답). [name] 이 비면 앞에 붙이지 않는다. */
+    fun previewLine(name: String, body: String): String {
+        val flat = body.lineSequence().map { line -> line.trimStart { it.isWhitespace() || it in "#>|" }.trimEnd() }
+            .filter { it.isNotEmpty() }.joinToString(" ").replace("**", "").replace("`", "")
+        return if (name.isEmpty()) flat else "$name: $flat"
+    }
+
+    /** 방 표지의 종류(보조기기용 — 그림은 장식이다). */
     fun roomKindLabel(kind: RoomBoard.RoomKind): String = when (kind) {
         RoomBoard.RoomKind.AGENT -> "에이전트 방"
         RoomBoard.RoomKind.PERSON -> "대화방"
         RoomBoard.RoomKind.SERVICE -> "알림만 오는 방"
     }
-    /** 상태 열의 상태 알약(웹 strings.rooms.pending · halted · closed). */
+    /** 들어가지 못했거나 멈춘 방의 상태 칸(웹 strings.rooms.pending · halted · closed). */
     const val roomStatePending = "초대 대기"
     const val roomStateHalted = "정지"
     const val roomStateClosed = "닫힘"

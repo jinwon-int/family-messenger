@@ -91,6 +91,8 @@ test('iOS: 반지름이 정본과 같고, 대조하지 않는 모양은 까닭�
   assert.deepEqual([...Object.values(RADII), 'line-w', 'card-line-w', 'icon-w', 'agent-mark', 'motion', ...SHAPES].sort(), Object.keys(spec.role.shape).sort());
 });
 
+/** 둘레 표지 가운데의 불. 웹에서도 내보내지 않으므로 소스를 글로 읽는다. */
+const RING_FIRE = readFileSync(new URL('../icons.js', import.meta.url), 'utf8').match(/const RING_FIRE = '([^']+)'/)[1];
 /** 웹에 아직 없는 선 아이콘(웹은 시트 묶음의 메뉴에서 쓴다). 웹에 생기면 웹 것과 대조하고, 이 줄은 지운다. */
 const AHEAD = { plus: { paths: ['M12 5v14M5 12h14'], strong: false } };
 /** iOS 에만 있는 기능의 아이콘: 「내 마지막 말」을 여는 단추, 밀어서 답장. */
@@ -109,9 +111,7 @@ test('iOS: 선 아이콘과 둘레 표지의 불은 웹과 같은 그림이다',
     assert.deepEqual(drawn[name], web.paths, id);
     assert.equal(strong.includes(name), web.strong, `${id} 굵기`);
   }
-  // 불은 웹에서도 내보내지 않으므로 두 소스를 글로 읽는다.
-  const fire = readFileSync(new URL('../icons.js', import.meta.url), 'utf8').match(/const RING_FIRE = '([^']+)'/)[1];
-  assert.equal(readFileSync(new URL('Views/RoomRingMark.swift', APP), 'utf8').match(/static let fire = "([^"]+)"/)[1], fire);
+  assert.equal(readFileSync(new URL('Views/RoomRingMark.swift', APP), 'utf8').match(/static let fire = "([^"]+)"/)[1], RING_FIRE);
 });
 
 test('iOS: 화면 코드는 색 값을 직접 적지 않고 Theme.swift 의 역할 이름만 쓴다', () => {
@@ -132,7 +132,7 @@ const droidPalette = (theme) => Object.fromEntries(inside(new RegExp(`val ${them
 
 for (const theme of THEMES) {
   test(`Android ${theme}: 색 55개의 이름과 값이 정본과 같다`, () => {
-    const { glow, isDay, ...colors } = droidPalette(theme);
+    const { isDay, ...colors } = droidPalette(theme);
     assert.deepEqual(
       Object.fromEntries(Object.entries(colors).map(([name, expr]) => [name, token(expr)])),
       Object.fromEntries(Object.entries(spec.role.color).map(([name, row]) => [camel(name), row[theme]])),
@@ -154,6 +154,7 @@ test('Android: 선 굵기, 위험 선, 묶음 테두리, 주 단추 눌림, 반�
     assert.equal(dp('lineWidth'), shape(theme, 'line-w'), `${theme} line-w`);
     assert.equal(dp('cardLineWidth'), shape(theme, 'card-line-w'), `${theme} card-line-w`);
     assert.equal(dp('warnLineWidth'), width(theme, 'warn-w'), `${theme} warn-w`);
+    assert.equal(parseFloat(drawn('iconWidth')), Number(spec.role.shape['icon-w'][theme]), `${theme} icon-w`);
     assert.equal(drawn('paneEdge'), width(theme, 'pane-edge-w') > 0 ? 'line' : 'Color.Transparent', `${theme} pane-edge-w`);
     assert.equal(drawn('accentPress'), camel(target(alias(theme, 'accent-press'))), `${theme} accent-press`);
     for (const [name, role] of Object.entries({ radiusS: 'radius-s', radiusM: 'radius-m', radius: 'radius', radiusL: 'radius-l' })) {
@@ -161,6 +162,20 @@ test('Android: 선 굵기, 위험 선, 묶음 테두리, 주 단추 눌림, 반�
       assert.equal(`${value}px`, spec.role.shape[role][theme], `${theme} ${name}`);
     }
   }
+});
+
+test('Android: 선 아이콘과 둘레 표지의 불은 웹과 같은 그림이다', () => {
+  const ui = (file) => readFileSync(new URL(`kotlin/com/seoyoon_family/hande/ui/${file}`, DROID), 'utf8');
+  /** 한 줄에 하나: `NAME("그림", "그림", strong = true),` */
+  const rows = ui('theme/HandeLineIcon.kt').match(/enum class HandeLine\([^{]*\{\n([\s\S]*?)\n {4};/)[1].split('\n')
+    .map((line) => line.match(/^ {4}([A-Z_]+)\((".*")(, strong = true)?\),$/) ?? assert.fail(`읽을 수 없는 줄: ${line}`));
+  for (const [, name, list, strong] of rows) {
+    if (name === 'PIN') continue; // 「맨 위로 고정」의 핀은 웹에 없다(iOS 는 시스템 핀을 쓴다).
+    const web = lineIconSpec(name.toLowerCase().replaceAll('_', '-')); // 웹에 없는 이름이면 던진다.
+    assert.deepEqual([...list.matchAll(/"([^"]+)"/g)].map(([, d]) => d), web.paths, name);
+    assert.equal(Boolean(strong), web.strong, `${name} 굵기`);
+  }
+  assert.equal(ui('RoomRingMark.kt').match(/const val RING_FIRE = "([^"]+)"/)[1], RING_FIRE);
 });
 
 test('Android: 화면 코드는 색 값을 직접 적지 않고, 앱이 뜨기 전의 창 바탕은 밤의 바탕이다', () => {

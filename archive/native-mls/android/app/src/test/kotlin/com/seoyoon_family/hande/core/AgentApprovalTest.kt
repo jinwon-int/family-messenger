@@ -129,7 +129,6 @@ class AgentApprovalTest {
         assertEquals(RoomListSlot.Kind.NOT_JOINED, RoomListSlot.kind(halted = false, joined = false, working = null, answer = null, approval = approval))
         assertEquals("허락 요청 #3 · 기기를 방에 초대", Strings.approvalNeededPreview(3L, "기기를 방에 초대"))
         assertEquals("허락 요청 #12", Strings.approvalNeededPreview(12L, ""))
-        assertEquals("답변 필요, 허락 요청 #3 · 기기를 방에 초대", Strings.approvalNeededA11y(3L, "기기를 방에 초대"))
         assertEquals("승인 3", AgentApproval.compose(3L, true))
     }
 }

@@ -84,14 +84,14 @@ data class AgentChoices(
         // `.` 대신 줄 끝 문자를 뺀 묶음 — JVM `.`/`$` 의 줄 끝 규칙(마지막 \r 앞에서 `$` 일치 등)이 웹·iOS 와 달라지지 않게 matchEntire 로 쓴다.
         private val ITEM = Regex("^ {0,3}([0-9]{1,2})[.)][ \\t]+([^ \\t\\n\\r\\u2028\\u2029][^\\n\\r\\u2028\\u2029]*)$")
         /** 권장 접두(§1.7, #876): §1.6 으로 정리한 라벨이 이 글자로 **시작**할 때만 권장이다. */
-        private const val RECOMMENDED_PREFIX = "(권장)"
+        internal const val RECOMMENDED_PREFIX = "(권장)"
         private val SPACES = Regex("[ \\t]+")
 
         private fun spaceChar(c: Char) = c == ' ' || c == '\t'
         internal fun blankLine(line: String) = line.all { spaceChar(it) }
         private fun indentedLine(line: String) = line.startsWith("\t") || line.startsWith("  ")
 
-        private fun cleanLabel(raw: String): String =
+        internal fun cleanLabel(raw: String): String =
             raw.replace("**", "").replace("__", "").replace("`", "").replace(SPACES, " ").trim { it == ' ' || it == '\t' }
 
         private const val MAX_ITEMS = 9
@@ -132,8 +132,8 @@ data class AgentChoices(
         /** 권장 번호(규격 §1.7): 권장 번호 모두의 첫 번호, 없으면 null(옛 필드 — 하위 호환). */
         private fun recommendedOf(items: List<AgentChoiceItem>): Int? = recommendedNumbersOf(items).firstOrNull()
 
-        /** v2 명시 블록 하나(판정 중). `mode` 가 null 이면 머리줄이 없는 블록. */
-        private class ExplicitBlock(val items: MutableList<AgentChoiceItem>, val mode: Mode?) {
+        /** v2 명시 블록 하나(판정 중). `mode` 가 null 이면 머리줄이 없는 블록. `header` = 머리줄의 줄 번호. */
+        private class ExplicitBlock(val items: MutableList<AgentChoiceItem>, val mode: Mode?, val header: Int) {
             var invalid = false
         }
 
@@ -142,10 +142,10 @@ data class AgentChoices(
          * 머리줄 = 펜스 밖, 블록 첫 항목 바로 위의 비어 있지 않은 줄. 마지막 유효 명시 블록(항목 1~9)이 결과.
          * 닫힌 블록은 뒤의 번호 줄로 무효가 되지 않는다(무효는 열린 블록만).
          */
-        private fun parseExplicit(lines: List<String>): AgentChoices? {
+        private fun explicitBlock(lines: List<String>): ExplicitBlock? {
             var found: ExplicitBlock? = null
             var block: ExplicitBlock? = null // 열린 블록(닫히면 null)
-            var prevText: String? = null // 바로 앞의 비어 있지 않은 줄
+            var prev = -1 // 바로 앞의 비어 있지 않은 줄의 번호
             var prevFenced = false // 그 줄이 펜스 줄·펜스 안 줄인가
             var fenced = false
             fun finish() {
@@ -153,15 +153,15 @@ data class AgentChoices(
                 if (b != null && !b.invalid && b.mode != null && b.items.size <= MAX_ITEMS) found = b
                 block = null
             }
-            for (line in lines) {
+            for ((at, line) in lines.withIndex()) {
                 if (isFenceLine(line)) {
                     fenced = !fenced
-                    finish(); prevText = line; prevFenced = true
+                    finish(); prev = at; prevFenced = true
                     continue
                 }
                 if (fenced) {
                     finish()
-                    if (!blankLine(line)) { prevText = line; prevFenced = true }
+                    if (!blankLine(line)) { prev = at; prevFenced = true }
                     continue
                 }
                 val item = ITEM.matchEntire(line)
@@ -169,32 +169,27 @@ data class AgentChoices(
                     val number = item.groupValues[1].toInt()
                     val label = cleanLabel(item.groupValues[2])
                     val current = block
-                    val header = prevText
                     when {
                         number == 1 -> {
                             finish()
                             block = ExplicitBlock(
                                 mutableListOf(AgentChoiceItem(1, label)),
-                                if (header != null && !prevFenced) headerMode(header) else null,
+                                mode = if (prev >= 0 && !prevFenced) headerMode(lines[prev]) else null,
+                                header = prev,
                             )
                         }
                         current != null && number == current.items.last().number + 1 -> { current.items += AgentChoiceItem(number, label) }
                         current != null -> { current.invalid = true; finish() }
                     }
-                    prevText = line; prevFenced = false
+                    prev = at; prevFenced = false
                     continue
                 }
                 if (blankLine(line)) continue
                 if (block != null && indentedLine(line)) continue // 이어지는 줄(라벨엔 넣지 않는다)
-                finish(); prevText = line; prevFenced = false
+                finish(); prev = at; prevFenced = false
             }
             finish()
-            val f = found ?: return null
-            val items = f.items.toList()
-            return AgentChoices(
-                items, recommendedOf(items), f.mode ?: Mode.MANY, explicit = true,
-                recommendedNumbers = recommendedNumbersOf(items),
-            )
+            return found
         }
 
         /**
@@ -202,8 +197,18 @@ data class AgentChoices(
          * 머리줄 없는 번호 목록은 끝에 있어도 null(§6, #671 PR D — v1 단서어 추측은 쓰지 않는다).
          */
         fun parse(text: String): AgentChoices? {
-            return parseExplicit(text.replace("\r\n", "\n").split("\n"))
+            val block = explicitBlock(splitLines(text)) ?: return null
+            val items = block.items.toList()
+            return AgentChoices(
+                items, recommendedOf(items), block.mode ?: Mode.MANY, explicit = true,
+                recommendedNumbers = recommendedNumbersOf(items),
+            )
         }
+
+        internal fun splitLines(text: String): List<String> = text.replace("\r\n", "\n").split("\n")
+
+        /** [parse] 가 고른 블록의 머리줄이 몇 번째 줄인가(선택지가 없으면 null) — 질문 글([AgentQuestion])이 그 줄과 바로 위 문단을 본다. */
+        internal fun headerLine(lines: List<String>): Int? = explicitBlock(lines)?.header
 
         private fun trimChar(c: Char) = c == ' ' || c == '\t' || c == '\n' || c == '\r'
         private fun digit(c: Char) = c in '0'..'9'
