@@ -548,9 +548,13 @@ addEventListener('mousemove', e => {{ at = '@' + (e.screenX - e.clientX) + ',' +
         let (window, _) = b.wait_window(label, "시험 페이지");
         b.ok("front", Op::Focus { window });
         let area = b.last.as_ref().unwrap().windows.iter().find(|w| w.window == window).unwrap().area;
-        let shot = b.last.as_ref().unwrap().id.clone();
-        b.ok("move", Op::Move { shot, x: (area[0] + area[2]) / 2, y: (area[1] + area[3]) / 2 });
-        let (_, title) = b.wait_window(label, "@");
+        // 막 뜬 브라우저는 첫 그림을 그리기 전의 입력을 버린다. 페이지가 느낄 때까지 조금씩 옮긴다.
+        let felt = (0..20).find_map(|i| {
+            let shot = b.last.as_ref().unwrap().id.clone();
+            let after = b.ok("move", Op::Move { shot, x: (area[0] + area[2]) / 2 + i, y: (area[1] + area[3]) / 2 });
+            after.windows.into_iter().map(|w| w.title).find(|title| title.contains('@'))
+        });
+        let title = felt.expect("the page feels the mouse");
         let origin = title.split_once('@').and_then(|(_, t)| t.split_once(' ')).and_then(|(at, _)| at.split_once(','));
         let (left, top): (i32, i32) = origin.map(|(x, y)| (x.parse().unwrap(), y.parse().unwrap())).expect("where the page starts");
         println!("  페이지 시작 {left},{top}");

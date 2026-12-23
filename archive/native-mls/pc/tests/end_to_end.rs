@@ -288,7 +288,9 @@ fn the_node_sees_and_presses_what_the_person_at_the_pc_allowed() {
     let mut house = House::new();
     assert_eq!(house.fails(LOOK), "off", "nobody at the PC has allowed anything yet");
     house.pc().begin();
-    let hello = house.phone.read().pop().unwrap();
+    house.pc().begin(); // 단추를 두 번 눌러도 시작은 한 번이다
+    let said = house.phone.read();
+    let [hello] = said.as_slice() else { panic!("{said:?}") };
     assert!(hello.starts_with("botpc-study: 🖥️ PC 조작을 시작합니다(30분).\n앱: 가게\n") && hello.ends_with("owner-phone"), "{hello}");
 
     let (reply, picture) = house.run(LOOK);
@@ -540,6 +542,26 @@ fn a_lost_connection_is_shown_and_mended() {
     assert!(matches!(house.pc().standing(), Standing::Ready { .. }));
     assert!(house.phone.read()[0].contains("허용한 시간이 끝났습니다"));
     assert_eq!(house.fails(LOOK), "off");
+    let mut pc = house.pc();
+    pc.begin();
+    assert_eq!(pc.agent.status(pc.now()).ended, None);
+}
+
+#[test]
+fn the_program_trusts_a_new_owner_device_only_when_told() {
+    let House { relay, bot, pairing, pc_store, .. } = House::new();
+    let _new = Person::new(&relay, "owner-new");
+    bot.bring(TALK, "owner-new");
+    let wire = Arc::new(Wire { relay, pc: None, patience: Duration::from_millis(50) });
+    let engine = Engine::start(pairing, wire, pc_store, |_| Ok(shop()), |_| {}).unwrap();
+    let standing = || engine.shown().status.standing;
+    let asking = Some(ready(&["owner-phone"], &["owner-new"]));
+    until("connected", || standing() == asking);
+    std::thread::sleep(Duration::from_millis(500)); // 여러 바퀴를 돌아도 묻기만 한다
+    assert_eq!(standing(), asking);
+    engine.trust_owners();
+    until("trusted", || standing() == Some(ready(&["owner-new", "owner-phone"], &[])));
+    engine.close();
 }
 
 #[test]
