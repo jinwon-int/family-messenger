@@ -18,7 +18,7 @@ PC 앞의 사람이 앱을 골라 「시작」을 누른 동안에만 움직인�
 | `status` | 상태, 남은 시간, 허용된 앱 |
 | `look [--edge 1568]` | 화면 보기. 글씨가 작으면 `--edge 2560` |
 | `click X Y [--count 2] [--button right]` | 누르기, 두 번 누르기, 오른쪽 단추 |
-| `type "글"` · `type -` | 선택된 칸에 치기. `-` 는 표준 입력이고, 길거나 `--` 로 시작하는 글에 쓴다. 줄바꿈은 Enter 로 들어간다 |
+| `type "글"` · `type -` | 선택된 칸에 치기. `-` 는 표준 입력이고, 길거나 `--` 로 시작하는 글에 쓴다. 줄바꿈은 Enter 로 들어간다. 탭은 받지 않는다(`key tab`) |
 | `key "ctrl+l"` | 글쇠 하나(`enter`, `esc`, `tab`, `pagedown`, `ctrl+c` …) |
 | `scroll X Y --down 5` | 그 자리에서 휠 굴리기. 위로는 `--down -5`, 옆으로는 `--right` |
 | `move X Y` · `drag X Y X2 Y2` | 올려 두기, 끌어다 놓기 |
@@ -32,8 +32,9 @@ PC 앞의 사람이 앱을 골라 「시작」을 누른 동안에만 움직인�
 
 ## 오너에게 묻는 일
 
-결제 · 삭제 · 전송 · 동의처럼 보이는 것을 누르면 PC 가 대화방에 그림과 [허락] · [거절] 카드를 올리고, 명령은 `error: "asking"` 과 종료 코드 `3` 으로
+결제 · 삭제 · 전송 · 동의처럼 보이는 것을 누르거나, 이름을 읽을 수 없는 것을 누르거나, 앱마다 뜻이 다른 단축 글쇠를 쓰면 PC 가 대화방에 그림과 [허락] · [거절] 카드를 올리고, 명령은 `error: "asking"` 과 종료 코드 `3` 으로
 돌아온다. **다시 누르지 말고** `result` 로 기다린다. 5분 안에 답이 없으면 `ask_expired` 로 끝난다. 거절되면(`denied`) 다른 길로 돌아서 하지 않는다.
+단축 글쇠보다 화면의 단추를 누르는 편이 덜 묻는다. 기다리는 사이 화면이 바뀌면 허락을 받았어도 하지 않으므로(`screen_changed`), 그 화면을 그대로 둔다.
 
 ## 지킬 것
 
@@ -49,7 +50,7 @@ PC 앞의 사람이 앱을 골라 「시작」을 누른 동안에만 움직인�
 | `stale_shot` · `screen_changed` · `stale_session` · `late` | 화면이 그사이 바뀌었다 | `look` 부터 다시 |
 | `app_not_allowed` · `view_only_app` · `own_window` | 만질 수 없는 창이다 | 그 앱이 꼭 필요하면 오너에게 말한다 |
 | `not_a_text_field` | 글자 칸이 선택돼 있지 않다 | 칸을 먼저 누른다 |
-| `password_field` · `blocked_address` · `blocked_key` · `hande_itself` | 하지 않기로 정한 일이다 | 다른 길로 돌아서 하지 않는다 |
+| `password_field` · `blocked_address` · `blocked_key` · `blocked_menu` · `hande_itself` | 하지 않기로 정한 일이다 | 다른 길로 돌아서 하지 않는다 |
 | `clipboard_not_ours` | 사람이 복사해 둔 것이다 | `type` 으로 친다 |
 | `waiting_approval` | 앞의 물음에 아직 답이 없다 | `result` 나 `cancel` |
 | `no_answer` | PC 가 답하지 않는다 | `result`, 그래도 없으면 PC 가 켜져 있는지 묻는다 |
