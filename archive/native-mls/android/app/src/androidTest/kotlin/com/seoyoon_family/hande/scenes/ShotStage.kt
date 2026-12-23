@@ -53,9 +53,12 @@ object ShotCast {
     val OWNERS = mapOf("haram" to "owner", "nuri" to "owner")
 
     private val AGENTS = mapOf("haram" to "하람✴️", "nuri" to "누리✳️", "daon" to "다온✴️", "raon" to "라온✳️", "maru" to "마루✴️", "saeron" to "새론✴️")
+    /** 바쁜 목록(`ShotTalks.busy`)에만 나오는 방 이름. */
+    private val MORE_ROOMS = mapOf("gaon" to "가온✳️", "narae" to "나래✴️", "dodam" to "도담✳️", "mir" to "미르✴️", "ara" to "아라✳️")
     private val SERVICES = mapOf("fleet" to "🔔 서버 알림", "card" to "💳 가계부 알림")
     private val ROOMS = mapOf(
         "server-alerts" to "🔔 서버 알림", "ledger-alerts" to "💳 가계부 알림", "trip" to "겨울 여행 준비", "reading" to "책 모임",
+        "shopping" to "주말 장보기", "movie" to "영화 고르기", "birthday" to "생일 준비",
         ROOM_LONG_NAME to "겨울 여행 준비와 기차표 예매를 함께 하는 아주 긴 이름의 방",
     )
 
@@ -64,7 +67,7 @@ object ShotCast {
         (AgentActors.NAMES as MutableMap<String, String>).putAll(AGENTS)
         (AgentActors.ACTORS as MutableSet<String>).addAll(AGENTS.keys)
         (AgentActors.SERVICE_NAMES as MutableMap<String, String>).putAll(SERVICES)
-        (AgentActors.ROOM_NAMES as MutableMap<String, String>).putAll(ROOMS)
+        (AgentActors.ROOM_NAMES as MutableMap<String, String>).putAll(ROOMS + MORE_ROOMS)
         AgentActors.useNicknames(PEOPLE)
         AgentActors.useNicknameOwners(OWNERS)
     }

@@ -21,7 +21,7 @@
 
 /* ===== 토큰 시작 — tools/tokens.mjs 가 docs/design/hande-tokens.json 에서 만든다. 손으로 고치지 않는다. =====
  * 1층 공통 — 글꼴 · 글자 크기 · 간격 · 폭. :root 한 곳에만 둔다.
- * 2층 테마 역할 67개(색 55 + 모양 12) — :root(= 밤, 기본) · 낮불 · 볕 · office 가 같은 이름을 빠짐없이 선언한다.
+ * 2층 테마 역할 68개(색 56 + 모양 12) — :root(= 밤, 기본) · 낮불 · 볕 · office 가 같은 이름을 빠짐없이 선언한다.
  *   하나라도 빠지면 밤 값이 새어 나온다(#1099).
  * 3층 부품 별칭 — :root 한 곳에서 2층을 가리킨다. 테마마다 다른 것만 「3층 예외」에 이유와 함께 둔다.
  * 「시스템 따라가기」(auto)는 theme.js 가 밤 / 볕으로 풀어 data-theme 에 쓴다 — auto 블록은 없다. */
@@ -96,7 +96,8 @@
   --accent-text: #F7A24B;          /* 「새 글」 글자, 알림 점 */
   --accent-soft: #3B3226;          /* 「권장」 알약 바탕 */
   --rec-text: #FFC385;             /* 「권장」 알약 글자 */
-  --flame: #F7A24B;                /* 둘레 표지 가운데 불 */
+  --flame: #F7A24B;                /* 달아오른 숯과 연기, 큰 둘레 그림의 불 */
+  --coal: #A3734F;                 /* 둘레 표지의 식어 가는 숯 */
   --ring-bg: #262D3F;              /* 둘레 표지 바탕 */
   --ring-line: #465069;            /* 둘레 표지 고리 */
   --sel: #262E42;                  /* 목록에서 열린 방 */
@@ -179,6 +180,7 @@ html[data-theme="day"] {
   --accent-soft: transparent;
   --rec-text: #111111;
   --flame: #111111;
+  --coal: #111111;
   --ring-bg: #FFFFFF;
   --ring-line: #9A9A96;
   --sel: #ECECE8;
@@ -251,6 +253,7 @@ html[data-theme="sun"] {
   --accent-soft: #FBE6D6;
   --rec-text: #8F3A00;
   --flame: #D9600F;
+  --coal: #AD8163;
   --ring-bg: #FFFFFF;
   --ring-line: #C3CFDB;
   --sel: #FFFFFF;
@@ -323,6 +326,7 @@ html[data-theme="office"] {
   --accent-soft: #DDEAF7;
   --rec-text: #0E4C8A;
   --flame: #0E4C8A;
+  --coal: #7F8B98;
   --ring-bg: #FFFFFF;
   --ring-line: #B9C3CD;
   --sel: #FFFFFF;

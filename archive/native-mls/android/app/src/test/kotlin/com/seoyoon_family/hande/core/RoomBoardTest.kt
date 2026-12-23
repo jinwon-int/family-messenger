@@ -2,9 +2,11 @@
 // android.* 없이 JVM 에서 돈다.
 package com.seoyoon_family.hande.core
 
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.fail
 
 class RoomBoardTest {
     @Test fun activityOfSplitsWorkingAndWaiting() {
@@ -44,6 +46,56 @@ class RoomBoardTest {
         assertEquals(RoomBoard.Status.WORKING, kind(working = "⏳ Working | Bash: ls"))
         assertEquals(RoomBoard.Status.WAITING, kind(working = "⏳ 대기 중 · PR #1 CI"))
         assertEquals(RoomBoard.Status.TIME, kind())
+    }
+
+    /** 에이전트의 글 바로 뒤에는 아직 작업 중이다(#1233) — 답변 필요와 멈춘 방만 앞선다. 읽은 방도 같다. */
+    @Test fun staysWorkingWhileTheAgentIsStillTalking() {
+        assertEquals(RoomBoard.Status.WORKING, RoomBoard.statusKind(RoomListSlot.Kind.PREVIEW, unread = true, talking = true))
+        assertEquals(RoomBoard.Status.WORKING, RoomBoard.statusKind(RoomListSlot.Kind.PREVIEW, unread = false, talking = true))
+        assertEquals(RoomBoard.Status.ANSWER, RoomBoard.statusKind(RoomListSlot.Kind.ANSWER, unread = true, talking = true))
+        assertEquals(RoomBoard.Status.STATE, RoomBoard.statusKind(RoomListSlot.Kind.HALTED, unread = true, talking = true))
+    }
+
+    /** 말을 마쳤는가: 웹 · iOS 와 같은 공유 벡터 tests/fixtures/speech-wait-vectors.json. */
+    @Test fun sharedSpeechWaitVectors() {
+        val file = generateSequence(File(".").absoluteFile) { it.parentFile }
+            .map { File(it, "archive/native-mls/tests/fixtures/speech-wait-vectors.json") }.firstOrNull { it.isFile }
+            ?: fail("speech-wait-vectors.json not found above ${File(".").absolutePath}")
+        val vectors = MiniJson(file.readText(Charsets.UTF_8)).parse() as Map<*, *>
+        assertEquals(vectors["settle_ms"], RoomBoard.SPEECH_SETTLE_MS)
+        val cases = vectors["cases"] as List<*>
+        assertEquals(11, cases.size)
+        val now = 1_800_000_000_000L
+        for (c in cases) {
+            c as Map<*, *>
+            val at = (c["age_ms"] as Long?)?.let { now - it }
+            assertEquals(c["wait_ms"] as Long, RoomBoard.speechWaitMs(c["agent"] as Boolean, c["waiting"] as Boolean, at, now), c["name"] as String)
+        }
+    }
+
+    /** 표지의 그림은 상태 글자와 같은 값에서 나온다(#1233). */
+    @Test fun markFollowsStatus() {
+        assertEquals(
+            listOf(RoomBoard.Mark.READ, RoomBoard.Mark.ANSWER, RoomBoard.Mark.UNREAD, RoomBoard.Mark.WORK, RoomBoard.Mark.WAIT, RoomBoard.Mark.READ),
+            RoomBoard.Status.entries.map(RoomBoard::mark),
+        )
+        assertEquals(listOf(RoomBoard.Mark.WORK, RoomBoard.Mark.WAIT), RoomBoard.Mark.entries.filter { it.burns })
+    }
+
+    /** 움직임은 0 에서 시작해 0.4초 안에 모두 1 로 끝난다 — 끝난 뒤에는 멈춘 그림과 같다. */
+    @Test fun emberMotionStartsAtZeroAndSettles() {
+        val parts = listOf(
+            EmberMotion::rise, EmberMotion::fall, EmberMotion::fill, EmberMotion::drain, EmberMotion::ask, EmberMotion::embers, EmberMotion::smoke, EmberMotion::cool,
+        )
+        for (part in parts) {
+            assertEquals(0f, part(EmberMotion(-1f)), part.name)
+            assertEquals(1f, part(EmberMotion(EmberMotion.DURATION_MS.toFloat())), part.name)
+            val values = (0..EmberMotion.DURATION_MS step 10).map { part(EmberMotion(it.toFloat())) }
+            assertEquals(values.sorted(), values, "${part.name}: 뒤로 가지 않는다")
+        }
+        assertEquals(0f, EmberMotion(120f).ask)
+        assertEquals(0.5f, EmberMotion(180f).ask, 0.001f)
+        assertEquals(0.6846f, EmberMotion.EASE_OUT.at(0.5f), 0.001f, "CSS ease-out")
     }
 
     /** 웹 app.js `kind`: 서비스 봇 방 · 에이전트 1:1 · 그 밖(같은 사람의 PC·폰은 한 명). */

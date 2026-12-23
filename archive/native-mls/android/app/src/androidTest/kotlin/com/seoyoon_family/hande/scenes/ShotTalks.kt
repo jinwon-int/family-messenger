@@ -360,6 +360,47 @@ object ShotTalks {
         )
     }
 
+    private fun question(text: String) = "$text\n\n**[답변 필요]** 하나만 선택\n1. 네\n2. 아니요"
+
+    /** 바쁜 목록: 작업 중 다섯 사이에서 답변 필요 하나가 먼저 보이는가(#1233). 이름과 글은 웹 `BUSY` 와 같다. */
+    fun busy(): List<ShotRoom> {
+        fun room(id: String, hour: Int, minute: Int, body: String, status: String? = null, unread: Boolean = false) = ShotRoom.of(
+            id, listOf(text(hour, minute - 2, ShotCast.ME, "부탁해"), text(hour, minute, ShotCast.HARAM, body)),
+            statuses = listOfNotNull(status?.let { StatusUi(ShotCast.HARAM, it) }), unread = unread,
+        )
+        return listOf(
+            room("haram", 17, 4, "시험을 돌립니다", "⏳ Working — 41s | Bash: npm test"),
+            room("nuri", 17, 4, "사진 정리를 시작했어요", "⏳ Working — 3m 10s | Bash: python3 sort_photos.py --year 2026"),
+            room("daon", 16, 52, "예매 확인 메일을 정리했습니다", unread = true),
+            room("raon", 17, 4, "12월 영수증을 읽고 있습니다", "⏳ Working — 12s"),
+            room("maru", 15, 10, "휴대폰 백업을 확인했어요"),
+            room("gaon", 17, 4, question("숙소를 바다 쪽으로 바꿀까요?"), unread = true),
+            room("narae", 17, 4, "어제 바뀐 것을 봅니다", "⏳ Working — 1m 2s | Bash: git log --since=yesterday"),
+            room("dodam", 14, 31, "장보기 목록을 저장했습니다"),
+            room("mir", 17, 4, "사진 312장을 날짜별로 나눕니다", "⏳ Working — 8s"),
+            room("ara", 13, 47, "내일 날씨와 옷차림을 적었습니다", unread = true),
+        )
+    }
+
+    /** 사람들이 있는 방의 다섯 상태. 이름과 글은 웹 `GROUPS` 와 같다. */
+    fun groups(): List<ShotRoom> {
+        fun room(id: String, last: ShotLine, status: String? = null, unread: Boolean = false) = ShotRoom.of(
+            id,
+            listOf(
+                text(12, 0, ShotCast.ME, "안녕하세요"), text(12, 1, ShotCast.HARAM, "도울 일이 있으면 말씀하세요"), text(12, 2, ShotCast.DAD, "반가워"),
+                text(12, 3, ShotCast.MOM, "나도 왔어"), last,
+            ),
+            statuses = listOfNotNull(status?.let { StatusUi(ShotCast.HARAM, it) }), unread = unread,
+        )
+        return listOf(
+            room("family", text(16, 30, ShotCast.MOM, "고마워 👍 그럼 7시에 보자")),
+            room("trip", text(16, 21, ShotCast.DAD, "숙소는 바다 쪽으로 잡았어"), unread = true),
+            room("shopping", text(17, 3, ShotCast.MOM, "우유도 부탁해"), "⏳ Working — 20s | Bash: ls"),
+            room("movie", text(17, 3, ShotCast.DAD, "저녁 시간이 좋겠어"), "⏳ Waiting for results · 상영 시간표"),
+            room("birthday", text(17, 4, ShotCast.HARAM, question("케이크는 어느 것으로 할까요?")), unread = true),
+        )
+    }
+
     /** 이 기기가 내보내진 방의 정지 사유(코어 낱말 그대로). */
     const val REMOVED = "removed_from_room"
     /** 운영자가 닫은 방. */

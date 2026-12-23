@@ -15,7 +15,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -56,6 +60,7 @@ import com.seoyoon_family.hande.ui.theme.LocalHandeColors
 import com.seoyoon_family.hande.ui.theme.SeatDot
 import com.seoyoon_family.hande.ui.theme.handeButton
 import com.seoyoon_family.hande.ui.theme.handeClickable
+import kotlinx.coroutines.delay
 
 /** 옆으로 놓으면 글이 몇 자밖에 남지 않는 글자 크기인가. */
 @Composable
@@ -63,30 +68,58 @@ internal fun bigText(): Boolean = LocalDensity.current.fontScale >= 1.5f
 
 /** 방 앞의 둘레 표지. 화면 모델에 명단이 없어 보관된 글의 보낸 이(`RoomUi.senders` — 최근 창이 아니라 전부, #1024)로 종류와 자리를 가늠한다. */
 @Composable
-internal fun RoomMark(r: RoomUi, seats: List<RoomRing.Seat>, size: Dp, lit: Boolean = false) {
+internal fun RoomMark(r: RoomUi, seats: List<RoomRing.Seat>, size: Dp, mark: RoomBoard.Mark = RoomBoard.Mark.READ) {
     val kind = remember(r.senders) { RoomBoard.roomKind(r.senders) }
     val state = if (r.halted != null) RingState.OUT else if (!r.joined) RingState.PENDING else RingState.JOINED
-    RoomRingMark(kind, seats, lit = lit, state = state, size = size)
+    RoomRingMark(kind, seats, mark = mark, state = state, size = size)
 }
 
-// ---- 방 줄 ----
-
 /**
- * 방 한 줄: 둘레 표지 42 · 이름과 상태 · 미리보기. 한 화면씩일 때는 화면 끝까지 닿고, 가로 2단([paned])에서는 양옆을 8 띄운 둥근 줄이다.
- * [open] = 2단에서 옆에 열려 있는 방 · [marked] = 하드웨어 키보드로 표시해 둔 방(#833, 열지 않는다) · [me] = 이 기기 · [now] = 지금(ms).
+ * 방의 지금 형편 — 목록의 줄과 방 머리가 함께 쓴다(그림과 글자가 어긋나지 않게).
+ * [turns] = 열린 질문(오래된 것 먼저). 마지막 글이 아니어도 답할 때까지 남는다(#1009 §9.4). 여럿이면 미리보기는 가장 오래된 것, 알약은 「답변 필요 N」이다(#1039 §10.6).
+ * [talking] = 에이전트가 아직 말하는 중(#1233).
  */
+internal class RoomStanding(val turns: Int, val turn: AgentChoices.Turn?, val slot: RoomListSlot.Kind, val talking: Boolean) {
+    fun status(unread: Boolean): RoomBoard.Status = RoomBoard.statusKind(slot, unread, talking)
+}
+
+/** [clock] = 지금(ms, 부를 때마다 읽는다). 에이전트가 말을 마치는 때에는 다른 일이 없어도 스스로 한 번 다시 잰다. */
 @Composable
-internal fun RoomRow(r: RoomUi, me: String, now: Long, paned: Boolean, open: Boolean, marked: Boolean, onOpen: () -> Unit) {
-    val colors = LocalHandeColors.current
-    // 열린 질문은 마지막 글이 아니어도 답할 때까지 남는다(#1009 §9.4). 여럿이면 미리보기는 가장 오래된 것(묻힌 것이 먼저 보이게),
-    // 알약은 「답변 필요 N」이다(#1039 §10.6). 글이 바뀔 때만 다시 센다 — 줄은 30초마다 다시 그려진다.
+internal fun rememberStanding(r: RoomUi, clock: () -> Long): RoomStanding {
+    // 글이 바뀔 때만 다시 센다 — 줄은 30초마다 다시 그려진다.
     val turns = remember(r.messages) { AgentChoicesMulti.openTurns(r.messages) }
     val turn = turns.firstOrNull()?.turn
     val slot = RoomListSlot.kind(
         halted = r.halted != null, joined = r.joined, working = r.working, answer = (turn as? AgentChoices.Turn.Choice)?.answer,
         ask = (turn as? AgentChoices.Turn.Ask)?.ask, approval = turn as? AgentChoices.Turn.Approval,
     )
-    val status = RoomBoard.statusKind(slot, r.unread)
+    val last = r.messages.lastOrNull()
+    var checks by remember { mutableIntStateOf(0) }
+    val wait = remember(last, slot, checks) {
+        val agent = last != null && !last.mine && AgentActors.isAgentDevice(last.sender)
+        RoomBoard.speechWaitMs(agent, waiting = slot == RoomListSlot.Kind.WAITING, at = last?.receivedAtMs, now = clock())
+    }
+    LaunchedEffect(wait, checks) {
+        if (wait > 0) {
+            delay(wait + 50)
+            checks++
+        }
+    }
+    return RoomStanding(turns.size, turn, slot, talking = wait > 0)
+}
+
+// ---- 방 줄 ----
+
+/**
+ * 방 한 줄: 둘레 표지 42 · 이름과 상태 · 미리보기. 한 화면씩일 때는 화면 끝까지 닿고, 가로 2단([paned])에서는 양옆을 8 띄운 둥근 줄이다.
+ * [open] = 2단에서 옆에 열려 있는 방 · [marked] = 하드웨어 키보드로 표시해 둔 방(#833, 열지 않는다) · [me] = 이 기기.
+ * [now] = 「5분 전」에 쓰는 지금(ms, 30초마다 바뀐다) · [clock] = 말을 마치는 때를 재는 지금(ms, 부를 때마다 읽는다).
+ */
+@Composable
+internal fun RoomRow(r: RoomUi, me: String, now: Long, clock: () -> Long, paned: Boolean, open: Boolean, marked: Boolean, onOpen: () -> Unit) {
+    val colors = LocalHandeColors.current
+    val standing = rememberStanding(r, clock)
+    val status = standing.status(r.unread)
     val out = status == RoomBoard.Status.STATE
     val fresh = r.unread && !out
     val strong = fresh || status == RoomBoard.Status.ANSWER
@@ -109,8 +142,7 @@ internal fun RoomRow(r: RoomUi, me: String, now: Long, paned: Boolean, open: Boo
             .padding(horizontal = if (paned) 12.dp else 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 불만으로 알리지 않는다: 켜질 때는 오른쪽에 「답변 필요」나 「새 글」이 늘 같이 있다. 그래서 「작업 중」이 보이는 방의 새 글에는 켜지 않는다.
-        RoomMark(r, seats, 42.dp, lit = status == RoomBoard.Status.ANSWER || status == RoomBoard.Status.UNREAD)
+        RoomMark(r, seats, 42.dp, RoomBoard.mark(status))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val name: @Composable (Modifier) -> Unit = { place ->
                 Text(
@@ -120,15 +152,15 @@ internal fun RoomRow(r: RoomUi, me: String, now: Long, paned: Boolean, open: Boo
             }
             if (lines > 1) {
                 name(Modifier)
-                RoomState(r, status, turns.size, now)
+                RoomState(r, status, standing.turns, now)
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     name(Modifier.weight(1f))
-                    RoomState(r, status, turns.size, now)
+                    RoomState(r, status, standing.turns, now)
                 }
             }
             Text(
-                roomPreview(r, slot, turn, named = seats.size > 2), color = if (strong) colors.text else colors.text2, fontSize = 15.sp, lineHeight = 20.sp,
+                roomPreview(r, standing.slot, standing.turn, named = seats.size > 2), color = if (strong) colors.text else colors.text2, fontSize = 15.sp, lineHeight = 20.sp,
                 maxLines = lines, overflow = TextOverflow.Ellipsis,
             )
         }
