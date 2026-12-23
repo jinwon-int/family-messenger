@@ -543,6 +543,30 @@ func (s *relay) failJSON(w http.ResponseWriter, err error) {
 	s.fail(w, http.StatusBadRequest, apiError{Error: "bad_request", Detail: err.Error()})
 }
 
+// failCommon maps the store errors shared by the room write routes (POST
+// /mute, /read, /typing); op names the route in the log line. A route's own
+// errors are matched before calling it.
+func (s *relay) failCommon(w http.ResponseWriter, op, room, device string, err error) {
+	switch {
+	case errors.Is(err, errNoRoom):
+		s.fail(w, http.StatusNotFound, apiError{Error: "no_such_room"})
+	case errors.Is(err, errClosed):
+		s.fail(w, http.StatusGone, apiError{Error: "room_closed"})
+	case errors.As(err, new(policyUnavailable)):
+		log.Printf("%s room=%s: %v", op, room, err)
+		s.fail(w, http.StatusInternalServerError, apiError{Error: "device_policy_unavailable", Detail: "device policy chain unreadable; writes fail closed"})
+	case errors.As(err, new(deviceNotAllowed)):
+		var na deviceNotAllowed
+		errors.As(err, &na)
+		s.fail(w, http.StatusForbidden, apiError{Error: "device_not_allowed", Detail: na.Error()})
+	case errors.Is(err, errNotMember):
+		s.fail(w, http.StatusForbidden, apiError{Error: "not_a_member"})
+	default:
+		log.Printf("%s room=%s device=%s: %v", op, room, device, err)
+		s.fail(w, http.StatusInternalServerError, apiError{Error: "internal"})
+	}
+}
+
 func (s *relay) readBody(w http.ResponseWriter, req *http.Request) ([]byte, bool) {
 	req.Body = http.MaxBytesReader(w, req.Body, maxBodyBytes)
 	body, err := io.ReadAll(req.Body)
