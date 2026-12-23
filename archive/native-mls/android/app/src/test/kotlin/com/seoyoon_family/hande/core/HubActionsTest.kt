@@ -1,5 +1,5 @@
 // `HubActions` 수명 고정(#1047 B-2): 되돌릴 수 없는 동작은 허브 scope 에서 끝까지 돈다 — 부른 화면의 scope 가 그 사이 취소돼도.
-// android.* 없이 JVM 에서 돈다(CI `:app:testDebugUnitTest`). `HubLoopTest` 와 같이 가상 시간 없이 실제 디스패처 + 넉넉한 타임아웃으로 기다린다.
+// android.* 없이 JVM 에서 돈다(CI `:app:testDebugUnitTest`). scope 가 `Unconfined` 라 `launch` 는 띄운 동작이 멈춘 뒤에 돌아온다 — 순서가 늘 같다.
 package com.seoyoon_family.hande.core
 
 import kotlinx.coroutines.CompletableDeferred
@@ -21,7 +21,7 @@ import kotlin.test.assertTrue
 class HubActionsTest {
     private val waitMs = 5_000L
 
-    private fun newScope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun newScope() = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
 
     private class Outcome(val loopStopped: Boolean, val wiped: Boolean)
 
@@ -37,14 +37,12 @@ class HubActionsTest {
             assertTrue(loop.start { awaitCancellation() })
             val mutex = Mutex()
             mutex.lock() // 틱이 허브 mutex 를 쥐고 있다
-            val waiting = CompletableDeferred<Unit>()
             val wiped = CompletableDeferred<Unit>()
             val job = launchWipe(screen) {
                 loop.stop()
-                waiting.complete(Unit)
                 mutex.withLock { wiped.complete(Unit) }
             }
-            withTimeout(waitMs) { waiting.await() }
+            assertTrue(!loop.started && job.isActive, "지우기는 루프를 멈추고 mutex 를 기다리는 중이어야 한다")
             screen.cancel() // 회전 · Activity 회수
             mutex.unlock() // 틱이 끝난다
             withTimeout(waitMs) { job.join() }
