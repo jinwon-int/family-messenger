@@ -1,4 +1,5 @@
 use super::*;
+use super::steward::{load_identity, load_room, rooms_on_disk, write_identity};
 use super::typing::{TypingStep, TYPING_MAX_FAILURES, TYPING_READ_TIMEOUT, TYPING_REFRESH};
 use room::MlsGroup as _;
 
