@@ -2297,21 +2297,23 @@ const TYPING_MAX_FAILURES: u32 = 3;
 const TYPING_CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
 const TYPING_READ_TIMEOUT: Duration = Duration::from_secs(3);
 
-/// `POST /v2/rooms/{room}/typing` body — typing.go `typingPost`, the same
-/// `{device, clear}` the web client (`room.js` `typing()`) sends.
-#[derive(serde::Serialize)]
-struct TypingPost<'a> {
-    device: &'a str,
-    clear: bool,
+/// host-core's HTTP client with the typing timeouts.
+struct TypingTransport;
+
+impl api::Transport for TypingTransport {
+    fn send(
+        &self, base: &str, method: &str, path_qs: &str, body: Option<&[u8]>, extra_headers: &[(&str, &str)],
+    ) -> api::Result<native_mls_host::http::Response> {
+        Ok(native_mls_host::http::request_with_timeouts(
+            base, method, path_qs, body, extra_headers, TYPING_CONNECT_TIMEOUT, TYPING_READ_TIMEOUT,
+        )?)
+    }
 }
 
-/// The relay's typing route. host-core's `Client` has no typing call (and
-/// its request helper is private), so the bot speaks this one route itself
-/// over the same HTTP client and the same CF Access header as every other
-/// request.
+/// The relay's typing route: a host-core `Client` of its own, because typing
+/// needs [`TypingTransport`]'s timeouts.
 struct TypingRoute {
-    base: String,
-    access: api::Access,
+    client: Client,
     /// Rooms this device posted a fresh application event to since the last
     /// keepalive round: the relay already dropped the typing signal there.
     posted: std::cell::RefCell<Vec<String>>,
@@ -2319,7 +2321,7 @@ struct TypingRoute {
 
 impl TypingRoute {
     fn new(base: &str, access: api::Access) -> Self {
-        TypingRoute { base: base.trim_end_matches('/').to_string(), access, posted: Default::default() }
+        TypingRoute { client: Client::with_transport(base, access, Box::new(TypingTransport)), posted: Default::default() }
     }
 
     fn note_post(&self, room: &str) {
@@ -2331,49 +2333,6 @@ impl TypingRoute {
 
     fn take_posted(&self) -> Vec<String> {
         std::mem::take(&mut *self.posted.borrow_mut())
-    }
-
-    /// One `POST /typing` as `device`; `clear` drops the signal instead of
-    /// (re)arming it. Errors come back like host-core's envelope.
-    fn post(&self, room: &str, device: &str, clear: bool) -> Result<(), BotError> {
-        let token = access_token(&self.access)?;
-        let mut headers: Vec<(&str, &str)> = Vec::new();
-        if let Some(token) = token.as_deref() {
-            headers.push(("Cf-Access-Jwt-Assertion", token));
-        }
-        let body = serde_json::to_vec(&TypingPost { device, clear })?;
-        // 짧은 타임아웃: typing 은 6초짜리 힌트라 멈춘 릴레이가 폴 루프를 120초 붙잡으면 안 된다.
-        let resp = native_mls_host::http::request_with_timeouts(
-            &self.base, "POST", &format!("/v2/rooms/{room}/typing"), Some(&body), &headers,
-            TYPING_CONNECT_TIMEOUT, TYPING_READ_TIMEOUT,
-        )?;
-        if (200..300).contains(&resp.status) {
-            return Ok(());
-        }
-        let code = serde_json::from_slice::<serde_json::Value>(&resp.body)
-            .ok()
-            .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(str::to_string));
-        Err(match code {
-            Some(code) => BotError::Api { status: resp.status, code },
-            None => BotError::Status { status: resp.status },
-        })
-    }
-}
-
-/// host-core `Access::token` (private there): the CF Access assertion, the
-/// file source re-read per request.
-fn access_token(access: &api::Access) -> Result<Option<String>, BotError> {
-    match access {
-        api::Access::None => Ok(None),
-        api::Access::Static(raw) if raw.trim().is_empty() => Err(BotError::Local("access token (env) is empty")),
-        api::Access::Static(raw) => Ok(Some(raw.trim().to_string())),
-        api::Access::File(path) => {
-            let raw = std::fs::read_to_string(path).map_err(|_| BotError::AccessUnavailable("access token file unreadable"))?;
-            match raw.trim() {
-                "" => Err(BotError::AccessUnavailable("access token file is empty")),
-                token => Ok(Some(token.to_string())),
-            }
-        }
     }
 }
 
@@ -2520,7 +2479,7 @@ fn typing_round(ctx: &Ctx, keepalive: &mut TypingKeepalive, want: Result<(&str, 
         match step {
             TypingStep::Start { room, seq } => emit(&serde_json::json!({ "event": "typing_started", "room": room, "seq": seq })),
             TypingStep::Set { room } => {
-                let outcome = route.post(&room, ctx.own, false);
+                let outcome = route.client.post_typing(&room, ctx.own, false);
                 if keepalive.record(outcome.as_ref().map(|_| ())) {
                     if let Err(err) = &outcome {
                         emit(&serde_json::json!({ "event": "typing_failed", "room": room, "error": err.to_string() }));
@@ -2529,7 +2488,7 @@ fn typing_round(ctx: &Ctx, keepalive: &mut TypingKeepalive, want: Result<(&str, 
             }
             TypingStep::Stop { room, seq, reason, clear, sent, failed } => {
                 // Best-effort: a lost clear lapses on the relay's TTL anyway.
-                let cleared = clear && route.post(&room, ctx.own, true).is_ok();
+                let cleared = clear && route.client.post_typing(&room, ctx.own, true).is_ok();
                 emit(&serde_json::json!({
                     "event": "typing_stopped", "room": room, "seq": seq, "reason": reason, "sent": sent, "failed": failed, "cleared": cleared,
                 }));
@@ -5489,6 +5448,7 @@ for line in sys.stdin:
         typing_round(&ctx, &mut k, Ok(("family", 5)), None, at(4_000));    // refresh
         typing_round(&ctx, &mut k, Err("stop"), None, at(4_500));          // clear
         typing_round(&ctx, &mut k, Ok(("family", 6)), None, at(5_000));    // set → 403, muted
+        assert!(k.turn.as_ref().is_some_and(|t| t.muted), "the relay's refusal mutes the turn");
         typing_round(&ctx, &mut k, Ok(("family", 6)), None, at(9_000));    // —
         route.note_post("family");
         typing_round(&ctx, &mut k, Err("idle"), Some("reply"), at(9_200)); // nothing to clear
@@ -5501,6 +5461,23 @@ for line in sys.stdin:
             assert!(req.contains("Cf-Access-Jwt-Assertion: jwt-abc\r\n"), "{req}");
             assert_eq!(body(req), format!(r#"{{"device":"bot-1","clear":{clear}}}"#));
         }
+    }
+
+    /// A relay that accepts and then says nothing costs the poll loop the
+    /// typing read timeout, never host-core's 120 s default (#1047 B-4).
+    #[test]
+    fn typing_round_gives_up_on_a_silent_relay() {
+        let silent = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("bind");
+        let base = format!("http://127.0.0.1:{}", silent.local_addr().expect("addr").port());
+        let client = Client::with_access(&base, api::Access::None);
+        let route = TypingRoute::new(&base, api::Access::None);
+        let ctx = Ctx { client: &client, own: "bot-1", typing: Some(&route), archive: None };
+        let mut k = TypingKeepalive::default();
+        let started = Instant::now();
+        typing_round(&ctx, &mut k, Ok(("family", 5)), None, started);
+        let took = started.elapsed();
+        assert!(took >= TYPING_READ_TIMEOUT && took < Duration::from_secs(10), "{took:?}");
+        assert_eq!(k.turn.map(|t| (t.sent, t.failed, t.muted)), Some((0, 1, false)), "transient: the cadence goes on");
     }
 
     /// The typing room is the turn's agent room, only while it is joined, open
