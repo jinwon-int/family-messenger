@@ -45,6 +45,11 @@ jobs:
     environment: testflight
     steps:
       - uses: actions/checkout@v4
+      # #1047 B-6: 저장소 변수는 코드에 적힌 에이전트 목록을 덮어쓰는데 PR 시험이 볼 수 없다 — 다른 목록으로 빌드하기 전에 멈춘다.
+      - name: Agent list — vars.FC_AGENT_ACTORS must match the shared list
+        env:
+          AGENT_ACTORS_VAR: ${{ vars.FC_AGENT_ACTORS }}
+        run: python3 scripts/ios_agent_actors.py "$AGENT_ACTORS_VAR"
       - name: Toolchain versions
         run: |
           xcodebuild -version
