@@ -60,9 +60,10 @@ pub fn card(q: &Question, pictured: bool) -> String {
     let place = if q.title.is_empty() || q.title == q.app { q.app.clone() } else { format!("{} — {}", q.app, q.title) };
     let blind = if pictured { "" } else { " (그림을 올리지 못했습니다)" };
     format!(
-        "⚠️ 승인 필요 #{n}: PC에서 {what}\n대상: {place}\n내용: {what}{blind}\n영향: {effect}\n답장: 「승인 {n}」 또는 「거절 {n}」 (owner 만)",
+        "⚠️ 승인 필요 #{n}: PC에서 {what}\n대상: {place}\n내용: {content}{blind}\n영향: {effect}\n답장: 「승인 {n}」 또는 「거절 {n}」 (owner 만)",
         n = q.number,
         what = q.what,
+        content = q.content.as_deref().unwrap_or(&q.what),
         effect = q.danger.effect(),
     )
 }
@@ -138,6 +139,7 @@ mod tests {
             app: "크롬".into(),
             title: "주문서".into(),
             what: "「결제하기」 누르기".into(),
+            content: None,
             danger: Danger::Pay,
             picture: None,
         };
@@ -147,6 +149,7 @@ mod tests {
         assert_eq!(lines[1..3], ["대상: 크롬 — 주문서", "내용: 「결제하기」 누르기"]);
         assert!(lines[3].starts_with("영향: ") && lines[4] == "답장: 「승인 1203」 또는 「거절 1203」 (owner 만)");
         assert!(card(&q, false).contains("그림을 올리지 못했습니다"));
+        assert!(card(&Question { content: Some("지금 가요 ⏎ 우유 살까?".into()), ..q }, true).contains("\n내용: 지금 가요 ⏎ 우유 살까?\n"));
         assert_eq!(answered(3, false), "승인 #3: 거절했습니다.");
         assert_eq!((cover(&text), cover(&answered(1203, true))), (Cover::Replaces(vec![1203]), Cover::Settles(1203)));
     }

@@ -2,14 +2,16 @@
 //!
 //! 시계([`Clock`])와 운영체제([`Desktop`])는 밖에서 받는다: 시험이 결정적이고 리눅스에서도 돈다.
 //! 거르는 순서 — 세션 번호 → 허용 시간 → 멈춤 → 사람이 만지는 중 → 방금 본 그림인가 → 그 자리의 창이 그대로인가 → 허용한 앱인가 →
-//! 하지 않는 일인가 → 물어볼 일인가. 하나라도 걸리면 아무것도 누르지 않는다.
+//! 하지 않는 일인가 → 물어볼 일인가. 하나라도 걸리면 아무것도 누르지 않는다. 누르기 바로 앞과 글자를 칠 때마다 한 번 더 본다([`Guard`]).
 
+use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
 use crate::desktop::{Act, Clock, DeskError, Desktop, MouseButton, Picture, Window};
-use crate::geometry::{around, fit, visible_regions, Pixels, Point, Rect, View};
+use crate::geometry::{around, fit, visible_regions, Gist, Pixels, Point, Rect, View};
 use crate::policy::{self, AppRule, Chord, Danger, Element, Mode, Place, Refusal, Verdict};
 use crate::proto::{AppInfo, Command, Op, Reply, Shot, State, WindowInfo, DEFAULT_EDGE, MAX_EDGE, MIN_EDGE, VERSION};
+use crate::plain::plain;
 use crate::words::one_line;
 
 /// 사람이 마우스·글쇠를 만진 뒤 이만큼은 손대지 않는다.
@@ -29,6 +31,14 @@ const SETTLE_COPY: Duration = Duration::from_millis(150);
 /// 허락 요청에 붙일 그림: 누를 자리 둘레의 크기(화면 픽셀)와, 자리를 모를 때 보낼 창 그림의 긴 변.
 const SPOT: (i32, i32) = (800, 500);
 const SPOT_EDGE: u32 = 1024;
+/// 막 닫힌 창은 목록에서 빠진 뒤에도 잠깐 사라지는 모습이 화면에 남는다 — 그동안 창이 있던 자리는 모두 가린다.
+const LAYOUTS: usize = 4;
+const LAYOUT_GAP: Duration = Duration::from_millis(100);
+/// 창이 움직이는 중이면 다시 찍어 보는 횟수.
+const STEADY_TRIES: usize = 5;
+/// 처음 이만큼은 한 글자마다, 그 뒤로는 띄엄띄엄 칸이 그대로인지 본다. 카드 번호처럼 몇 자에 저절로 다음 칸으로 넘어가는 것은 대개 짧다.
+const WATCHED_CHARS: usize = 16;
+const WATCH_EVERY: usize = 10;
 
 /// 누가 멈췄는가. PC 앞의 사람이 멈춘 것은 대화방에서 풀 수 없다.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,13 +69,23 @@ struct Target {
     /// 없으면 글자가 들어갈 칸(맨 앞 창의 선택된 칸)이 대상이다.
     at: Option<Point>,
     element: Option<Element>,
-    /// 끌어다 놓을 자리와 그 창.
-    drop: Option<(Point, u64)>,
+    /// 끌어다 놓을 자리와 그 창, 거기 있던 것.
+    drop: Option<Landing>,
+    /// 물어볼 때의 창 제목과 둘레의 모습.
+    title: String,
+    gist: Option<Gist>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Landing {
+    at: Point,
+    window: u64,
+    element: Option<Element>,
 }
 
 impl Target {
     fn window(window: u64) -> Target {
-        Target { window, at: None, element: None, drop: None }
+        Target { window, at: None, element: None, drop: None, title: String::new(), gist: None }
     }
 
     /// 창이 그 자리에 그대로 있는가. 싸게 확인할 수 있어 동작 바로 앞에서도 부른다.
@@ -74,8 +94,25 @@ impl Target {
             Some(at) => desk.window_at(at),
             None => desk.foreground(),
         };
-        here == Some(self.window) && self.drop.is_none_or(|(at, window)| desk.window_at(at) == Some(window))
+        here == Some(self.window) && self.drop.as_ref().is_none_or(|drop| desk.window_at(drop.at) == Some(drop.window))
     }
+}
+
+/// 읽지 않은 글의 수(「(3)」)와 고친 표시(「*」)를 뺀 제목. 이것이 바뀌었다고 다른 화면은 아니다.
+fn steady(title: &str) -> String {
+    let mut out = String::new();
+    let mut rest = title.trim_start_matches(['*', '●', ' ']);
+    while let Some((before, after)) = rest.split_once('(') {
+        out.push_str(before);
+        match after.split_once(')') {
+            Some((inside, next)) if inside.trim_end_matches('+').parse::<u32>().is_ok() => rest = next,
+            _ => {
+                out.push('(');
+                rest = after;
+            }
+        }
+    }
+    (out + rest).trim().to_string()
 }
 
 /// 걸러 낸 결과: 할 일, 대상, 오너에게 보일 앱 이름과 창 제목, 판정.
@@ -103,6 +140,8 @@ pub struct Question {
     pub app: String,
     pub title: String,
     pub what: String,
+    /// 보내지거나 쓰일 글 전부. 글이 아니면 없다.
+    pub content: Option<String>,
     pub danger: Danger,
     /// 누를 자리(글쇠면 그 창)의 그림. 찍지 못했으면 없다.
     pub picture: Option<Picture>,
@@ -130,6 +169,7 @@ pub enum Step {
     Canceled(Dropped, Reply),
 }
 
+#[derive(Clone)]
 struct Fail(&'static str, String);
 
 impl From<DeskError> for Fail {
@@ -140,6 +180,48 @@ impl From<DeskError> for Fail {
 
 fn fail<T>(code: &'static str, note: &str) -> Result<T, Fail> {
     Err(Fail(code, note.to_string()))
+}
+
+/// 손을 대는 동안 지켜본다: 멈춤이 눌리거나, 시간이 다 되거나, 사람이 만지거나, 대상이 자리를 뜨면 그 자리에서 그만둔다.
+struct Guard<'a> {
+    session: &'a Session,
+    target: &'a Target,
+    desk: &'a dyn Desktop,
+    /// 사람이 이보다 가까운 때에 만졌으면 지금 쓰고 있는 것이다.
+    quiet: Duration,
+    /// 끌기: 누른 뒤에는 끌려가는 것이 자리를 바꾼다.
+    moves: bool,
+    begun: Cell<bool>,
+    why: RefCell<Option<Fail>>,
+}
+
+impl Guard<'_> {
+    fn check(&self) -> Result<(), Fail> {
+        uninterrupted(self.desk)?;
+        if self.session.expired() {
+            return fail("expired", EXPIRED);
+        }
+        if self.desk.human_idle().is_some_and(|idle| idle < self.quiet) {
+            return fail("user_active", "사람이 PC를 만져서 그만뒀습니다");
+        }
+        if !(self.moves && self.begun.get()) && !self.target.in_place(self.desk) {
+            return fail("screen_changed", "누르기 직전에 다른 창이 나타났습니다. look 으로 다시 보세요");
+        }
+        self.begun.set(true);
+        Ok(())
+    }
+
+    fn may(&self) -> bool {
+        let checked = self.check();
+        let ok = checked.is_ok();
+        self.why.replace(checked.err());
+        ok
+    }
+
+    fn act(&self, act: &Act) -> Result<(), Fail> {
+        self.desk.act(act, &|| self.may())?;
+        self.why.take().map_or(Ok(()), Err)
+    }
 }
 
 pub struct Session {
@@ -266,12 +348,14 @@ impl Session {
         };
         match verdict {
             Verdict::Refuse(why) => fail(why.code(), refusal_note(why)),
-            Verdict::Allow => self.perform(&cmd.id, &deed, &target, desk),
+            Verdict::Allow => self.perform(&cmd.id, &deed, &target, HUMAN_QUIET, desk),
             Verdict::Ask(danger) => {
                 let what = describe(&deed, target.element.as_ref());
-                let picture = self.spot(&target, desk);
+                let content = content(&deed, target.element.as_ref());
+                let (gist, picture) = self.spot(&target, desk).unzip();
+                let target = Target { gist, title: steady(&title), ..target };
                 self.pending = Some(Pending { number, re: cmd.id.clone(), deed, target, deadline: (self.clock)() + ASK_TTL_MS });
-                Ok(Step::Ask(Question { number, re: cmd.id.clone(), app, title: one_line(&title, 60), what, danger, picture }))
+                Ok(Step::Ask(Question { number, re: cmd.id.clone(), app, title: one_line(&title, 60), what, content, danger, picture }))
             }
         }
     }
@@ -287,7 +371,7 @@ impl Session {
         } else if (self.clock)() >= p.deadline {
             fail("ask_expired", "답이 늦어 취소했습니다")
         } else {
-            self.admit(desk).and_then(|()| self.return_to(&p.target, desk)).and_then(|()| self.perform(&p.re, &p.deed, &p.target, desk))
+            self.admit(desk).and_then(|()| self.return_to(&p.target, desk)).and_then(|()| self.perform(&p.re, &p.deed, &p.target, HANDS_OFF, desk))
         };
         Some(match result {
             Ok(Step::Done(reply, picture)) => (reply, picture),
@@ -328,9 +412,30 @@ impl Session {
             }
             desk.sleep(SETTLE);
         }
-        let element = target.at.map_or_else(|| desk.focused(), |at| desk.element_at(at));
-        let allowed = desk.windows()?.iter().any(|w| w.id == target.window && self.shows(w));
-        if target.in_place(desk) && element == target.element && allowed { Ok(()) } else { changed() }
+        let allowed = desk.windows()?.iter().any(|w| w.id == target.window && self.shows(w) && steady(&w.title) == target.title);
+        if !allowed || !target.in_place(desk) {
+            return changed();
+        }
+        if let (Some(then), Some(now)) = (&target.gist, self.around(target, desk)) {
+            if then.differs(&now.gist()) {
+                return changed();
+            }
+        }
+        let same = |now: Option<Element>, before: &Option<Element>| match (now, before) {
+            (Some(now), Some(before)) => now.unchanged(before),
+            (now, before) => now.is_none() && before.is_none(),
+        };
+        if target.drop.as_ref().is_some_and(|drop| !same(desk.element_at(drop.at), &drop.element)) {
+            return changed();
+        }
+        let element = match target.at {
+            Some(at) => {
+                desk.hover(at)?;
+                desk.element_at(at)
+            }
+            None => desk.focused(),
+        };
+        if same(element, &target.element) { Ok(()) } else { changed() }
     }
 
     // ---- 보기 ----
@@ -339,39 +444,62 @@ impl Session {
         !w.own && !policy::is_private_title(&w.title) && policy::rule_for(&self.rules, &w.path).is_some()
     }
 
-    /// 지금 화면에서 보내도 되는 것만 남긴 그림, 그 자리, 그때의 창들.
-    fn visible(&self, desk: &dyn Desktop) -> Result<(Rect, Pixels, Vec<Window>), Fail> {
-        let area = desk.screen()?;
-        let before = desk.windows()?;
-        let pixels = desk.capture(area)?;
-        // 찍는 사이 창이 움직였으면 앞뒤 배치에서 모두 보이는 자리만 남긴다.
-        let after = desk.windows()?;
-        let regions = |list: &[Window]| {
-            let stack: Vec<(Rect, bool)> = list.iter().filter(|w| !w.own).map(|w| (w.area, self.shows(w))).collect();
-            visible_regions(area, &stack)
-        };
-        let masked = pixels.keep_only(area, &regions(&before)).keep_only(area, &regions(&after));
-        Ok((area, masked, after))
+    /// `area` 에서 보내도 되는 것만 남긴 그림과 그때의 창들. 앞뒤 배치에서 모두 보이는 자리만 남긴다.
+    fn visible(&self, area: Rect, desk: &dyn Desktop) -> Result<(Pixels, Vec<Window>), Fail> {
+        let places = |list: &[Window]| list.iter().map(|w| (w.id, w.area)).collect::<Vec<_>>();
+        for _ in 0..STEADY_TRIES {
+            let mut layouts = vec![desk.windows()?];
+            for _ in 1..LAYOUTS {
+                desk.sleep(LAYOUT_GAP);
+                layouts.push(desk.windows()?);
+            }
+            let pixels = desk.capture(area)?;
+            let after = desk.windows()?;
+            if layouts.last().is_some_and(|before| places(before) != places(&after)) {
+                continue;
+            }
+            layouts.push(after.clone());
+            layouts.dedup();
+            let masked = layouts.iter().fold(pixels, |left, list| {
+                let stack: Vec<(Rect, bool)> = list.iter().filter(|w| !w.own).map(|w| (w.area, self.shows(w))).collect();
+                left.keep_only(area, &visible_regions(area, &stack))
+            });
+            return Ok((masked, after));
+        }
+        fail("screen_changed", "창이 계속 움직여 찍지 못했습니다. 잠시 뒤 다시 보세요")
     }
 
-    /// 허락 요청에 붙일 그림. `look` 과 같은 규칙으로 가린 화면에서 오린다.
-    fn spot(&self, target: &Target, desk: &dyn Desktop) -> Option<Picture> {
-        let (area, masked, windows) = self.visible(desk).ok()?;
+    /// 대상 둘레(글쇠면 그 창)를 `look` 과 같은 규칙으로 가려 오린 것.
+    fn around(&self, target: &Target, desk: &dyn Desktop) -> Option<Pixels> {
+        // 자리는 마지막 그림 위에서 골랐다 — 그사이 앞에 나온 창이 다른 모니터에 있을 수 있다.
+        let area = match (target.at, &self.seen) {
+            (Some(_), Some(seen)) => seen.view.area,
+            _ => desk.screen().ok()?,
+        };
+        let (masked, windows) = self.visible(area, desk).ok()?;
         let part = match target.at {
             Some(at) => around(at, area, SPOT.0, SPOT.1),
             None => windows.iter().find(|w| w.id == target.window)?.area.intersect(&area)?,
         };
-        let mut picture = masked.crop(area, part);
-        if let Some(at) = target.at {
+        Some(masked.crop(area, part))
+    }
+
+    /// 허락 요청에 붙일 그림과, 답이 왔을 때 견줄 어림.
+    fn spot(&self, target: &Target, desk: &dyn Desktop) -> Option<(Gist, Picture)> {
+        let mut picture = self.around(target, desk)?;
+        let gist = picture.gist();
+        if let (Some(at), Some(seen)) = (target.at, &self.seen) {
+            let part = around(at, seen.view.area, SPOT.0, SPOT.1);
             picture.ring(at.x - part.left, at.y - part.top);
         }
         let (width, height) = fit(picture.width, picture.height, SPOT_EDGE);
-        desk.encode(&picture, width, height).ok()
+        Some((gist, desk.encode(&picture, width, height).ok()?))
     }
 
     fn look(&mut self, re: &str, edge: Option<u32>, desk: &dyn Desktop) -> Result<Step, Fail> {
         uninterrupted(desk)?;
-        let (area, masked, after) = self.visible(desk)?;
+        let area = desk.screen()?;
+        let (masked, after) = self.visible(area, desk)?;
         let (width, height) = fit(masked.width, masked.height, edge.unwrap_or(DEFAULT_EDGE).clamp(MIN_EDGE, MAX_EDGE));
         let picture = desk.encode(&masked, width, height)?;
         self.shots += 1;
@@ -407,11 +535,12 @@ impl Session {
                 }
                 let at = self.locate(shot, *x, *y)?;
                 let (window, label) = self.touchable(at, desk)?;
+                desk.hover(at)?;
                 let element = desk.element_at(at);
                 let verdict = match button {
                     _ if self.in_our_chat(element.as_ref()) => Verdict::Refuse(Refusal::OurChat),
                     MouseButton::Right => Verdict::Allow,
-                    _ => policy::judge_press(&place(&window), element.as_ref()),
+                    _ => policy::judge_click(&place(&window), element.as_ref(), *count),
                 };
                 let deed = Deed::Act(Act::Click { at, button: *button, count: *count });
                 let target = Target { at: Some(at), element, ..Target::window(window.id) };
@@ -430,20 +559,26 @@ impl Session {
                 let to = self.locate(shot, *to_x, *to_y)?;
                 let (window, label) = self.touchable(from, desk)?;
                 let (end, _) = self.touchable(to, desk)?;
+                let landing = desk.element_at(to);
+                desk.hover(from)?;
                 let element = desk.element_at(from);
-                let verdict = if self.in_our_chat(element.as_ref()) || self.in_our_chat(desk.element_at(to).as_ref()) {
+                let verdict = if self.in_our_chat(element.as_ref()) || self.in_our_chat(landing.as_ref()) {
                     Verdict::Refuse(Refusal::OurChat)
                 } else {
-                    policy::judge_drag(&place(&window), &place(&end), window.id == end.id)
+                    policy::judge_drag((&place(&window), element.as_ref()), (&place(&end), landing.as_ref()), window.id == end.id)
                 };
-                let target = Target { at: Some(from), element, drop: Some((to, end.id)), ..Target::window(window.id) };
+                let drop = Some(Landing { at: to, window: end.id, element: landing });
+                let target = Target { at: Some(from), element, drop, ..Target::window(window.id) };
                 Ok(Plan { deed: Deed::Act(Act::Drag { from, to }), target, app: label, title: window.title, verdict })
             }
             Op::Type { text } => {
                 if text.is_empty() || text.chars().count() > MAX_TEXT_CHARS {
                     return fail("bad_command", "글은 1~2000자");
                 }
-                if text.chars().any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t')) {
+                if text.contains('\t') {
+                    return fail("bad_command", "글 속의 탭은 다른 칸으로 넘어갑니다. key tab 으로 따로 누르세요");
+                }
+                if text.chars().any(|c| c.is_control() && !matches!(c, '\n' | '\r')) {
                     return fail("bad_command", "보이지 않는 제어 문자는 칠 수 없습니다");
                 }
                 self.writing(Deed::Act(Act::Text(text.clone())), desk, |place, focus| policy::judge_type(place, focus, text))
@@ -532,20 +667,23 @@ impl Session {
         Ok(Plan { deed, target: Target { element, ..Target::window(window.id) }, app, title: window.title, verdict })
     }
 
-    fn perform(&mut self, re: &str, deed: &Deed, target: &Target, desk: &dyn Desktop) -> Result<Step, Fail> {
+    fn guard<'a>(&'a self, target: &'a Target, quiet: Duration, moves: bool, desk: &'a dyn Desktop) -> Guard<'a> {
+        Guard { session: self, target, desk, quiet, moves, begun: Cell::new(false), why: RefCell::default() }
+    }
+
+    fn perform(&mut self, re: &str, deed: &Deed, target: &Target, quiet: Duration, desk: &dyn Desktop) -> Result<Step, Fail> {
         match deed {
             Deed::Act(Act::Text(text)) => {
-                write(text, target, desk)?;
+                self.write(text, target, quiet, desk)?;
                 desk.sleep(SETTLE);
             }
             Deed::Act(act) => {
-                uninterrupted(desk)?;
                 // 요소를 읽는 데 몇 초가 걸리기도 한다 — 그 사이 알림이 끼어들었으면 누르지 않는다.
-                if !target.in_place(desk) {
-                    return fail("screen_changed", "누르기 직전에 다른 창이 나타났습니다. look 으로 다시 보세요");
-                }
+                let guard = self.guard(target, quiet, matches!(act, Act::Drag { .. }), desk);
+                guard.check()?;
+                guard.begun.set(false);
                 let clipboard = desk.clipboard_version();
-                desk.act(act)?;
+                guard.act(act)?;
                 if matches!(act, Act::Key(chord) if chord.copies()) {
                     desk.sleep(SETTLE_COPY);
                     // 고른 것이 없으면 복사해도 클립보드가 그대로다 — 거기 든 것은 여전히 사람의 것이다.
@@ -568,38 +706,45 @@ impl Session {
         // 한 일의 결과를 바로 보여 준다 — 다음 좌표는 이 그림 위에서 고른다.
         self.look(re, None, desk)
     }
+
+    /// 한 글자씩 친다. 판정은 처음의 칸만 보고 한 것이라, 글자가 다른 칸이나 다른 창으로 흘러가면 나머지를 쏟지 않고 그만둔다.
+    fn write(&self, text: &str, target: &Target, quiet: Duration, desk: &dyn Desktop) -> Result<(), Fail> {
+        let guard = self.guard(target, quiet, false, desk);
+        let front = desk.windows()?.into_iter().find(|w| w.id == target.window);
+        let mut after_enter = false;
+        for (typed, c) in text.replace("\r\n", "\n").replace('\r', "\n").chars().enumerate() {
+            let step = || -> Result<(), Fail> {
+                guard.check()?;
+                if typed > 0 && (typed <= WATCHED_CHARS || typed % WATCH_EVERY == 0 || c == '\n' || after_enter) {
+                    let now = desk.focused();
+                    let same = match (&now, &target.element) {
+                        (Some(now), Some(before)) => now.same_field(before),
+                        (now, before) => now.is_none() && before.is_none(),
+                    };
+                    if !same {
+                        return fail("screen_changed", "글자가 들어갈 칸이 바뀌어서 그만뒀습니다");
+                    }
+                    if let (Some(window), '\n') = (&front, c) {
+                        match policy::address_may_open(&place(window), now.as_ref()) {
+                            Verdict::Refuse(why) => return fail(why.code(), refusal_note(why)),
+                            Verdict::Ask(_) => return fail("screen_changed", "주소 칸에 든 것을 읽지 못해 열지 않았습니다"),
+                            Verdict::Allow => {}
+                        }
+                    }
+                }
+                guard.act(&Act::Text(c.to_string()))
+            };
+            step().map_err(|Fail(code, why)| Fail(code, format!("{typed}자까지 치고: {why}")))?;
+            after_enter = c == '\n';
+        }
+        Ok(())
+    }
 }
 
 const EXPIRED: &str = "허용 시간이 끝났습니다. PC 앞에서 다시 허용해야 합니다";
 
 fn uninterrupted(desk: &dyn Desktop) -> Result<(), Fail> {
     if desk.interrupted() { fail("stopped", "멈췄습니다. 바로 앞의 동작은 이미 했을 수 있습니다") } else { Ok(()) }
-}
-
-/// 한 글자씩 친다. 치는 사이 다른 창이 앞으로 나오거나 사람이 만지거나 멈춤이 눌리면, 나머지를 엉뚱한 곳에 쏟지 않고 그만둔다.
-fn write(text: &str, target: &Target, desk: &dyn Desktop) -> Result<(), Fail> {
-    let idle = desk.human_idle();
-    for (typed, c) in text.replace("\r\n", "\n").replace('\r', "\n").chars().enumerate() {
-        let touched = match (idle, desk.human_idle()) {
-            (_, None) => false,
-            (None, Some(_)) => true,
-            (Some(before), Some(now)) => now < before,
-        };
-        let why = if desk.interrupted() {
-            Some(("stopped", "멈췄습니다"))
-        } else if touched {
-            Some(("user_active", "사람이 PC를 만져서 그만뒀습니다"))
-        } else if !target.in_place(desk) {
-            Some(("screen_changed", "다른 창이 앞으로 나와서 그만뒀습니다"))
-        } else {
-            None
-        };
-        if let Some((code, why)) = why {
-            return fail(code, &format!("{typed}자까지 치고 {why}"));
-        }
-        desk.act(&Act::Text(c.to_string()))?;
-    }
-    Ok(())
 }
 
 fn place(window: &Window) -> Place<'_> {
@@ -619,9 +764,24 @@ fn refusal_note(why: Refusal) -> &'static str {
         Refusal::NotText => "글자 칸이 선택돼 있지 않습니다. 먼저 칸을 누르세요",
         Refusal::Address => "이 주소는 열지 않습니다",
         Refusal::Key => "이 글쇠는 쓰지 않습니다",
+        Refusal::Menu => "메뉴의 붙여넣기와 페이지 속을 여는 메뉴는 누르지 않습니다",
         Refusal::ViewOnly => "보기만 허용한 앱입니다",
         Refusal::OurChat => "한데 대화 화면은 조작하지 않습니다",
     }
+}
+
+/// 카드의 머리줄에 다 보일 글의 길이. 더 긴 것은 「내용」 줄에 전부 있다.
+const SHORT_TEXT: usize = 80;
+
+/// 허락하면 나가거나 쓰일 글 전부: 칠 글, 또는 Enter 로 보낼 칸에 이미 든 글. 줄이 바뀌는 자리는 ⏎ 로 보인다.
+fn content(deed: &Deed, element: Option<&Element>) -> Option<String> {
+    let text = match deed {
+        Deed::Act(Act::Text(text)) => text.as_str(),
+        Deed::Act(Act::Key(Chord { key: policy::Key::Enter, .. })) => element?.value.as_deref()?,
+        _ => return None,
+    };
+    let text = one_line(&plain(text.trim()).replace("\r\n", "\n").replace(['\n', '\r'], " ⏎ "), MAX_TEXT_CHARS * 2);
+    (!text.is_empty()).then_some(text)
 }
 
 /// 오너가 읽을 한 줄: 무엇을 하려는가.
@@ -633,8 +793,12 @@ fn describe(deed: &Deed, element: Option<&Element>) -> String {
         Deed::Act(Act::Click { .. }) => format!("{on} 누르기"),
         Deed::Act(Act::Drag { .. }) => format!("{on} 끌어다 놓기"),
         // 글쇠 판정이 섞인 글(줄바꿈 = Enter)만 묻는다.
-        Deed::Act(Act::Text(text)) if text.contains(['\n', '\r']) => format!("{on} 에 “{}” 쓰고 Enter", one_line(text, 80)),
-        Deed::Act(Act::Text(text)) => format!("{on} 에 “{}” 쓰기", one_line(text, 80)),
+        Deed::Act(Act::Text(text)) => {
+            let chars = text.trim().chars().count();
+            let length = if chars > SHORT_TEXT { format!("(모두 {chars}자)") } else { String::new() };
+            let end = if text.contains(['\n', '\r']) { "쓰고 Enter" } else { "쓰기" };
+            format!("{on} 에 “{}”{length} {end}", one_line(text, SHORT_TEXT))
+        }
         Deed::Act(Act::Key(chord)) => format!("{on} 에서 {} 누르기", chord_name(chord)),
         _ => on,
     }

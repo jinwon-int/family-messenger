@@ -156,7 +156,11 @@ pub trait Desktop {
     fn element_at(&self, at: Point) -> Option<Element>;
     /// 글자가 들어갈 칸.
     fn focused(&self) -> Option<Element>;
-    fn act(&self, act: &Act) -> DeskResult<()>;
+    /// 마우스를 그 점에 얹고, 화면이 따라 바뀔 시간을 준다(얹으면 단추의 이름이 바뀌거나 메뉴가 펴지기도 한다).
+    fn hover(&self, at: Point) -> DeskResult<()>;
+    /// 한다. 마우스 단추를 누르기 바로 앞, 여러 번 누르는 사이, 끄는 도중마다 `may` 에 묻고, 거짓이면 거기서 그만둔다(누른 단추는 놓는다).
+    /// 그만둔 까닭은 `may` 를 준 쪽이 안다.
+    fn act(&self, act: &Act, may: &dyn Fn() -> bool) -> DeskResult<()>;
     fn open(&self, path: &str) -> DeskResult<()>;
     fn focus(&self, window: u64) -> DeskResult<()>;
     /// PC 앞의 사람이 마지막으로 마우스·글쇠를 만진 뒤 지난 시간. 이 프로그램이 넣은 입력은 세지 않는다. 만진 적이 없으면 `None`.

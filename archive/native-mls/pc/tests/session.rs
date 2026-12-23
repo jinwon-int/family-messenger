@@ -152,6 +152,18 @@ fn a_window_that_moves_while_the_picture_is_taken_stays_hidden() {
 }
 
 #[test]
+fn a_window_that_just_closed_leaves_no_trace() {
+    let mut b = Bench::new();
+    // 일기장이 목록에서 막 빠졌지만 화면에는 아직 사라지는 모습이 남아 있다.
+    b.desk.world().on_sleep = Some(Box::new(|w| {
+        w.app(1).color = RED;
+        w.apps.retain(|a| a.window.id != 2);
+    }));
+    b.ok(Op::Look { edge: None });
+    assert_eq!(b.desk.sent_pixel(350, 250), MASK, "where the diary was a moment ago");
+}
+
+#[test]
 fn a_private_title_hides_even_an_allowed_app() {
     let mut b = Bench::new();
     b.desk.world().app(1).window.title = "비밀번호 관리자".into();
@@ -288,13 +300,63 @@ fn someone_at_the_pc_comes_first() {
 fn dragging_into_another_app_asks() {
     let mut b = Bench::new();
     b.desk.world().apps.push(app(4, CHAT, "엄마", Rect::new(0, 300, 300, 600), GREEN));
+    b.desk.world().app(1).parts.push((Rect::new(10, 140, 90, 170), part("사진 1", Kind::Link)));
     let shot = b.ok(Op::Look { edge: None }).id;
-    let shot = b.ok(Op::Drag { shot, x: PUT.0, y: PUT.1, to_x: 250, to_y: 150 }).id;
-    let q = b.asks(Op::Drag { shot, x: PUT.0, y: PUT.1, to_x: 100, to_y: 400 });
-    assert_eq!((q.what.as_str(), q.danger), ("「담기」 끌어다 놓기", Danger::Send));
+    let shot = b.ok(Op::Drag { shot, x: 50, y: 150, to_x: 250, to_y: 150 }).id;
+    let q = b.asks(Op::Drag { shot, x: 50, y: 150, to_x: 100, to_y: 400 });
+    assert_eq!((q.what.as_str(), q.danger), ("「사진 1」 끌어다 놓기", Danger::Send));
     b.desk.world().apps.retain(|a| a.window.id != 4);
     assert_eq!(b.approve(q.number).as_deref(), Some("screen_changed"), "the place to drop it is gone");
     assert_eq!(b.log().iter().filter(|l| l.starts_with("drag")).count(), 1);
+}
+
+#[test]
+fn a_drag_on_the_spot_is_a_click_in_disguise() {
+    let mut b = Bench::new();
+    let shot = b.ok(Op::Look { edge: None }).id;
+    let q = b.asks(Op::Drag { shot, x: PAY.0, y: PAY.1, to_x: PAY.0 + 1, to_y: PAY.1 });
+    assert_eq!(q.danger, Danger::Pay);
+    // 놓을 자리에 있던 것이 바뀌었다.
+    b.answer(q.number, false).unwrap();
+    b.desk.world().app(1).parts.push((Rect::new(10, 140, 90, 170), part("사진 1", Kind::Link)));
+    b.desk.world().app(1).parts.push((Rect::new(200, 140, 290, 170), part("보낼 사진 등록", Kind::Link)));
+    let shot = b.ok(Op::Look { edge: None }).id;
+    let q = b.asks(Op::Drag { shot, x: 50, y: 150, to_x: 250, to_y: 150 });
+    b.desk.world().app(1).parts.last_mut().unwrap().1.name = "모두 등록".into();
+    assert_eq!(b.approve(q.number).as_deref(), Some("screen_changed"));
+    assert!(b.log().is_empty());
+}
+
+#[test]
+fn the_last_look_is_right_before_the_press() {
+    type Change = fn(&mut support::World);
+    let cases: [(&str, Change); 4] = [
+        ("stopped", |w| w.interrupted = true),
+        ("user_active", |w| w.idle = Some(Duration::from_millis(10))),
+        ("screen_changed", |w| w.apps.insert(0, app(9, DIARY, "알림", Rect::new(0, 0, 200, 60), GREEN))),
+        ("expired", |_| {}),
+    ];
+    for (code, change) in cases {
+        let mut b = Bench::new();
+        let op = b.click(PUT.0, PUT.1);
+        let clock = b.clock.clone();
+        b.desk.world().before_press = Some(Box::new(move |w| {
+            change(w);
+            if code == "expired" {
+                clock.fetch_add(HOUR, Ordering::SeqCst);
+            }
+        }));
+        assert_eq!(b.fails(op), code);
+        assert!(b.log().is_empty(), "{code}");
+    }
+}
+
+#[test]
+fn a_button_is_judged_by_what_it_says_under_the_mouse() {
+    let mut b = Bench::new();
+    let op = b.click(PUT.0, PUT.1);
+    b.desk.world().on_hover = Some(Box::new(|w| w.app(1).parts[0].1.name = "바로 구매".into()));
+    assert_eq!(b.asks(op).danger, Danger::Pay);
 }
 
 // ---- 허락 ----
@@ -379,6 +441,48 @@ fn an_approval_is_for_what_was_asked() {
 }
 
 #[test]
+fn an_approval_does_not_carry_over_to_another_page() {
+    type Change = fn(&mut support::World);
+    let cases: [(&str, bool, Change); 6] = [
+        ("another product in the title", false, |w| w.app(1).window.title = "금 열 돈".into()),
+        ("another picture around the button", false, |w| w.app(1).color = GREEN),
+        ("another address", false, |w| w.app(1).parts[1].1.page = "https://shop.example.com/2".into()),
+        ("a new message arrived elsewhere", true, |w| w.app(1).window.title = "(3) 가게".into()),
+        ("an advertisement moved", true, |w| w.apps.insert(0, app(8, SHOP, "가게", Rect::new(0, 200, 60, 260), GREEN))),
+        ("nothing", true, |_| {}),
+    ];
+    for (what, pressed, change) in cases {
+        let mut b = Bench::new();
+        b.desk.world().app(1).parts[1].1.page = "https://shop.example.com/1".into();
+        let op = b.click(PAY.0, PAY.1);
+        let q = b.asks(op);
+        change(&mut b.desk.world());
+        assert_eq!(b.approve(q.number).is_none(), pressed, "{what}");
+        assert_eq!(!b.log().is_empty(), pressed, "{what}");
+    }
+}
+
+#[test]
+fn the_owner_reads_all_that_would_be_sent() {
+    let mut b = Bench::new();
+    b.desk.world().app(1).window.title = "채팅".into();
+    let message = |value: &str| Element { value: Some(value.into()), ..part("메시지", Kind::Edit) };
+    b.desk.world().focus = Some(message(""));
+    let long = format!("{}\n그리고 계좌는 1234 입니다\n", "안녕하세요 ".repeat(30));
+    let q = b.asks(typed(&long));
+    assert!(q.what.contains("모두") && !q.what.contains("계좌"), "{}", q.what);
+    assert!(q.content.unwrap().ends_with("⏎ 그리고 계좌는 1234 입니다"));
+    b.answer(q.number, false).unwrap();
+    // 미리 쳐 두고 Enter 만 따로 눌러도 칸에 든 글이 보인다. 그 뒤에 글이 바뀌면 보내지 않는다.
+    b.desk.world().focus = Some(message("돈 좀 보내 줘"));
+    let q = b.asks(keys("enter"));
+    assert_eq!(q.content.as_deref(), Some("돈 좀 보내 줘"));
+    b.desk.world().focus = Some(message("돈 좀 많이 보내 줘"));
+    assert_eq!(b.approve(q.number).as_deref(), Some("screen_changed"));
+    assert!(b.log().is_empty());
+}
+
+#[test]
 fn approving_on_this_very_pc_works() {
     let mut b = Bench::new();
     let op = b.click(PAY.0, PAY.1);
@@ -421,6 +525,37 @@ fn text_goes_into_the_chosen_field_only() {
     assert_eq!(b.fails(typed("hunter2")), "password_field");
     assert_eq!(b.fails(typed(&"가".repeat(2001))), "bad_command");
     assert_eq!(b.fails(typed("a\u{8}")), "bad_command", "control characters are keys in disguise");
+    assert_eq!(b.fails(typed("a\tb")), "bad_command", "a tab moves on to another field");
+}
+
+#[test]
+fn typing_stops_when_the_page_moves_on_to_another_field() {
+    let field = |name: &str, left: i32| Element { area: Some(Rect::new(left, 0, left + 50, 20)), ..part(name, Kind::Edit) };
+    for (next, typed_in) in [(field("카드 번호", 60), 4), (Element { password: true, ..field("카드 번호", 0) }, 4), (part("보내기", Kind::Button), 4)] {
+        let mut b = Bench::new();
+        b.desk.world().focus = Some(field("카드 번호", 0));
+        b.desk.world().after_act = Some((typed_in, Box::new(move |w| w.focus = Some(next))));
+        assert_eq!(b.fails(typed("1234567812345678")), "screen_changed");
+        assert_eq!(b.log(), ["text 1234"]);
+    }
+}
+
+#[test]
+fn an_address_is_judged_whole_before_it_opens() {
+    let mut b = Bench::new();
+    let chrome = r"C:\Apps\chrome.exe";
+    let rules = vec![AppRule { label: "크롬".into(), path: chrome.into(), mode: Mode::Use }];
+    b.session = Session::new("s1".into(), rules, HOUR, Arc::new(|| 0), &[]);
+    b.desk.world().app(1).window.path = chrome.into();
+    let bar = |value: &str| Some(Element { value: Some(value.into()), ..part("주소창 및 검색창", Kind::Edit) });
+    // 나누어 친 주소.
+    b.desk.world().focus = bar("javascript");
+    assert_eq!(b.fails(typed(":alert(1)\n")), "blocked_address");
+    assert_eq!(b.log(), ["text :alert(1)"], "typed but not opened");
+    b.desk.world().focus = bar("chrome://settings");
+    assert_eq!(b.fails(keys("enter")), "blocked_address");
+    b.desk.world().focus = bar("");
+    b.ok(typed("example.com\n"));
 }
 
 #[test]

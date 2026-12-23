@@ -149,6 +149,34 @@ impl Pixels {
     }
 }
 
+/// 그림을 가로세로 이만큼으로 나눈 칸마다의 평균 색. 두 때의 화면이 얼마나 다른지 어림한다.
+const GIST: usize = 16;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Gist(Vec<[u8; 3]>);
+
+impl Gist {
+    /// 보이는 칸 가운데 색이 눈에 띄게 달라진 것이 셋에 하나를 넘는가. 깜박이는 광고나 커서로는 넘지 않는다.
+    pub fn differs(&self, other: &Gist) -> bool {
+        let far = |a: &[u8; 3], b: &[u8; 3]| a.iter().zip(b).any(|(a, b)| a.abs_diff(*b) > 24);
+        let seen = || self.0.iter().zip(&other.0).filter(|(a, b)| a[..] != MASK[..3] || b[..] != MASK[..3]);
+        seen().filter(|(a, b)| far(a, b)).count() * 3 > seen().count()
+    }
+}
+
+impl Pixels {
+    pub fn gist(&self) -> Gist {
+        let (width, height) = (self.width as usize, self.height as usize);
+        let mut sums = vec![[0u64; 4]; GIST * GIST];
+        for (i, pixel) in self.data.chunks_exact(4).enumerate() {
+            let cell = &mut sums[i / width * GIST / height * GIST + i % width * GIST / width];
+            (0..3).for_each(|c| cell[c] += u64::from(pixel[c]));
+            cell[3] += 1;
+        }
+        Gist(sums.iter().map(|s| [0, 1, 2].map(|c| (s[c] / s[3].max(1)) as u8)).collect())
+    }
+}
+
 /// 누를 자리를 두르는 표시의 색(빨강).
 pub const MARK: [u8; 4] = [0x20, 0x20, 0xf0, 0xff];
 
@@ -225,6 +253,21 @@ impl View {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_third_of_what_shows_must_change_to_be_another_screen() {
+        let screen = |painted: usize, color: [u8; 4]| {
+            let mut p = Pixels::new(160, 90, MASK);
+            // 왼쪽 절반만 보이는 창이고, 그 위쪽 `painted` 줄이 다른 색이다.
+            for (i, pixel) in p.data.chunks_exact_mut(4).enumerate().filter(|(i, _)| i % 160 < 80) {
+                pixel.copy_from_slice(if i / 160 < painted { &color } else { &[250, 250, 250, 255] });
+            }
+            p.gist()
+        };
+        let before = screen(0, MARK);
+        assert!(!before.differs(&before) && !before.differs(&screen(25, MARK)) && before.differs(&screen(45, MARK)));
+        assert!(!before.differs(&screen(90, [240, 245, 250, 255])), "a slight change of shade");
+    }
 
     fn covered(regions: &[Rect]) -> i64 {
         regions.iter().map(|r| r.width() as i64 * r.height() as i64).sum()

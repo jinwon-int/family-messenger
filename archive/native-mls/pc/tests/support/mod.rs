@@ -48,6 +48,12 @@ pub struct World {
     pub on_capture: Option<Effect>,
     /// 요소를 읽는 동안 일어날 일.
     pub on_read: Option<Effect>,
+    /// 처음 쉬는 동안 일어날 일.
+    pub on_sleep: Option<Effect>,
+    /// 마우스를 얹었을 때 일어날 일.
+    pub on_hover: Option<Effect>,
+    /// 마우스 단추를 누르기 바로 앞(판정이 다 끝난 뒤)에 일어날 일.
+    pub before_press: Option<Effect>,
 }
 
 /// 복사본은 같은 화면을 본다.
@@ -153,8 +159,19 @@ impl Desktop for Fake {
         self.world().focus.clone()
     }
 
-    fn act(&self, act: &Act) -> DeskResult<()> {
+    fn hover(&self, _: Point) -> DeskResult<()> {
+        self.happen(|w| w.on_hover.take());
+        Ok(())
+    }
+
+    fn act(&self, act: &Act, may: &dyn Fn() -> bool) -> DeskResult<()> {
         std::thread::sleep(self.world().act_takes);
+        if matches!(act, Act::Click { .. } | Act::Drag { .. }) {
+            self.happen(|w| w.before_press.take());
+            if !may() {
+                return Ok(());
+            }
+        }
         let mut w = self.world();
         let name = |w: &World, at: Point| w.element(at).map(|e| e.name).unwrap_or_default();
         match act {
@@ -167,10 +184,15 @@ impl Desktop for Fake {
                     w.front = Some(id);
                 }
             }
-            Act::Text(text) => match w.log.last_mut().filter(|l| l.starts_with("text ")) {
-                Some(line) => line.push_str(text),
-                None => w.log.push(format!("text {text}")),
-            },
+            Act::Text(text) => {
+                if let Some(value) = w.focus.as_mut().and_then(|f| f.value.as_mut()) {
+                    value.push_str(text);
+                }
+                match w.log.last_mut().filter(|l| l.starts_with("text ")) {
+                    Some(line) => line.push_str(text),
+                    None => w.log.push(format!("text {text}")),
+                }
+            }
             Act::Key(chord) => {
                 w.log.push(format!("key {:?}", chord.key));
                 if chord.copies() && w.selected {
@@ -222,6 +244,7 @@ impl Desktop for Fake {
     }
 
     fn sleep(&self, time: Duration) {
+        self.happen(|w| w.on_sleep.take());
         let mut w = self.world();
         w.slept += time;
         w.idle = w.idle.map(|i| i + time);
