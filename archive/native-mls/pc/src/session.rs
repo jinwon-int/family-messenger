@@ -527,8 +527,11 @@ impl Session {
 
     fn writing(&self, deed: Deed, desk: &dyn Desktop, judge: impl Fn(&Place<'_>, Option<&Element>) -> Verdict) -> Result<Plan, Fail> {
         let front = desk.foreground();
-        let window = desk.windows()?.into_iter().find(|w| Some(w.id) == front);
-        let (window, app) = self.usable(window)?;
+        // 새 창이 뜨는 짧은 사이에는 앞에 나온 창이 없거나 아직 그려지지 않았다. 허용하지 않은 앱과는 다른 일이다.
+        let Some(window) = desk.windows()?.into_iter().find(|w| Some(w.id) == front) else {
+            return fail("screen_changed", "앞에 나온 창이 없습니다. look 으로 다시 보세요");
+        };
+        let (window, app) = self.usable(Some(window))?;
         let element = desk.focused();
         let verdict = if self.in_our_chat(element.as_ref()) { Verdict::Refuse(Refusal::OurChat) } else { judge(&place(&window), element.as_ref()) };
         Ok(Plan { deed, target: Target { element, ..Target::window(window.id) }, app, title: window.title, verdict })
