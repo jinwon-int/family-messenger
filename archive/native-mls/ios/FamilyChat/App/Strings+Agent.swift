@@ -16,9 +16,10 @@ extension Strings {
     static let reportExpand = "펼치기"
     /// 보고서 카드의 코드 블록(기본 접힘) 머리: 「코드 5줄」.
     static func reportCode(_ lines: Int) -> String { "코드 \(lines)줄" }
-    static func approvalTitle(_ name: String) -> String { "\(name)\(subjectParticle(name)) 허락을 구합니다" }
-    // subjectParticle 은 Strings.swift.
-    /// 허락 카드 본문 줄 머리(디자인 1차: 대상·내용·영향 3줄 고정). 봇이 방 명령에 3줄을 보낸다(#619) — 그 밖의 요청은 「내용」 한 줄.
+    /// 허락 카드(#1174 — 웹 strings.approval 과 같은 말). 머리의 종류 · 번호.
+    static let approvalKind = "허락을 구합니다"
+    static func approvalNumber(_ number: Int) -> String { "#\(number)" }
+    /// 허락 카드의 줄 머리. 봇이 방 명령에 세 줄을 보낸다(#619) — 그 밖의 요청은 제목뿐이다.
     static let approvalTargetLabel = "대상"
     static let approvalSummaryLabel = "내용"
     static let approvalImpactLabel = "영향"
@@ -28,8 +29,26 @@ extension Strings {
     static let approvalDenied = "거절했습니다"
     static let approvalSending = "답을 보냈습니다 · 처리 기다리는 중"
     static let approvalClosed = "더는 답할 수 없는 요청입니다"
+    /// 답한 뒤 말풍선의 첫 줄. 봇의 처리 글을 받기 전에는 허락한 것처럼 쓰지 않는다.
+    static func approvalStatus(_ state: AgentApproval.State) -> String {
+        switch state {
+        case .open: return approvalKind
+        case .answered: return approvalSending
+        case .allowed: return approvalAllowed
+        case .denied: return approvalDenied
+        case .closed: return approvalClosed
+        }
+    }
     /// 버튼이 대신 보내는 글 — 봇이 알아듣는 형식(native-mls-bot `parse_approval_reply`).
     static func approvalReply(_ number: Int, allow: Bool) -> String { allow ? "승인 \(number)" : "거절 \(number)" }
+    /// 접근성: 단추 글자에 무엇을 보내는지 덧붙인다 — 「허락, 「승인 11」 보내기」.
+    static func approvalActionLabel(_ number: Int, allow: Bool) -> String {
+        "\(allow ? approvalAllow : approvalDeny), 「\(approvalReply(number, allow: allow))」 보내기"
+    }
+    /// 내 답 말풍선의 첫 줄: 어느 요청에 답했는지 — 「#11 새 기기를 가족 방에 초대」.
+    static func approvalAnswerLine(_ request: AgentApproval.Request) -> String {
+        [approvalNumber(request.number), request.summary].filter { !$0.isEmpty }.joined(separator: " ")
+    }
     static let lastSentLabel = "내 마지막 말"
     static func lastSentReplies(_ count: Int) -> String { count == 0 ? "아직 답 없음" : "답장 \(count)" }
     /// 펼침·접기(오너 2026-11-01 「누르면 과거에 쓴 말 10개 이상」, 웹 last-sent 바와 같은 말).
@@ -85,8 +104,6 @@ extension Strings {
     static func approvalPreview(number: Int, label: String) -> String {
         label.isEmpty ? "허락 요청 #\(number)" : "허락 요청 #\(number) · \(label)"
     }
-    /// 도크의 직접 답변 줄: 「직접 답변 · 서버 주소는?」.
-    static func askNeededPreview(_ question: String) -> String { "\(directAnswerLabel) · \(question)" }
     static func choiceNumberList(_ numbers: [Int]) -> String {
         Array(Set(numbers)).sorted().map { String($0) }.joined(separator: ", ")
     }
@@ -94,47 +111,32 @@ extension Strings {
     /// #671 PR B(규격 §5.1): 「하나만」 카드 행 = 라디오 — 상태는 값으로, 바꿔 고르기를 힌트로 말한다(SwiftUI 에 radio 역할이 없다).
     static func choiceRadioA11yValue(_ selected: Bool) -> String { selected ? "선택됨, 하나만 고를 수 있음" : "선택 안 됨, 하나만 고를 수 있음" }
     static let choiceRadioA11yHint = "하나만 고를 수 있습니다. 누르면 이 항목으로 바꿉니다. 고른 뒤 보내기를 누르세요"
-    /// §3.1(#629): 하드웨어 키보드가 연결돼 있을 때 열린 카드 아래 작은 안내.
+    /// §3.1(#629): 하드웨어 키보드가 연결돼 있을 때 카드의 단추 아래 작은 안내.
     static let choiceKeyHint = "⌥1~9 체크 · ⌥Enter 보내기"
     /// iPad ⌘ 길게 누르기 단축키 목록에 보이는 이름.
     static func choiceKeyToggle(_ number: Int) -> String { "선택지 \(number)번 체크" }
     static let choiceKeySend = "선택지 보내기"
 
-    // 「내 차례」 가족(리디자인 4차 1b · #954 ④): 카드 머리 · 도크 · 직접 답변 카드 · 접힌 줄 꼬리말 — 웹 strings.choices.turn …
-    // dockJump 와 같은 말. 이름 조사는 웹 `subjectParticle` 과 같은 규칙(꼬리 이모지를 건너뛴 마지막 한글 음절, 없으면 「이」 — `typingParticle`).
+    // 「내 차례」 카드와 도크(#954 ④ → 「A 둘레」 #1174) — 웹 strings.choices 의 turn … dockJump 와 같은 말.
     static let turnPill = "내 차례"
     static let turnKindOne = "하나만 선택"
     static let turnKindMany = "여러 개 선택"
     static let turnAlertKind = "알림 확인"
-    static func turnChooseWho(_ name: String) -> String { "\(name)\(typingParticle(name)) 선택을 기다립니다" }
-    static func turnConfirmWho(_ name: String) -> String { "\(name)\(typingParticle(name)) 확인을 기다립니다" }
     static let turnSendIdle = "고른 뒤 보내기"
     static let turnAskKind = "직접 답변"
-    static func turnAskWho(_ name: String) -> String { "\(name)\(typingParticle(name)) 답을 기다립니다" }
+    /// 접근성: 「답 쓰기」가 하는 일.
     static let turnAskHint = "입력창에 이 질문을 인용해 둡니다. 답은 평소처럼 씁니다."
     static let turnAskWrite = "답 쓰기"
     static let turnElsewhere = "다른 기기에서 보냄"
     static let turnDockJump = "질문으로 가기"
-    /// 카드 머리 종류: 「하나만 선택」 / 「여러 개 선택」 — 서비스 봇(플릿 알림)이 물으면 앞에 「알림 확인 · 」.
+    /// 카드 머리의 종류. 알림 봇의 질문은 고르는 법보다 알림이라는 것이 먼저다.
     static func turnKind(_ mode: AgentChoices.Mode, service: Bool) -> String {
-        let kind = mode == .one ? turnKindOne : turnKindMany
-        return service ? turnAlertKind + " · " + kind : kind
+        service ? turnAlertKind : mode == .one ? turnKindOne : turnKindMany
     }
-    /// 주 버튼: 고르기 전 「고른 뒤 보내기」(비활성) → 「1, 3번 보내기」 → 보내는 중 「보내는 중…」(웹 sendIdle · sendNumber · sending).
-    static func turnSendLabel(_ numbers: [Int], sending: Bool) -> String {
+    /// 주 버튼: 고르기 전 「고른 뒤 보내기」(꺼짐) → 「이 답 보내기」 · 「2개 보내기」 → 「보내는 중…」(웹 sendIdle · sendPicked · sending).
+    static func turnSendLabel(_ count: Int, sending: Bool) -> String {
         if sending { return outgoingSending }
-        return numbers.isEmpty ? turnSendIdle : "\(choiceNumberList(numbers))번 보내기"
-    }
-    /// 도크 한 줄(방향안 1b): 「하나만 선택 · 1. (권장) 웹부터 구현」 — 개수는 카드에 있으니 뺀다. 직접 답변은 「직접 답변 · 질문」.
-    static func turnDockChoice(_ a: AgentChoices.RoomAnswer) -> String {
-        "\(a.mode == .many ? turnKindMany : turnKindOne) · \(a.number). \(a.label)"
-    }
-    static func turnDockSummary(_ turn: AgentChoices.Turn) -> String {
-        switch turn {
-        case .choice(_, let answer): return turnDockChoice(answer)
-        case .ask(_, let question): return askNeededPreview(question)
-        case .approval(_, let number, let label): return approvalPreview(number: number, label: label)
-        }
+        return count == 0 ? turnSendIdle : count == 1 ? "이 답 보내기" : "\(count)개 보내기"
     }
 
     // 방 줄의 상태 칸 · 맨 위 「내 차례」 줄 · 방 종류(보조기기용) — 웹 strings.rooms 의 working · waiting · unreadBadge · turnTitle · turnWait ·

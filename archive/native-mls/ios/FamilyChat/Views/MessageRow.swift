@@ -1,28 +1,33 @@
-// 대화의 한 줄(「A 둘레」, #1174). 위에서부터 보낸이 이름 → 말풍선(또는 보고서 카드) → 부른 에이전트 → 질문 카드 → 상태.
+// 대화의 한 줄(「A 둘레」, #1174). 위에서부터 보낸이 이름 → 말풍선(또는 보고서 카드) → 부른 에이전트 → 「내 차례」 카드 → 상태 → 답한 뒤의 한 줄.
+// 글을 말풍선 · 보고서 카드 · 「내 차례」 카드 가운데 어디에 담을지는 Core(`MessageShape`)가 정하고, 이 파일은 그대로 놓는다.
 // 말한 이는 면의 색이 가른다: 에이전트는 파랑, 남은 짙은 면, 나는 크림색. 같은 사람이 이어 쓴 글은 이름을 되풀이하지 않고 가까이 붙는다.
-// 시각은 말풍선 옆에 서고, 옆이 좁아지는 글(보고서 · 표 · 코드 · 질문 카드 · 아주 큰 글자)에서만 아래로 내려간다.
+// 시각은 말풍선 옆에 서고, 옆이 좁아지는 글(보고서 · 표 · 코드 · 카드 · 아주 큰 글자)에서만 아래로 내려간다.
 import SwiftUI
 import FamilyMLSCore
 
 struct MessageRow: View {
     let item: AppModel.TimelineItem
     let mine: Bool
+    /// 이 글을 무엇으로 그리는가 — 방 화면이 질문과 허락의 상태를 넣어 만든다.
+    let shape: MessageShape
     /// #405 시간 표시: 묶음의 마지막 행만 시각을 받는다(nil = 숨김).
     var time: Date? = nil
     /// 바로 앞 글에 이어 쓴 글(Core `MessageRuns`) — 이름 줄을 되풀이하지 않는다. 앞 글과의 사이는 방 화면이 좁힌다.
     var follows = false
-    /// #405 P1: 에이전트 글이면 에이전트의 말풍선 · 보고서 카드 · 허락 카드로 그린다.
+    /// #405 P1: 에이전트 글이면 에이전트의 말풍선 · 보고서 카드 · 「내 차례」 카드로 그린다.
     var roster = AgentRoster(actors: [])
     /// #1077: 이름줄·카드의 보낸이 이름 규칙(`AppModel.personNames` — 사람은 릴레이 닉네임 → 기본 표 → actor). 닉네임 표가 바뀌면 이 값이
     /// 달라져 행이 다시 그려진다.
     var names: PersonNames = .builtIn
     /// 이 방에서 이름을 불러 말을 걸 수 있는 에이전트 — 내 글이 부른 이름에 표지를 붙인다.
     var callable: CalledAgents = .none
-    var approval: AgentApproval.State? = nil
     var canAnswer = true
+    /// 이 글이 「승인 11」처럼 허락 요청에 답한 것이면 그 요청.
+    var approvalAnswer: AgentApproval.Answer? = nil
+    /// 이 허락 요청에 누른 단추(true 허락 · false 거절). 답이 저장될 때까지 두 단추를 잠근다.
+    var approvalPressed: Bool? = nil
     var decide: (Int, Bool) -> Void = { _, _ in }
-    /// agent-choices-v1(#620 · 복수 #624): 이 에이전트 글의 선택지 카드(nil = 선택지 없음) · 보내는 중 · 「보내기」(고른 번호, 오름차순).
-    var choiceCard: AgentChoices.Card? = nil
+    /// agent-choices-v1(#620 · 복수 #624): 선택지 카드의 답을 보내는 중 · 「보내기」(고른 번호, 오름차순).
     var choiceSending = false
     /// 카드의 체크(대화방이 글 seq 별로 들고 있다 — §3.1 단축키와 공유).
     var choiceSelected: Binding<Set<Int>> = .constant([])
@@ -46,10 +51,8 @@ struct MessageRow: View {
     /// #954: 보고서 카드 접힘(방이 글 seq 별로 들고 있다) · 카드 「복사」 뒤 방의 「복사했습니다」.
     var reportCollapsed: Binding<Bool> = .constant(false)
     var copied: () -> Void = {}
-    /// 리디자인 4차 1b(#954 ④): answered·dismissed 카드의 답(또는 「답변 안 함」)을 이 기기가 아닌 곳(내 다른 기기)에서 보냈다 — 접힌 줄 「다른 기기에서 보냄」.
+    /// 리디자인 4차 1b(#954 ④): 답(또는 「답변 안 함」)을 이 기기가 아닌 곳(내 다른 기기)에서 보냈다 — 답한 뒤의 줄 아래 「다른 기기에서 보냄」.
     var choiceElsewhere = false
-    /// 이 글이 방의 열린 직접 답변 차례면 그 질문(한 줄) — 직접 답변 카드 + 본문의 「직접 답변」 줄 숨김. nil = 없음.
-    var askTurn: String? = nil
     /// 「답 쓰기」: 방 화면이 질문을 작성창 맨 앞에 인용하고 커서를 넣는다.
     var writeAnswer: (String) -> Void = { _ in }
     /// #1009(규격 §9.2) [답변 안 함]: 방 화면이 `답변 안 함` 한 줄을 카드 「보내기」와 같은 전송 경로로 보낸다(선택 카드 · 직접 답변 카드 공용).
@@ -74,35 +77,26 @@ struct MessageRow: View {
 
     private var message: MessageRecord { item.record }
     private var fromAgent: Bool { !mine && roster.isAgent(message) }
-    private var isAgentText: Bool { fromAgent && message.kind == .text }
+    /// 알림 전용 서비스 봇.
+    private var fromService: Bool { Strings.serviceNames[message.senderActor] != nil }
     /// 답장 글이면 인용 머리를 뺀 내 글.
     private var visibleText: String { ReplyQuote.visibleText(message.body) }
 
     var body: some View {
-        rowBody.modifier(SwipeToReply(reply: swipeReply))
+        rowBody.modifier(SwipeToReply(reply: copyText == nil ? nil : reply))
     }
 
     @ViewBuilder private var rowBody: some View {
         if message.kind == .system {
-            notice.messageCopyMenu(MessageCopy.text(of: message), select: selectText, reply: reply)
-        } else if isAgentText, let request = AgentApproval.request(in: message.body) {
-            ApprovalCard(name: participantName, request: request, state: approval ?? .closed, enabled: canAnswer, time: time) { allow in
-                decide(request.number, allow)
-            }
-            // 열린 허락 요청도 「내 차례」다 — 카드가 화면 밖이면 도크가 부른다(차례가 아닌 카드의 보고는 `turnCardMoved` 가 버린다).
-            .reportTurnCardSpan(turnSpan)
-        } else if isAgentText, AgentApproval.resolution(in: message.body) != nil {
-            // 처리 결과(「승인 #1: 허용했습니다.」)는 한 줄 — 위의 허락 카드가 이미 결과를 보여 준다.
-            notice
+            notice.messageCopyMenu(copyText, select: selectText, reply: reply)
         } else {
             column
         }
     }
 
-    /// 말풍선이 아닌 가운데 한 줄.
+    /// 말풍선이 아닌 가운데 한 줄(들어오고 나감).
     private var notice: some View {
         HStack(spacing: 8) {
-            if isAgentText { SeatDot(agent: true, size: 8) }
             Text(message.body).font(.subheadline).multilineTextAlignment(.center)
             if let time { Text(Strings.messageTime(time)).font(.footnote).fixedSize() }
         }
@@ -113,9 +107,9 @@ struct MessageRow: View {
     private var column: some View {
         VStack(alignment: mine ? .trailing : .leading, spacing: mine ? 4 : 5) {
             if !mine, !follows { SenderLine(speaker: speaker, name: speakerName) }
-            if isReport {
-                reportCard
-            } else if hasBubble || !skills.isEmpty {
+            if shape.report != nil {
+                if !alertAsks { reportCard(inCard: false).messageCopyMenu(copyText, select: selectText, reply: reply) }
+            } else if hasBubble {
                 bubbleLine
                     // 이어 쓴 글에도 누구의 글인지는 화면 낭독기에 읽힌다.
                     .overlay(alignment: .topLeading) {
@@ -127,21 +121,27 @@ struct MessageRow: View {
                     }
             }
             if !calledNames.isEmpty { CalledLine(names: calledNames) }
-            questionCard
+            if shape.isAsking { turnCard.reportTurnCardSpan(turnSpan) }
             footer
+            choiceResult
         }
         .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+        // #683 2단계: 줄이 보일 때 링크 미리보기를 묻는다(lazy). 대상이 없으면 바로 끝난다.
+        .task(id: previewTarget) { await loadPreview() }
+    }
+
+    /// 「복사」 · 「공유」 · 「답장」이 쓰는 글. 보이는 글에서 스킬 줄(#834)과 알림 끝의 ok/hold 블록(그 답은 플릿 알림 방에서만 뜻이 있다)을 뗀다.
+    /// nil 이면 꾹 누르기 메뉴도 밀어서 답장(오너 2026-11-09)도 없다: 첨부, 읽을 수 없는 글, 허락 요청(답은 단추로만 한다).
+    private var copyText: String? {
+        if case .approval? = shape.turn { return nil }
+        guard let text = MessageCopy.text(of: message) else { return nil }
+        if fromAgent, message.kind == .text { return AgentSkills.split(text).body }
+        return shape.report == .alert ? AlertRefs.shareText(text) : text
     }
 
     // MARK: 보낸이
 
-    private var speaker: SenderLine.Speaker {
-        if fromAgent { return .agent }
-        return Strings.serviceNames[message.senderActor] == nil ? .person : .service
-    }
-
-    /// #1077 v1.1: 주인이 정한 봇 이름(주인 표에 있는 봇만) → 노드 닉네임.
-    private var participantName: String { names.participant(device: message.senderDevice) }
+    private var speaker: SenderLine.Speaker { fromAgent ? .agent : fromService ? .service : .person }
 
     private var speakerName: String { Self.speakerName(message, roster: roster, names: names) }
 
@@ -153,6 +153,9 @@ struct MessageRow: View {
 
     // MARK: 말풍선
 
+    /// 말풍선이 있는가 — 답을 기다리는 질문은 글까지 카드에 있고, 글이 카드 밖에 남는 것만 말풍선으로도 보인다.
+    private var hasBubble: Bool { !shape.isAsking || shape.text != nil }
+
     /// 받은(저장된) 첨부 — 보내는 중인 첨부는 자리 그림이다.
     private var isMedia: Bool { message.kind.isFile && item.outgoing == nil }
     /// 이 행이 사진 묶음을 그린다.
@@ -161,9 +164,12 @@ struct MessageRow: View {
     /// 묶음은 옆 공유 아이콘을 두지 않는다(어느 사진인지 모호하다) — 전체 보기 창 · 전체 화면 보기에서 한 장씩 공유한다.
     private var isPhotoRow: Bool { isMedia && !isAlbum && AttachmentBubble.sharesBeside(message) }
 
+    /// 사람이 쓴 말: 답장이면 인용 머리를 뺀 글, 질문에 답한 글이면 손으로 쓴 답(고른 답이면 비어 있다).
+    private var said: String { answer.map(\.text) ?? visibleText }
+
     /// 내가 붙여 넣은 긴 보고서(오너 2026-12-07, 웹 `.me-report`): 칸을 다 쓰는 종이 면.
     private var isPaper: Bool {
-        mine && message.kind == .text && AgentMarkdown.hasMarkdown(visibleText) && AgentMarkdown.isReport(visibleText)
+        mine && message.kind == .text && AgentMarkdown.hasMarkdown(said) && AgentMarkdown.isReport(said)
     }
 
     private var face: BubbleFace {
@@ -211,56 +217,47 @@ struct MessageRow: View {
     @ViewBuilder private var textBubble: some View {
         if message.kind == .undecryptable {
             Text(Strings.undecryptable).modifier(BubbleBox(face: face))
+        } else {
+            bubbleText
+                .frame(maxWidth: isPaper ? .infinity : nil, alignment: .leading)
+                .environment(\.calledInk, calledInk)
+                .modifier(BubbleBox(face: face))
+                .messageCopyMenu(copyText, select: selectText, reply: reply)
+        }
+    }
+
+    @ViewBuilder private var bubbleText: some View {
+        if case .approval(let request, let state)? = shape.turn {
+            ApprovalRecord(request: request, state: state)
         } else if fromAgent {
-            agentBubble
+            let blocks = AgentMarkdown.parse(shape.text ?? "")
+            VStack(alignment: .leading, spacing: 12) {
+                if !blocks.isEmpty { MarkdownBlocksView(blocks: blocks) }
+                if !shape.skills.isEmpty { SkillChipsRow(skills: shape.skills) }
+            }
         } else {
             VStack(alignment: .leading, spacing: 9) {
                 writtenText
                 linkPreviewCard
             }
-            .frame(maxWidth: isPaper ? .infinity : nil, alignment: .leading)
-            .environment(\.calledInk, calledInk)
-            .modifier(BubbleBox(face: face))
-            .messageCopyMenu(MessageCopy.text(of: message), select: selectText, reply: reply)
-            // #683 2단계: 말풍선이 보일 때 미리보기를 묻는다(lazy). 대상이 없으면 바로 끝난다.
-            .task(id: previewTarget) { await loadPreview() }
         }
     }
-
-    /// 에이전트의 짧은 글. 직접 답변 카드가 열려 있으면 본문의 「직접 답변」 줄은 카드로 옮긴다(복사할 글은 그대로) — 남는 글이 없으면 말풍선도 없다.
-    @ViewBuilder private var agentBubble: some View {
-        if hasBubble {
-            VStack(alignment: .leading, spacing: 12) {
-                MarkdownBlocksView(blocks: agentBlocks)
-                if !skills.isEmpty { SkillChipsRow(skills: skills) }
-            }
-            .modifier(BubbleBox(face: face))
-            // #834: 복사·답장 글에는 스킬 줄을 넣지 않는다.
-            .messageCopyMenu(agentCopyText, select: selectText, reply: reply)
-        } else {
-            SkillChipsRow(skills: skills)
-        }
-    }
-
-    /// #834: 답이 쓴 스킬 이름.
-    private var skills: [String] { isAgentText ? AgentSkills.split(message.body).skills : [] }
-
-    private var agentBlocks: [AgentMarkdown.Block] {
-        let blocks = AgentMarkdown.parse(AgentSkills.split(message.body).body)
-        return askTurn == nil ? blocks : AgentMarkdown.withoutAsk(blocks)
-    }
-
-    private var agentCopyText: String? { MessageCopy.text(of: message).map { AgentSkills.split($0).body } }
-
-    /// 말풍선을 그리는가 — 본문이 직접 답변 카드로 다 옮겨 간 에이전트 글에는 없다.
-    private var hasBubble: Bool { !isAgentText || askTurn == nil || !agentBlocks.isEmpty }
 
     /// 사람과 알림 봇의 글.
     @ViewBuilder private var writtenText: some View {
-        if Strings.serviceNames[message.senderActor] != nil {
-            // 서비스 봇(알림 전용): 허용 링크(인스타그램 + 사이트 목록 호스트, #1162 open 모드면 평범한 호스트 이름 아무거나)를 누를 수 있게.
-            Text(ServiceLinks.attributed(message.body, hosts: ServiceLinks.serviceHosts(previewSites), open: previewSites.isOpen,
-                                         alertRefs: message.senderActor == AlertRefs.fleetActor))
+        if fromService {
+            Text(attributed(shape.text ?? message.body))
+        } else if let answer {
+            VStack(alignment: .leading, spacing: 6) {
+                AnswerSource(text: answer.source) { openReplyTarget(answer.seq) }
+                if answer.picks.isEmpty {
+                    personText(answer.text)
+                } else {
+                    ForEach(Array(answer.picks.enumerated()), id: \.offset) { _, pick in
+                        Text(verbatim: pick).fontWeight(.semibold)
+                    }
+                }
+            }
         } else if let parsed = ReplyQuote.parse(message.body) {
             // 답장 글(2026-11-09): 인용 상자(원문 요약) + 내 글.
             VStack(alignment: .leading, spacing: 8) {
@@ -286,6 +283,37 @@ struct MessageRow: View {
         }
     }
 
+    /// 알림 봇의 글: 허용 링크(인스타그램 + 사이트 목록 호스트, #1162 open 모드면 평범한 호스트 이름 아무거나)와 플릿 알림의 `#번호` 를 누를 수 있게.
+    private func attributed(_ text: String) -> AttributedString {
+        ServiceLinks.attributed(text, hosts: ServiceLinks.serviceHosts(previewSites), open: previewSites.isOpen,
+                                alertRefs: message.senderActor == AlertRefs.fleetActor)
+    }
+
+    // MARK: 질문에 답한 글
+
+    /// 질문이나 허락 요청에 답한 사람의 글. 인용 줄 대신 어느 질문인지를 첫 줄에 적고 그 아래에 답을 보인다.
+    private struct Answer {
+        /// 답한 글의 seq — 첫 줄을 누르면 간다.
+        let seq: Int64
+        /// 「Q301」 · 「#11 새 기기를 가족 방에 초대」.
+        let source: String
+        /// 고른 답(한 줄에 하나). 손으로 쓴 답이면 비어 있다.
+        var picks: [String] = []
+        /// 손으로 쓴 답. 고른 답이면 비어 있다.
+        var text = ""
+    }
+
+    private var answer: Answer? {
+        guard message.kind == .text, !fromAgent, !fromService else { return nil }
+        if let approval = approvalAnswer {
+            return Answer(seq: approval.seq, source: Strings.approvalAnswerLine(approval.request),
+                          picks: [approval.allowed ? Strings.approvalAllow : Strings.approvalDeny])
+        }
+        guard let quoted = AgentChoices.questionAnswer(message.body) else { return nil }
+        let picks = quoted.picks ?? []
+        return Answer(seq: quoted.seq, source: Strings.questionNumber(quoted.seq), picks: picks, text: picks.isEmpty ? quoted.body : "")
+    }
+
     // MARK: 부른 에이전트
 
     private var calledNames: [String] { mine && message.kind == .text ? callable.names(in: visibleText) : [] }
@@ -300,80 +328,208 @@ struct MessageRow: View {
 
     // MARK: 보고서 카드
 
-    /// #954: 에이전트의 긴 답(제목·표·코드 또는 12줄 초과) — 사람의 글은 말풍선 그대로다.
-    private var isAgentReport: Bool { isAgentText && AgentMarkdown.isReport(AgentSkills.split(message.body).body) }
-
-    /// 플릿 알림 보고서(#998, ALERT-REFS-V1 §3 — 웹 `ui.js` `fleetReport`): 플릿 알림 봇 글 중 노드 알림(`[노드] #번호` 머리)은 길이와 상관없이,
-    /// 릴레이가 만든 글은 긴 것(다이제스트)만 보고서 카드. 회신 확인 · 재통지와 다른 서비스 봇(카드 · 번개장터 · 인스타)은 말풍선 그대로.
-    /// #1029: 이 판정과 `isAgentReport` 를 바꾸면 Core `ReportFold.isReportCard`(지난 보고서 기본 접힘)도 같이 바꾼다.
-    private var isFleetReport: Bool {
-        message.kind == .text && message.senderActor == AlertRefs.fleetActor
-            && (AlertRefs.isNodeAlert(message.body) || AgentMarkdown.isReport(message.body))
+    /// 에이전트의 긴 답(#954)이나 플릿 알림(#998). 알림의 본문은 알림 봇 말풍선과 같은 평문이다 — 마크다운으로 풀지 않는다.
+    /// `inCard`: 답을 기다리는 알림은 글까지 「내 차례」 카드 한 장에 든다.
+    private func reportCard(inCard: Bool) -> some View {
+        let text = shape.text ?? ""
+        var asksDirectly = false
+        if case .ask? = shape.turn { asksDirectly = true }
+        return AgentReportCard(text: text, skills: shape.skills, time: time, collapsed: reportCollapsed, copyText: copyText, copied: copied,
+                               hideAsk: asksDirectly, plain: shape.report == .alert ? attributed(text) : nil, inCard: inCard) { linkPreviewCard }
     }
 
-    private var isReport: Bool { isAgentReport || isFleetReport }
+    // MARK: 「내 차례」 카드
 
-    @ViewBuilder private var reportCard: some View {
-        if isAgentReport {
-            AgentReportCard(text: AgentSkills.split(message.body).body, skills: skills, time: time, collapsed: reportCollapsed,
-                            copyText: agentCopyText, copied: copied, hideAsk: askTurn != nil) { EmptyView() }
-                .messageCopyMenu(agentCopyText, select: selectText, reply: reply)
-        } else {
-            // 플릿 알림(#998): 본문은 서비스 봇 말풍선과 같은 평문(허용 링크 · `#번호` 이동) — 마크다운으로 풀지 않는다.
-            // 「복사」·「공유」는 끝의 ok/hold 선택지 블록을 뗀 글(`AlertRefs.shareText`) — 그 답은 플릿 알림 방에서만 뜻이 있다.
-            let shareText = AlertRefs.shareText(message.body)
-            AgentReportCard(text: shareText, time: time, collapsed: reportCollapsed, copyText: shareText, copied: copied,
-                            plain: ServiceLinks.attributed(message.body, hosts: ServiceLinks.serviceHosts(previewSites),
-                                                           open: previewSites.isOpen, alertRefs: true)) { linkPreviewCard }
-                .messageCopyMenu(shareText, select: selectText, reply: reply)
-                .task(id: previewTarget) { await loadPreview() }
-        }
-    }
+    /// 알림의 질문: 알림 글까지 카드 한 장이다. 에이전트의 보고서는 한 열을 다 쓰는 카드라 질문 카드를 그 아래에 둔다.
+    private var alertAsks: Bool { shape.report == .alert && shape.isAsking && shape.layout != nil }
 
-    // MARK: 질문 카드
-
-    /// 「내 차례」 카드(선택지 · 직접 답변)의 활성 — 방이 준비됐고, 보내는 중(「보내기」·「답변 안 함」)이 아니고, 꺼진 자리가 아니다.
+    /// 선택지 · 직접 답변 카드의 활성 — 방이 준비됐고, 보내는 중(「보내기」·「답변 안 함」)이 아니고, 꺼진 자리가 아니다.
     /// 「보내기」와 「답변 안 함」은 이 값 하나로 같이 잠긴다(#1009, 규격 §9.2).
     private var turnEnabled: Bool { canAnswer && !choiceSending && !turnHalted }
 
-    /// 선택지(open = 「내 차례」 카드, answered · dismissed = 한 줄, closed 는 말풍선만) 또는 직접 답변. 서비스 봇의 카드(#713, 플릿 알림 ok/hold)는
-    /// 「알림 확인」 머리다 — `choiceCard` 와 `askTurn` 은 에이전트 · 서비스 봇 글에만 계산된다.
-    @ViewBuilder private var questionCard: some View {
-        if mine {
-            EmptyView()
-        } else if let card = shownChoice {
-            AgentChoicesCard(choices: card.choices, state: card.state, enabled: turnEnabled,
-                             selected: choiceSelected, send: choose,
-                             sending: choiceSending, asker: participantName, service: !fromAgent, elsewhere: choiceElsewhere,
-                             dismiss: dismissQuestion, number: questionNumber)
-                .reportTurnCardSpan(card.state == .open ? turnSpan : nil)
-        } else if let question = askTurn {
-            AgentAskCard(question: question, asker: participantName, service: !fromAgent, enabled: turnEnabled, dismiss: dismissQuestion,
-                         write: { writeAnswer(question) }, number: questionNumber)
-                .reportTurnCardSpan(turnSpan)
+    @ViewBuilder private var turnCard: some View {
+        switch shape.turn {
+        case .approval(let request, _)?: approvalCard(request)
+        case .choices(let card)?: choiceCard(card.choices).messageCopyMenu(copyText, select: selectText, reply: reply)
+        case .ask(let question)?: askCard(question).messageCopyMenu(copyText, select: selectText, reply: reply)
+        case nil: EmptyView()
         }
     }
 
-    private var shownChoice: AgentChoices.Card? { choiceCard.flatMap { $0.state == .closed ? nil : $0 } }
+    private func approvalCard(_ request: AgentApproval.Request) -> some View {
+        TurnCard(kind: Strings.approvalKind, number: Strings.approvalNumber(request.number)) {
+            ApprovalDetails(request: request)
+            TurnActions {
+                decision(request.number, allow: true)
+            } other: {
+                decision(request.number, allow: false)
+            }
+            .disabled(!canAnswer || turnHalted || approvalPressed != nil)
+        }
+    }
+
+    private func decision(_ number: Int, allow: Bool) -> some View {
+        Button(approvalPressed == allow ? Strings.outgoingSending : allow ? Strings.approvalAllow : Strings.approvalDeny) { decide(number, allow) }
+            .buttonStyle(TurnButtonStyle(kind: allow ? .primary : .secondary, large: true, insetX: 28))
+            .accessibilityLabel(Strings.approvalActionLabel(number, allow: allow))
+            .accessibilityIdentifier(allow ? "approval-allow" : "approval-deny")
+    }
+
+    private func choiceCard(_ choices: AgentChoices) -> some View {
+        let picked = choiceSelected.wrappedValue
+        let pieces = questionPieces
+        return TurnCard(kind: Strings.turnKind(choices.mode, service: !fromAgent), number: questionNumber.map(Strings.questionNumber),
+                        service: !fromAgent) {
+            if alertAsks {
+                reportCard(inCard: true)
+            } else {
+                if !pieces.isEmpty { TurnText(pieces: pieces) }
+                if shape.text == nil { linkPreviewCard }
+            }
+            ChoiceList(lines: choiceLines(choices), mode: choices.mode, selected: choiceSelected).disabled(!turnEnabled)
+            if shape.text == nil, let below = shape.layout?.below, !below.isEmpty { TurnWordsView(words: words(below)) }
+            TurnActions {
+                Button(Strings.turnSendLabel(picked.count, sending: choiceSending)) { choose(picked.sorted()) }
+                    .buttonStyle(TurnButtonStyle(kind: .send))
+                    .disabled(choices.mode == .one ? picked.count != 1 : picked.isEmpty)
+                    .accessibilityLabel(Strings.choiceSendA11y(picked.sorted()))
+                    .accessibilityIdentifier("choice-send")
+            } other: {
+                dismissButton
+            }
+            .disabled(!turnEnabled)
+            .padding(.top, fromAgent ? 0 : 2)
+            // §3.1(#629): 하드웨어 키보드가 있을 때만 단축키를 알린다.
+            if HardwareKeyboard.isConnected { Text(Strings.choiceKeyHint).font(.footnote).foregroundStyle(p.text2).padding(.top, -4) }
+            cardSkills
+        }
+    }
+
+    private func askCard(_ question: String) -> some View {
+        TurnCard(kind: Strings.turnAskKind, number: questionNumber.map(Strings.questionNumber), service: !fromAgent) {
+            TurnText(pieces: askPieces(question)).accessibilityIdentifier("ask-question")
+            TurnActions {
+                Button(Strings.turnAskWrite) { writeAnswer(question) }
+                    .buttonStyle(TurnButtonStyle(kind: .send))
+                    .accessibilityHint(Strings.turnAskHint)
+                    .accessibilityIdentifier("ask-write")
+            } other: {
+                dismissButton
+            }
+            .disabled(!turnEnabled)
+            cardSkills
+        }
+        .accessibilityIdentifier("ask-card")
+    }
+
+    /// #1009(규격 §9.2): 고르지 않고 질문을 닫는다.
+    private var dismissButton: some View {
+        Button(Strings.choiceDismiss, action: dismissQuestion)
+            .buttonStyle(TurnButtonStyle(kind: .secondary, insetX: 16))
+            .accessibilityHint(Strings.choiceDismissHint)
+            .accessibilityIdentifier("turn-dismiss")
+    }
+
+    /// 스킬 줄은 글이 있는 곳에 붙는다 — 보고서가 아닌 질문은 글이 카드 안에 있다.
+    @ViewBuilder private var cardSkills: some View {
+        if shape.report == nil, !shape.skills.isEmpty { SkillChipsRow(skills: shape.skills) }
+    }
+
+    /// 카드에 담는 글: 에이전트의 글은 서식을 풀고, 알림 봇의 글은 평문이다.
+    private func words(_ text: String) -> TurnWords {
+        fromAgent ? .blocks(AgentMarkdown.parse(text)) : .plain(attributed(text))
+    }
+
+    /// 줄 안의 서식만 푸는 한 문단.
+    private func line(_ text: String) -> TurnWords {
+        fromAgent ? .blocks([AgentMarkdown.Block.paragraph(text)]) : .plain(attributed(text))
+    }
+
+    /// 선택지 위의 질문 글. 질문보다 위의 글은 카드 밖(보고서)에 보이지 않을 때만 담는다.
+    private var questionPieces: [TurnText.Piece] {
+        guard let layout = shape.layout else { return [] }
+        var pieces: [TurnText.Piece] = []
+        if shape.text == nil, !layout.above.isEmpty { pieces.append(TurnText.Piece(words: words(layout.above))) }
+        for part in layout.parts { pieces.append(TurnText.Piece(words: line(part.text), question: part.main)) }
+        return pieces
+    }
+
+    /// 직접 답변의 질문 글: 「직접 답변」 줄은 모두 질문이다. 나머지 글은 카드 밖(보고서)에 보이지 않을 때만 담는다.
+    private func askPieces(_ question: String) -> [TurnText.Piece] {
+        guard fromAgent else { return [TurnText.Piece(words: line(question), question: true)] }
+        var pieces: [TurnText.Piece] = []
+        var rest: [AgentMarkdown.Block] = []
+        func closeRest() {
+            if !rest.isEmpty { pieces.append(TurnText.Piece(words: .blocks(rest))) }
+            rest = []
+        }
+        for block in AgentMarkdown.parse(AgentSkills.split(message.body).body) {
+            if case .ask(let text) = block {
+                closeRest()
+                pieces.append(TurnText.Piece(words: line(text), question: true))
+            } else if shape.text == nil {
+                rest.append(block)
+            }
+        }
+        closeRest()
+        return pieces
+    }
+
+    private func choiceLines(_ choices: AgentChoices) -> [ChoiceLine] {
+        choices.items.map { item in
+            let label = choiceLabel(AgentChoices.shownLabel(item.label))
+            var notes = label.links.map { [TurnWords.plain($0)] } ?? []
+            if let more = shape.layout?.more[item.number] { notes.append(words(more)) }
+            return ChoiceLine(number: item.number, text: label.text, recommended: choices.recommendedNumbers.contains(item.number), notes: notes)
+        }
+    }
+
+    /// 선택지의 글과 그 안의 링크들. 줄 전체가 단추라서 링크는 줄 아래로 옮긴다.
+    private func choiceLabel(_ label: String) -> (text: String, links: AttributedString?) {
+        let whole = fromAgent ? InlineMarkdown.attributed(label) : attributed(label)
+        var links: AttributedString?
+        for (link, range) in whole.runs[\.link] {
+            guard let link else { continue }
+            var piece = AttributedString(String(whole[range].characters))
+            piece.link = link
+            piece.underlineStyle = .single
+            links = links.map { $0 + AttributedString(" · ") + piece } ?? piece
+        }
+        return (String(whole.characters), links)
+    }
+
+    /// 답한(또는 「답변 안 함」으로 닫은) 선택지: 말풍선과 시각 아래의 조용한 한 줄.
+    @ViewBuilder private var choiceResult: some View {
+        if case .choices(let card)? = shape.turn {
+            switch card.state {
+            case .answered(let numbers):
+                ChoiceResult(text: Strings.choiceAnswered(numbers, labels: numbers.map { AgentChoices.shownLabel(card.choices.label(of: $0) ?? "") }),
+                             testID: "choice-answered", elsewhere: choiceElsewhere)
+            case .dismissed:
+                ChoiceResult(text: Strings.choiceDismissed, testID: "choice-dismissed", elsewhere: choiceElsewhere)
+            case .open, .closed:
+                EmptyView()
+            }
+        }
+    }
 
     // MARK: 시각과 보낸 상태
 
     private enum StampPlace { case beside, below, hidden }
 
     private var stampPlace: StampPlace {
-        if isReport { return reportCollapsed.wrappedValue ? .hidden : .below }   // 접힌 보고서는 그 줄 안에 시각이 있다
+        if shape.report != nil { return reportCollapsed.wrappedValue ? .hidden : .below }   // 접힌 보고서는 그 줄 안에 시각이 있다
         switch item.outgoing {
         case .queued?, .failed?: return .hidden   // 아래 상태 줄이 말한다
         case .sending?, nil: break
         }
-        let crowded = typeSize.isAccessibilitySize || !hasBubble || isPaper || hasWideBlock || (!mine && (shownChoice != nil || askTurn != nil))
-        return crowded ? .below : .beside
+        return typeSize.isAccessibilitySize || isPaper || hasWideBlock || shape.isAsking ? .below : .beside
     }
 
     /// 사람이 붙여 넣은 글의 표 · 코드 — 옆에 시각까지 두면 좁다.
     private var hasWideBlock: Bool {
-        guard message.kind == .text, !fromAgent, AgentMarkdown.hasMarkdown(visibleText) else { return false }
-        return AgentMarkdown.parse(visibleText).contains { block in
+        guard message.kind == .text, !fromAgent, AgentMarkdown.hasMarkdown(said) else { return false }
+        return AgentMarkdown.parse(said).contains { block in
             switch block {
             case .table, .code: return true
             default: return false
@@ -419,18 +575,6 @@ struct MessageRow: View {
             VStack(alignment: .trailing, spacing: 6) { words; buttons }
         }
         .padding(.top, 2)
-    }
-
-    // MARK: 밀어서 답장
-
-    /// 밀어서 답장(오너 2026-11-09): 꾹 누르기 「답장」이 있는 말풍선·에이전트 카드만. 승인 카드·처리 결과 한 줄은 메뉴가 없어 제외.
-    /// 옆으로 미는 블록(코드·표)이 든 카드도 붙인다 — 그 블록 위에서 시작한 끌기만 블록 스크롤 몫으로 둔다(#737, `SwipeToReply`).
-    private var swipeReply: (() -> Void)? {
-        guard let reply, MessageCopy.text(of: message) != nil else { return nil }
-        if isAgentText {
-            guard AgentApproval.request(in: message.body) == nil, AgentApproval.resolution(in: message.body) == nil else { return nil }
-        }
-        return reply
     }
 
     // MARK: 링크 미리보기

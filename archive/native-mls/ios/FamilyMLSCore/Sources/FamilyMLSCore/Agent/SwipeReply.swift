@@ -84,7 +84,7 @@ public enum SwipeReply {
         }
     }
 
-    /// 표·코드 영역을 재는 행 좌표계 이름 — 영역 보고(`AgentViews`)와 끌기 시작점(`SwipeToReply`)이 같은 기준을 쓴다.
+    /// 표·코드 영역을 재는 행 좌표계 이름 — 영역 보고(`SideScrollZoneMark`)와 끌기 시작점(`SwipeToReply`)이 같은 기준을 쓴다.
     public static let rowSpace = "swipeReplyRow"
 
     /// 끌기 시작점(행 좌표)이 옆으로 미는 블록 위면 true — 이 끌기는 그 블록의 가로 스크롤 몫이라 밀어서 답장을 시작하지 않는다.

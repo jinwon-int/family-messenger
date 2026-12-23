@@ -118,6 +118,8 @@ extension HandePalette {
         case waiting, failed
         /// 이 기기에서 열 수 없는 글.
         case unreadable(mine: Bool)
+        /// 답을 기다리는 글(「내 차례」 카드): 말한 쪽의 면에 불빛 테두리(낮불은 먹 2).
+        case asking(service: Bool)
     }
 
     func bubble(_ look: BubbleLook) -> BubbleFace {
@@ -132,6 +134,9 @@ extension HandePalette {
         case .unreadable(let mine):
             return BubbleFace(tone: .plain, fill: .clear, line: lineStrong, lineWidth: lineWidth, dash: [5, 4], text: disabledFg,
                               shape: mine ? .mine : .other)
+        case .asking(let service):
+            return BubbleFace(tone: service ? .other : .agent, fill: service ? you : agentSoft, line: accent, lineWidth: cardLineWidth,
+                              text: service ? onYou : text)
         }
     }
 }

@@ -43,7 +43,18 @@ enum ShotScenes {
         room("report", { ShotTalks.work() }, after: { try scrollToTop($0) }),
         room("reportfull", height: 1_900) { ShotTalks.work() },
         room("questions", large: true) { ShotTalks.questions() },
+        // 답한 질문 · 닫은 질문 · 내 답까지 다 보이는 긴 화면.
+        room("questionsfull", height: 1_400) { ShotTalks.questions() },
         room("approval", large: true) { ShotTalks.approval() },
+        // 눌러야 보이는 모습이라 카드와 도크만 그린다.
+        sheet("answering", height: 1_700, { ShotStage(rooms: [ShotTalks.work()]) }) { model in AnyView(OnPage { AnsweringCards(names: model.personNames) }) },
+        sheet("dock", large: true, { ShotStage(rooms: [ShotTalks.work()]) }) { _ in
+            AnyView(OnPage {
+                TurnDock(rows: [TurnDockRow(seq: 305, question: "로그인 화면 문구를 골라 주세요.")], jump: { _ in })
+                TurnDock(rows: [TurnDockRow(seq: 298, question: "숙소 예약 번호를 알려 주세요.", number: 298, stale: true),
+                                TurnDockRow(seq: 306, question: "여행 준비에서 이어서 할 일을 골라 주세요.", number: 306)], jump: { _ in })
+            })
+        },
         room("family", large: true) { ShotTalks.family() },
         // 날짜 줄 · 링크 카드까지 다 보이는 긴 화면.
         room("familyfull", height: 1_300) { ShotTalks.family() },
@@ -189,6 +200,34 @@ enum ShotScenes {
         }
         guard let timeline = tallest else { throw Missing.scrollView }
         timeline.setContentOffset(CGPoint(x: 0, y: -timeline.adjustedContentInset.top), animated: false)
+    }
+}
+
+/// 답하는 중인 카드: 하나를 고른 뒤 · 여러 개를 골라 보내는 중 · 허락을 누른 뒤 · 링크와 딸린 글이 있는 선택지.
+private struct AnsweringCards: View {
+    let names: PersonNames
+    private let roster = AgentRoster(actors: Set(ShotCast.agents.keys))
+
+    var body: some View {
+        VStack(spacing: 14) {
+            lastCard(of: ShotTalks.work(), picked: [1])
+            lastCard(of: ShotTalks.questions(), picked: [1, 3], sending: true)
+            lastCard(of: ShotTalks.approval(), pressed: true)
+            lastCard(of: ShotTalks.stays(), picked: [2])
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 16)
+    }
+
+    /// 그 방의 마지막 글이 답을 기다리는 카드다.
+    private func lastCard(of room: ShotRoom, picked: Set<Int> = [], sending: Bool = false, pressed: Bool? = nil) -> some View {
+        let record = room.lines[room.lines.count - 1].record(room: room.id, seq: room.lastSeq)
+        let card = AgentChoices.cards([record], roster: roster, myDevice: ShotCast.me)[record.seq]
+        let state = AgentApproval.states([record], roster: roster)[record.seq]
+        return MessageRow(item: AppModel.TimelineItem(record: record, attachmentBytes: 0), mine: false,
+                          shape: MessageShape(record, fromAgent: true, approval: state, card: card),
+                          time: record.receivedAt, roster: roster, names: names, approvalPressed: pressed, choiceSending: sending,
+                          choiceSelected: .constant(picked), questionNumber: card == nil ? nil : record.seq)
     }
 }
 

@@ -52,8 +52,12 @@ struct RoomView: View {
     /// 한 번 쓰고 지운다. 이미 작성창에 커서가 있던 답장은 포커스 변화가 없으므로 켜지 않는다(다음 직접 진입을 막지 않게).
     @State private var replyFocusPending = false
     @State private var attachBusy = false
-    /// #405 P1: 승인 요청 seq → 상태(허락/거절 버튼을 보일지).
+    /// #405 P1: 허락 요청 글 seq → 상태(답을 기다리는 카드인지, 결과를 적은 말풍선인지). 저장된 글만 본다 — 못 보낸 답은 답한 것이 아니다.
     @State private var approvalStates: [Int64: AgentApproval.State] = [:]
+    /// 「승인 11」처럼 허락 요청에 답한 글의 seq → 그 요청(보내는 중인 글까지) — 그 말풍선에 요청의 제목을 적는다.
+    @State private var approvalAnswers: [Int64: AgentApproval.Answer] = [:]
+    /// 허락 요청 글 seq → 누른 단추(true 허락 · false 거절). 답이 저장될 때까지 그 카드를 잠그고, 보내지 못하면 푼다.
+    @State private var approvalPressed: [Int64: Bool] = [:]
     /// agent-choices-v1(#620): 선택지가 있는 에이전트 글 seq → 선택지 + 상태(open/answered/dismissed/closed). 타임라인에서 계산(저장 안 함).
     @State private var choiceCards: [Int64: AgentChoices.Card] = [:]
     /// 「내 차례」 카드(선택지 · 직접 답변)에서 「보내기」·「답변 안 함」(#1009)을 눌러 보내는 중인 질문 글 seq — 그동안 그 카드는 비활성.
@@ -66,9 +70,10 @@ struct RoomView: View {
     /// #1029(오너 선택 2026-12-11): 이 seq 보다 오래된 보고서 카드는 기본 접힘(Core `ReportFold` — 방의 마지막 보고서 3개만 펼침).
     /// 방에 들어올 때 한 번 정하고 고정한다(들어온 뒤 새로 온 보고서는 펼친 채 — 읽는 중에 위 카드가 접혀 화면이 밀리지 않게).
     @State private var reportFoldBelow: Int64?
-    /// 리디자인 4차 1b(#954 ④): 방의 열린 「내 차례」(Core `AgentChoices.openTurn` — 열린 카드 먼저, 없으면 직접 답변). 타임라인에서 계산(저장 안 함).
-    /// #1039(§10.6): 열린 차례 목록(Core `AgentChoices.openTurns` — 오래된 것 먼저, §10 질문은 여럿).
+    /// #1039(§10.6): 방의 열린 「내 차례」 목록(Core `AgentChoices.openTurns` — 오래된 것 먼저, §10 질문은 여럿). 타임라인에서 계산(저장 안 함).
     @State private var openTurns: [AgentChoices.OpenTurn] = []
+    /// 열린 차례의 질문 글 seq → 도크에 쓰는 질문 한 줄.
+    @State private var turnQuestions: [Int64: String] = [:]
     /// 답(또는 「답변 안 함」)을 이 기기가 아닌 곳(내 다른 기기)에서 보낸 answered·dismissed 카드 seq — 접힌 줄 「다른 기기에서 보냄」
     /// (웹 `sentElsewhere` — #1009: 바로 다음 글이 아니라 Core 가 답으로 판정한 글 `Card.by` 의 보낸 기기).
     @State private var choicesAnsweredElsewhere: Set<Int64> = []
@@ -685,11 +690,13 @@ struct RoomView: View {
         let album = albumItems[item.id] ?? []
         let timeItem = album.last ?? item
         MessageRow(item: item, mine: item.record.isMine(device: model.deviceId),   // 같은 사람의 다른 기기도 내 글(오른쪽)
+                   shape: shape(of: item),
                    time: stamps[timeItem.id]?.showTime == true ? timeItem.record.receivedAt : nil, follows: follows,
                    roster: model.agentRoster, names: model.personNames, callable: callable,
-                   approval: approvalStates[item.id], canAnswer: isReady,
-                   decide: { number, allow in answerApproval(number, allow: allow) },
-                   choiceCard: choiceCards[item.id], choiceSending: choiceSending.contains(item.id),
+                   canAnswer: isReady,
+                   approvalAnswer: approvalAnswers[item.id], approvalPressed: approvalPressed[item.id],
+                   decide: { number, allow in answerApproval(item.id, number, allow: allow) },
+                   choiceSending: choiceSending.contains(item.id),
                    choiceSelected: choiceSelection(item.id),
                    choose: { numbers in Task { await answerChoice(item.id, numbers) } },
                    onAttachmentLoaded: { attachmentLoaded(item.id, proxy) },
@@ -703,7 +710,6 @@ struct RoomView: View {
                    reportCollapsed: reportCollapse(item.id),
                    copied: { toast = Strings.notifyCopied },
                    choiceElsewhere: choicesAnsweredElsewhere.contains(item.id),
-                   askTurn: askQuestion(item.id),
                    writeAnswer: { writeAnswer(item.id, $0) },
                    dismissQuestion: { Task { await dismissQuestion(item.id) } },
                    turnHalted: haltedReason != nil,
@@ -721,6 +727,13 @@ struct RoomView: View {
             }
     }
 
+    /// 이 글을 무엇으로 그리는가(말풍선 · 보고서 카드 · 「내 차례」 카드 — Core `MessageShape`).
+    private func shape(of item: AppModel.TimelineItem) -> MessageShape {
+        let record = item.record
+        return MessageShape(record, fromAgent: !record.isMine(device: model.deviceId) && model.agentRoster.isAgent(record),
+                            approval: approvalStates[item.id], card: choiceCards[item.id], ask: askQuestion(item.id))
+    }
+
     /// 리디자인 4차 1a(#954 ⑥) 활동 줄: status 줄(오래된 것부터) 다음 입력 중(#562 — 내 기기 · 같은 사람의 둘째 기기는 뺀다).
     /// status 가 있는 보낸이의 입력 중은 겹치지 않게 뺀다. 1:1 방에서도 이름을 쓴다(Core `ActivityLine.rows`).
     private var activityLines: [ActivityLine] {
@@ -732,7 +745,7 @@ struct RoomView: View {
     /// 과거 글 읽기 뒤에만 부른다 — 동기화로 새 글이 올 때는 부르지 않는다(이미 보이는 카드를 접지 않게).
     private func decideReportFold() {
         let stored = messages.filter { $0.outgoing == nil }.map(\.record)
-        reportFoldBelow = ReportFold.foldBelow(stored, roster: model.agentRoster, myDevice: model.deviceId)
+        reportFoldBelow = ReportFold.foldBelow(stored, roster: model.agentRoster, myDevice: model.deviceId, cards: choiceCards)
     }
 
     private func reload() {
@@ -746,9 +759,10 @@ struct RoomView: View {
             prefs.markRead(room, seq: last.id)
             model.noteRead(room: room, seq: last.id)
         }
-        approvalStates = AgentApproval.states(messages.map(\.record), roster: model.agentRoster)
         // 규격 §2: 「저장된」 메시지만 본다 — 보내는 중인 글(outgoing, 음수 seq)은 저장소에 오르면 그때 answered·dismissed 가 된다.
         let stored = messages.filter { $0.outgoing == nil }.map(\.record)
+        approvalStates = AgentApproval.states(stored, roster: model.agentRoster)
+        syncApprovalAnswers()
         let services = Set(Strings.serviceNames.keys)   // 플릿 알림 ok/hold(§6.1)
         choiceCards = AgentChoices.cards(stored, roster: model.agentRoster, myDevice: model.deviceId, serviceActors: services)
         // 리디자인 4차 1b(#954 ④): 열린 「내 차례」 하나(카드·도크 공용) + 다른 기기에서 답한 카드.
@@ -765,7 +779,10 @@ struct RoomView: View {
         }
         let nextVisible = visibleTurnCards.intersection(seqs).union(seqs.subtracting(previous))
         if nextVisible != visibleTurnCards { visibleTurnCards = nextVisible }
-        if turns != openTurns { openTurns = turns }
+        if turns != openTurns {
+            openTurns = turns
+            turnQuestions = Dictionary(turns.map { ($0.turn.seq, Strings.turnPreview($0.turn, in: stored)) }, uniquingKeysWith: { first, _ in first })
+        }
         stamps = TimelineStamps.compute(messages.map(\.record), calendar: .current)
         // 상태는 바뀔 때만 쓴다(폴링마다 같은 값으로 화면을 다시 그리지 않게).
         let layout = PhotoAlbums.compute(messages.map(\.record), calendar: .current)
@@ -780,19 +797,32 @@ struct RoomView: View {
         if follow != followUps { followUps = follow }
     }
 
-    /// 앞 글에 이어 쓴 글을 고른다. 카드로 그리는 글(보고서 · 질문 · 허락)과 보내지 못한 글에서는 끊긴다(웹 `timelineRows`).
+    /// 허락 요청에 답한 글과, 답이 아직 가는 중인 요청(웹은 카드가 전송 결과를 기다린다). 보내지 못한 답은 다시 누를 수 있게 푼다.
+    private func syncApprovalAnswers() {
+        let answers = AgentApproval.answers(messages.map(\.record), roster: model.agentRoster)
+        var pressed: [Int64: Bool] = [:]
+        for item in messages {
+            guard let answer = answers[item.id] else { continue }
+            switch item.outgoing {
+            case .sending?, .queued?: pressed[answer.seq] = answer.allowed
+            case .failed?, nil: break
+            }
+        }
+        if answers != approvalAnswers { approvalAnswers = answers }
+        if pressed != approvalPressed { approvalPressed = pressed }
+    }
+
+    /// 앞 글에 이어 쓴 글을 고른다. 카드(보고서 · 「내 차례」)는 이어지지 않고, 답한 질문과 보내지 못한 글 다음에서도 끊긴다(웹 `timelineRows`).
     private func findFollowUps() -> Set<Int64> {
         let agents = model.agentRoster, names = model.personNames, me = model.deviceId
-        let records = messages.map(\.record)
-        var cards = Set(approvalStates.keys)
-        cards.formUnion(choiceCards.filter { $0.value.state != .closed }.keys)
-        cards.formUnion(dockTurns.map(\.turn.seq))
-        cards.formUnion(records.filter {
-            ReportFold.isReportCard($0, roster: agents, myDevice: me)
-                || (agents.isAgent($0) && $0.kind == .text && AgentApproval.resolution(in: $0.body) != nil)
-        }.map(\.seq))
-        let failed = messages.filter { if case .failed? = $0.outgoing { return true } else { return false } }.map(\.id)
-        return MessageRuns.followUps(records, cards: cards, failed: Set(failed), calendar: .current,
+        var cards: Set<Int64> = [], ends: Set<Int64> = []
+        for item in messages {
+            let look = shape(of: item)
+            if look.isAsking || look.report != nil { cards.insert(item.id) }
+            if look.turn != nil { ends.insert(item.id) }
+            if case .failed? = item.outgoing { ends.insert(item.id) }
+        }
+        return MessageRuns.followUps(messages.map(\.record), cards: cards, ends: ends, calendar: .current,
                                      mine: { $0.isMine(device: me) },
                                      sender: { MessageRow.speakerName($0, roster: agents, names: names) })
     }
@@ -806,10 +836,13 @@ struct RoomView: View {
     /// 꺼진 자리에는 「내 차례」가 없다(목록 「답변 필요」와 같다) — 도크·직접 답변 카드가 쓴다.
     private var dockTurns: [AgentChoices.OpenTurn] { haltedReason == nil ? openTurns : [] }
 
-    /// #1039(§10.6): 카드가 화면 밖인 열린 차례 → 도크 줄(오래된 것 먼저). §10 질문은 `Q<seq>`, 7일 넘으면 「오래됨」.
+    /// #1039(§10.6): 카드가 화면 밖인 열린 차례 → 도크 줄(오래된 것 먼저). 7일 넘으면 「오래됨」.
+    /// 번호 `Q<seq>` 는 §10 질문이고 열린 차례가 둘 이상일 때만 — 하나뿐이면 부를 이름이 필요 없다.
     private var dockRows: [TurnDockRow] {
-        dockTurns.filter { !visibleTurnCards.contains($0.turn.seq) }.map {
-            TurnDockRow(seq: $0.turn.seq, summary: Strings.turnDockSummary($0.turn), number: $0.multi ? $0.turn.seq : nil, stale: $0.stale)
+        let several = dockTurns.count > 1
+        return dockTurns.filter { !visibleTurnCards.contains($0.turn.seq) }.map { open in
+            let seq = open.turn.seq
+            return TurnDockRow(seq: seq, question: turnQuestions[seq] ?? "", number: several && open.multi ? seq : nil, stale: open.stale)
         }
     }
 
@@ -889,8 +922,10 @@ struct RoomView: View {
             .map { model.personNames.participant(device: $0.record.senderDevice) } ?? ""
     }
 
-    /// #405 P1: 승인 카드 버튼 = 봇이 알아듣는 「승인 n」/「거절 n」 글을 대신 보낸다.
-    private func answerApproval(_ number: Int, allow: Bool) {
+    /// #405 P1: 허락 카드 버튼 = 봇이 알아듣는 「승인 n」/「거절 n」 글을 대신 보낸다. `seq` = 요청 글.
+    private func answerApproval(_ seq: Int64, _ number: Int, allow: Bool) {
+        guard isReady, haltedReason == nil, approvalPressed[seq] == nil else { return }
+        approvalPressed[seq] = allow
         Task { _ = await model.send(room: room, text: Strings.approvalReply(number, allow: allow)) }
     }
 
@@ -2503,6 +2538,7 @@ struct SwipeReplyHarness: View {
                         ForEach(items) { item in
                             a11yWindow(
                                 MessageRow(item: item, mine: item.record.senderDevice == "me-phone",
+                                           shape: MessageShape(item.record, fromAgent: Self.roster.isAgent(item.record)),
                                            // 실제 방처럼 묶음의 마지막 행만 시각(에이전트 모드) — 최신 행과 그 위 행의 모양 차이를 그대로 둔다.
                                            time: !agentMode || item.id == Int64(rows) ? item.record.receivedAt : nil,
                                            roster: Self.roster,

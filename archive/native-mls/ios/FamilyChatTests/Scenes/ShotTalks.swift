@@ -127,6 +127,23 @@ enum ShotTalks {
         ])
     }
 
+    /// 링크와 딸린 글이 있는 선택지.
+    static func stays() -> ShotRoom {
+        ShotRoom(ShotCast.Room.haram, ShotCast.with(ShotCast.haram), [
+            text(17, 4, ShotCast.haram, """
+            숙소를 정해 주세요. 두 곳 모두 이틀 전까지 취소할 수 있습니다.
+
+            **[답변 필요]** 하나만 선택
+            1. (권장) **바다 앞 숙소** · [사진 보기](https://stay.example.com/sea)
+               - 아침 식사 포함
+               - 역에서 차로 15분
+            2. 역 앞 숙소 · [사진 보기](https://stay.example.com/station)
+
+            금요일까지 정하면 지금 가격으로 예약됩니다.
+            """),
+        ])
+    }
+
     /// 가족방 — 사진 · 링크 카드 · 입력 중 · 날짜.
     static func family() -> ShotRoom {
         ShotRoom(ShotCast.Room.family, ShotCast.family, [

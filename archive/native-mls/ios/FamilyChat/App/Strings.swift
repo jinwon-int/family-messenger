@@ -100,15 +100,10 @@ enum Strings {
         names.isEmpty ? typing : names.joined(separator: ", ") + " " + typing
     }
     /// 이름 뒤 주격 조사 — 웹 한데 `subjectParticle` 과 같은 규칙: 꼬리의 이모지·기호를 건너뛰고 마지막 한글 음절의 받침으로,
-    /// 한글이 없으면(영문 ID) 「이」. 질문 카드(`turnChooseWho` 등)가 쓴다.
+    /// 한글이 없으면(영문 ID) 「이」. 목록 맨 위 「내 차례」 줄(`roomTurnWait`)이 쓴다.
     static func typingParticle(_ name: String) -> String {
         guard let syllable = name.unicodeScalars.last(where: { (0xAC00...0xD7A3).contains($0.value) }) else { return "이" }
         return (syllable.value - 0xAC00) % 28 == 0 ? "가" : "이"
-    }
-    /// 받침 있으면 "이", 없으면 "가"(공명이 · 루나가). 한글 음절이 아니면 "이(가)". (허락 카드 제목 — NSE·Linux 스모크 공유 파일.)
-    static func subjectParticle(_ name: String) -> String {
-        guard let last = name.unicodeScalars.last, (0xAC00...0xD7A3).contains(last.value) else { return "이(가)" }
-        return (last.value - 0xAC00) % 28 == 0 ? "가" : "이"
     }
     /// 보내는 글(오너 요청 build 31: 누르는 즉시 목록에 올리고, 상태는 말풍선 아래에).
     static let outgoingSending = "보내는 중…"
