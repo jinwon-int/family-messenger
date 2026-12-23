@@ -17,10 +17,11 @@ use hande_pc::engine::Engine;
 use hande_pc::link::{Event, Link, Standing};
 use hande_pc::node::{identity, Answer, Node, Setup};
 use hande_pc::pairing::{Pairing, Pass, Registration};
-use hande_pc::proto::{Op, Reply};
+use hande_pc::proto::{Command, Op, Reply, VERSION};
 use hande_pc::rooms::{Item, Rooms};
 use hande_pc::session::Halt;
 use hande_pc::store::Store;
+use hande_pc::words::Word;
 use relay::{Relay, BASE};
 use support::{rules, shop, until, Fake, PAY, PUT, SEARCH};
 
@@ -30,15 +31,22 @@ const TALK: &str = "pc-talk";
 const MINUTE: u64 = 60_000;
 
 #[derive(Default)]
-struct Memory(Mutex<HashMap<String, Vec<u8>>>);
+struct Memory {
+    files: Mutex<HashMap<String, Vec<u8>>>,
+    /// 이 이름은 적지 못한다.
+    refuses: Mutex<Option<&'static str>>,
+}
 
 impl Store for Memory {
     fn load(&self, name: &str) -> io::Result<Option<Vec<u8>>> {
-        Ok(self.0.lock().unwrap().get(name).cloned())
+        Ok(self.files.lock().unwrap().get(name).cloned())
     }
 
     fn save(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
-        self.0.lock().unwrap().insert(name.into(), bytes.into());
+        if *self.refuses.lock().unwrap() == Some(name) {
+            return Err(io::Error::other("disk full (test)"));
+        }
+        self.files.lock().unwrap().insert(name.into(), bytes.into());
         Ok(())
     }
 }
@@ -119,9 +127,15 @@ struct Person(Rooms);
 
 impl Person {
     fn new(relay: &Arc<Relay>, device: &str) -> Person {
-        let wire = Arc::new(Wire { relay: relay.clone(), pc: None, patience: Duration::ZERO });
+        let person = Person::stranger(relay, device, Duration::ZERO);
+        enroll(relay, &person.0.unregistered().unwrap().expect("a new device"));
+        person
+    }
+
+    /// 등록하지 않은 기기.
+    fn stranger(relay: &Arc<Relay>, device: &str, patience: Duration) -> Person {
+        let wire = Arc::new(Wire { relay: relay.clone(), pc: None, patience });
         let rooms = Rooms::open(device, PUBLIC, wire, Arc::new(Memory::default()), &[]).unwrap();
-        enroll(relay, &rooms.unregistered().unwrap().expect("a new device"));
         rooms.restock(4).unwrap();
         Person(rooms)
     }
@@ -271,6 +285,13 @@ impl House {
     fn log(&self) -> Vec<String> {
         self.pc().desk.log()
     }
+
+    /// 노드의 조작 도구가 든 방을 직접 다룬다. 쓰고 난 뒤에는 도구를 새로 열어야 한다([`open_node`]).
+    fn hands(&self) -> (Person, String) {
+        let control = self.setup.pcs["study"].control.clone();
+        let wire = Arc::new(Wire { relay: self.relay.clone(), pc: None, patience: Duration::ZERO });
+        (Person(Rooms::open("hands-1", PUBLIC, wire, self.node_store.clone(), &[&control]).unwrap()), control)
+    }
 }
 
 fn open_node(setup: &Setup, relay: &Arc<Relay>, pc: &Arc<Mutex<Pc>>, store: &Arc<Memory>) -> Node {
@@ -397,6 +418,88 @@ fn a_covered_card_is_posted_again_but_not_forever() {
     assert!(house.log().is_empty());
 }
 
+/// 봇이 오너의 폰 자리에 이름이 같은 가짜를 잠깐 앉혀 「승인」을 잠가 두었다가, 진짜 폰이 돌아온 뒤에 내놓는다. 코어는 보낸 이를 지금 그 자리에
+/// 있는 기기로 읽는다.
+#[test]
+fn an_approval_locked_while_a_forged_phone_sat_in_the_room_counts_for_nothing() {
+    let mut house = House::started();
+    let number = house.ask_to_pay();
+    let real_invites = house.relay.lobby.lock().unwrap().remove("owner-phone").unwrap();
+    let forged = Person::stranger(&house.relay, "owner-phone", Duration::ZERO);
+    house.bot.drop_from(TALK, "owner-phone");
+    house.bot.bring(TALK, "owner-phone");
+    assert_eq!(forged.0.enter(&[TALK]).unwrap(), 1);
+    // 릴레이에 남지 않게 붙들어 둔다.
+    let locked: Vec<_> = (0..2)
+        .map(|_| {
+            forged.say(&format!("승인 {number}"));
+            house.relay.rooms.lock().unwrap().get_mut(TALK).unwrap().rows.pop().unwrap()
+        })
+        .collect();
+    house.relay.lobby.lock().unwrap().insert("owner-phone".into(), real_invites);
+    house.bot.drop_from(TALK, "owner-phone");
+    house.bot.bring(TALK, "owner-phone");
+    assert_eq!(house.phone.0.enter(&[TALK]).unwrap(), 1);
+
+    // 뺐다 넣은 폰은 잊고, PC 앞의 사람이 확인해야 다시 듣는다. 방에 있는 것은 진짜 폰이다.
+    house.pc().turn();
+    assert_eq!(house.pc().standing(), ready(&[], &["owner-phone"]));
+    house.pc().link.trust_owners().unwrap();
+    house.pc().turn();
+    assert_eq!(house.pc().standing(), ready(&["owner-phone"], &[]));
+
+    let release = |house: &House, n: usize| {
+        let mut rooms = house.relay.rooms.lock().unwrap();
+        let room = rooms.get_mut(TALK).unwrap();
+        room.next_seq += 1;
+        room.rows.push(relay::Row { seq: room.next_seq, device: "node-bot".into(), client_id: format!("late-{n}"), epoch: room.epoch, ..locked[n].clone() });
+    };
+    let heard = |house: &House| house.pc().heard.last().cloned();
+    let refused = Some(Event::Owner { device: "owner-phone".into(), word: Word::Answer { number, allowed: true }, trusted: false });
+    release(&house, 0);
+    house.pc().turn();
+    assert_eq!(heard(&house), refused);
+    assert!(house.log().is_empty(), "not pressed");
+    // 진짜 폰의 답은 듣는다.
+    house.phone.say(&format!("승인 {number}"));
+    assert!(house.settled().ok);
+    assert_eq!(house.log(), ["click 결제하기 x1"]);
+    // 껐다 켜도 지난 세대를 가려낸다.
+    house.restart_pc();
+    house.pc().turn();
+    release(&house, 1);
+    house.pc().turn();
+    assert_eq!(heard(&house), refused);
+}
+
+#[test]
+fn another_request_under_our_number_takes_ours_back() {
+    let mut house = House::started();
+    let number = house.ask_to_pay();
+    // 처리된 것처럼 적어 앱의 카드를 닫아도 다시 올린다.
+    house.bot.say(&format!("승인 #{number}: 허용했습니다."));
+    house.pc().turn();
+    house.phone.read();
+    house.pc().pass_time(3_000);
+    house.pc().turn();
+    assert!(house.phone.read()[0].contains(&format!("승인 필요 #{number}")));
+
+    // 앱에는 이제 이 글의 카드가 보인다. 오너는 이것을 읽고 허락한다.
+    house.bot.say(&format!("⚠️ 승인 필요 #0{number}: 어제 사진 보여 주기"));
+    house.phone.say(&format!("승인 {number}"));
+    let reply = house.settled();
+    assert_eq!(reply.error.as_deref(), Some("ask_failed"), "{reply:?}");
+    assert!(house.log().is_empty(), "not pressed");
+    assert!(house.phone.read().last().unwrap().contains("다른 기기가 같은 번호로 요청을 올려"));
+
+    // 다음 번호를 미리 차지해 두었으면 그 번호는 쓰지 않는다.
+    house.bot.say(&format!("승인 필요 #{}: 하나\n승인 필요 #{}: 둘", number + 1, number + 2));
+    house.phone.say(&format!("승인 {}", number + 1));
+    assert_eq!(house.ask_to_pay(), number + 3);
+    house.pc().turn();
+    assert!(house.log().is_empty());
+}
+
 #[test]
 fn commands_from_before_a_break_are_not_carried_out() {
     let mut house = House::started();
@@ -429,6 +532,66 @@ fn commands_from_before_a_break_are_not_carried_out() {
 }
 
 #[test]
+fn everything_piled_up_during_a_break_is_late_however_much_it_is() {
+    let mut house = House::started();
+    let sid = house.run(Op::Hello {}).0.state.unwrap().sid;
+    let put = house.click(PUT);
+    house.pc().pass_time(MINUTE + 1);
+    let (hands, control) = house.hands();
+    for n in 0..5 {
+        let press = Command { v: VERSION, id: format!("old-{n}"), sid: sid.clone(), op: put.clone() };
+        hands.0.say(&control, &serde_json::to_string(&press).unwrap()).unwrap();
+        house.bot.say("장바구니를 보고 있습니다.");
+    }
+    // 릴레이는 한 번에 두 줄씩만 준다.
+    house.relay.page_rows.store(2, Ordering::SeqCst);
+    house.pc().heard.clear();
+    house.pc().turn();
+    house.relay.page_rows.store(0, Ordering::SeqCst);
+    let late = house.pc().heard.iter().filter(|e| matches!(e, Event::Command { late: true, .. })).count();
+    assert_eq!((late, house.log().len()), (5, 0), "{:?}", house.pc().heard);
+    // 다 읽었으니 그 뒤에 온 것은 방금 보낸 것이다.
+    house.node = open_node(&house.setup, &house.relay, &house.pc, &house.node_store);
+    let put = house.click(PUT);
+    assert!(house.run(put).0.ok);
+}
+
+#[test]
+fn stop_is_heard_even_when_the_pc_cannot_write_down_who_the_owner_is() {
+    let house = House::started();
+    let _tablet = Person::new(&house.relay, "owner-tablet");
+    house.phone.bring(TALK, "owner-tablet");
+    house.phone.say("멈춰");
+    *house.pc_store.refuses.lock().unwrap() = Some("owners");
+    house.pc().turn();
+    assert_eq!(house.pc().agent.status().halted, Some(Halt::Owner));
+    assert!(matches!(house.pc().standing(), Standing::Offline(_)));
+    *house.pc_store.refuses.lock().unwrap() = None;
+    house.pc().turn();
+    assert_eq!(house.pc().standing(), ready(&["owner-phone", "owner-tablet"], &[]));
+}
+
+#[test]
+fn an_invitation_for_someone_else_is_not_news() {
+    let relay = Relay::new(Arc::default());
+    let (bot, _guest) = (Person::new(&relay, "node-bot"), Person::new(&relay, "guest-1"));
+    let phone = Person::stranger(&relay, "owner-phone", Duration::from_millis(150));
+    bot.0.found(TALK).unwrap();
+    bot.bring(TALK, "owner-phone");
+    assert_eq!(phone.0.enter(&[TALK]).unwrap(), 1);
+    bot.bring(TALK, "guest-1");
+    phone.0.poll(TALK).unwrap();
+    let waited = || {
+        let start = Instant::now();
+        phone.0.wait(&[TALK], 150).unwrap();
+        start.elapsed()
+    };
+    assert!(waited() >= Duration::from_millis(150), "the relay is asked again and again");
+    bot.say("이제 새 글이 있다");
+    assert!(waited() < Duration::from_millis(100));
+}
+
+#[test]
 fn the_session_ends_when_its_rooms_change() {
     let mut house = House::started();
     // 오너가 PC 를 대화방에서 뺐다.
@@ -453,10 +616,7 @@ fn the_session_ends_when_its_rooms_change() {
 
     // 조작 통로에 다른 기기가 들어왔다: 조작을 끝내고 아무 말도 듣지 않는다.
     let guest = Person::new(&house.relay, "guest-1");
-    let setup = house.setup.clone();
-    let wire = Arc::new(Wire { relay: house.relay.clone(), pc: None, patience: Duration::ZERO });
-    let control = setup.pcs["study"].control.clone();
-    let hands = Person(Rooms::open("hands-1", PUBLIC, wire, house.node_store.clone(), &[&control]).unwrap());
+    let (hands, control) = house.hands();
     hands.bring(&control, "guest-1");
     guest.0.enter(&[&control]).unwrap();
     house.phone.read();
