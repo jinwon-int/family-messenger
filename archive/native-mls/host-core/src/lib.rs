@@ -10,6 +10,7 @@
 //!   `archive/native-mls/tests/fixtures/commit-policy-vectors.json` like `web/commit-policy.js`.
 //! - [`room`]: how a room's events are applied (#366 slice 2a) — rollback guard, two-step
 //!   commit application, pruned-history gap, relay retry rules.
+//! - [`facade_wire`]: the bytes a host passes to and gets from the facade's `encrypt` / `decrypt`.
 //!
 //! - [`file_v2`]: file-v2 detached attachments (#366 slice 3d, `FILE-V2.md`) — descriptor
 //!   validation and message classification, AES-256-GCM open/seal, content sniffing, run against
@@ -26,6 +27,7 @@
 //! their group object to [`room::MlsGroup`].
 pub mod api;
 pub mod b64;
+pub mod facade_wire;
 pub mod file_v2;
 pub mod http;
 pub mod policy;

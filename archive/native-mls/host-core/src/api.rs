@@ -115,6 +115,11 @@ pub struct StoredKeyPackage {
     pub expires_at: i64,
 }
 
+/// The actor a device acts for: its id up to the first `-` (relay-app rule).
+pub fn actor_of(device: &str) -> &str {
+    device.split('-').next().unwrap_or(device)
+}
+
 #[derive(Serialize)]
 pub struct MemberWire<'a> {
     pub device: &'a str,
@@ -415,6 +420,14 @@ pub enum Answer<T> {
 struct ReadPost<'a> {
     device: &'a str,
     seq: i64,
+}
+
+/// `POST /v2/rooms/<room>/typing` body (typing.go `typingPost`), parsed as
+/// strictly as [`ReadPost`].
+#[derive(Serialize)]
+struct TypingPost<'a> {
+    device: &'a str,
+    clear: bool,
 }
 
 /// `POST /v2/rooms/<room>/read` answer (read.go `readResponse`): the actor's
@@ -807,6 +820,19 @@ impl Client {
         Ok(answer.read_seq)
     }
 
+    /// `POST /v2/rooms/<room>/typing` `{device, clear}` (#562, typing.go): the
+    /// device is typing (`clear` = it stopped). 204, no body. The signal is
+    /// memory-only and lapses after `policy.TypingTTLSeconds` (6 s), so a
+    /// caller that must not block wants a transport with short timeouts.
+    /// Errors come back as the envelope: 404 `no_such_room`, 410
+    /// `room_closed`, 403 `device_not_allowed` / `not_a_member`; a relay that
+    /// predates the route answers a bare 404 (`RelayError::Status`).
+    pub fn post_typing(&self, room: &str, device: &str, clear: bool) -> Result<()> {
+        let post = TypingPost { device, clear };
+        let resp = self.send("POST", &format!("/v2/rooms/{room}/typing"), Some(serde_json::to_vec(&post)?.as_slice()))?;
+        self.checked(resp).map(drop)
+    }
+
     // ---- #366 3c: device-level routes ----
 
     /// `POST /v2/lobby/keypackages` (#380 P5-1): publish into the device's
@@ -1079,6 +1105,35 @@ mod tests {
         assert_eq!(request.matches("Content-Type").count(), 1, "{request}");
         assert!(request.contains("Content-Type: application/octet-stream\r\n"), "{request}");
         assert!(request.ends_with("\r\n\r\nabc"), "{request}");
+    }
+
+    #[test]
+    fn actor_is_the_device_id_up_to_the_first_dash() {
+        for (device, actor) in [("owner-iphone-27a879", "owner"), ("bot-gongmyoung", "bot"), ("noprefix", "noprefix"), ("-x", ""), ("", "")] {
+            assert_eq!(actor_of(device), actor, "{device:?}");
+        }
+    }
+
+    /// #1047 B-4: typing sends `{device, clear}` with the caller's assertion and
+    /// takes a bodyless 204; a refusal is the envelope, an old relay's bare 404
+    /// a plain status.
+    #[test]
+    fn post_typing_sends_device_and_clear_and_maps_refusals() {
+        let post = |status, body, clear| {
+            let (base, server) = serve_once(status, "Answer", body);
+            let got = Client::with_access(&base, Access::Static("jwt-1".into())).post_typing("family", "bot-1", clear);
+            (got, server.join().expect("server thread"))
+        };
+        for clear in [false, true] {
+            let (got, request) = post(204, "", clear);
+            got.expect("204");
+            assert!(request.starts_with("POST /v2/rooms/family/typing HTTP/1.1\r\n"), "{request}");
+            assert!(request.contains("Cf-Access-Jwt-Assertion: jwt-1\r\n"), "{request}");
+            assert!(request.ends_with(&format!("\r\n\r\n{{\"device\":\"bot-1\",\"clear\":{clear}}}")), "{request}");
+        }
+        let refused = post(403, r#"{"error":"not_a_member"}"#, false).0;
+        assert!(matches!(refused, Err(RelayError::Api { status: 403, ref code }) if code == "not_a_member"));
+        assert!(matches!(post(404, "404 page not found\n", false).0, Err(RelayError::Status { status: 404 })));
     }
 
     /// #755 stage 1: watch builds one request for many rooms, clamps the wait,

@@ -15,7 +15,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"time"
 )
@@ -82,22 +81,8 @@ func (s *relay) handlePostRead(w http.ResponseWriter, req *http.Request) {
 		s.changes.notify(room) // #424: other devices of the actor see read_seq
 	case errors.As(err, &bad):
 		s.fail(w, http.StatusBadRequest, apiError{Error: "bad_seq", Detail: bad.Error()})
-	case errors.Is(err, errNoRoom):
-		s.fail(w, http.StatusNotFound, apiError{Error: "no_such_room"})
-	case errors.Is(err, errClosed):
-		s.fail(w, http.StatusGone, apiError{Error: "room_closed"})
-	case errors.As(err, new(policyUnavailable)):
-		log.Printf("post read room=%s: %v", room, err)
-		s.fail(w, http.StatusInternalServerError, apiError{Error: "device_policy_unavailable", Detail: "device policy chain unreadable; writes fail closed"})
-	case errors.As(err, new(deviceNotAllowed)):
-		var na deviceNotAllowed
-		errors.As(err, &na)
-		s.fail(w, http.StatusForbidden, apiError{Error: "device_not_allowed", Detail: na.Error()})
-	case errors.Is(err, errNotMember):
-		s.fail(w, http.StatusForbidden, apiError{Error: "not_a_member"})
 	default:
-		log.Printf("post read room=%s device=%s: %v", room, post.Device, err)
-		s.fail(w, http.StatusInternalServerError, apiError{Error: "internal"})
+		s.failCommon(w, "post read", room, post.Device, err)
 	}
 }
 

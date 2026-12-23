@@ -262,8 +262,8 @@ export const SCENES = {
   listorder: ['방 목록 — 순서 바꾸기', () => shell(null, {list: {orderEditing: true}})],
   listempty: ['방 목록 — 아직 방이 없음', () => shell(null, {list: {rooms: [], invites: [INVITES[0]]}})],
   // 시트
-  menu: ['⚙ 메뉴', () => { shell(workRoom()); const m = strings.menu; ui.openMenuSheet(root, {items: [{label: m.join, run: noop}, {label: m.create, run: noop}, {label: m.settings, run: noop}, {label: m.sync, run: noop}], onClose: noop}); }],
-  settings: ['설정', () => { shell(workRoom()); ui.openSettingsSheet(root, {deviceId: ME.id, actor: 'owner', fingerprint: FINGERPRINT, subject: 'owner@example.com', origin: 'https://hande.example.com', policyRevision: 42,
+  menu: ['메뉴', () => { shell(workRoom()); const m = strings.menu; ui.openMenuSheet(root, {items: [['join', m.join], ['plus', m.create], ['menu', m.settings], ['sync', m.sync]].map(([icon, label]) => ({icon, label, run: noop})), onClose: noop}); }],
+  settings: ['설정', () => { shell(workRoom()); ui.openSettingsSheet(root, {deviceId: ME.id, actor: 'owner', fingerprint: FINGERPRINT, subject: 'owner@example.com', origin: 'hande.example.com', policyRevision: 42,
     onCopyRegistration: noop, onOpenApprove: noop, onOpenDevices: noop, onWipe: noop, onClose: noop, theme, onTheme: noop, rescan: true, onRescan: noop,
     nickname: {name: '오너', supported: true}, onEditNickname: noop, bots: [{actor: 'haram', name: '하람✴️'}, {actor: 'nuri', name: '누리✳️'}], onEditBot: noop}); }],
   notify: ['알림함', () => { shell(workRoom()); ui.openNotifySheet(root, {invites: INVITES, candidates: [CANDIDATE], notes: [{key: 'n1', text: '아빠의 새 아이패드를 방 세 곳에 초대했어요.', tone: 'info', onDismiss: noop}], onCopyLogs: async () => true, onClose: noop}); }],
@@ -275,8 +275,8 @@ export const SCENES = {
   nickname: ['내 이름 바꾸기', () => { shell(workRoom()); ui.openNicknameSheet(root, {current: '오너', custom: true, onSave: noop, onReset: noop, onClose: noop}); }],
   join: ['참여 요청', () => { shell(workRoom()); ui.openJoinSheet(root, {onSubmit: noop, onClose: noop}); }],
   create: ['방 만들기', () => { shell(workRoom()); ui.openCreateSheet(root, {onSubmit: noop, onClose: noop}); }],
-  share: ['보고서를 보낼 방 고르기', () => { shell(workRoom()); ui.openShareSheet(root, {title: '가계부 앱 정리 결과', targets: [{roomId: 'nuri', name: '누리✳️'}, {roomId: 'family', name: '🏠 가족'}, {roomId: 'trip', name: '겨울 여행 준비'}], onPick: noop, onClose: noop}); }],
-  consent: ['AI 참여 안내와 동의', () => { shell(familyRoom({consentRequired: true})); ui.openConsentSheet(root, {roomName: '🏠 가족', agentNames: ['하람✴️'], onConsent: noop, onClose: noop}); }],
+  share: ['보고서를 보낼 방 고르기', () => { shell(workRoom()); ui.openShareSheet(root, {title: '가계부 앱 정리 결과', targets: [{roomId: 'nuri', name: '누리✳️', kind: 'agent', seats: ['p', 'a']}, {roomId: 'family', name: '🏠 가족', kind: 'person', seats: ['p', 'p', 'a', 'p']}, {roomId: 'trip', name: '겨울 여행 준비', kind: 'person', seats: ['p', 'p', 'p']}], onPick: noop, onClose: noop}); }],
+  consent: ['AI 참여 안내와 동의', () => { shell(familyRoom({consentRequired: true})); ui.openConsentSheet(root, {agentNames: ['하람✴️'], onConsent: noop, onClose: noop}); }],
   wipe: ['되돌릴 수 없는 일 확인 — 이 기기 지우기', () => { shell(workRoom()); ui.openConfirmSheet(root, {title: strings.wipe.title, body: strings.wipe.warning, confirmLabel: strings.wipe.confirm, tone: 'danger', onConfirm: noop, onClose: noop}); }],
   // 시작
   name: ['처음 — 이름 정하기', () => ui.renderActorSetup(root, {onSubmit: noop})],

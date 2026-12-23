@@ -91,6 +91,8 @@ struct HandePalette: Equatable {
     var cardLineWidth: CGFloat { isDay ? 2 : 1.5 }
     /// 위험 선 `warn-w`.
     var warnLineWidth: CGFloat { isDay ? 2 : 1 }
+    /// 선 아이콘 굵기 `icon-w`(24 격자).
+    var iconWidth: CGFloat { isDay ? 2 : 1.75 }
     /// 묶음 · 카드 · 띠의 테두리(`pane-edge-w`): 밤 · 볕은 면의 색으로 갈라지므로 선이 없고, 낮불은 면이 모두 흰색이라 먹 선으로 묶는다.
     var paneEdge: Color { isDay ? line : .clear }
     /// 주 단추 눌림 `accent-press` — 낮불의 먹 단추는 더 어두워질 수 없어 그대로다.
@@ -218,7 +220,7 @@ enum Hande {
     static let radius: CGFloat = 16
     /// 시트 · 질문 카드.
     static let radiusL: CGFloat = 20
-    /// 바 오른쪽 아이콘 묶음(오너 2026-11-19 — 대화방·목록 같게): 칸 폭 34 · 칸 사이 2 · 높이 44(누르는 영역, HIG 최소).
+    /// 대화방 바 오른쪽 아이콘 묶음(오너 2026-11-19): 칸 폭 34 · 칸 사이 2 · 높이 44(누르는 영역, HIG 최소).
     /// 따로 둔 ToolbarItem 들의 시스템 간격보다 좁아 오른쪽이 짧아진다.
     static let toolbarIconWidth: CGFloat = 34
     static let toolbarIconSpacing: CGFloat = 2
@@ -404,7 +406,7 @@ struct LogIcon: View {
     }
 }
 
-/// hande 워드마크(오프닝·대화 목록 머리 공용): Questrial 윤곽(HandeWordmarkArt) · 머리 글자색 `onHead` · 은은한 불빛 번짐.
+/// hande 워드마크(오프닝 · 시작 화면 · 목록 머리 공용): Questrial 윤곽(HandeWordmarkArt) · 머리 글자색 `onHead`.
 /// `size` 는 글자 크기(1em)와 같다 — 높이는 어센더까지 약 0.71em. 오프닝은 그림에 맞춘 크림색을 `color` 로 준다.
 struct HandeWordmark: View {
     var size: CGFloat = 32
@@ -415,7 +417,6 @@ struct HandeWordmark: View {
         HandeWordmarkShape()
             .fill(color ?? p.onHead)
             .frame(width: HandeWordmarkArt.width * scale, height: HandeWordmarkArt.height * scale)
-            .shadow(color: p.flame.opacity(0.18 * p.glow), radius: size / 3)
             .accessibilityElement()
             .accessibilityLabel(Strings.appName)
     }

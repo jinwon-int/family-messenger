@@ -53,14 +53,6 @@ final class StatusActivityTests: XCTestCase {
         XCTAssertEqual(RoomBoard.status(out: false, answer: false, unread: false, activity: nil), .time)
     }
 
-    func testInitialSkipsEmojiMarkersAndSpaces() {
-        XCTAssertEqual(RoomBoard.initial("노숙"), "노")
-        XCTAssertEqual(RoomBoard.initial("✳️ 육손"), "육")
-        XCTAssertEqual(RoomBoard.initial("🍎family"), "F")
-        XCTAssertEqual(RoomBoard.initial(""), "?")
-        XCTAssertEqual(RoomBoard.initial(nil), "?")
-    }
-
     func testTurnRoomsKeepListOrderAndHideWhileEditing() {
         let rooms = ["a", "b", "c", "d"]
         let waiting: Set<String> = ["c", "a"]

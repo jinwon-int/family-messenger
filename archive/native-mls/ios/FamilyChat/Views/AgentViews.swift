@@ -730,20 +730,23 @@ struct AgentChoicesCard: View {
 
 // MARK: - 리디자인 4차 1b 「내 차례」 가족(#954 조각 ④) — 웹 ui.js turnHead · askCard · turnDock · styles.css .turn-*
 
-/// 차례 표지(알약): 높이 20 · 12/700. 카드 머리와 입력창 위 도크 · 목록 모음에 같은 모양.
+/// 차례 알약: 높이 24 · 13/700. 「내 차례」(카드 머리 · 입력창 위 도크 · 목록 맨 위)와 방 줄의 「답변 필요」가 같은 모양이다.
 /// 강조 채움 + 그 위 글자: 밤 · 볕 = 불색, 낮불 = 먹(주황은 보내기 버튼에만).
 struct TurnPill: View {
+    var text = Strings.turnPill
+    var testID = "turn-pill"
     @Environment(\.hande) private var p
     var body: some View {
-        Text(Strings.turnPill)
-            .font(.system(size: 12, weight: .bold))
+        Text(text)
+            .font(.footnote.weight(.bold))
             .foregroundStyle(p.onAccent)
             .lineLimit(1)
-            .padding(.horizontal, 8)
-            .frame(height: 20)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 3)
+            .frame(minHeight: 24)
             .background(Capsule().fill(p.accent))
             .fixedSize()
-            .accessibilityIdentifier("turn-pill")
+            .accessibilityIdentifier(testID)
     }
 }
 

@@ -77,17 +77,27 @@ pub const LATE_TURNS_MAX: usize = 4;
 pub const DEFAULT_TURN_AGE_NOTICE_SECS: u64 = 30 * 60;
 pub const DEFAULT_TURN_AGE_RENOTICE_SECS: u64 = 30 * 60;
 /// #474: `interim` messages one turn may post (progress lines between the
-/// owner's message and the answer). Past this the rest of the turn's interims
-/// are dropped — the final `result` still arrives — so a chatty or looping
-/// worker cannot flood the room or the relay.
+/// owner's message and the answer) as they come. Past this they are spaced
+/// (`DEFAULT_INTERIM_SPACED_SECS`), so a chatty or looping worker cannot flood
+/// the room or the relay and a long turn still shows that it moves (#1207).
 pub const DEFAULT_INTERIM_MAX: usize = 40;
+/// #1207: past `interim_max` one interim per this many seconds — the newest
+/// line the worker sent meanwhile; the ones it replaced are dropped, and so is
+/// a line still held when the answer arrives. 0 = drop everything past the cap.
+pub const DEFAULT_INTERIM_SPACED_SECS: u64 = 60;
 /// status-v1 (#560, `archive/native-mls/STATUS-V1.md`): `interim` frames with
 /// `kind:"status"` — the bridge's live "⏳ Working — 10s | Bash: …" line, one
 /// every ~5 s for the length of a turn. Posted with a `status-<uuid>` relay
 /// client_id so the apps show the newest one per sender as a transient bubble
-/// (and the relay sends no push for it). Capped per turn separately from
-/// `interim_max`: 720 ≈ one hour at 5 s; past it the rest are dropped.
+/// (and the relay sends no push for it). Counted per turn separately from
+/// `interim_max`: 720 ≈ one hour at 5 s; past it they are spaced
+/// (`DEFAULT_STATUS_SPACED_SECS`).
 pub const DEFAULT_STATUS_MAX: usize = 720;
+/// #1207: past `status_max` one status line per this many seconds. The apps
+/// drop a bubble after 5 min without an update, so it must stay well below
+/// that. They also drop it when a normal message of the sender lands: the
+/// first status after an interim is posted at once. 0 = drop past the cap.
+pub const DEFAULT_STATUS_SPACED_SECS: u64 = 30;
 /// ccc-node#2590: `notice` frames with `kind:"status"` — the bridge's
 /// "⏳ 대기 중 · …" line for a background wait, sent outside any turn and
 /// re-sent by the bridge every ~2 min while the wait lasts (the apps drop a
@@ -140,10 +150,14 @@ pub struct Config {
     /// Turn-age notice threshold / repeat interval in seconds (0 = off / once).
     pub turn_age_notice_secs: u64,
     pub turn_age_renotice_secs: u64,
-    /// #474: cap on `interim` messages per turn (0 = never post interims).
+    /// #474: `interim` messages per turn before they are spaced (0 = never post interims).
     pub interim_max: usize,
-    /// status-v1 (#560): cap on `kind:"status"` interims per turn (0 = never post).
+    /// #1207: seconds between interims past `interim_max` (0 = drop them).
+    pub interim_spaced_secs: u64,
+    /// status-v1 (#560): `kind:"status"` interims per turn before they are spaced (0 = never post).
     pub status_max: usize,
+    /// #1207: seconds between status lines past `status_max` (0 = drop them).
+    pub status_spaced_secs: u64,
     /// #423: several agent rooms on one responder. Each `turn` frame then
     /// names its room (`"room"`) and its `turn_id` carries the room
     /// (`t-<room>-<seq>`, relay seqs are per room). Off = the single-room
@@ -189,7 +203,9 @@ impl Config {
             turn_age_notice_secs: DEFAULT_TURN_AGE_NOTICE_SECS,
             turn_age_renotice_secs: DEFAULT_TURN_AGE_RENOTICE_SECS,
             interim_max: DEFAULT_INTERIM_MAX,
+            interim_spaced_secs: DEFAULT_INTERIM_SPACED_SECS,
             status_max: DEFAULT_STATUS_MAX,
+            status_spaced_secs: DEFAULT_STATUS_SPACED_SECS,
             room_frames: false,
             peer_per_min: DEFAULT_PEER_PER_MIN,
             notice_per_min: DEFAULT_NOTICE_PER_MIN,
@@ -497,6 +513,13 @@ pub struct Responder {
     interim_sent: usize,
     /// status-v1 (#560): `kind:"status"` interims already posted for the active turn.
     status_sent: usize,
+    /// #1207: when the active turn last posted an interim, and the newest one
+    /// past `interim_max` that waits for its spacing.
+    interim_at: Option<Instant>,
+    held_interim: Option<String>,
+    /// #1207: when the active turn last posted a status line that is still on
+    /// screen (`None` again once an interim replaced it).
+    status_at: Option<Instant>,
     /// Age of the active turn at which the next turn-age notice is due.
     age_notice_due: Option<Duration>,
     /// #477: when the active turn last sent a frame (its start until then) —
@@ -550,6 +573,11 @@ pub fn queue_line(offer: &Offer) -> Option<String> {
         Offer::Dropped { reason: "queue_full" } => Some("대기 중인 요청이 많습니다. 잠시 후 다시 요청해 주세요.".to_string()),
         Offer::Started | Offer::Held | Offer::Dropped { .. } => None,
     }
+}
+
+/// #1207: whether `secs` passed since `at` (never posted = yes).
+fn spacing_over(at: Option<Instant>, secs: u64) -> bool {
+    at.is_none_or(|at| at.elapsed() >= Duration::from_secs(secs))
 }
 
 /// #425: one turn-bound item, or its `Suppressed` stand-in for a peer turn.
@@ -649,6 +677,9 @@ impl Responder {
             pending_tool: None,
             interim_sent: 0,
             status_sent: 0,
+            interim_at: None,
+            held_interim: None,
+            status_at: None,
             age_notice_due: None,
             last_frame: Instant::now(),
             late: VecDeque::new(),
@@ -909,6 +940,7 @@ impl Responder {
                 }
             }
         }
+        self.post_held_interim(&mut out);
         // Notify-only turn age (Matrix TurnAgeWatchdog): never ends the turn.
         if let (Some((turn, started)), Some(due)) = (&self.active, self.age_notice_due) {
             let elapsed = started.elapsed();
@@ -917,6 +949,7 @@ impl Responder {
                 out.push(turn_item(turn.peer_depth, turn.room.clone(), Outbound::Interim { seq: turn.seq, text }));
                 let renotice = self.config.turn_age_renotice_secs;
                 self.age_notice_due = (renotice > 0).then(|| elapsed + Duration::from_secs(renotice));
+                self.status_at = None;
             }
         }
         if let Some((turn, started)) = &self.active {
@@ -946,6 +979,19 @@ impl Responder {
         Ok(out)
     }
 
+    /// #1207: post the interim that waited for its spacing. Only while its turn
+    /// is active — an answer in the same pump makes the line worthless.
+    fn post_held_interim(&mut self, out: &mut Vec<Routed>) {
+        if !spacing_over(self.interim_at, self.config.interim_spaced_secs) {
+            return;
+        }
+        let Some((turn, _)) = &self.active else { return };
+        let Some(text) = self.held_interim.take() else { return };
+        out.push(turn_item(turn.peer_depth, turn.room.clone(), Outbound::Interim { seq: turn.seq, text }));
+        self.interim_at = Some(Instant::now());
+        self.status_at = None;
+    }
+
     fn start(&mut self, inbound: Inbound) -> Result<(), BotError> {
         let turn_id = turn_id_for(self.config.room_frames, &inbound.room, inbound.seq);
         let active = ActiveTurn {
@@ -961,6 +1007,9 @@ impl Responder {
         self.last_frame = Instant::now();
         self.interim_sent = 0;
         self.status_sent = 0;
+        self.interim_at = None;
+        self.held_interim = None;
+        self.status_at = None;
         self.out_count = 0;
         self.age_notice_due = (self.config.turn_age_notice_secs > 0).then(|| Duration::from_secs(self.config.turn_age_notice_secs));
         let mut frame = serde_json::json!({
@@ -1253,7 +1302,8 @@ impl Responder {
             }
             "interim" => {
                 // #474: a progress line for the active turn. Bounded like a
-                // reply and capped per turn; the turn stays active.
+                // reply, counted per turn and spaced past the cap (#1207); the
+                // turn stays active.
                 // status-v1 (#560): `kind:"status"` is the live status line —
                 // its own cap, its own client_id downstream. Any other `kind`
                 // (or none) is a plain interim, so an older bridge is unchanged.
@@ -1261,13 +1311,26 @@ impl Responder {
                 let status = value.get("kind").and_then(|v| v.as_str()) == Some("status");
                 if text.is_empty() {
                 } else if status {
-                    if self.status_sent < self.config.status_max {
+                    let (cap, every) = (self.config.status_max, self.config.status_spaced_secs);
+                    if self.status_sent < cap || (cap > 0 && every > 0 && spacing_over(self.status_at, every)) {
                         self.status_sent += 1;
+                        self.status_at = Some(Instant::now());
+                        if self.status_sent == cap {
+                            crate::session::emit_turn_cap_reached(&room, seq, "status", cap, every);
+                        }
                         out.push(turn_item(depth, room, Outbound::Status { seq, text: bounded_reply(text, self.config.reply_max_bytes) }));
                     }
                 } else if self.interim_sent < self.config.interim_max {
                     self.interim_sent += 1;
+                    self.interim_at = Some(Instant::now());
+                    self.status_at = None;
+                    if self.interim_sent == self.config.interim_max {
+                        crate::session::emit_turn_cap_reached(&room, seq, "interim", self.config.interim_max, self.config.interim_spaced_secs);
+                    }
                     out.push(turn_item(depth, room, Outbound::Interim { seq, text: bounded_reply(text, self.config.reply_max_bytes) }));
+                } else if self.config.interim_max > 0 && self.config.interim_spaced_secs > 0 {
+                    // Newest wins; `post_held_interim` posts it when it is due.
+                    self.held_interim = Some(bounded_reply(text, self.config.reply_max_bytes));
                 }
             }
             "rejected" => {
@@ -1629,10 +1692,7 @@ fn now_secs() -> u64 {
 
 // ---- pure helpers the poll loop uses before offering ----
 
-/// relay-app rule: the actor is the device id up to the first `-`.
-pub fn actor_of(device: &str) -> &str {
-    device.split('-').next().unwrap_or(device)
-}
+pub use crate::api::actor_of;
 
 /// `bot*` actors never trigger a turn (two agents would otherwise answer each
 /// other until the room cap — the same hazard `is_echo_client_id` guards).
@@ -2411,6 +2471,83 @@ for line in sys.stdin:
             Outbound::Interim { seq: 7, text: "plain".into() },
             Outbound::Reply { seq: 7, text: "echo:status|@owner-pc:hande".into() },
         ]);
+    }
+
+    /// An active turn whose worker says nothing by itself, and one frame of it.
+    fn long_turn(tweak: impl FnOnce(&mut Config)) -> Responder {
+        let mut r = fake(tweak, None);
+        r.offer(inbound(5, "owner-pc", "ask: never answered")).unwrap();
+        assert_eq!(pump_until(&mut r, 1).len(), 1, "the approval request");
+        r
+    }
+
+    fn feed(r: &mut Responder, kind: Option<&str>, text: &str) -> Vec<Outbound> {
+        let turn_id = r.active.as_ref().unwrap().0.turn_id.clone();
+        let mut frame = serde_json::json!({"type": "interim", "turn_id": turn_id, "text": text});
+        if let Some(kind) = kind { frame["kind"] = kind.into(); }
+        let mut out = Vec::new();
+        r.handle(frame, &mut out).unwrap();
+        r.post_held_interim(&mut out);
+        out.into_iter().map(|(_, item)| item).collect()
+    }
+
+    #[test]
+    fn interims_past_the_cap_are_spaced_and_the_newest_wins() {
+        let line = |text: &str| vec![Outbound::Interim { seq: 5, text: text.into() }];
+        let mut r = long_turn(|c| { c.interim_max = 1; c.interim_spaced_secs = 1; });
+        assert_eq!(feed(&mut r, None, "a"), line("a"));
+        assert_eq!(feed(&mut r, None, "b"), vec![]);
+        assert_eq!(feed(&mut r, None, "c"), vec![]);
+        assert_eq!(r.pump().unwrap(), vec![], "not due yet");
+        std::thread::sleep(Duration::from_millis(1100));
+        assert_eq!(r.pump().unwrap(), line("c"), "posted without another frame; `b` was replaced");
+        assert_eq!(r.pump().unwrap(), vec![], "once");
+        assert_eq!(feed(&mut r, None, "d"), vec![], "the spacing counts from the held line's post");
+
+        // A held line dies with its turn: neither the answer nor the next turn carries it.
+        let turn_id = r.active.as_ref().unwrap().0.turn_id.clone();
+        r.interim_at = None;
+        let mut out = Vec::new();
+        r.handle(serde_json::json!({"type": "result", "turn_id": turn_id, "status": "complete", "text": "done"}), &mut out).unwrap();
+        r.post_held_interim(&mut out);
+        assert_eq!(out, vec![("agent".to_string(), Outbound::Reply { seq: 5, text: "done".into() })]);
+        r.offer(inbound(6, "owner-pc", "ask: again")).unwrap();
+        assert!(r.held_interim.is_none());
+
+        // 0 = drop past the cap, as before #1207.
+        let mut r = long_turn(|c| { c.interim_max = 1; c.interim_spaced_secs = 0; });
+        assert_eq!(feed(&mut r, None, "a"), line("a"));
+        assert_eq!(feed(&mut r, None, "b"), vec![]);
+        assert!(r.held_interim.is_none());
+    }
+
+    #[test]
+    fn status_lines_past_the_cap_are_spaced_but_follow_an_interim_at_once() {
+        let line = |text: &str| vec![Outbound::Status { seq: 5, text: text.into() }];
+        let mut r = long_turn(|c| { c.status_max = 2; c.status_spaced_secs = 1; });
+        assert_eq!(feed(&mut r, Some("status"), "1"), line("1"));
+        assert_eq!(feed(&mut r, Some("status"), "2"), line("2"));
+        assert_eq!(feed(&mut r, Some("status"), "3"), vec![]);
+        std::thread::sleep(Duration::from_millis(1100));
+        assert_eq!(feed(&mut r, Some("status"), "4"), line("4"));
+        assert_eq!(feed(&mut r, Some("status"), "5"), vec![]);
+        // The apps drop the bubble when the interim lands: the next line goes out at once.
+        assert_eq!(feed(&mut r, None, "step"), vec![Outbound::Interim { seq: 5, text: "step".into() }]);
+        assert_eq!(feed(&mut r, Some("status"), "6"), line("6"));
+        assert_eq!(feed(&mut r, Some("status"), "7"), vec![]);
+
+        let mut r = long_turn(|c| { c.status_max = 1; c.status_spaced_secs = 0; });
+        assert_eq!(feed(&mut r, Some("status"), "1"), line("1"));
+        r.status_at = None;
+        assert_eq!(feed(&mut r, Some("status"), "2"), vec![], "0 = drop past the cap");
+    }
+
+    #[test]
+    fn a_looping_worker_stays_bounded() {
+        let mut r = long_turn(|_| {});
+        let count = |r: &mut Responder, kind| (0..2000).map(|i| feed(r, kind, &format!("line {i}")).len()).sum::<usize>();
+        assert_eq!(count(&mut r, Some("status")), DEFAULT_STATUS_MAX);
+        assert_eq!(count(&mut r, None), DEFAULT_INTERIM_MAX);
     }
 
     #[test]

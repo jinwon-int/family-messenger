@@ -136,7 +136,7 @@ pub fn transcript_within(recent: &Recent, exclude_seq: i64, max_bytes: usize) ->
     let mut lines: Vec<String> = Vec::new();
     let mut bytes = 0usize;
     for (seq, sender, text) in recent.newest_first().filter(|(seq, _, _)| *seq != exclude_seq).take(TRANSCRIPT_ENTRIES) {
-        let actor = sender.split('-').next().unwrap_or(sender);
+        let actor = crate::responder::actor_of(sender);
         let line = format!("#{seq} {actor}: {}", text.replace('\n', " "));
         if bytes + line.len() > max_bytes {
             let left = max_bytes.saturating_sub(bytes);
