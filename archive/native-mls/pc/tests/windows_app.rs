@@ -95,15 +95,18 @@ mod play {
         std::fs::create_dir_all(&work).unwrap();
         let shots = PathBuf::from(std::env::var("HANDE_PC_SHOTS").unwrap_or_else(|_| work.join("shots").to_str().unwrap().into()));
         std::fs::create_dir_all(&shots).unwrap();
-        println!("\n===== 연결 부품 =====");
-        connection();
-        println!("\n===== 프로그램 =====");
         let eyes = Eyes { desk: WinDesktop::new(Arc::default()).unwrap(), shots, count: Cell::new(0) };
-        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| program(&work, &eyes)));
-        if done.is_err() {
-            eyes.keep("실패");
-            panic!("프로그램 시험 실패");
-        }
+        // 하나가 실패해도 다른 하나까지 본다.
+        let try_out = |title: &str, part: &dyn Fn()| {
+            println!("\n===== {title} =====");
+            let passed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(part)).is_ok();
+            if !passed {
+                eyes.keep(&format!("실패 {title}"));
+            }
+            passed
+        };
+        let passed = [try_out("연결 부품", &connection), try_out("프로그램", &|| program(&work, &eyes))];
+        assert_eq!(passed, [true, true], "연결 부품, 프로그램");
         println!("\n모두 통과");
     }
 
@@ -187,6 +190,8 @@ mod play {
                 "/v2/missing" => page(404, "application/json", b"{\"error\":\"no_such_blob\"}"),
                 "/v2/down" => page(530, "text/html", b"<html>error 1033"),
                 "/v2/short" => b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 100\r\n\r\n{\"half\":".to_vec(),
+                "/v2/pieces" => b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\n{\"a\r\n4\r\n\":1}\r\n0\r\n\r\n".to_vec(),
+                "/v2/fewer" => b"HTTP/1.1 200 OK\r\nConnection: close\r\nTransfer-Encoding: chunked\r\n\r\n3\r\n{\"a\r\n4\r\n\":".to_vec(),
                 "/v2/echo" => page(200, "application/octet-stream", &request.body),
                 _ => page(200, "application/json", b"{\"ok\":true}"),
             }
@@ -207,6 +212,7 @@ mod play {
         assert_eq!((asked.method.as_str(), asked.path.as_str()), ("GET", "/v2/me?a=1&b=x%2Cy"));
         assert_eq!((asked.header("cf-access-client-id"), asked.header("cf-access-client-secret")), (Some("pc.access"), Some("synthetic")));
         assert_eq!(get("/v2/big").unwrap().body, [7; 3_000_000]);
+        assert_eq!(get("/v2/pieces").unwrap().body, b"{\"a\":1}");
         let bytes: Vec<u8> = (0..2_000_000u32).map(|i| i as u8).collect();
         let answer = send(&http, "POST", format!("{base}/v2/echo"), &[("Content-Type", "application/octet-stream")], Some(&bytes)).unwrap();
         assert!(answer.body == bytes && last().header("content-type") == Some("application/octet-stream"));
@@ -233,6 +239,7 @@ mod play {
 
         step("끊긴 까닭을 말한다");
         println!("  도중에 끊김: {}", why(get("/v2/short")));
+        println!("  길이를 적지 않은 것이 끊김: {}", why(get("/v2/fewer")));
         let nobody = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
         let nobody = format!("http://{nobody}");
         let text = why(send(&Http::new(&pairing(&nobody, "s")).unwrap(), "GET", format!("{nobody}/v2/me"), &[], None));

@@ -29,6 +29,14 @@ impl Handle {
     fn set(&self, option: u32, value: u32) -> windows::core::Result<()> {
         unsafe { WinHttpSetOption(Some(self.0.cast_const()), option, Some(&value.to_ne_bytes())) }
     }
+
+    /// 응답 머리에 적힌 수.
+    fn number(&self, what: u32) -> windows::core::Result<u32> {
+        let (mut value, mut len) = (0u32, size_of::<u32>() as u32);
+        let into = Some((&mut value as *mut u32).cast());
+        unsafe { WinHttpQueryHeaders(self.0, what | WINHTTP_QUERY_FLAG_NUMBER, PCWSTR::null(), into, &mut len, std::ptr::null_mut()) }?;
+        Ok(value)
+    }
 }
 
 impl Drop for Handle {
@@ -95,14 +103,17 @@ impl Http {
             WinHttpReceiveResponse(request.0, std::ptr::null_mut())?;
         }
 
-        let (mut status, mut len) = (0u32, size_of::<u32>() as u32);
-        let what = WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER;
-        unsafe { WinHttpQueryHeaders(request.0, what, PCWSTR::null(), Some((&mut status as *mut u32).cast()), &mut len, std::ptr::null_mut()) }?;
+        let status = request.number(WINHTTP_QUERY_STATUS_CODE)?;
+        let promised = request.number(WINHTTP_QUERY_CONTENT_LENGTH).ok();
         let (mut answer, mut chunk) = (Vec::new(), vec![0u8; 64 << 10]);
         loop {
             let mut got = 0u32;
             unsafe { WinHttpReadData(request.0, chunk.as_mut_ptr().cast(), chunk.len() as u32, &mut got) }?;
             if got == 0 {
+                // 도중에 끊겨도 WinHTTP 는 다 받은 것처럼 끝낸다.
+                if promised.is_some_and(|size| size as usize != answer.len()) {
+                    return Err(WIN32_ERROR(ERROR_WINHTTP_CONNECTION_ERROR).into());
+                }
                 return Ok(HttpResponse { status: status as u16, body: answer });
             }
             answer.extend_from_slice(&chunk[..got as usize]);
