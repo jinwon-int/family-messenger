@@ -10,7 +10,7 @@
 [#1047](https://github.com/jinwon-int/family-messenger/issues/1047) B-7의 다음 단계다(B 작업이 끝난 뒤).
 
 - 구성: `server/` 한데 릴레이(Go, 아래 v2 계약) · `bot/` 에이전트 봇(Rust) · `web/hande/` 한데 웹 · `ios/`(+ Rust 파사드 `ios-ffi/`) ·
-  `android/` · `host-core/` 봇과 파사드가 함께 쓰는 Rust 코어 · `tests/` 스모크와 공유 벡터. MLS 파사드 크레이트는 `../experiments/openmls-browser/`다.
+  `android/` · `host-core/` 봇과 파사드가 함께 쓰는 Rust 코어 · `pc/` 윈도우 PC 조작 프로그램(만드는 중, [#1200](https://github.com/jinwon-int/family-messenger/issues/1200)) · `tests/` 스모크와 공유 벡터. MLS 파사드 크레이트는 `../experiments/openmls-browser/`다.
 - CI: `native-mls`(main 필수 체크, 모든 PR · 머지 큐에서 돌고 바뀐 범위만 무거운 단계를 돈다), `native-mls-ios` · `native-mls-android`(경로 필터).
   CodeQL도 이 트리를 스캔한다([#1047](https://github.com/jinwon-int/family-messenger/issues/1047) A-3). 트리 개요는 [archive/README.md](../README.md).
 

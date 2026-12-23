@@ -1,0 +1,79 @@
+[package]
+name = "hande-pc"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "한데 대화방에서 시켜 윈도우 PC 를 조작하는 프로그램: 화면을 찍고 누르고 치는 손, 그리고 PC 쪽에서 강제하는 안전 규칙."
+
+# 판정·세션·대화 말은 운영체제를 모르는 코드라 리눅스에서 시험한다. 윈도우 구현만 `src/win` 에 있다.
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "hande-pc"
+path = "src/bin/hande-pc.rs"
+
+# 노드에서 쓰는 조작 도구(CTL.md).
+[[bin]]
+name = "hande-pc-ctl"
+path = "src/bin/hande-pc-ctl.rs"
+
+# 진짜 화면에서 마우스와 글쇠를 움직인다 — 윈도우이고 HANDE_PC_DRIVE_THIS_DESKTOP=1 일 때만 돈다(CI 전용).
+[[test]]
+name = "windows_desktop"
+harness = false
+
+# 같은 화면에서 진짜 프로그램을 켜고 그 창을 누른다(위와 같은 조건).
+[[test]]
+name = "windows_app"
+harness = false
+
+[dependencies]
+# 앱과 같은 암호화·동기화 코어. MLS 방, 첨부, 릴레이 와이어를 여기서 새로 만들지 않는다.
+family-mls-ios-ffi = { path = "../ios-ffi" }
+native-mls-host = { path = "../host-core" }
+# 두 핀 모두 host-core 와 같다(#177 원칙 5: 정확 핀).
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.151"
+
+# 시험에만 쓴다. 둘 다 이미 잠금 파일에 있던 판이다: 메모리 릴레이(`ios-ffi/tests/support`)의 해시와, 진짜 릴레이에 낼 시험용 증표의 서명.
+[dev-dependencies]
+sha2 = "=0.10.9"
+p256 = { version = "=0.13.2", default-features = false, features = ["ecdsa"] }
+
+# 새 직접 의존 1개, 윈도우에서만(README 「의존성」): Microsoft 의 Win32·COM 바인딩.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "=0.101.0", default-features = false, features = [
+    "std",
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Imaging",
+    "Win32_Networking_WinHttp",
+    "Win32_Security_Cryptography",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_Power",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Accessibility",
+    "Win32_UI_Controls",
+    "Win32_UI_Controls_Dialogs",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -18,6 +18,7 @@ use serde::de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use std::fmt;
+#[cfg(not(windows))]
 use std::io::Read;
 use zeroize::Zeroizing;
 
@@ -367,11 +368,19 @@ pub fn seal_with(plaintext: &[u8], key: &[u8; KEY_BYTES], nonce: &[u8; NONCE_BYT
     Ok(Sealed { ciphertext, descriptor: Zeroizing::new(text.as_bytes().to_vec()), blob })
 }
 
-/// FILE-V2 §2: a fresh random key and nonce from `/dev/urandom` (Linux, Android), never reused.
+/// Random bytes from the operating system: `/dev/urandom`, or the system generator on Windows (#1200).
+fn fill_random(bytes: &mut [u8]) -> std::io::Result<()> {
+    #[cfg(not(windows))]
+    return std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(bytes));
+    #[cfg(windows)]
+    return getrandom::getrandom(bytes).map_err(|err| std::io::Error::other(err.to_string()));
+}
+
+/// FILE-V2 §2: a fresh random key and nonce from the operating system, never reused.
 /// Errors: [`seal_with`]'s, plus `random`.
 pub fn seal(plaintext: &[u8], mime: &str, name: Option<&str>) -> Result<Sealed, &'static str> {
     let mut secret = Zeroizing::new([0u8; KEY_BYTES + NONCE_BYTES]);
-    std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(secret.as_mut_slice())).map_err(|_| "random")?;
+    fill_random(secret.as_mut_slice()).map_err(|_| "random")?;
     let mut key = Zeroizing::new([0u8; KEY_BYTES]);
     key.copy_from_slice(&secret[..KEY_BYTES]);
     let mut nonce = [0u8; NONCE_BYTES];
@@ -380,12 +389,11 @@ pub fn seal(plaintext: &[u8], mime: &str, name: Option<&str>) -> Result<Sealed, 
 }
 
 /// A fresh outer client id `file-v2-<uuid v4>` (FILE-V2 §1 — the shape [`is_client_id`] accepts). The
-/// relay dedups per device on it, so it must never repeat; `/dev/urandom` with a time+counter
+/// relay dedups per device on it, so it must never repeat; system random with a time+counter
 /// fallback (same as the bot's `uuid_client_id`). A display hint only — the MLS AAD still names the device.
 pub fn new_client_id() -> String {
     let mut bytes = [0u8; 16];
-    let filled = std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut bytes)).is_ok();
-    if !filled {
+    if fill_random(&mut bytes).is_err() {
         use std::sync::atomic::{AtomicU64, Ordering};
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0);

@@ -5,7 +5,7 @@
 //! 와 같다: 로비는 가장 오래된 것부터 소비, `welcomes` 는 기기가 ack 로 지나가지 않은 Welcome 만(`from` 포함), 닫힌 방은 410 `room_closed`.
 #![allow(dead_code)]
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use family_mls_ios_ffi::{
@@ -123,6 +123,8 @@ pub struct Relay {
     /// `GET /v2/lobby/welcomes` 만 503 으로 실패(다른 라우트는 정상).
     pub fail_lobby_welcomes: AtomicBool,
     pub fail_next_get: AtomicBool,
+    /// `GET /events` 한 쪽에 훑는 행의 한도(store.go `readEvents` 의 `limit`). 0 이면 있는 것을 다 준다.
+    pub page_rows: AtomicUsize,
     pub drop_next_commit: AtomicBool,
     /// file-v2 blob 저장소(#366 C, blobs.go 흉내): `"<room>/<sha256 hex>"` → 암호문. 내용 주소라 같은 바이트는 200(이미 있음).
     pub blobs: Mutex<HashMap<String, Vec<u8>>>,
@@ -149,6 +151,7 @@ impl Relay {
             no_lobby_welcomes: AtomicBool::new(false),
             fail_lobby_welcomes: AtomicBool::new(false),
             fail_next_get: AtomicBool::new(false),
+            page_rows: AtomicUsize::new(0),
             drop_next_commit: AtomicBool::new(false),
             blobs: Mutex::new(HashMap::new()),
             corrupt_next_blob: AtomicBool::new(false),
@@ -445,17 +448,23 @@ impl Relay {
         if let Some(ack) = params.get("ack").and_then(|a| a.parse::<i64>().ok()) {
             state.acks.insert(device.to_string(), ack);
         }
-        let events: Vec<serde_json::Value> = state
-            .rows
-            .iter()
-            .filter(|r| r.seq > after && (r.kind != "welcome" || r.targets.iter().any(|t| t == device)))
-            .map(|r| serde_json::json!({
-                "seq": r.seq, "device": r.device, "client_id": r.client_id, "kind": r.kind, "epoch": r.epoch,
-                "bytes": b64::encode(&r.bytes), "sha256": "", "created_at": relay_created_at(r.seq),
-            }))
-            .collect();
+        // 남에게 온 welcome 은 싣지 않지만, 한도와 훑은 끝(`next_after`)에는 센다.
+        let limit = match self.page_rows.load(Ordering::SeqCst) {
+            0 => usize::MAX,
+            rows => rows,
+        };
+        let (mut events, mut next_after) = (Vec::new(), after);
+        for r in state.rows.iter().filter(|r| r.seq > after).take(limit) {
+            next_after = r.seq;
+            if r.kind != "welcome" || r.targets.iter().any(|t| t == device) {
+                events.push(serde_json::json!({
+                    "seq": r.seq, "device": r.device, "client_id": r.client_id, "kind": r.kind, "epoch": r.epoch,
+                    "bytes": b64::encode(&r.bytes), "sha256": "", "created_at": relay_created_at(r.seq),
+                }));
+            }
+        }
         let first_seq = state.rows.first().map(|r| r.seq).unwrap_or(0);
-        let mut page = serde_json::json!({ "epoch": state.epoch, "revision": 0, "events": events, "first_seq": first_seq });
+        let mut page = serde_json::json!({ "epoch": state.epoch, "revision": 0, "events": events, "next_after": next_after, "first_seq": first_seq });
         if !self.no_read_route.load(Ordering::SeqCst) {
             page["read_seq"] = serde_json::json!(state.reads.get(&Self::actor_of(device)).copied().unwrap_or(0));
         }

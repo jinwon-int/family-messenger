@@ -43,6 +43,13 @@ dependencies. No Tinode, ntfy or Gotify code/assets were copied. See
 `golang.org/x/text` v0.45.0(https://pkg.go.dev/golang.org/x/text, BSD-3-Clause)을 고정합니다.
 x/text는 링크 미리보기에서 UTF-8이 아닌 페이지의 글자를 UTF-8로 바꾸는 데 씁니다(#1179).
 
+## 한데 PC 프로그램
+
+`archive/native-mls/pc/Cargo.lock`은 윈도우 빌드에만 `windows` 0.101.0과 같은 저장소의 하위 크레이트
+(https://github.com/microsoft/windows-rs, MIT OR Apache-2.0)를 고정합니다. 화면·입력·접근성 API의 바인딩입니다.
+나머지는 앱의 공유 코어(`archive/native-mls/ios-ffi`)와 같은 크레이트이고, 그 안에 `uniffi`와 `hpke-rs`(MPL-2.0)가 있습니다.
+`archive/native-mls/pc/notices.py`가 이들의 upstream 고지를 모으고, CI가 시험한 프로그램과 한 폴더에 남깁니다. PC로 옮길 때 함께 넣습니다.
+
 ## 암호화·브라우저 실험
 
 OpenMLS/Rust 의존성의 버전·출처·라이선스는

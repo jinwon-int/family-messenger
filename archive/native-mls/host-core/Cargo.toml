@@ -22,3 +22,7 @@ sha2 = "=0.10.9"
 aes-gcm = { version = "=0.10.3", default-features = false, features = ["aes", "alloc"] }
 # File keys and descriptor text are wiped after use (same pin as the bot and ios-ffi).
 zeroize = "=1.9.0"
+
+# The Windows PC host (#1200) has no /dev/urandom. Same pin as the facade, so already in every host's graph.
+[target.'cfg(windows)'.dependencies]
+getrandom = "=0.2.17"
