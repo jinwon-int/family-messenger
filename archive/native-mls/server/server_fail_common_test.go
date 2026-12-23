@@ -96,9 +96,10 @@ func TestFailCommonAnswersAndLogsPerRoute(t *testing.T) {
 	check("store failure", "r", "a1", http.StatusInternalServerError, `{"error":"internal"}`, "room=r device=a1: no such table")
 }
 
-// The event, close and key package routes keep errors of their own next to the
-// shared ones: a missing key package, close's logged refusal, and the event
-// route's 500 line, which does not name the device.
+// The event, close, key package and blob routes keep errors of their own next
+// to the shared ones: a missing key package or blob, close's logged refusal,
+// and a 500 line that does not name the device (event, key package publish,
+// blobs).
 func TestFailCommonNextToRouteErrors(t *testing.T) {
 	r, srv, st, dir, first := newEnforcedRelay(t, testPolicy())
 	seedActors(t, srv, st, first)
@@ -115,6 +116,15 @@ func TestFailCommonNextToRouteErrors(t *testing.T) {
 	}
 	lobby := func(room, device string) (int, []byte) {
 		return doJSON(t, srv, "GET", "/v2/lobby/keypackages?device=b1&consumer="+device+"&room="+room, nil)
+	}
+	publish := func(room, device string) (int, []byte) {
+		return doJSON(t, srv, "POST", "/v2/rooms/"+room+"/keypackages", lobbyPublishBody(t, device, "k1"))
+	}
+	putBlob := func(room, device string) (int, []byte) {
+		return doJSON(t, srv, "POST", "/v2/rooms/"+room+"/blobs?device="+device, []byte("hi"))
+	}
+	getBlob := func(room, device string) (int, []byte) {
+		return doJSON(t, srv, "GET", "/v2/rooms/"+room+"/blobs/"+blobSum([]byte("none"))+"?device="+device, nil)
 	}
 	// wantLog is a prefix of the one line logged; "" when nothing may be.
 	check := func(name string, call func(room, device string) (int, []byte), room, device string, status int, body, wantLog string) {
@@ -141,22 +151,33 @@ func TestFailCommonNextToRouteErrors(t *testing.T) {
 	check("lobby unfounded room", lobby, "nope", "a1", http.StatusNotFound, noKey, "")
 	check("consume no key", consume, "r", "a1", http.StatusNotFound, noKey, "")
 	check("lobby no key", lobby, "r", "a1", http.StatusNotFound, noKey, "")
+	check("put blob unknown room", putBlob, "nope", "a1", http.StatusNotFound, noRoom, "")
+	check("get blob unknown room", getBlob, "nope", "a1", http.StatusNotFound, noRoom, "")
+	check("get blob no blob", getBlob, "r", "a1", http.StatusNotFound, `{"error":"no_such_blob"}`, "")
 
 	check("event unknown device", event, "r", "ghost", http.StatusForbidden, ghostNotAllowedBody, "")
 	check("close unknown device", closeRoom, "r", "ghost", http.StatusForbidden, ghostNotAllowedBody, "")
 	check("consume unknown device", consume, "r", "ghost", http.StatusForbidden, ghostNotAllowedBody, "")
 	check("lobby unknown device", lobby, "r", "ghost", http.StatusForbidden, ghostNotAllowedBody, "")
+	check("publish unknown device", publish, "r", "ghost", http.StatusForbidden, ghostNotAllowedBody, "")
+	check("put blob unknown device", putBlob, "r", "ghost", http.StatusForbidden, ghostNotAllowedBody, "")
+	check("get blob unknown device", getBlob, "r", "ghost", http.StatusForbidden, ghostNotAllowedBody, "")
 
 	check("event non-member", event, "r", "c1", http.StatusForbidden, notMember, "")
 	check("close non-member", closeRoom, "r", "c1", http.StatusForbidden, notMember, "close room=r device=c1: not a tracked member\n")
 	check("consume non-member", consume, "r", "c1", http.StatusForbidden, notMember, "")
 	check("lobby non-member", lobby, "r", "c1", http.StatusForbidden, notMember, "")
+	check("put blob non-member", putBlob, "r", "c1", http.StatusForbidden, notMember, "")
+	check("get blob non-member", getBlob, "r", "c1", http.StatusForbidden, notMember, "")
 
 	restore := tamperPolicy(t, dir)
 	check("event unreadable policy", event, "r", "a1", http.StatusInternalServerError, policyUnreadableBody, "post event room=r: native device policy chain: ")
 	check("close unreadable policy", closeRoom, "r", "a1", http.StatusInternalServerError, policyUnreadableBody, "close room=r: native device policy chain: ")
 	check("consume unreadable policy", consume, "r", "a1", http.StatusInternalServerError, policyUnreadableBody, "consume keypackage room=r: native device policy chain: ")
 	check("lobby unreadable policy", lobby, "r", "a1", http.StatusInternalServerError, policyUnreadableBody, "consume lobby keypackage room=r: native device policy chain: ")
+	check("publish unreadable policy", publish, "r", "a1", http.StatusInternalServerError, policyUnreadableBody, "post keypackages room=r: native device policy chain: ")
+	check("put blob unreadable policy", putBlob, "r", "a1", http.StatusInternalServerError, policyUnreadableBody, "post blob room=r: native device policy chain: ")
+	check("get blob unreadable policy", getBlob, "r", "a1", http.StatusInternalServerError, policyUnreadableBody, "get blob room=r: native device policy chain: ")
 	restore()
 
 	check("close", closeRoom, "r", "a1", http.StatusOK, `{"closed":true}`, "")
@@ -164,6 +185,9 @@ func TestFailCommonNextToRouteErrors(t *testing.T) {
 	check("event closed room", event, "r", "a1", http.StatusGone, closed, "")
 	check("consume closed room", consume, "r", "a1", http.StatusGone, closed, "")
 	check("lobby closed room", lobby, "r", "a1", http.StatusGone, closed, "")
+	check("publish closed room", publish, "r", "a1", http.StatusGone, closed, "")
+	check("put blob closed room", putBlob, "r", "a1", http.StatusGone, closed, "")
+	check("get blob closed room", getBlob, "r", "a1", http.StatusGone, closed, "")
 
 	if _, err := r.db.Exec(`ALTER TABLE mls_rooms RENAME TO mls_rooms_gone`); err != nil {
 		t.Fatalf("break the store: %v", err)
@@ -172,4 +196,7 @@ func TestFailCommonNextToRouteErrors(t *testing.T) {
 	check("close store failure", closeRoom, "r", "a1", http.StatusInternalServerError, internal, "close room=r device=a1: no such table")
 	check("consume store failure", consume, "r", "a1", http.StatusInternalServerError, internal, "consume keypackage room=r device=b1: no such table")
 	check("lobby store failure", lobby, "r", "a1", http.StatusInternalServerError, internal, "consume lobby keypackage room=r device=b1: no such table")
+	check("publish store failure", publish, "r", "a1", http.StatusInternalServerError, internal, "post keypackages room=r: no such table")
+	check("put blob store failure", putBlob, "r", "a1", http.StatusInternalServerError, internal, "post blob room=r: no such table")
+	check("get blob store failure", getBlob, "r", "a1", http.StatusInternalServerError, internal, "get blob room=r: no such table")
 }
