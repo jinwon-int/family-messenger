@@ -13,7 +13,6 @@ package main
 import (
 	"database/sql"
 	"errors"
-	"log"
 	"net/http"
 	"time"
 )
@@ -71,22 +70,8 @@ func (s *relay) handlePostMute(w http.ResponseWriter, req *http.Request) {
 	case err == nil:
 		writeJSON(w, http.StatusOK, muteResponse{Muted: muted})
 		s.changes.notify(room) // #424: other devices of the actor see muted
-	case errors.Is(err, errNoRoom):
-		s.fail(w, http.StatusNotFound, apiError{Error: "no_such_room"})
-	case errors.Is(err, errClosed):
-		s.fail(w, http.StatusGone, apiError{Error: "room_closed"})
-	case errors.As(err, new(policyUnavailable)):
-		log.Printf("post mute room=%s: %v", room, err)
-		s.fail(w, http.StatusInternalServerError, apiError{Error: "device_policy_unavailable", Detail: "device policy chain unreadable; writes fail closed"})
-	case errors.As(err, new(deviceNotAllowed)):
-		var na deviceNotAllowed
-		errors.As(err, &na)
-		s.fail(w, http.StatusForbidden, apiError{Error: "device_not_allowed", Detail: na.Error()})
-	case errors.Is(err, errNotMember):
-		s.fail(w, http.StatusForbidden, apiError{Error: "not_a_member"})
 	default:
-		log.Printf("post mute room=%s device=%s: %v", room, post.Device, err)
-		s.fail(w, http.StatusInternalServerError, apiError{Error: "internal"})
+		s.failCommon(w, "post mute", room, post.Device, err)
 	}
 }
 
