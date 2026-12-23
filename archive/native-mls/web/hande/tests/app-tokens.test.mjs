@@ -178,6 +178,37 @@ test('Android: 선 아이콘과 둘레 표지의 불은 웹과 같은 그림이�
   assert.equal(ui('RoomRingMark.kt').match(/const val RING_FIRE = "([^"]+)"/)[1], RING_FIRE);
 });
 
+// ---- 둘레 표지 「불씨」(#1233) ----
+
+/** 상태 → [칠하는 몫, 그림] 목록. 먼저 적은 것이 아래에 그려지므로 차례까지 견준다. 읽는 법은 셋이 같고 적는 꼴만 다르다. */
+function embers(source, block, row) {
+  const body = source.match(block)?.[1] ?? assert.fail(`${block} 를 찾지 못했다`);
+  const drawn = {};
+  let mark;
+  for (const [, name, ink, d] of body.matchAll(row)) {
+    if (name) drawn[mark = name.toLowerCase()] = [];
+    else drawn[mark].push([ink.toLowerCase(), d]);
+  }
+  return drawn;
+}
+
+test('iOS · Android: 「불씨」의 그림은 웹과 같은 도형을 같은 차례로 그린다', () => {
+  const web = readFileSync(new URL('../icons.js', import.meta.url), 'utf8');
+  const ios = readFileSync(new URL('Views/RoomRingMark.swift', APP), 'utf8');
+  const droid = readFileSync(new URL('kotlin/com/seoyoon_family/hande/ui/RoomRingMark.kt', DROID), 'utf8');
+  for (const [size, webName, iosName, marks, count] of [
+    ['큰 그림', 'EMBER', 'full', ['answer', 'work', 'unread', 'wait', 'read'], 14],
+    ['작은 그림', 'EMBER_SMALL', 'small', ['work', 'unread', 'wait'], 6],
+  ]) {
+    const expected = embers(web, new RegExp(`const ${webName} = \\{\\n([\\s\\S]*?)\\n\\};`), /^ {2}(\w+): \[|\['mk-(\w+)', '([^']+)'\]/gm);
+    // 읽는 식이 헛돌아 빈 것끼리 같다고 하지 않게 개수를 못박는다.
+    assert.deepEqual(Object.keys(expected), marks, `웹 ${size}의 상태`);
+    assert.equal(Object.values(expected).flat().length, count, `웹 ${size}의 도형 수`);
+    assert.deepEqual(embers(ios, new RegExp(`static let ${iosName}: [^=]+= \\[\\n([\\s\\S]*?)\\n {4}\\]`), /^ {8}\.(\w+): \[|Stroke\(\.(\w+), "([^"]+)"\)/gm), expected, `iOS ${size}`);
+    assert.deepEqual(embers(droid, new RegExp(`private val ${webName} by lazy \\{\\n([\\s\\S]*?)\\n\\}`), /RoomBoard\.Mark\.(\w+) to listOf\(|EmberStroke\(Ink\.(\w+), "([^"]+)"\)/g), expected, `Android ${size}`);
+  }
+});
+
 test('Android: 화면 코드는 색 값을 직접 적지 않고, 앱이 뜨기 전의 창 바탕은 밤의 바탕이다', () => {
   const root = new URL('kotlin/', DROID);
   const files = readdirSync(root, { recursive: true }).filter((file) => file.endsWith('.kt'));
