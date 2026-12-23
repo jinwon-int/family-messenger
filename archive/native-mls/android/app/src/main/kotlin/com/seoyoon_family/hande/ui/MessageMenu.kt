@@ -76,10 +76,10 @@ internal fun MessageMenu(expanded: Boolean, onDismiss: () -> Unit, text: String,
         Toast.makeText(context, Strings.copiedToast, Toast.LENGTH_SHORT).show()
     }
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        if (onReply != null) MessageMenuItem(Strings.messageReply, HandeIcons.reply(colors.ink), onDismiss, onReply)
-        MessageMenuItem(Strings.messageCopy, HandeIcons.copy(colors.ink), onDismiss, copy)
-        MessageMenuItem(Strings.messageSelectCopy, HandeIcons.selectText(colors.ink), onDismiss) { onSelectCopy(text) }
-        MessageMenuItem(Strings.messageShare, HandeIcons.share(colors.ink), onDismiss) { shareMessage(context, text, onFailed = copy) }
+        if (onReply != null) MessageMenuItem(Strings.messageReply, HandeIcons.reply(colors.text), onDismiss, onReply)
+        MessageMenuItem(Strings.messageCopy, HandeIcons.copy(colors.text), onDismiss, copy)
+        MessageMenuItem(Strings.messageSelectCopy, HandeIcons.selectText(colors.text), onDismiss) { onSelectCopy(text) }
+        MessageMenuItem(Strings.messageShare, HandeIcons.share(colors.text), onDismiss) { shareMessage(context, text, onFailed = copy) }
     }
 }
 

@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
     }
 
-    /** 투명 시스템 바 + 모드별 아이콘 색(낮불 · 볕 = 밝은 바탕의 어두운 아이콘). 배경은 Compose 의 `CampfireBackground` 가 화면 끝까지 그린다. */
+    /** 투명 시스템 바 + 모드별 아이콘 색(낮불 · 볕 = 밝은 바탕의 어두운 아이콘). 배경은 Compose 화면이 화면 끝까지 그린다. */
     private fun applyEdgeToEdge(mode: HandeThemeMode) {
         val transparent = android.graphics.Color.TRANSPARENT
         val light = mode == HandeThemeMode.DAY || mode == HandeThemeMode.SUN

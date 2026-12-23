@@ -1,7 +1,7 @@
 # 한데 고유 UI 아이콘 세트 (2차-B B2)
 
 24 뷰박스 · 선 1.6 · 둥근 끝/모서리 · `fill="none" stroke="currentColor"`. `data-role` 채움은 테마 토큰으로 칠한다
-(`ember` #F59E42 / `ember-deep` #E8833A / `person` 크림 #FFD79A / `agent` 파랑 #61A6FA / `ink`; 낮불은 ember·ember-deep·person·ink = 먹 #1A1510, agent #2F6FC4).
+(`ember` = `--flame` · `ember-deep` = `--accent-press` · `person` = `--person` · `agent` = `--agent` · `ink` = `--text`. 값은 [`hande-tokens.json`](../../hande-tokens.json)에 있고 세 앱이 같다).
 불 세기: 켜진 갈래 = 채움, 꺼진 갈래 = 선만(`data-role="unlit"`, 밤 35% / 낮불 먹 선). 1 = 가운데, 2 = 가운데+왼쪽, 3 = 모두.
 낮불 `seat`의 에이전트 점은 ◆(회전 네모)로 바꿔 그린다.
 

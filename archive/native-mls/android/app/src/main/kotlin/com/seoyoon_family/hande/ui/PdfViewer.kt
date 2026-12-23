@@ -177,7 +177,7 @@ internal fun PdfViewer(opened: AttachmentFiles.Opened, onShare: () -> Unit, onOp
     // #698: 이미지 뷰어와 같은 이유로 창을 화면 끝까지 펴고 시스템 막대를 피한다(아래 버튼 줄이 잘리지 않게).
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         EdgeToEdgeDialogWindow()
-        Column(Modifier.fillMaxSize().background(Color(0xFF202124)).safeDrawingPadding()) {
+        Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
             BoxWithConstraints(
                 Modifier.weight(1f).fillMaxWidth()
                     // 한 손가락 끌기는 확대했을 때만 옮기기 — 1배에서는 목록 스크롤로 간다.

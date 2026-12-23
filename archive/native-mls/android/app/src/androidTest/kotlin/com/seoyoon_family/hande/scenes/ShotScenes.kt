@@ -3,10 +3,12 @@
 package com.seoyoon_family.hande.scenes
 
 import android.content.Context
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import com.seoyoon_family.hande.core.CandidateUi
 import com.seoyoon_family.hande.core.FingerprintRows
 import com.seoyoon_family.hande.core.HandeThemeMode
@@ -31,8 +33,9 @@ import com.seoyoon_family.hande.ui.RoomScreen
 import com.seoyoon_family.hande.ui.SettingsScreen
 import com.seoyoon_family.hande.ui.SetupScreen
 import com.seoyoon_family.hande.ui.TwoPaneLayout
-import com.seoyoon_family.hande.ui.theme.CampfireBackground
 import com.seoyoon_family.hande.ui.theme.HandeTheme
+import com.seoyoon_family.hande.ui.theme.LinkButton
+import com.seoyoon_family.hande.ui.theme.LocalHandeColors
 import kotlinx.coroutines.awaitCancellation
 
 /** 찍는 조건 한 벌. 화면 크기와 글자 크기는 `scripts/shoot-scenes.sh` 가 에뮬레이터에 건다. */
@@ -54,12 +57,12 @@ enum class ShotSet {
 /** 장면 하나. [after] = 화면이 뜬 뒤 사람이 하는 일(누르기 · 끌기). */
 class Shot(val name: String, vararg val sets: ShotSet, val after: (ShotHands.() -> Unit)? = null, val content: @Composable (HandeThemeMode) -> Unit)
 
-/** 모든 장면을 감싸는 바탕 — 앱(`HandeRoot`)과 같은 테마 · 이름표 · 배경. */
+/** 모든 장면을 감싸는 것 — 앱(`HandeRoot`)과 같은 테마 · 이름표 · 바탕. */
 @Composable
 fun ShotFrame(mode: HandeThemeMode, content: @Composable () -> Unit) {
     HandeTheme(mode) {
         CompositionLocalProvider(LocalNicknames provides ShotCast.PEOPLE, LocalNicknameOwners provides ShotCast.OWNERS) {
-            CampfireBackground { content() }
+            Box(Modifier.fillMaxSize().background(LocalHandeColors.current.bg)) { content() }
         }
     }
 }
@@ -147,7 +150,7 @@ class ShotScenes(private val context: Context) {
         Shot("enrollfirst", ShotSet.PHONE) { Enroll(SelfService.EnrollMode.OPERATOR) },
         Shot("enrolltaken", ShotSet.PHONE) { Enroll(SelfService.EnrollMode.ID_TAKEN) },
         Shot("starting", ShotSet.PHONE) { MessageScreen(Strings.appName, Strings.starting) },
-        Shot("fatal", ShotSet.PHONE) { MessageScreen(Strings.fatalTitle, "방 저장소 응답 없음", action = { TextButton(onClick = {}) { Text(Strings.settingsButton) } }) },
+        Shot("fatal", ShotSet.PHONE) { MessageScreen(Strings.fatalTitle, "방 저장소 응답 없음", action = { LinkButton(Strings.settingsButton) {} }) },
     )
 
     // ---- 가로 2단 ----

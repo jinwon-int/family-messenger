@@ -15,6 +15,7 @@
 | `host/src/test/kotlin/.../host/InMemoryRelay.kt` | 테스트 전용 in-memory 릴레이(`ios-ffi/tests/support/mod.rs` 의 Relay 와 같은 규칙: events(`read_seq`) + 로비(`from` 포함 welcomes)·방 목록·닫기·푸시·읽음 위치 `POST /read` + #574 `/v2/me`·후보 우편함·승인·역할 — 체인 대역은 revision CAS·registrar 규칙만) |
 | `host/src/test/kotlin/.../host/RoomRoundtrip.kt` | `main` 하나로 9 시나리오: 두 기기 왕복 · 409 재전송 · 영속 뒤 `import` 이어 받기 · 전송 실패 transient + 잘린 이력 정지(재시작 뒤 유지) · **로비**(보충 → steward 가 로비 키를 소비 → **그 사이의 보충이 비밀을 남김(#616)** → 초대 → `welcomes` → `MlsRoom.adopt` → 방 목록 → 닫기 410 → 푸시 등록 → 회수) · **읽음 위치**(#571 후속: `poll` 이 actor 단위 `read_seq` 를 실어 옴 · `markRead` 가 `POST /read` · 옛 릴레이 404 무시) · **셀프서비스**(#574: 후보 게시 → 등록 기기 승인(지문 불일치 거부 · 409 재서명) → 역할 부여/해제(마지막 registrar 보호) → `MlsRoom.invite`(로비 키 소비 → commit → echo → Welcome `from`) → adopt → **대기 Welcome 영속**(#574 후속: Welcome POST 끊김 → `<room>.sync` 왕복 → `import` 한 방의 다음 `poll` 이 올림) → 옛 릴레이) · ⑧ **file-v2 함수**(#366 3d) · ⑨ **file-v2 보내기·열기**(#366 C: `sendFileV2` → blob 업로드 → `file-v2-<uuid>` 게시 → 상대가 분류·`openFileV2` · 변조 거부 · 409 재전송도 file-v2 id). JUnit 의존 0 |
 | `scripts/jvm-roundtrip.sh` | kotlinc 로 바인딩+어댑터+테스트를 jar 로 → JNA 로 호스트 `.so` 실행 |
+| `app/src/androidTest/.../scenes/` · `scripts/shoot-scenes.sh` | 앱 화면을 장면마다 PNG 로 찍는다(#1174) — 아래 「디자인」 |
 
 ## 실행 (Linux, Gradle·Android SDK 불필요)
 
@@ -27,7 +28,7 @@ KOTLINC=/path/kotlinc/bin/kotlinc JNA_JAR=/path/jna-5.17.0.jar BINDINGS_DIR=out/
   ../android/scripts/jvm-roundtrip.sh      # 마지막 줄 ROUNDTRIP PASS
 ```
 
-CI: `.github/workflows/native-mls-android.yml` — job 1 `android-ffi`: 3 ABI `.so`(16 KB 페이지 정렬 검증 포함) + JVM 왕복(ubuntu, ≤20분) → job 2 `android-app`: 아티팩트로 `gradle :app:assembleDebug`(JDK 17 · Gradle 8.11.1 · 러너 내장 SDK), APK 에 3 ABI `.so` + `libjnidispatch.so` 포함 확인, 디버그 APK 아티팩트 → job 3 `android-bundle`(#584): `:app:bundleRelease` → `app-release.aab`(업로드 키 secret 이 있으면 서명, 없으면 미서명 + 알림) 아티팩트 `hande-android-bundle-<sha>`(14일).
+CI: `.github/workflows/native-mls-android.yml` — job 1 `android-ffi`: 3 ABI `.so`(16 KB 페이지 정렬 검증 포함) + JVM 왕복(ubuntu, ≤20분) → job 2 `android-app`: 아티팩트로 `gradle :app:assembleDebug`(JDK 17 · Gradle 8.11.1 · 러너 내장 SDK), APK 에 3 ABI `.so` + `libjnidispatch.so` 포함 확인, 디버그 APK 아티팩트 → job 3 `android-bundle`(#584): `:app:bundleRelease` → `app-release.aab`(업로드 키 secret 이 있으면 서명, 없으면 미서명 + 알림) 아티팩트 `hande-android-bundle-<sha>`(14일). 따로 `android-scenes`: 에뮬레이터에서 화면을 장면마다 찍어 `hande-android-scenes` 로 올린다(아래 「디자인」).
 
 ```bash
 # 앱 빌드(로컬, Android SDK + JDK 17 + Gradle 8.11.1): 먼저 ../ios-ffi/build-android.sh
@@ -126,9 +127,32 @@ End 는 세 상황 모두에서 Esc 와 같다(#831). 누르고 있어 반복되
 - **릴레이 쪽**: `-fcm-service-account`(서비스 계정 키 — 비밀, 릴레이 호스트에만)가 있어야 실제로 보낸다. `-apns-topics` 허용 목록을 쓰면 `com.seoyoon_family.hande` 를 넣는다. G3 이전 릴레이는 `fcm_token` 을 400 으로 거절한다(앱은 6시간 뒤 다시 해 본다).
 - **알려진 한계**: 알림을 눌러도 그 방이 바로 열리지는 않는다(앱이 열린다). 초대(Welcome)로 온 깨움은 방이 아직 없어 「새 메시지」로 뜬다. 방별 알림 끄기(음소거)는 릴레이가 대상에서 빼 준다. Google Play 서비스가 없는 기기(BOOX 등)는 토큰이 없어 알림이 오지 않는다(#338 비목표). 제조사 절전이 앱을 강제로 멈춘 상태면 FCM 이 깨우지 못할 수 있다 — 실기기 수용 시험(#338 §4 D)에서 확인한다.
 
-## 디자인 토큰 — 한데 디자인 1차 (2026-10-31)
+## 디자인 — 「A 둘레」(2026-12-22, #1174)
 
-색·타이포·반경의 정본은 [`docs/design/hande-tokens.json`](../../../docs/design/hande-tokens.json)(화면 규칙·용어표는 [`HANDE-DESIGN-SYSTEM.md`](../../../docs/design/HANDE-DESIGN-SYSTEM.md)) — `app/src/main/kotlin/.../ui/theme/HandeTheme.kt` 의 `HandeColors.Night`/`Day` 가 그 hex 값을 그대로 가지며(iOS `Hande.*`·웹 `styles.css` `:root` 와 같은 값), `HandeTheme` 가 `LocalHandeColors` 와 M3 `colorScheme`/`Typography`/`Shapes` 매핑을 함께 제공한다. **밤이 기본·고정**(시스템 라이트 모드를 따르지 않음), **낮불**(e-ink·밝은 곳)은 설정 → 「화면」에서 고르고 `Settings.theme`(`"day"`, 없으면 밤)에 남는다 — `MainActivity` 가 모드에 맞춰 `enableEdgeToEdge` 시스템 바 아이콘 색도 바꾼다. 화면의 말은 2026-12-22 부터 쉬운 말이다(대화방 · 에이전트 · 승인 담당 · 보내지 못함 — 정본은 웹 `strings.js`, 시험은 `StringsTest.plainTerminology`; 아래 2차-A · 3차-A 절의 「…」 에는 그때의 문구가 남아 있다). 화면: 목록 = 대화방(불 세기 불꽃 벡터 · 좌석 점 · 안 읽음 주황 점 · 닫힌 방 장작; 에이전트 배지는 오너 결정 #613/#540 으로 없음) · 대화 = 말풍선(면/불/파랑) + 알약 입력창. 에이전트 판정은 `core/AgentActors`(웹 `strings.js` `AGENT_ACTORS`·`agentNames` 와 같은 목록, JVM 테스트). 새 의존성 없음(아이콘은 `PathParser` 벡터, 글꼴은 시스템 — Pretendard 는 2차).
+화면 묶음별로 옮기는 중이고, 어디까지 옮겼는지는 그 이슈에 있다. 토큰의 정본은 [`docs/design/hande-tokens.json`](../../../docs/design/hande-tokens.json), 규칙은
+[`HANDE-DESIGN-SYSTEM.md`](../../../docs/design/HANDE-DESIGN-SYSTEM.md) 맨 위의 「A 둘레」다.
+
+- **색과 선**: `ui/theme/HandeTheme.kt`의 `HandeColors.Night`(밤, 기본) · `Day`(낮불 = e-ink · 강한 햇빛) · `Sun`(볕 = 밝은 곳 일반). 색 55개의 이름과 값은 정본 그대로이고, 웹 시험
+  `web/hande/tests/app-tokens.test.mjs`가 색 · 선 굵기 · 반지름을 하나씩 대조한다. 화면은 `LocalHandeColors`의 역할 이름만 쓰고 색 값을 직접 적지 않는다(같은 시험이 막는다).
+- **Material 3**: 버튼 · 입력칸 · 대화상자는 M3 것을 쓰고, 색은 `HandeTheme`이 `colorScheme`으로 이어 준다. 꺼진 단추는 흐리게 하지 않고 점선 테두리와 `disabledFg` 글자로 그린다(`ui/theme/HandeKit.kt`).
+- **앱이 뜨기 전의 창 바탕**(`res/values/styles.xml`)은 밤의 `bg`다. 정본에서 바뀌면 위 시험이 실패한다.
+- **테마 고르기**: 설정 「화면」 → `Settings.theme`(`day` · `sun` · `auto`, 없으면 밤). 낮불 · 볕이면 `MainActivity`가 시스템 막대의 아이콘을 어둡게 바꾼다.
+
+**장면 촬영** — 화면을 고치면 찍어 본다. 장면은 `app/src/androidTest/…/scenes/ShotScenes.kt`(지어낸 대화 · 이름, 서버에 붙지 않음)에 있고 48개다. 폰 크기 42개와 긴 화면 4개를 테마 셋으로,
+그중 18개를 큰 글자로, 5개를 태블릿 크기로 찍는다. PR마다 CI 작업 `android-scenes`가 찍어 산출물 `hande-android-scenes`로 올린다. 시각 · 움직임 · 자판 · 상태 표시줄을 고정하므로 같은 코드면 같은 그림이 나온다.
+PR 없이 찍을 때는 Actions에서 직접 돌리되 `bundle`을 끈다(켜면 출시용 번들까지 만든다).
+
+```bash
+# 켜 둔 에뮬레이터(Play 스토어가 없는 이미지)에서 직접 찍기. 먼저 위의 앱 빌드처럼 .so 를 만들어 둔다.
+gradle :app:assembleDebug :app:assembleDebugAndroidTest
+scripts/shoot-scenes.sh <그림을 둘 빈 폴더>
+```
+
+### 앞선 기록 — 디자인 1차 ~ 3차 (2026-10-31)
+
+> 그때의 기록이다. 색 이름과 값, 화면마다 깔리던 「잉걸불」 배경처럼 지금과 다른 것은 위가 맞다.
+
+**1차** — 색·타이포·반경의 정본은 [`docs/design/hande-tokens.json`](../../../docs/design/hande-tokens.json)(화면 규칙·용어표는 [`HANDE-DESIGN-SYSTEM.md`](../../../docs/design/HANDE-DESIGN-SYSTEM.md)) — `app/src/main/kotlin/.../ui/theme/HandeTheme.kt` 의 `HandeColors.Night`/`Day` 가 그 hex 값을 그대로 가지며(iOS `Hande.*`·웹 `styles.css` `:root` 와 같은 값), `HandeTheme` 가 `LocalHandeColors` 와 M3 `colorScheme`/`Typography`/`Shapes` 매핑을 함께 제공한다. **밤이 기본·고정**(시스템 라이트 모드를 따르지 않음), **낮불**(e-ink·밝은 곳)은 설정 → 「화면」에서 고르고 `Settings.theme`(`"day"`, 없으면 밤)에 남는다 — `MainActivity` 가 모드에 맞춰 `enableEdgeToEdge` 시스템 바 아이콘 색도 바꾼다. 화면의 말은 2026-12-22 부터 쉬운 말이다(대화방 · 에이전트 · 승인 담당 · 보내지 못함 — 정본은 웹 `strings.js`, 시험은 `StringsTest.plainTerminology`; 아래 2차-A · 3차-A 절의 「…」 에는 그때의 문구가 남아 있다). 화면: 목록 = 대화방(불 세기 불꽃 벡터 · 좌석 점 · 안 읽음 주황 점 · 닫힌 방 장작; 에이전트 배지는 오너 결정 #613/#540 으로 없음) · 대화 = 말풍선(면/불/파랑) + 알약 입력창. 에이전트 판정은 `core/AgentActors`(웹 `strings.js` `AGENT_ACTORS`·`agentNames` 와 같은 목록, JVM 테스트). 새 의존성 없음(아이콘은 `PathParser` 벡터, 글꼴은 시스템 — Pretendard 는 2차).
 
 **2차-A(2026-10-31, `HANDE-DESIGN-SYSTEM.md` §A1~A6, iOS 전 화면의 Material 3 판)** — 공용 조각은 `ui/theme/HandeKit.kt`(진행 막대 · 입력 칸 · `HandeCard` · 「자세히」 접힘 · `FingerprintList` 행 42dp + 표시 원 · 주/보조/위험/크림 버튼 · 설정 칸 · 경고 상자 · 토스트 · 빈 상태 그림), 지문 행은 `core/FingerprintRows`(64 hex → 「xxxx xxxx」 8행, iOS `FingerprintRows.make` 와 같은 규칙, JVM 테스트). 화면(`ui/Screens.kt`): **온보딩 4단계**(① 서버 찾기 — 워드마크·「회원가입이 없습니다」 선언 카드·모노 주소 칸·찾은 서버 카드 → ② 이름 → ③ 가족 로그인 — 크림 면 「Google 계정으로 로그인」 + 접힌 「직접 입력(운영자용)」 → ④ 이 기기 등록 — 지문 1열 8행 + 「운영자/다른 기기의 승인을 기다리는 중 · HH:mm까지」 + 「등록 정보 공유」; 기술값 403 은 화면에서 뺌) · **새 기기 승인**(목록의 후보 카드 「지문 비교」/「무시」 → 전체 화면 `ApproveScreen`: 8행을 모두 눌러 표시해야 「승인」이 켜짐, 「지문이 다르면…」 경고 + 「다릅니다」/「나중에」, 결과는 글자로만 + 「진단 기록 복사」) · **목록 빈 상태**(꺼진 장작 그림 + 「아직 피운 모닥불이 없습니다」) · **꺼진 자리**(입력창 자리를 장작 아이콘 안내 상자로 교체, 지난 말풍선 60%) · **설정** 재배치(서버 → 화면 밤/낮불 → 이 기기(기기 ID 복사 · 「운영자용 정보」 접힘) → 기기 관리 → 위험 구역(「이 기기 지우기」 하나만) → 정보). Android 에 데이터가 없는 것(알림함·순서 편집·오프닝·로그아웃·서버 바꾸기·전송 상태 3종·타닥타닥·기기 폐기)은 넣지 않았다.
 
