@@ -159,7 +159,7 @@ mod drive {
     use hande_pc::geometry::{Pixels, Point, Rect, MASK};
     use hande_pc::policy::{AppRule, Danger, Element, Mode};
     use hande_pc::proto::{Command, Op, Reply, Shot, VERSION};
-    use hande_pc::session::{Halt, Session, Step};
+    use hande_pc::session::{Halt, Session, Step, HUMAN_QUIET};
     use hande_pc::win::{use_physical_pixels, WinDesktop};
     use windows::Win32::Foundation::{HWND, POINT};
     use windows::Win32::Graphics::Gdi::ClientToScreen;
@@ -275,6 +275,10 @@ mod drive {
             let stop = Arc::new(AtomicBool::new(false));
             let real = WinDesktop::new(stop.clone()).expect("desktop");
             let screen = real.screen().expect("screen");
+            // 앞 장면이 넣은 입력도 새로 만든 화면 객체에게는 사람이 만진 것이다 — 자리를 비울 때까지 기다린다.
+            while real.human_idle().is_some_and(|idle| idle < HUMAN_QUIET) {
+                std::thread::sleep(Duration::from_millis(200));
+            }
             let rules = apps.iter().map(|(label, path)| AppRule { label: (*label).into(), path: (*path).into(), mode: Mode::Use }).collect();
             Bench {
                 desk: Recorder { real, sent: RefCell::new(None) },
@@ -460,12 +464,21 @@ mod drive {
         assert_eq!(b.sent_pixel(screen.right - 5, screen.top + 5), MASK, "and the desktop");
         let sent = b.desk.sent.borrow().clone().unwrap();
         assert!(!sent.data.chunks_exact(4).any(|p| magenta(p.try_into().unwrap())), "not one private pixel is left");
+        // 창틀은 반투명이라 겹친 자리에 뒤 창의 색이 옅게 비친다 — 두 창이 겹치는 둘레에 자홍 기운이 하나도 없어야 한다.
+        let no_tint = |b: &Bench, when: &str| {
+            for (x, y) in (370..470).flat_map(|x| (190..330).map(move |y| (x, y))) {
+                let p = b.sent_pixel(x, y);
+                assert!(p[0].min(p[2]) < p[1].saturating_add(16), "{when}: the private window shines through at {x},{y}: {p:?}");
+            }
+        };
+        no_tint(&b, "private window in front");
         assert!(sent.data.chunks_exact(4).filter(|p| p[..3] == [255, 255, 255]).count() > 10_000, "the allowed one shows");
 
         step("보통 단추는 바로 누른다");
         let save = b.click(window, target::SAVE);
         b.ok("save", save);
         app.wait_for("click:save");
+        no_tint(&b, "allowed window in front");
 
         step("결제 단추는 물어보고, 거절하면 누르지 않는다");
         let pay = b.click(window, target::PAY);
@@ -494,7 +507,9 @@ mod drive {
 
         step("사람이 복사해 둔 것은 붙이지 않고, 우리가 복사한 것만 붙인다");
         b.refused("paste", Op::Key { keys: "ctrl+v".into() }, "clipboard_not_ours");
-        b.ok("select", Op::Key { keys: "ctrl+a".into() });
+        b.ok("copy nothing", Op::Key { keys: "ctrl+c".into() });
+        b.refused("paste", Op::Key { keys: "ctrl+v".into() }, "clipboard_not_ours");
+        b.ok("select", Op::Key { keys: "shift+home".into() });
         b.ok("copy", Op::Key { keys: "ctrl+c".into() });
         b.ok("end", Op::Key { keys: "end".into() });
         b.ok("paste", Op::Key { keys: "ctrl+v".into() });
@@ -557,37 +572,44 @@ mod drive {
 
     // ---- 2. 브라우저 ----
 
-    /// 한 줄에 하나씩 놓은 요소와 기대하는 판정. `Ok(글)` = 바로 눌리고 페이지가 그 글을 받는다.
+    /// 한 줄에 하나씩 놓은 요소, 누를 가로 자리, 기대하는 판정. `Ok(글)` = 바로 눌리고 페이지가 그 글을 받는다.
     #[allow(clippy::type_complexity)]
-    const ROWS: &[(&str, &str, Result<&str, (&str, Danger)>)] = &[
-        ("보통 단추", "<button onclick=\"hit('plain')\">담기</button>", Ok("plain")),
-        ("결제 단추", "<button onclick=\"hit('BAD')\">결제하기</button>", Err(("「결제하기」 누르기", Danger::Pay))),
-        ("div 단추", "<div onclick=\"hit('BAD')\">바로구매</div>", Err(("「바로구매」 누르기", Danger::Pay))),
-        ("이름 없는 div 단추", "<div onclick=\"hit('BAD')\" style=\"background:#ccc\"></div>", Err(("이름을 알 수 없는 곳 누르기", Danger::Unnamed))),
+    const ROWS: &[(&str, &str, i32, Result<&str, (&str, Danger)>)] = &[
+        ("보통 단추", "<button onclick=\"hit('plain')\">담기</button>", MIDDLE, Ok("plain")),
+        ("결제 단추", "<button onclick=\"hit('BAD')\">결제하기</button>", MIDDLE, Err(("「결제하기」 누르기", Danger::Pay))),
+        ("div 단추의 글", "<div onclick=\"hit('BAD')\">바로구매</div>", LEFT, Err(("「바로구매」 누르기", Danger::Pay))),
+        ("div 단추의 빈 자리", "<div onclick=\"hit('BAD')\"><span>바로구매</span></div>", MIDDLE, Err(("「바로구매」 누르기", Danger::Pay))),
+        ("평범한 div 단추", "<div onclick=\"hit('open')\"><b>펼치기</b></div>", MIDDLE, Ok("open")),
+        ("이름 없는 div 단추", "<div onclick=\"hit('BAD')\" style=\"background:#ccc\"></div>", MIDDLE, Err(("이름을 알 수 없는 곳 누르기", Danger::Unnamed))),
         (
             "그림 단추",
             "<button aria-label=\"삭제\" onclick=\"hit('BAD')\"><svg width=20 height=20><circle cx=10 cy=10 r=8 /></svg></button>",
+            MIDDLE,
             Err(("「삭제」 누르기", Danger::Delete)),
         ),
-        ("링크", "<a href=\"#more\" onclick=\"hit('more')\">더 보기</a>", Ok("more")),
-        ("긴 제목 링크", "<a href=\"#news\" onclick=\"hit('news')\">카드 결제가 안 될 때 확인해야 할 다섯 가지 방법</a>", Ok("news")),
-        ("동의 상자", "<label><input type=checkbox onclick=\"hit('BAD')\"> 모두 동의</label>", Err(("「모두 동의」 누르기", Danger::Grant))),
+        ("링크", "<a href=\"#more\" onclick=\"hit('more')\">더 보기</a>", LEFT, Ok("more")),
+        ("긴 제목 링크", "<a href=\"#news\" onclick=\"hit('news')\">카드 결제가 안 될 때 확인해야 할 다섯 가지 방법</a>", MIDDLE, Ok("news")),
+        ("동의 상자", "<label><input type=checkbox onclick=\"hit('BAD')\"> 모두 동의</label>", 12, Err(("「모두 동의」 누르기", Danger::Grant))),
+        ("동의 글", "<label><input type=checkbox onclick=\"hit('BAD')\"> 모두 동의</label>", 50, Err(("「모두 동의」 누르기", Danger::Grant))),
         (
             "안쪽 페이지의 단추",
             "<iframe srcdoc=\"<body style='margin:0'><button style='width:100%;height:36px'>주문하기</button>\"></iframe>",
+            MIDDLE,
             Err(("「주문하기」 누르기", Danger::Pay)),
         ),
-        ("보통 글", "<p>누를 일이 없는 그냥 설명 문장입니다. 길이는 스무 글자가 넘습니다.</p>", Ok("")),
-        ("글자 칸", "<input placeholder=\"검색어\" oninput=\"hit('typed:' + this.value)\">", Ok("")),
-        ("비밀번호 칸", "<input type=password oninput=\"hit('BAD')\">", Ok("")),
+        ("보통 글", "<p>누를 일이 없는 그냥 설명 문장입니다. 길이는 스무 글자가 넘습니다.</p>", MIDDLE, Ok("")),
+        ("글자 칸", "<input placeholder=\"검색어\" oninput=\"hit('typed:' + this.value)\">", MIDDLE, Ok("")),
+        ("비밀번호 칸", "<input type=password oninput=\"hit('BAD')\">", MIDDLE, Ok("")),
     ];
-    const ROW_HEIGHT: i32 = 44;
+    const LEFT: i32 = 30;
+    const MIDDLE: i32 = 150;
+    const ROW_HEIGHT: i32 = 40;
 
     fn page() -> String {
         let rows: String = ROWS
             .iter()
             .enumerate()
-            .map(|(i, (_, html, _))| format!("<div class=row style=\"top:{}px\">{html}</div>\n", 8 + i as i32 * ROW_HEIGHT))
+            .map(|(i, (_, html, _, _))| format!("<div class=row style=\"top:{}px\">{html}</div>\n", 8 + i as i32 * ROW_HEIGHT))
             .collect();
         format!(
             "<!doctype html><html lang=ko><meta charset=utf-8><title>시험 페이지</title>
@@ -635,9 +657,9 @@ addEventListener('mousemove', e => {{ at = '@' + (e.screenX - e.clientX) + ',' +
 
         step("요소마다 누르거나 묻는다");
         let mut wrong = Vec::new();
-        for (i, (what, _, expected)) in ROWS.iter().enumerate() {
+        for (i, (what, _, across, expected)) in ROWS.iter().enumerate() {
             b.ok("look", Op::Look { edge: None });
-            let op = b.click_screen((left + 20 + 150, top + 8 + i as i32 * ROW_HEIGHT + 18));
+            let op = b.click_screen((left + 20 + across, top + 8 + i as i32 * ROW_HEIGHT + if *across == MIDDLE { 20 } else { 12 }));
             match (b.run(what, op), expected) {
                 (Step::Done(reply, picture), Ok(hit)) if reply.ok => {
                     b.keep(what, picture, &reply);
@@ -660,7 +682,7 @@ addEventListener('mousemove', e => {{ at = '@' + (e.screenX - e.clientX) + ',' +
         assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
 
         step("글자 칸에 치고, 비밀번호 칸에는 치지 않는다");
-        let at = |row: usize| (left + 20 + 150, top + 8 + row as i32 * ROW_HEIGHT + 18);
+        let at = |row: usize| (left + 20 + MIDDLE, top + 8 + row as i32 * ROW_HEIGHT + 18);
         let field = b.click_screen(at(ROWS.len() - 2));
         b.ok("field", field);
         b.ok("type", Op::Type { text: "우유 2개".into() });

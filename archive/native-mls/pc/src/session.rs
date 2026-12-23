@@ -500,11 +500,14 @@ impl Session {
                 if !target.in_place(desk) {
                     return fail("screen_changed", "누르기 직전에 다른 창이 나타났습니다. look 으로 다시 보세요");
                 }
+                let clipboard = desk.clipboard_version();
                 desk.act(act)?;
-                if let Act::Key(chord) = act {
-                    if chord.copies() {
-                        desk.sleep(SETTLE_COPY);
-                        self.copied = Some(desk.clipboard_version());
+                if matches!(act, Act::Key(chord) if chord.copies()) {
+                    desk.sleep(SETTLE_COPY);
+                    // 고른 것이 없으면 복사해도 클립보드가 그대로다 — 거기 든 것은 여전히 사람의 것이다.
+                    let now = desk.clipboard_version();
+                    if now != clipboard {
+                        self.copied = Some(now);
                     }
                 }
                 desk.sleep(SETTLE);

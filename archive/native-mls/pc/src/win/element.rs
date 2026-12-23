@@ -2,6 +2,7 @@
 //!
 //! 읽지 못하면 `None` 이거나 이름 없는 [`Kind::Unknown`] — 판정은 그때 오너에게 묻는다.
 
+use std::collections::VecDeque;
 use std::time::Duration;
 
 use windows::core::{Interface, BSTR};
@@ -11,9 +12,8 @@ use windows::Win32::UI::Accessibility::{
     CUIAutomation8, IUIAutomation, IUIAutomation2, IUIAutomationElement, IUIAutomationTreeWalker, UIA_ButtonControlTypeId, UIA_CheckBoxControlTypeId,
     UIA_ComboBoxControlTypeId, UIA_CustomControlTypeId, UIA_DataItemControlTypeId, UIA_DocumentControlTypeId, UIA_EditControlTypeId,
     UIA_HeaderItemControlTypeId, UIA_HyperlinkControlTypeId, UIA_ImageControlTypeId, UIA_InvokePatternId, UIA_ListItemControlTypeId,
-    UIA_MenuItemControlTypeId,
-    UIA_PaneControlTypeId, UIA_RadioButtonControlTypeId, UIA_SplitButtonControlTypeId, UIA_TabItemControlTypeId, UIA_TreeItemControlTypeId,
-    UIA_WindowControlTypeId, UIA_CONTROLTYPE_ID,
+    UIA_MenuItemControlTypeId, UIA_PaneControlTypeId, UIA_RadioButtonControlTypeId, UIA_SplitButtonControlTypeId, UIA_TabItemControlTypeId,
+    UIA_TreeItemControlTypeId, UIA_WindowControlTypeId, UIA_CONTROLTYPE_ID,
 };
 
 use super::os_error;
@@ -27,6 +27,9 @@ const TIMEOUT_MS: u32 = 2000;
 const CLIMB: usize = 6;
 /// 누르는 일이 달린 바깥 상자를 찾는 층수. 페이지 전체에 달아 둔 것까지 세면 모든 곳이 단추가 된다.
 const CLICK_HANDLER_NEAR: usize = 2;
+/// 이름 없는 단추를 부를 글을 그 안에서 찾을 때 볼 요소 수와 깊이.
+const INNER_NODES: usize = 12;
+const INNER_DEPTH: usize = 2;
 /// 브라우저는 누가 물어본 뒤에야 페이지 안의 요소를 알려 주기 시작한다 — 잠깐 기다렸다 다시 묻는다.
 const RETRIES: usize = 3;
 const RETRY_WAIT: Duration = Duration::from_millis(300);
@@ -90,7 +93,7 @@ impl Reader {
         }
         // 글자·그림이면 그것을 담은 단추나 링크를 찾는다. 누르는 일이 달렸다고만 알려 주는 것(웹의 div 단추)도 가까이 있으면 단추로 친다.
         let mut here = first.clone();
-        let mut clickable = invokable(&first);
+        let mut clickable = invokable(&first).then(|| first.clone());
         for level in 0..CLIMB {
             let Ok(parent) = (unsafe { self.walker.GetParentElement(&here) }) else { break };
             let Some(up) = read(&parent) else { break };
@@ -102,10 +105,35 @@ impl Reader {
                 let name = if up.name.is_empty() { seen.name } else { up.name };
                 return Some((element(&parent, kind, name), false));
             }
-            clickable |= level < CLICK_HANDLER_NEAR && invokable(&parent);
+            if clickable.is_none() && level < CLICK_HANDLER_NEAR && invokable(&parent) {
+                clickable = Some(parent.clone());
+            }
             here = parent;
         }
-        Some((element(&first, if clickable { Kind::Button } else { own_kind }, seen.name), false))
+        let Some(button) = clickable else { return Some((element(&first, own_kind, seen.name), false)) };
+        let name = if seen.name.is_empty() { self.words_inside(&button) } else { seen.name };
+        Some((element(&first, Kind::Button, name), false))
+    }
+
+    /// 단추라고 밝히지 않은 단추는 이름도 없기 쉽다 — 안에 보이는 글로 부른다.
+    fn words_inside(&self, button: &IUIAutomationElement) -> String {
+        let mut words = Vec::new();
+        let mut boxes = VecDeque::from([(button.clone(), 0)]);
+        let mut left = INNER_NODES;
+        while let Some((parent, depth)) = boxes.pop_front() {
+            let mut next = unsafe { self.walker.GetFirstChildElement(&parent) }.ok();
+            while let Some(child) = next.filter(|_| left > 0) {
+                left -= 1;
+                let name = text(unsafe { child.CurrentName() });
+                if !name.is_empty() {
+                    words.push(name);
+                } else if depth < INNER_DEPTH {
+                    boxes.push_back((child.clone(), depth + 1));
+                }
+                next = unsafe { self.walker.GetNextSiblingElement(&child) }.ok();
+            }
+        }
+        words.join(" ")
     }
 }
 

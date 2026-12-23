@@ -53,6 +53,11 @@ impl Rect {
         if hit.is_empty() { None } else { Some(hit) }
     }
 
+    /// 네 변을 `by` 만큼 안으로 줄인 사각형.
+    pub fn inset(&self, by: i32) -> Rect {
+        Rect::new(self.left + by, self.top + by, self.right - by, self.bottom - by)
+    }
+
     /// `self` 에서 `other` 를 뺀 나머지. 서로 겹치지 않는 조각 최대 4개.
     pub fn subtract(&self, other: &Rect) -> Vec<Rect> {
         let Some(hit) = self.intersect(other) else {
@@ -70,6 +75,9 @@ impl Rect {
     }
 }
 
+/// 창 맨 가장자리는 반투명이라 뒤에 있는 창의 색이 비친다 — 이만큼은 보내지 않는다.
+const SEE_THROUGH_EDGE: i32 = 2;
+
 /// 보내도 되는 화면 조각. `windows` 는 위에서 아래 순서의 `(자리, 허용했는가)` 다.
 ///
 /// 허용한 창이라도 **실제로 보이는 부분만** 돌려준다. 다른 창에 덮인 자리, 바탕화면, 작업 표시줄은 들어가지 않는다 —
@@ -80,14 +88,10 @@ pub fn visible_regions(screen: Rect, windows: &[(Rect, bool)]) -> Vec<Rect> {
     for (rect, allowed) in windows {
         let mut rest = Vec::with_capacity(uncovered.len());
         for piece in &uncovered {
-            if let Some(hit) = piece.intersect(rect) {
-                if *allowed {
-                    shown.push(hit);
-                }
-                rest.extend(piece.subtract(rect));
-            } else {
-                rest.push(*piece);
+            if *allowed {
+                shown.extend(piece.intersect(&rect.inset(SEE_THROUGH_EDGE)));
             }
+            rest.extend(piece.subtract(rect));
         }
         uncovered = rest;
         if uncovered.is_empty() {
@@ -206,7 +210,7 @@ mod tests {
         let allowed = Rect::new(10, 10, 90, 90);
         let private = Rect::new(40, 40, 100, 100);
         let shown = visible_regions(screen, &[(private, false), (allowed, true), (screen, false)]);
-        assert_eq!(covered(&shown), 80 * 80 - 50 * 50);
+        assert_eq!(covered(&shown), 76 * 76 - 48 * 48);
         assert!(shown.iter().all(|r| r.intersect(&private).is_none()), "{shown:?}");
     }
 
@@ -216,7 +220,7 @@ mod tests {
         let front = Rect::new(0, 0, 100, 60);
         let private = Rect::new(0, 30, 100, 100);
         let shown = visible_regions(screen, &[(front, true), (private, false), (screen, false)]);
-        assert_eq!(shown, vec![front]);
+        assert_eq!(shown, vec![front.inset(2)], "and the outermost pixels, where it would shine through, are left out");
     }
 
     #[test]

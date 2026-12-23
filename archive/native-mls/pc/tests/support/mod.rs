@@ -29,6 +29,8 @@ pub struct World {
     /// 사람이 손을 떼지 않는다.
     pub keeps_moving: bool,
     pub clipboard: u32,
+    /// 고른 글이 있는가(없으면 복사해도 클립보드가 그대로다).
+    pub selected: bool,
     pub interrupted: bool,
     pub refuses_focus: bool,
     /// 받은 입력.
@@ -167,7 +169,12 @@ impl Desktop for Fake {
                 Some(line) => line.push_str(text),
                 None => w.log.push(format!("text {text}")),
             },
-            Act::Key(chord) => w.log.push(format!("key {:?}", chord.key)),
+            Act::Key(chord) => {
+                w.log.push(format!("key {:?}", chord.key));
+                if chord.copies() && w.selected {
+                    w.clipboard += 1;
+                }
+            }
             Act::Drag { from, to } => {
                 let line = format!("drag {} to {},{}", name(&w, *from), to.x, to.y);
                 w.log.push(line);

@@ -383,8 +383,11 @@ fn only_what_this_program_copied_is_pasted() {
     b.desk.world().clipboard = 40; // 사람이 복사해 둔 것
     assert_eq!(b.fails(keys("ctrl+v")), "clipboard_not_ours");
     b.ok(keys("ctrl+c"));
+    assert_eq!(b.fails(keys("ctrl+v")), "clipboard_not_ours", "nothing was selected, so nothing was copied");
+    b.desk.world().selected = true;
+    b.ok(keys("ctrl+c"));
     b.ok(keys("ctrl+v"));
-    b.desk.world().clipboard = 41; // 그 뒤 사람이 다시 복사했다
+    b.desk.world().clipboard = 50; // 그 뒤 사람이 다시 복사했다
     assert_eq!(b.fails(keys("ctrl+v")), "clipboard_not_ours");
     assert_eq!(b.fails(keys("alt+tab")), "blocked_key");
     assert_eq!(b.fails(keys("win+r")), "bad_command");
