@@ -254,7 +254,8 @@ impl Ui {
         let at = area.left + (area.right - area.left - width) / 2;
         let _ = unsafe { SetWindowPos(self.banner, Some(HWND_TOPMOST), at, area.top, width, BANNER_SIZE.1 * dpi / 96, SWP_NOACTIVATE) };
         self.arrange(self.banner, &self.banner_parts);
-        self.choices.replace(choices(&self.choices.borrow(), &windows_list::open_apps()));
+        let list = choices(&self.choices.borrow(), &windows_list::open_apps());
+        self.choices.replace(list);
         self.fill();
 
         match load_json::<Pairing>(&self.vault, PAIRING) {
