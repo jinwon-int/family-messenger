@@ -115,6 +115,11 @@ pub struct StoredKeyPackage {
     pub expires_at: i64,
 }
 
+/// The actor a device acts for: its id up to the first `-` (relay-app rule).
+pub fn actor_of(device: &str) -> &str {
+    device.split('-').next().unwrap_or(device)
+}
+
 #[derive(Serialize)]
 pub struct MemberWire<'a> {
     pub device: &'a str,
@@ -1100,6 +1105,13 @@ mod tests {
         assert_eq!(request.matches("Content-Type").count(), 1, "{request}");
         assert!(request.contains("Content-Type: application/octet-stream\r\n"), "{request}");
         assert!(request.ends_with("\r\n\r\nabc"), "{request}");
+    }
+
+    #[test]
+    fn actor_is_the_device_id_up_to_the_first_dash() {
+        for (device, actor) in [("owner-iphone-27a879", "owner"), ("bot-gongmyoung", "bot"), ("noprefix", "noprefix"), ("-x", ""), ("", "")] {
+            assert_eq!(actor_of(device), actor, "{device:?}");
+        }
     }
 
     /// #1047 B-4: typing sends `{device, clear}` with the caller's assertion and

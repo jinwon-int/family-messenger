@@ -692,7 +692,7 @@ public final class RoomSyncEngine {
             outcome = .undecryptable
             record = undecryptable(ev, reason: reason)
         } catch is Framing.FramingError {
-            outcome = .undecryptable   // host-core decrypt_frame: 출력 프레임을 읽지 못하면 Err
+            outcome = .undecryptable   // host-core facade_wire::decrypt_output: 출력 프레임을 읽지 못하면 None
             record = undecryptable(ev, reason: "decrypt_format")
         }
         if try !isStored(ev.seq) {

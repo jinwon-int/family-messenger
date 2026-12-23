@@ -48,11 +48,11 @@ pub trait MlsGroup {
     /// Join from a Welcome.
     fn join(&mut self, welcome: &[u8]) -> Result<(), ()>;
     /// Decrypt one application event: `(sender identity, plaintext)`. The
-    /// host's adapter owns the facade framing (room id, AAD client_id).
+    /// host's adapter frames for the facade ([`crate::facade_wire`]).
     fn decrypt(&mut self, ciphertext: &[u8]) -> Result<(Vec<u8>, Vec<u8>), ()>;
     /// Encrypt one application message at the current epoch (advances this
-    /// device's sender ratchet). The adapter owns the framing and the AAD
-    /// client_id (the bot binds its device identity — review H1).
+    /// device's sender ratchet). The adapter frames and picks the AAD
+    /// client_id (hosts bind their device identity — review H1).
     fn encrypt(&mut self, plaintext: &[u8]) -> Result<Vec<u8>, ()>;
     /// The group's MLS epoch; `None` without a group (#813 S1 input).
     fn epoch(&self) -> Option<u64>;
