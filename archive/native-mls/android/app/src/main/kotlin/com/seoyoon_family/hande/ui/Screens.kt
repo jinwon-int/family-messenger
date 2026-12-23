@@ -820,7 +820,7 @@ fun RoomScreen(
     val paned = !showBack
     Scaffold(
         containerColor = colors.bg, contentColor = colors.text,
-        topBar = { RoomHeader(room, ui.connecting, me = ui.deviceId.orEmpty(), onBack = if (showBack) onBack else null) },
+        topBar = { RoomHeader(room, ui.connecting, onBack = if (showBack) onBack else null) },
         snackbarHost = { NoticeHost(ui.notice?.text, onNoticeShown) },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().imePadding().onPreInterceptKeyBeforeSoftKeyboard(onRoomKeyBeforeIme).onPreviewKeyEvent(onRoomKeyAfterIme)) {

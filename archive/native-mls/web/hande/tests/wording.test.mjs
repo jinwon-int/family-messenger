@@ -29,10 +29,10 @@ test('방 머리 부제: 닫힌 방 · 멈춘 방이 먼저, 그다음 방의 �
   assert.equal(roomSubtitle({ halted: { reason: 'room_closed' }, kind: 'agent', members }), '닫힌 방');
   assert.equal(roomSubtitle({ halted: { reason: 'epoch_mismatch' }, kind: 'agent', members }), '멈춘 방');
   assert.equal(roomSubtitle({ kind: 'service', members }), '알림만 오는 방');
-  assert.equal(roomSubtitle({ kind: 'agent', members }), '에이전트 · 개인방');
+  assert.equal(roomSubtitle({ kind: 'agent', members }), null, '에이전트와 둘이 쓰는 방은 이름만');
   assert.equal(roomSubtitle({ kind: 'person', members }), '멤버 2', '같은 사람의 PC 와 폰은 한 명');
-  const root = draw({ room: { kind: 'agent', members: [ME, AGENT] } });
-  assert.deepEqual(texts(root, '.room-screen .subtitle'), ['에이전트 · 개인방']);
+  const root = draw({ room: { kind: 'service', members: [ME, AGENT] } });
+  assert.deepEqual(texts(root, '.room-screen .subtitle'), ['알림만 오는 방']);
 });
 
 test('초대 카드: 제목에 방 이름, 둘째 줄은 누가 했는지 — 자동 수락이 안 됐으면 다시 해도 된다는 말', () => {

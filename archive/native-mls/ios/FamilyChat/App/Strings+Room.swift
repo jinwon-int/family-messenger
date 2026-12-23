@@ -5,7 +5,6 @@ extension Strings {
     // 방 머리의 부제. 목록의 짧은 표시(`roomStateHalted` · `roomStateClosed`)와는 다른 말이다.
     static let roomHaltedSubtitle = "멈춘 방"
     static let roomClosedSubtitle = "닫힌 방"
-    static let roomKindAgent = "에이전트 · 개인방"
     static let roomKindService = "알림만 오는 방"
     static func roomMembers(_ count: Int) -> String { "멤버 \(count)" }
     static let membersInvite = "멤버와 초대"

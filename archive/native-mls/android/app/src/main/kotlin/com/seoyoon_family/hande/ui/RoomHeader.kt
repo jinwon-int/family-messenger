@@ -4,6 +4,7 @@ package com.seoyoon_family.hande.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -33,12 +34,12 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.seoyoon_family.hande.core.RoomBoard
-import com.seoyoon_family.hande.core.RoomRing
 import com.seoyoon_family.hande.core.RoomUi
 import com.seoyoon_family.hande.core.Strings
 import com.seoyoon_family.hande.ui.theme.HandeLine
@@ -47,30 +48,31 @@ import com.seoyoon_family.hande.ui.theme.HandeTool
 import com.seoyoon_family.hande.ui.theme.LocalHandeColors
 
 /**
- * 방 머리: 뒤로 · 둘레 표지 · 이름과 부제. [onBack] 이 null 이면 가로 2단이다(목록이 옆에 있어 뒤로 단추가 없고 조금 더 높다). [me] = 이 기기.
+ * 방 머리: 뒤로 · 가운데에 이름과 부제. [onBack] 이 null 이면 가로 2단이다(목록이 옆에 있어 뒤로 단추가 없고 조금 더 높다). 상태 표지는 목록에만 있다(#1240).
  * 부제는 연결 중 > 멈춤이나 닫힘 > 어떤 방인지의 차례로 하나만 보인다.
  */
 @Composable
-internal fun RoomHeader(room: RoomUi, connecting: Boolean, me: String, onBack: (() -> Unit)?) {
+internal fun RoomHeader(room: RoomUi, connecting: Boolean, onBack: (() -> Unit)?) {
     val colors = LocalHandeColors.current
     val paned = onBack == null
     Column(Modifier.background(colors.bg)) {
-        Row(
+        Box(
             Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
                 .heightIn(min = if (paned) 68.dp else 60.dp)
-                .padding(start = if (paned) 28.dp else 4.dp, end = if (paned) 20.dp else 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(horizontal = if (paned) 20.dp else 4.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            if (onBack != null) HandeTool(HandeLine.BACK, Strings.back, Modifier.padding(end = 2.dp), color = colors.text, icon = 24.dp, onClick = onBack)
-            // 목록의 이 방과 같은 상태(#1233). 열어 둔 방은 읽은 것이라 새 글이 없다.
-            val status = rememberStanding(room, System::currentTimeMillis).status(unread = false)
-            RoomMark(room, remember(room.senders, me) { RoomRing.seats(room.senders, me) }, if (paned) 40.dp else 38.dp, RoomBoard.mark(status))
-            Column(Modifier.weight(1f).padding(start = 11.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            if (onBack != null) HandeTool(HandeLine.BACK, Strings.back, Modifier.align(Alignment.CenterStart), color = colors.text, icon = 24.dp, onClick = onBack)
+            // 양옆을 뒤로 단추만큼 똑같이 비워 이름이 화면 가운데에 온다.
+            Column(
+                Modifier.padding(horizontal = if (paned) 0.dp else 48.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 Text(
                     roomTitle(room.room), Modifier.semantics { heading() }, color = colors.text, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold,
-                    maxLines = if (bigText()) 2 else 1, overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center, maxLines = if (bigText()) 2 else 1, overflow = TextOverflow.Ellipsis,
                 )
                 val kind = remember(room.senders) { RoomBoard.roomKind(room.senders) }
                 val note = if (connecting) Strings.connecting else room.halted?.let(Strings::roomOutState) ?: Strings.roomSubtitle(kind)

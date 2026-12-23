@@ -25,7 +25,7 @@ const mine = (key, body, more = {}) => say(key, body, { sender: 'owner-web-1a2b3
 function draw(room = {}, { root = null, box = null } = {}) {
   if (!root) { root = dom.document.createElement('div'); dom.document.body.replaceChildren(root); }
   renderShell(root, { list: { rooms: [], onSelect() {}, onOpenMenu() {} }, box,
-    room: { roomId: 'family', name: '가족', kind: 'person', seats: ['p', 'p', 'a', 'p'], members: MEMBERS, joined: true, halted: null, draft: '', timeline: [say('k1', '안녕')], ...room } });
+    room: { roomId: 'family', name: '가족', kind: 'person', members: MEMBERS, joined: true, halted: null, draft: '', timeline: [say('k1', '안녕')], ...room } });
   return root;
 }
 const one = (node, selector) => { const found = node.querySelectorAll(selector); assert.equal(found.length, 1, `${selector}: ${found.length}개`); return found[0]; };
@@ -38,15 +38,23 @@ const shown = (node, width) => node.querySelectorAll('button').filter((button) =
 
 // ---- 머리 ----
 
-test('방 머리: 이름 자리 전체가 「멤버와 초대」를 여는 단추 하나 — 둘레 표지 · 이름 · 부제가 그 안에 있고, 읽을 때 붙지 않는다', () => {
+test('방 머리: 이름 자리 전체가 「멤버와 초대」를 여는 단추 하나 — 이름과 부제가 그 안에 있고, 읽을 때 붙지 않는다', () => {
   let opened = 0;
   const who = one(draw({ onOpenMembers: () => { opened += 1; } }), '.room-bar h2.titles > button[data-testid="open-members"]');
-  assert.equal(one(who, 'svg.ring').getAttribute('data-seats'), 'ppap');
   assert.equal(one(who, '.room-name').textContent, '가족');
   assert.equal(one(who, '.subtitle').textContent, c.members(4));
   assert.equal(who.textContent, `가족 ${c.members(4)} ${c.membersInvite}`);
   who.click();
   assert.equal(opened, 1);
+});
+
+test('방 머리에는 상태 표지가 없고, 에이전트와 둘이 쓰는 방은 이름만 있다(#1240)', () => {
+  const bar = (room) => one(draw(room), '.room-bar');
+  assert.equal(bar({}).querySelectorAll('.ring').length, 0);
+  const agent = bar({ kind: 'agent', name: '하람', members: MEMBERS.slice(0, 2) });
+  assert.deepEqual([agent.querySelectorAll('.ring').length, agent.querySelectorAll('.subtitle').length], [0, 0]);
+  assert.equal(one(agent, '[data-testid="open-members"]').textContent, `하람 ${c.membersInvite}`);
+  assert.equal(one(bar({ kind: 'agent', halted: { reason: 'room_closed' } }), '.subtitle').textContent, '닫힌 방', '닫힌 방과 멈춘 방은 말한다');
 });
 
 test('방 머리의 도구: 폰은 뒤로 · 파일 · ⋯, PC 는 파일 · 멤버와 초대 · 알림 — 이름이 있고 그림 글자(이모지)를 쓰지 않는다', () => {

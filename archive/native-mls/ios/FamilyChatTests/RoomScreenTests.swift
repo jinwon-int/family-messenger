@@ -47,7 +47,7 @@ final class RoomScreenTests: XCTestCase {
         XCTAssertEqual(RoomTitle.subtitle(halted: SyncHaltReason.removedFromRoom, kind: .agent, members: 2), "멈춘 방")
         XCTAssertEqual(RoomTitle.subtitle(halted: SyncHaltReason.roomClosed, kind: .person, members: 4), "닫힌 방")
         XCTAssertEqual(RoomTitle.subtitle(halted: nil, kind: .service, members: 2), "알림만 오는 방")
-        XCTAssertEqual(RoomTitle.subtitle(halted: nil, kind: .agent, members: 2), "에이전트 · 개인방")
+        XCTAssertNil(RoomTitle.subtitle(halted: nil, kind: .agent, members: 2), "에이전트와 둘이 쓰는 방은 이름만")
         XCTAssertEqual(RoomTitle.subtitle(halted: nil, kind: .person, members: 4), "멤버 4")
         XCTAssertNil(RoomTitle.subtitle(halted: nil, kind: .person, members: nil), "명단을 읽기 전에는 수를 짐작하지 않는다")
     }

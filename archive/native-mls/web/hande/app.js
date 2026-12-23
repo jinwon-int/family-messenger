@@ -271,7 +271,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     const R = app.roomOpen && app.current ? app.rooms.get(app.current) : null;
     const room = R ? (() => {
       const S = R.session.state, roomId = app.current;
-      return {roomId: app.current, name: roomLabel(app.current), kind: roomKind(S.roster), seats: ringSeats(S.roster, {device: app.device, actor: app.actor}), members: S.roster.slice(), agents: callableAgents(S.roster), joined: S.joined, halted: S.halted ? {...S.halted} : null,
+      return {roomId: app.current, name: roomLabel(app.current), kind: roomKind(S.roster), members: S.roster.slice(), agents: callableAgents(S.roster), joined: S.joined, halted: S.halted ? {...S.halted} : null,
         timeline: R.entries, draft: app.draft.get(app.current) ?? '', boxOpen: app.boxOpen,
         // status-v1(#560): 에이전트 「⏳ Working …」 임시 말풍선 — 타임라인 맨 아래, entries 밖(안 읽음·미리보기 제외).
         statuses: visibleStatuses(R.statuses).map(st => ({sender: st.sender, senderName: displayName(st.sender), text: st.text})), onSend: sendText, onAttach: sendAttachment, onOpenAttachment: e => e.load(), onRetryPreview: loadPreview,

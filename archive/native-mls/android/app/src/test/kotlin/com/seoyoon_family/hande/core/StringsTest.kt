@@ -323,7 +323,7 @@ class StringsTest {
     }
 
     @Test fun roomSubtitleSaysOnlyWhatIsKnown() {
-        assertEquals("에이전트 · 개인방", Strings.roomSubtitle(RoomBoard.RoomKind.AGENT))
+        assertNull(Strings.roomSubtitle(RoomBoard.RoomKind.AGENT), "에이전트와 둘이 쓰는 방은 이름만")
         assertEquals("알림만 오는 방", Strings.roomSubtitle(RoomBoard.RoomKind.SERVICE))
         assertNull(Strings.roomSubtitle(RoomBoard.RoomKind.PERSON), "명단이 없어 멤버 수를 말하지 않는다")
     }

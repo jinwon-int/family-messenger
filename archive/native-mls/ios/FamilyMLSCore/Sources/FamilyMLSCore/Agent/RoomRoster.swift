@@ -17,7 +17,7 @@ public struct RoomRoster: Equatable {
     public let participants: [Participant]
     public let kind: RoomBoard.Kind
 
-    /// 기록만 하는 봇의 actor. 명단과 「멤버 N」에는 있지만 말하지 않으므로 둘레 표지와 1:1 판정에서는 세지 않는다.
+    /// 기록만 하는 봇의 actor. 명단과 「멤버 N」에는 있지만 말하지 않으므로 1:1 판정에서는 세지 않는다.
     static let silentActor = "archive"
 
     /// - Parameter serviceActors: 알림만 보내는 서비스 봇 actor(앱 `Strings.serviceNames` 키) — 에이전트가 아니다.
@@ -50,13 +50,6 @@ public struct RoomRoster: Equatable {
 
     /// 참여자가 둘 이하인 방.
     private let oneToOne: Bool
-
-    /// 둘레 표지의 자리: 나 → 에이전트 → 나머지 사람(목록의 표지와 같은 순서).
-    public func seats(myDevice: DeviceID) -> [RoomRing.Seat] {
-        let me = MessageRecord.actor(of: myDevice)
-        return RoomRing.seats(agents: participants.filter(\.isAgent).count,
-                              people: participants.filter { !$0.isAgent && $0.key != me && $0.key != Self.silentActor }.count)
-    }
 
     /// 이름을 불러 말을 걸 수 있는 에이전트. 1:1 방은 부르지 않아도 답하므로 비어 있다.
     public var callable: [Participant] { oneToOne ? [] : participants.filter(\.isAgent) }

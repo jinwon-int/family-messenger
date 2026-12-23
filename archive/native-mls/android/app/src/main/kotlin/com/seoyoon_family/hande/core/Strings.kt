@@ -124,11 +124,10 @@ object Strings {
     fun roomOutNote(reason: String?): String = if (reason == "room_closed") roomClosedPreview else halted
     /** 방 머리의 상태 — 운영자가 닫은 방은 「닫힌 방」, 다른 정지는 「멈춘 방」(웹 `closed.subtitle` · `halt.subtitle`). */
     fun roomOutState(reason: String?): String = if (reason == "room_closed") "닫힌 방" else halted
-    /** 방 머리의 부제(웹 `roomSubtitle`). 화면 모델에 명단이 없어 여럿이 쓰는 방은 비워 둔다 — 멤버 수를 지어내지 않는다. */
+    /** 방 머리의 부제(웹 `roomSubtitle`). 에이전트와 둘이 쓰는 방은 이름만 둔다(#1240). 화면 모델에 명단이 없어 여럿이 쓰는 방도 비워 둔다 — 멤버 수를 지어내지 않는다. */
     fun roomSubtitle(kind: RoomBoard.RoomKind): String? = when (kind) {
-        RoomBoard.RoomKind.AGENT -> "에이전트 · 개인방"
         RoomBoard.RoomKind.SERVICE -> roomKindLabel(kind)
-        RoomBoard.RoomKind.PERSON -> null
+        RoomBoard.RoomKind.AGENT, RoomBoard.RoomKind.PERSON -> null
     }
     /** 글이 하나도 없는 방(웹 `strings.room.empty` · `emptyHint` · iOS `roomEmptyTitle` · `roomEmptyBody`). */
     const val roomEmptyTitle = "아직 아무도 말하지 않았어요."

@@ -1883,13 +1883,13 @@ function syncLastSent(screen) {
 }
 
 /**
- * 방 머리의 부제: 닫힌 방 · 멈춘 방 > 방의 종류(「알림만 오는 방」 · 「에이전트 · 개인방」) > 「멤버 N」.
+ * 방 머리의 부제: 닫힌 방 · 멈춘 방 > 「알림만 오는 방」 > 「멤버 N」. 에이전트와 둘이 쓰는 방은 이름만 둔다(null, #1240).
  * 멤버 수는 사람 단위(같은 사람의 PC·폰 = 한 명, 2026-10-28 오너) — 멤버 시트의 사람 묶음과 같은 수.
  */
 export function roomSubtitle({ halted = null, kind = null, members = [] }) {
   if (halted) return halted.reason === 'room_closed' ? strings.closed.subtitle : strings.halt.subtitle;
   if (kind === 'service') return strings.chat.kindService;
-  if (kind === 'agent') return strings.chat.kindAgent;
+  if (kind === 'agent') return null;
   return strings.chat.members(participantCount(members));
 }
 
@@ -1907,7 +1907,7 @@ function openRoomMenu(room) {
 }
 
 /**
- * 방 머리: (폰) 뒤로 · 둘레 표지와 이름 · 부제 · 도구. 이름을 누르면 멤버와 초대가 열린다.
+ * 방 머리: (폰) 뒤로 · 가운데에 이름과 부제 · 도구. 이름을 누르면 멤버와 초대가 열린다. 상태 표지는 목록에만 있다(#1240).
  * PC 는 「파일」 「멤버와 초대」 알림, 폰은 「파일」과 ⋯ — 어느 쪽이 보일지는 styles.css 가 폭으로 정한다(.narrow-only · .wide-only).
  * 입력 중(#562)은 여기가 아니라 타임라인 맨 아래 활동 줄에 있다(4차 1a · #954 ⑥).
  */
@@ -1915,15 +1915,12 @@ function roomHeader(room, live) {
   const c = strings.chat;
   const name = room.name || room.roomId;
   const subtitle = roomSubtitle({ halted: room.halted, kind: room.kind, members: Array.isArray(room.members) ? room.members : [] });
-  const kind = ringKind(room);
-  const state = room.halted ? 'halted' : room.joined ? 'joined' : 'pending';
   const muted = typeof room.muted === 'boolean' ? room.muted : null;   // 방별 알림(mute.go): 옛 릴레이 · 미참여 · 멈춘 방은 단추가 없다
   const muteLabel = muted ? c.unmuteButton : c.muteButton;
   return signed(el('header', { class: 'appbar room-bar', 'data-part': 'header' },
     el('button', { type: 'button', class: 'icon ghost tool back narrow-only', 'aria-label': c.back, title: c.back, onclick: () => live()?.onBack?.() }, lineIcon('back', { size: 24 })),
     el('h2', { class: 'titles' }, el('button', { type: 'button', class: 'room-who', 'data-testid': 'open-members', title: c.membersInvite, onclick: () => live()?.onOpenMembers?.() },
-      roomRing({ state, seats: room.seats }, { kind, status: room.status, size: 40 }),
-      el('span', { class: 'texts' }, el('span', { class: 'room-name' }, name), ' ', el('span', { class: 'subtitle' }, subtitle)),
+      el('span', { class: 'texts' }, el('span', { class: 'room-name' }, name), subtitle ? [' ', el('span', { class: 'subtitle' }, subtitle)] : null),
       el('span', { class: 'visually-hidden' }, ' ', c.membersInvite))),
     el('div', { class: 'tools' },
       room.onOpenBox ? el('button', { type: 'button', class: 'ghost tool box-toggle', 'data-testid': 'open-box', title: strings.box.toggle, 'aria-expanded': room.boxOpen ? 'true' : 'false', onclick: () => live()?.onOpenBox?.() },
@@ -1932,7 +1929,7 @@ function roomHeader(room, live) {
       muted === null ? null : el('button', { type: 'button', class: 'icon ghost tool wide-only', 'data-testid': 'room-mute', 'aria-pressed': muted ? 'true' : 'false', 'aria-label': muteLabel, title: muteLabel,
         onclick: () => live()?.onToggleMute?.() }, lineIcon(muted ? 'bell-off' : 'bell')),
       el('button', { type: 'button', class: 'icon ghost tool narrow-only', 'data-testid': 'room-more', 'aria-label': c.more, title: c.more, onclick: () => openRoomMenu(live()) }, lineIcon('more')))),
-  JSON.stringify([name, kind, state, room.status ?? null, room.seats ?? null, subtitle, Boolean(room.onOpenBox), Boolean(room.boxOpen), muted]));
+  JSON.stringify([name, subtitle, Boolean(room.onOpenBox), Boolean(room.boxOpen), muted]));
 }
 
 /** 방 화면의 상태 속성: 닫힌 방 · 동의 전은 작성창을 숨기고, 잠긴 방(멈춤 · 미참여)은 붙이기와 보내기를 숨겨 점선 입력칸만 남긴다(styles.css). */
@@ -2038,11 +2035,8 @@ function patchRoomScreen(screen, built, room) {
 const emptyPane = (hasRooms) => el('div', { class: 'pane-empty', 'data-rooms': hasRooms ? 'true' : 'false' }, hasRooms ? [bigRing(), el('p', { class: 'empty' }, strings.rooms.selectHint)] : null);
 
 /** 목록 pane + 방 pane. 휴대폰은 data-view 로 하나씩, 900px 부터 나란히. room 이 null 이면 안내 자리. */
-export function renderShell(root, { list, room: opened, box = null }) {
+export function renderShell(root, { list, room, box = null }) {
   shellRoot = root;
-  // 머리의 표지는 목록의 그 방과 같은 상태를 보인다. 열어 둔 방은 읽은 것이다.
-  const row = opened ? (list.rooms ?? []).find(({ roomId }) => roomId === opened.roomId) : null;
-  const room = opened && { ...opened, status: row ? roomStatusKind({ ...row, unread: false }, roomPreviewSlot(row)) : null };
   const snap = snapshotRoomPane(root);
   const view = room ? 'room' : 'list';
   const listPane = buildRoomList({ ...list, currentRoomId: room?.roomId ?? list.currentRoomId ?? null });
