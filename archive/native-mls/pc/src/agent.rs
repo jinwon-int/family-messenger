@@ -197,7 +197,8 @@ impl Agent {
             Cover::Replaces(numbers) => {
                 // 이제 이 번호의 「승인」은 우리 요청이 아니라 그 글을 보고 한 것일 수 있다.
                 let swapped = ours.is_some_and(|n| numbers.contains(&n));
-                self.taken.extend(numbers);
+                // 이미 지난 번호는 다시 쓰지 않으니 적어 둘 것도 없다.
+                self.taken.extend(numbers.into_iter().filter(|n| *n >= self.next_ask));
                 let dropped = self.session.as_mut().filter(|_| swapped).and_then(|s| s.withdraw("ask_failed", "다른 기기가 같은 번호로 요청을 올려 거뒀습니다"));
                 dropped.into_iter().for_each(|d| self.dropped(d));
             }

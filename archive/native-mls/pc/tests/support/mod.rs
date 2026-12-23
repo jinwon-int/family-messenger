@@ -24,6 +24,8 @@ pub struct World {
     /// 위에서 아래 순서. 맨 앞 창은 `front`.
     pub apps: Vec<App>,
     pub front: Option<u64>,
+    /// 창들 위에 그려진 작은 것(금액의 숫자, 시계).
+    pub ink: Vec<(Rect, [u8; 4])>,
     pub focus: Option<Element>,
     pub idle: Option<Duration>,
     /// 사람이 손을 떼지 않는다.
@@ -132,12 +134,13 @@ impl Desktop for Fake {
     fn capture(&self, area: Rect) -> DeskResult<Pixels> {
         self.happen(|w| w.on_capture.take());
         let mut out = Pixels::new(area.width() as u32, area.height() as u32, [9, 9, 9, 9]);
-        for app in self.world().apps.iter().rev() {
-            let Some(hit) = app.window.area.intersect(&area) else { continue };
+        let w = self.world();
+        for (place, color) in w.apps.iter().rev().map(|a| (a.window.area, a.color)).chain(w.ink.iter().copied()) {
+            let Some(hit) = place.intersect(&area) else { continue };
             for y in hit.top..hit.bottom {
                 for x in hit.left..hit.right {
                     let at = (y as usize * out.width as usize + x as usize) * 4;
-                    out.data[at..at + 4].copy_from_slice(&app.color);
+                    out.data[at..at + 4].copy_from_slice(&color);
                 }
             }
         }

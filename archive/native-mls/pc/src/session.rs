@@ -8,7 +8,7 @@ use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
 use crate::desktop::{Act, Body, Clock, DeskError, Desktop, MouseButton, Picture, Window};
-use crate::geometry::{around, fit, visible_regions, Gist, Pixels, Point, Rect, View};
+use crate::geometry::{around, fit, visible_regions, Gist, Pixels, Point, Rect, Still, View};
 use crate::policy::{self, AppRule, Chord, Danger, Element, Mode, Place, Refusal, Verdict};
 use crate::proto::{AppInfo, Command, Op, Reply, Shot, State, WindowInfo, DEFAULT_EDGE, MAX_EDGE, MIN_EDGE, VERSION};
 use crate::plain::plain;
@@ -34,6 +34,10 @@ const SPOT_EDGE: u32 = 1024;
 /// 막 닫힌 창은 목록에서 빠진 뒤에도 잠깐 사라지는 모습이 화면에 남는다 — 그동안 창이 있던 자리는 모두 가린다.
 const LAYOUTS: usize = 4;
 const LAYOUT_GAP: Duration = Duration::from_millis(100);
+/// 스스로 바뀌는 자리를 가려내려고 두 번 보는 사이. 1초마다 바뀌는 시계가 걸리게.
+const STILL_GAP: Duration = Duration::from_millis(700);
+/// 허락이 온 뒤 모습이 다르면 다시 보는 횟수.
+const LOOK_AGAIN: usize = 4;
 /// 창이 움직이는 중이면 다시 찍어 보는 횟수.
 const STEADY_TRIES: usize = 5;
 /// 처음 이만큼은 한 글자마다, 그 뒤로는 띄엄띄엄 칸이 그대로인지 본다. 카드 번호처럼 몇 자에 저절로 다음 칸으로 넘어가는 것은 대개 짧다.
@@ -74,6 +78,8 @@ struct Target {
     /// 물어볼 때의 창 제목과 둘레의 모습.
     title: String,
     gist: Option<Gist>,
+    /// 돈이 나가는 일이면 둘레의 모습 그대로. 금액의 숫자 하나가 바뀌어도 다른 일이다.
+    still: Option<Still>,
     /// 자리를 고른 그림이 찍은 모니터.
     area: Option<Rect>,
 }
@@ -87,7 +93,7 @@ struct Landing {
 
 impl Target {
     fn window(window: u64) -> Target {
-        Target { window, at: None, element: None, drop: None, title: String::new(), gist: None, area: None }
+        Target { window, at: None, element: None, drop: None, title: String::new(), gist: None, still: None, area: None }
     }
 
     /// 창이 그 자리에 그대로 있는가. 싸게 확인할 수 있어 동작 바로 앞에서도 부른다.
@@ -360,8 +366,15 @@ impl Session {
                 let what = describe(&deed, target.element.as_ref());
                 let content = content(&deed, target.element.as_ref());
                 let target = Target { area: target.at.and(self.seen.as_ref().map(|s| s.view.area)), ..target };
-                let (gist, picture) = self.spot(&target, desk).unzip();
-                let target = Target { gist, title: steady(&title), ..target };
+                let seen = self.around(&target, desk);
+                let picture = seen.as_ref().and_then(|seen| self.spot(seen, &target, desk));
+                let gist = seen.as_ref().map(Pixels::gist);
+                let still = seen.filter(|_| danger == Danger::Pay).map(|first| {
+                    desk.sleep(STILL_GAP);
+                    let second = self.around(&target, desk);
+                    Still::new(first.clone(), second.as_ref().unwrap_or(&first))
+                });
+                let target = Target { gist, still, title: steady(&title), ..target };
                 self.pending = Some(Pending { number, re: cmd.id.clone(), deed, target, deadline: (self.clock)() + ASK_TTL_MS });
                 Ok(Step::Ask(Question { number, re: cmd.id.clone(), app, title: one_line(&title, 60), what, content, danger, picture }))
             }
@@ -424,10 +437,18 @@ impl Session {
         if !allowed || !target.in_place(desk) {
             return changed();
         }
-        if let (Some(then), Some(now)) = (&target.gist, self.around(target, desk)) {
-            if then.differs(&now.gist()) {
-                return changed();
-            }
+        if let Some(at) = target.at {
+            // 얹으면 색이 바뀌는 단추도 있다 — 물어볼 때처럼 얹어 놓고 견준다.
+            desk.hover(at)?;
+        }
+        let looks_same = || {
+            self.around(target, desk).is_some_and(|now| {
+                target.gist.as_ref().is_none_or(|then| !then.differs(&now.gist())) && target.still.as_ref().is_none_or(|then| !then.differs(&now))
+            })
+        };
+        // 깜박이는 커서나 광고는 다시 보면 같아진다.
+        if target.gist.is_some() && !(0..LOOK_AGAIN).any(|_| looks_same()) {
+            return changed();
         }
         let same = |now: Option<Element>, before: &Option<Element>| match (now, before) {
             (Some(now), Some(before)) => now.unchanged(before),
@@ -437,10 +458,7 @@ impl Session {
             return changed();
         }
         let element = match target.at {
-            Some(at) => {
-                desk.hover(at)?;
-                desk.element_at(at)
-            }
+            Some(at) => desk.element_at(at),
             None => desk.focused(),
         };
         if same(element, &target.element) { Ok(()) } else { changed() }
@@ -462,7 +480,7 @@ impl Session {
                 desk.sleep(LAYOUT_GAP);
                 layouts.push(desk.windows()?);
             }
-            let pixels = desk.capture(area)?;
+            let pixels = desk.capture(area)?.nothing_hidden();
             let after = desk.windows()?;
             if layouts.last().is_some_and(|before| places(before) != places(&after)) {
                 continue;
@@ -493,16 +511,15 @@ impl Session {
         Some(masked.crop(area, part))
     }
 
-    /// 허락 요청에 붙일 그림과, 답이 왔을 때 견줄 어림.
-    fn spot(&self, target: &Target, desk: &dyn Desktop) -> Option<(Gist, Picture)> {
-        let mut picture = self.around(target, desk)?;
-        let gist = picture.gist();
+    /// 허락 요청에 붙일 그림.
+    fn spot(&self, seen: &Pixels, target: &Target, desk: &dyn Desktop) -> Option<Picture> {
+        let mut picture = seen.clone();
         if let (Some(at), Some(area)) = (target.at, target.area) {
             let part = around(at, area, SPOT.0, SPOT.1);
             picture.ring(at.x - part.left, at.y - part.top);
         }
         let (width, height) = fit(picture.width, picture.height, SPOT_EDGE);
-        Some((gist, desk.encode(&picture, width, height).ok()?))
+        desk.encode(&picture, width, height).ok()
     }
 
     fn look(&mut self, re: &str, edge: Option<u32>, desk: &dyn Desktop) -> Result<Step, Fail> {

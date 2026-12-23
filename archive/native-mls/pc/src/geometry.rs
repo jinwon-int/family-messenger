@@ -131,6 +131,12 @@ impl Pixels {
         self.data.get(at..at + 4).and_then(|p| p.try_into().ok())
     }
 
+    /// 막 찍은 화면에 진짜로 있던 회색을, 안 쓰는 바이트로 가린 자리와 구별해 둔다. 가리기 전에 한 번 부른다.
+    pub fn nothing_hidden(mut self) -> Pixels {
+        self.data.chunks_exact_mut(4).filter(|p| p[..] == MASK).for_each(|p| p[3] = 0);
+        self
+    }
+
     /// `regions`(화면 좌표)만 남기고 전부 [`MASK`] 로 칠한 새 화면. `area` 는 이 픽셀들이 놓인 화면 자리다.
     /// 칠한 바탕에 허용한 조각을 옮겨 담으므로, 계산에서 빠진 곳은 보이지 않는 쪽으로 틀린다.
     pub fn keep_only(&self, area: Rect, regions: &[Rect]) -> Pixels {
@@ -174,6 +180,49 @@ impl Pixels {
             cell[3] += 1;
         }
         Gist(sums.iter().map(|s| [0, 1, 2].map(|c| (s[c] / s[3].max(1)) as u8)).collect())
+    }
+}
+
+/// 숫자 하나만 바뀌어도 알아보려고 간직하는 모습. 물어볼 때 이미 스스로 바뀌고 있던 자리(남은 시간, 움직이는 광고)와, 물어볼 때든 지금이든 가린 자리는
+/// 견주지 않는다. 넓게 가려졌으면 [`Gist`] 가 알아본다.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Still {
+    pixels: Pixels,
+    moving: Vec<bool>,
+}
+
+/// 모습을 견주는 칸의 크기와, 칸 하나에서 눈에 띄게 달라져야 하는 점의 수. 작은 글자의 획 하나쯤이다.
+const BLOCK: usize = 8;
+const BLOCK_CHANGED: usize = 4;
+/// 스스로 바뀌는 칸의 양옆도 그렇게 친다: 초가 바뀌는 시계는 곧 분도 바뀐다.
+const MOVING_AROUND: usize = 4;
+
+impl Still {
+    /// 잠깐 사이를 두고 본 두 모습으로 만든다.
+    pub fn new(first: Pixels, second: &Pixels) -> Still {
+        let across = (first.width as usize).div_ceil(BLOCK).max(1);
+        let changed = first.blocks_changed(second);
+        let near = |i: usize| (i.saturating_sub(MOVING_AROUND)..=i + MOVING_AROUND).any(|j| j / across == i / across && changed.get(j) == Some(&true));
+        Still { moving: (0..changed.len()).map(near).collect(), pixels: first }
+    }
+
+    pub fn differs(&self, now: &Pixels) -> bool {
+        let same_size = (self.pixels.width, self.pixels.height) == (now.width, now.height);
+        !same_size || self.pixels.blocks_changed(now).iter().zip(&self.moving).any(|(changed, moving)| *changed && !moving)
+    }
+}
+
+impl Pixels {
+    fn blocks_changed(&self, other: &Pixels) -> Vec<bool> {
+        let width = self.width as usize;
+        let across = width.div_ceil(BLOCK);
+        let mut far = vec![0; across * (self.height as usize).div_ceil(BLOCK)];
+        for (i, (a, b)) in self.data.chunks_exact(4).zip(other.data.chunks_exact(4)).enumerate() {
+            if *a != MASK && *b != MASK && a[..3].iter().zip(&b[..3]).any(|(a, b)| a.abs_diff(*b) > 48) {
+                far[i / width / BLOCK * across + i % width / BLOCK] += 1;
+            }
+        }
+        far.into_iter().map(|n| n >= BLOCK_CHANGED).collect()
     }
 }
 
@@ -267,6 +316,31 @@ mod tests {
         let before = screen(0, MARK);
         assert!(!before.differs(&before) && !before.differs(&screen(25, MARK)) && before.differs(&screen(45, MARK)));
         assert!(!before.differs(&screen(90, [240, 245, 250, 255])), "a slight change of shade");
+    }
+
+    #[test]
+    fn one_digit_is_enough_to_be_another_price() {
+        // (100, 40) 에 숫자 하나 크기의 획, (300, 40) 에 1초마다 바뀌는 시계.
+        let screen = |digit: usize, seconds: usize| {
+            let mut p = Pixels::new(400, 100, [250, 250, 250, 255]);
+            for (left, stroke) in [(100, digit), (300, seconds)] {
+                for y in 40..52 {
+                    let at = (y * 400 + left + stroke) * 4;
+                    p.data[at..at + 8].fill(20);
+                }
+            }
+            p
+        };
+        let asked = Still::new(screen(0, 0), &screen(0, 3));
+        assert!(!asked.differs(&screen(0, 0)) && !asked.differs(&screen(0, 5)), "only the clock moved on");
+        assert!(asked.differs(&screen(4, 0)), "the price is another");
+        assert!(asked.differs(&Pixels::new(399, 100, MASK)));
+        let all = Rect::new(0, 0, 400, 100);
+        let half_hidden = screen(0, 0).keep_only(all, &[Rect::new(0, 0, 200, 100)]);
+        assert!(!asked.differs(&half_hidden), "another window covers a part of it");
+        let grey = Pixels::new(400, 100, MASK).nothing_hidden();
+        assert!(asked.differs(&grey), "a grey page is not a hidden one");
+        assert!(!screen(0, 0).gist().differs(&screen(4, 0).gist()), "too small for the rough look");
     }
 
     fn covered(regions: &[Rect]) -> i64 {

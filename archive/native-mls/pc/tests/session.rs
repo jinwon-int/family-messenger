@@ -480,6 +480,8 @@ fn an_approval_does_not_carry_over_to_another_page() {
     ];
     for (what, pressed, change) in cases {
         let mut b = Bench::new();
+        // 돈이 나가는 단추는 더 촘촘히 견준다(아래).
+        b.desk.world().app(1).parts[1].1.name = "보내기".into();
         b.desk.world().app(1).parts[1].1.page = "https://shop.example.com/1".into();
         let op = b.click(PAY.0, PAY.1);
         let q = b.asks(op);
@@ -487,6 +489,26 @@ fn an_approval_does_not_carry_over_to_another_page() {
         assert_eq!(b.approve(q.number).is_none(), pressed, "{what}");
         assert_eq!(!b.log().is_empty(), pressed, "{what}");
     }
+}
+
+#[test]
+fn a_payment_approved_for_one_price_is_not_made_for_another() {
+    let mut b = Bench::new();
+    let digit = |x: i32| (Rect::new(x, 60, x + 2, 72), GREEN);
+    b.desk.world().ink = vec![digit(200)];
+    let op = b.click(PAY.0, PAY.1);
+    let q = b.asks(op);
+    b.desk.world().ink = vec![digit(205)];
+    assert_eq!(b.approve(q.number).as_deref(), Some("screen_changed"), "one digit of the price is another");
+
+    // 묻기 전부터 돌던 시계는 계속 돌아도 된다.
+    b.desk.world().on_sleep = None;
+    let op = b.click(PAY.0, PAY.1);
+    b.desk.world().on_sleep = Some(Box::new(move |w| w.ink = vec![digit(205), digit(300)]));
+    b.desk.world().ink = vec![digit(205)];
+    let q = b.asks(op);
+    b.desk.world().ink = vec![digit(205), digit(300)];
+    assert_eq!(b.approve(q.number), None);
 }
 
 #[test]
