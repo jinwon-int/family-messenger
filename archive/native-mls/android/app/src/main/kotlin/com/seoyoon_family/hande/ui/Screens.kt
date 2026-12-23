@@ -4,7 +4,7 @@
 // #584 Play 출시: 「설정」(정보 · 개인정보처리방침 · 계정 및 데이터 삭제 링크 · 「이 기기 지우기」) — 등록 대기·로그인·목록·오류 화면 어디서나 연다(Play 정책: 앱 안 링크 + 앱 내 삭제 경로).
 //   Android 16(targetSdk 36)은 edge-to-edge 강제(adjustResize 무효) → 입력 화면은 `imePadding`/`safeDrawingPadding`, 뒤로가기는 `BackHandler`(predictive back 기본 켜짐).
 // 한데 디자인 1차(2026-10-31, docs/design/HANDE-DESIGN-SYSTEM.md): 토큰은 `ui/theme/HandeTheme.kt`(`LocalHandeColors`), 투명 Scaffold/앱바 ·
-//   대화 = 말풍선(면/불/파랑) + 알약 입력창 · 설정 「화면」(밤/낮불).
+//   설정 「화면」(밤/낮불). 대화방은 뼈대와 동작만 여기에 있고 조각은 RoomHeader.kt · RoomBubbles.kt · MessageRow.kt · Composer.kt 에 있다(「A 둘레」, #1174).
 // 한데 디자인 2차-A(§A1~A6, iOS 전 화면의 M3 판 — 조각은 `ui/theme/HandeKit.kt`): 온보딩 4단계(진행 막대 · ① 서버 찾기 → ② 이름 → ③ 가족 로그인 → ④ 이 기기 등록) ·
 //   새 기기 승인 전체 화면(`ApproveScreen`: 8행을 모두 눌러 표시해야 「승인」) · 꺼진 자리 안내 상자 · 설정 재배치(자주 → 드물게 → 위험).
 //   Android 에 데이터가 없는 것(알림함·오프닝·로그아웃·서버 바꾸기·전송 상태·입력 중·폐기)은 그리지 않는다. 허브 호출·단계 매핑은 그대로.
@@ -39,15 +39,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -68,7 +65,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -81,8 +77,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -113,18 +107,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -144,13 +132,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.seoyoon_family.hande.core.AttachmentFiles
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -161,10 +145,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -185,12 +167,10 @@ import com.seoyoon_family.hande.core.AgentApproval
 import com.seoyoon_family.hande.core.AgentChoiceKeys
 import com.seoyoon_family.hande.core.AgentChoices
 import com.seoyoon_family.hande.core.AgentChoicesMulti
-import com.seoyoon_family.hande.core.AgentMarkdown
 import com.seoyoon_family.hande.core.AlertRefs
 import com.seoyoon_family.hande.core.RoomListSlot
 import com.seoyoon_family.hande.core.RoomNotice
 import com.seoyoon_family.hande.core.AppLogin
-import com.seoyoon_family.hande.core.AttachmentThumbs
 import com.seoyoon_family.hande.core.BottomFollow
 import com.seoyoon_family.hande.core.CandidateUi
 import com.seoyoon_family.hande.core.DeviceHub
@@ -204,12 +184,10 @@ import com.seoyoon_family.hande.core.LinkPreviews
 import com.seoyoon_family.hande.core.PreviewSites
 import com.seoyoon_family.hande.core.MessageCopy
 import com.seoyoon_family.hande.core.MessagePresentation
-import com.seoyoon_family.hande.core.ReplyQuote
-import com.seoyoon_family.hande.core.SwipeReply
+import com.seoyoon_family.hande.core.MessageRuns
 import com.seoyoon_family.hande.core.LoginLauncher
 import com.seoyoon_family.hande.core.MessageUi
 import com.seoyoon_family.hande.core.Nicknames
-import com.seoyoon_family.hande.core.OutgoingUi
 import com.seoyoon_family.hande.core.Phase
 import com.seoyoon_family.hande.core.PhotoSwipePage
 import com.seoyoon_family.hande.core.RoomUi
@@ -217,7 +195,6 @@ import com.seoyoon_family.hande.core.SelfService
 import com.seoyoon_family.hande.core.ServerDiscovery
 import com.seoyoon_family.hande.core.Settings
 import com.seoyoon_family.hande.core.Strings
-import com.seoyoon_family.hande.core.TextLinks
 import com.seoyoon_family.hande.core.ThumbSource
 import com.seoyoon_family.hande.core.ThumbnailSizing
 import com.seoyoon_family.hande.core.TimelineStamps
@@ -229,15 +206,14 @@ import com.seoyoon_family.hande.ui.theme.DotsRow
 import com.seoyoon_family.hande.ui.theme.FieldLabel
 import com.seoyoon_family.hande.ui.theme.FingerprintList
 import com.seoyoon_family.hande.ui.theme.Hande
-import com.seoyoon_family.hande.ui.theme.HandeBanner
 import com.seoyoon_family.hande.ui.theme.HandeCard
 import com.seoyoon_family.hande.ui.theme.HandeColors
 import com.seoyoon_family.hande.ui.theme.HandeIcons
 import com.seoyoon_family.hande.ui.theme.HandeOutlinedField
+import com.seoyoon_family.hande.ui.theme.HandeTextButton
 import com.seoyoon_family.hande.ui.theme.HandeWordmark
 import com.seoyoon_family.hande.ui.theme.LinkButton
 import com.seoyoon_family.hande.ui.theme.LocalHandeColors
-import com.seoyoon_family.hande.ui.theme.LogIcon
 import com.seoyoon_family.hande.ui.theme.OnboardingTitle
 import com.seoyoon_family.hande.ui.theme.PrimaryButton
 import com.seoyoon_family.hande.ui.theme.SeatDot
@@ -245,7 +221,6 @@ import com.seoyoon_family.hande.ui.theme.SecondaryButton
 import com.seoyoon_family.hande.ui.theme.SectionRow
 import com.seoyoon_family.hande.ui.theme.StepBar
 import com.seoyoon_family.hande.ui.theme.WarnBox
-import com.seoyoon_family.hande.ui.theme.dashedBorder
 import com.seoyoon_family.hande.ui.theme.disabledOutline
 import com.seoyoon_family.hande.ui.theme.fixedSp
 import kotlin.math.abs
@@ -968,9 +943,13 @@ fun DevicesScreen(ui: HubUi, onBack: () -> Unit, onGrant: (String) -> Unit, onRe
 
 // ---- 대화방 ----
 
+/** 글 사이의 빈자리와, 앞 글에 이어 쓴 글이 바싹 붙는 자리. */
+private val RowGap = 14.dp
+private val FollowGap = 5.dp
+
 /**
- * 대화방(한데 디자인 1차): 말풍선(`MessageRow`) · 맨 아래 활동 줄(`ActivityRow`, 4차 1a) · 입력창 + 불색 보내기 원(`Composer`).
- * 꺼진 자리(2차-A §A6): 제목 아래 「닫힌 방」 / 「멈춘 방」, 입력창 자리를 안내 상자(`HaltedBox`)로 교체 — 「덮어 두기」(보관)는 Android 에 없어 두지 않는다.
+ * 대화방: 머리(`RoomHeader`) · 어긋남이나 멈춤의 띠 · 글(`MessageRow`)과 맨 아래 활동 줄(`ActivityRow`) · 「내 차례」 도크 · 입력줄(`Composer`).
+ * 멈춘 방은 띠가 까닭을 말하고 입력칸이 점선이 되며, 닫힌 방은 입력줄 자리에 안내가 온다. 「덮어 두기」(보관)는 Android 에 없어 두지 않는다.
  * 하드웨어 키보드(#833): 판정은 `core/HardwareKeys`·`AgentChoiceKeys`, 모드 = 작성창 포커스(작성창) · 타임라인 포커스(대화 읽기) · 키로 고른 말풍선(선택 모드).
  */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -1055,6 +1034,16 @@ fun RoomScreen(
     // #1128(iOS `TimelineStamps` #405): 말풍선 시각(같은 기기 · 같은 분 묶음의 마지막 글에만) · 날짜 구분선(날짜가 바뀌는 글 위). 글 번호와 같은 순서.
     val zone = remember { ZoneId.systemDefault() }
     val stamps = remember(room.messages, zone) { TimelineStamps.compute(room.messages, zone) }
+    // 이어 쓴 글(`MessageRuns`): 같은 사람이 잇달아 쓴 글은 붙여 놓고 이름을 되풀이하지 않는다. 보내는 글은 받은 글 뒤에 이어 센다(목록의 항목 번호와 같다).
+    val followUps = remember(room.messages, room.outgoing, choiceCards, approvalStates, openTurns, nameTable, ownerTable, zone) {
+        val turns = openTurns.mapTo(HashSet()) { it.turn.index }
+        val rows = room.messages.mapIndexed { i, m ->
+            val open = i in turns || approvalStates[i] != null || choiceCards.getOrNull(i)?.state == AgentChoices.State.Open
+            MessageRuns.Row(m.receivedAtMs, m.mine, AgentActors.displayName(m.sender, nameTable, ownerTable), card = open || MessagePresentation.isCard(m))
+        }
+        val now = System.currentTimeMillis()
+        MessageRuns.followUps(rows + room.outgoing.map { MessageRuns.Row(now, mine = true, sender = "", failed = it.failed) }, zone)
+    }
     // 꺼진 자리에는 「내 차례」가 없다(목록 「답변 필요」와 같다) — 도크·직접 답변 카드가 쓴다.
     val dockTurns = if (halted != null) emptyList<AgentChoicesMulti.OpenTurn>() else openTurns
     // 도크: 차례 글(항목)이 타임라인 보이는 칸 밖인 차례만 줄로 쌓는다. 아직 배치 전(보이는 항목 없음)이면 숨긴다.
@@ -1346,30 +1335,19 @@ fun RoomScreen(
     val onRoomKeyAfterIme: (KeyEvent) -> Boolean = { event -> !composerFocused && roomKey(event) }
     selectCopyText?.let { text -> SelectCopyDialog(text, onClose = { selectCopyText = null }) }
 
+    val paned = !showBack
     Scaffold(
         containerColor = colors.bg, contentColor = colors.text,
-        topBar = {
-            HandeTopBar(
-                title = {
-                    Column {
-                        Text(if (ui.connecting) Strings.connecting else roomTitle(room.room), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (halted != null) Text(Strings.roomOutState(halted), color = colors.text2, fontSize = 12.sp)
-                    }
-                },
-                navigationIcon = { if (showBack) BackButton(onBack) },
-            )
-        },
+        topBar = { RoomHeader(room, ui.connecting, me = ui.deviceId.orEmpty(), onBack = if (showBack) onBack else null) },
         snackbarHost = { NoticeHost(ui.notice?.text, onNoticeShown) },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().imePadding().onPreInterceptKeyBeforeSoftKeyboard(onRoomKeyBeforeIme).onPreviewKeyEvent(onRoomKeyAfterIme)) {
-            // #942 2번 · #813 2단계: 릴레이와 어긋난 방 — 대화 위 주의 띠(웹 방 위 warn 안내와 같은 글). 토스트(`NoticeHost`)가 아니라 어긋난 동안 계속 보인다.
-            RoomNotice.of(room.diverged)?.let { text -> HandeBanner(text, warn = true, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) }
+            // 띠는 하나만: 멈춘 방에서는 멈춘 까닭이 먼저다. 닫힌 방은 입력줄 자리의 안내가 말한다.
+            if (halted == null) RoomNotice.of(room.diverged)?.let { RoomNoticeStrip(it, paned) } else if (halted != RoomListSlot.CLOSED) RoomHaltStrip(halted, paned)
             // #1024: 방의 글은 최근 것부터 창으로만 읽는다. 맨 위까지 올라갔고 앞에 보관된 글이 더 있으면 한 쪽 더 읽어 온다.
             // 목록 밖에 둔다(목록 항목 번호 = 글 번호 그대로). 읽어 온 뒤 보던 글은 항목 key 로 제자리에 남고, 더는 맨 위가 아니라 이 줄은 사라진다.
             if (onLoadOlder != null && room.hasOlder && settled && !listState.canScrollBackward) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    LinkButton(Strings.loadOlder, onClick = onLoadOlder)
-                }
+                HandeTextButton(Strings.loadOlder, Modifier.align(Alignment.CenterHorizontally), onClick = onLoadOlder)
             }
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth().focusRequester(timelineFocus).focusable()
@@ -1385,7 +1363,7 @@ fun RoomScreen(
                             }
                         }
                     },
-                state = listState, contentPadding = PaddingValues(12.dp),
+                state = listState, contentPadding = PaddingValues(start = roomSide(paned), top = 2.dp, end = roomSide(paned), bottom = 16.dp),
             ) {
                 itemsIndexed(room.messages, key = { _, m -> "${m.sender}-${m.seq}" }) { i, m ->
                     val card = choiceCards.getOrNull(i)
@@ -1401,23 +1379,20 @@ fun RoomScreen(
                     } else null
                     val stamp = stamps.getOrNull(i)
                     val time = if (stamp?.showTime == true) m.receivedAtMs?.let { Strings.messageTime(it, zone) } else null
-                    // #1128: 날짜 구분선은 그날 첫 글 항목 안 위쪽에 — 따로 항목을 두면 항목 번호가 글 번호와 어긋난다(도크 · 알림 이동).
-                    Column(Modifier.fillMaxWidth()) {
-                    stamp?.day?.let { day -> DayDivider(Strings.dayLabel(day, LocalDate.now(zone))) }
+                    // #1128: 날짜 줄과 위 여백은 그 글 항목 안 위쪽에 — 따로 항목을 두면 항목 번호가 글 번호와 어긋난다(도크 · 알림 이동).
+                    Column(Modifier.readingColumn()) {
+                    stamp?.day?.let { day -> DayDivider(Strings.dayLabel(day, LocalDate.now(zone)), Modifier.padding(top = RowGap)) }
+                    val follows = i in followUps
                     // #833 선택 모드: 키로 고른 말풍선 행에 점선 테두리(자리를 차지하지 않게 바깥에 그린다).
-                    Box(Modifier.keySelectionOutline(selectingByKey && keyCursor == m.seq, colors.focus)) {
+                    Box(Modifier.padding(top = if (follows) FollowGap else RowGap).keySelectionOutline(selectingByKey && keyCursor == m.seq, colors.focus)) {
                     // #880: 말풍선을 왼쪽으로 밀면 답장(선택지 카드는 밀리지 않는다).
                     val row: @Composable () -> Unit = {
                         SwipeToReply(enabled = hasComposer, onReply = { startReply(m) }) {
                             MessageRow(
-                                m, previews, sites, opening = attachments.opening == m.seq, onAttachment = onAttachment, thumb = thumb,
-                                onReplyQuote = onReplyQuote,
-                                onReply = if (hasComposer) ({ startReply(m) }) else null,
-                                onSelectCopy = { text -> selectCopyText = text },
-                                hideAsk = ask != null,
-                                time = time,
-                                room = room.room,
-                            ) { id -> onAlertRef(i, id) }
+                                m, room.room, follows, time, previews, sites, opening = attachments.opening == m.seq, thumb = thumb, onAttachment = onAttachment,
+                                hideAsk = ask != null, onReplyQuote = onReplyQuote, onReply = if (hasComposer) ({ startReply(m) }) else null,
+                                onSelectCopy = { text -> selectCopyText = text }, onAlertRef = { id -> onAlertRef(i, id) },
+                            )
                         }
                     }
                     if (card != null) {
@@ -1479,545 +1454,47 @@ fun RoomScreen(
                     }
                 }
                 // #837: 아직 확정되지 않은 내 글(누른 순서) — 받으면 위의 이력 행이 되고 여기서 빠진다.
-                items(room.outgoing, key = { "out:${it.id}" }) { o -> OutgoingRow(o, onRetrySend = if (live) onRetrySend else null) }
-                // 4차 1a(#954 ⑥): status-v1(#560) 말풍선 대신 맨 아래 활동 줄 — 보낸이마다 한 줄, 키가 보낸이라 제자리에서 글만 바뀐다.
-                // 입력 중(typing)은 Android 에 데이터가 없어 status 줄만 온다. 대화 글(itemsIndexed(room.messages))이 늘 맨 앞 — 도크·알림 이동의 항목 번호.
-                itemsIndexed(activityLines, key = { _, l -> l.key }) { i, l -> ActivityRow(l, first = i == 0) }
-            }
-            // 4차 1b(#954 ④): 입력창 위 「내 차례」 도크 — 열린 카드·직접 답변 글이 화면 밖일 때만. 꺼진 자리에는 차례가 없다(`dockTurns` 가 빈다).
-            // #1039(§10.6): 화면 밖 차례가 여럿이면 줄을 쌓는다(오래된 것 먼저) — 줄마다 「질문으로 가기」.
-            if (dockRows.isNotEmpty()) TurnDock(dockRows, onJump = jumpToTurn)
-            if (halted != null) {
-                HaltedBox(halted)
-            } else if (!room.joined) {
-                Text(Strings.notJoined, Modifier.padding(12.dp), color = colors.text2)
-            } else {
-                replying?.let { target -> ReplyBanner(target, onCancel = { replying = null }) }
-                Composer(
-                    currentComposer(), onValue = setComposer, onSend = sendDraft,
-                    onAttach = if (onSendAttachment != null && live) attachments.pickFile else null,
-                    onTakePhoto = if (onSendAttachment != null && live) attachments.takePhoto else null,
-                    enabled = live,
-                    fieldModifier = Modifier.focusRequester(composerFocus).onFocusChanged { state ->
-                        composerFocused = state.hasFocus
-                        if (state.hasFocus) selectingByKey = false
-                    },
-                )
-            }
-        }
-    }
-}
-
-/**
- * 꺼진 자리 안내 상자(입력창 자리): 장작 28 + 「운영자가 이 대화방을 닫았습니다」 16/600 + 1줄(`room_closed`).
- * 다른 정지 사유는 「이 기기의 대화가 멈췄습니다」 + 사유 토큰 모노(정직하게 적는다) + 운영자 안내 1줄.
- */
-@Composable
-private fun HaltedBox(reason: String) {
-    val colors = LocalHandeColors.current
-    val shape = RoundedCornerShape(Hande.radius)
-    val closed = reason == "room_closed"
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 4.dp)
-            .clip(shape)
-            .background(colors.surface)
-            .border(colors.lineWidth, colors.paneEdge, shape)
-            .padding(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        LogIcon(size = 28.dp)
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(if (closed) Strings.roomClosedTitle else Strings.haltedDeviceTitle, color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            if (closed) {
-                Text(Strings.roomClosedBody, color = colors.text2, fontSize = 14.sp, lineHeight = 21.sp)
-            } else {
-                Text(reason, color = colors.text2, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
-                Text(Strings.haltedDeviceHint, color = colors.text2, fontSize = 14.sp, lineHeight = 21.sp)
-            }
-        }
-    }
-}
-
-/**
- * 입력창(M3 `OutlinedTextField` 56dp · 반경 14, 면+선) + 보내기(44dp 불색 원 「↑」, 비면 점선 원).
- * 낮불에서 주황이 남는 자리는 이 버튼과 「내 차례」 주 버튼뿐이다. `enabled` 가 거짓이면(#766 B 세션 확인 전) 글은 쓸 수 있고 보내기만 꺼진다.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun Composer(
-    value: TextFieldValue, onValue: (TextFieldValue) -> Unit, onSend: () -> Unit, onAttach: (() -> Unit)? = null, enabled: Boolean = true,
-    /** #947: 있으면 첨부 버튼이 메뉴(「사진 찍기」 · 「사진·파일 보내기」)를 연다. 없으면(카메라 없음) 지금처럼 바로 선택기. */
-    onTakePhoto: (() -> Unit)? = null,
-    /** #833: 포커스(작성창 모드)·포커스 요청을 대화방이 쥔다. */
-    fieldModifier: Modifier = Modifier,
-) {
-    val colors = LocalHandeColors.current
-    val canSend = enabled && value.text.isNotBlank()
-    Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-        // #366 C: 첨부 보내기(시스템 파일 선택) — 면+선 44dp 원(불색 면은 보내기 버튼만).
-        // #947: 카메라가 있으면 누를 때 메뉴(「사진 찍기」 · 「사진·파일 보내기」) — iOS 「+」 메뉴와 같은 결.
-        if (onAttach != null) {
-            var attachMenu by remember { mutableStateOf(false) }
-            Box(Modifier.padding(bottom = 6.dp)) {
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(colors.surface)
-                        .border(colors.lineWidth, colors.lineStrong, CircleShape)
-                        .clickable(role = Role.Button, onClick = { if (onTakePhoto != null) attachMenu = true else onAttach() })
-                        .semantics { contentDescription = Strings.attachButton },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(HandeIcons.add(colors.text2), contentDescription = null, Modifier.size(20.dp), tint = Color.Unspecified) }
-                if (onTakePhoto != null) {
-                    DropdownMenu(expanded = attachMenu, onDismissRequest = { attachMenu = false }) {
-                        DropdownMenuItem(text = { Text(Strings.takePhoto) }, onClick = { attachMenu = false; onTakePhoto() })
-                        DropdownMenuItem(text = { Text(Strings.attachPickFile) }, onClick = { attachMenu = false; onAttach() })
+                itemsIndexed(room.outgoing, key = { _, o -> "out:${o.id}" }) { i, o ->
+                    Box(Modifier.readingColumn().padding(top = if (room.messages.size + i in followUps) FollowGap else RowGap)) {
+                        OutgoingRow(o, onRetrySend = if (live) onRetrySend else null)
                     }
+                }
+                // 활동 줄(#954 ⑥): 보낸이마다 한 줄, 키가 보낸이라 제자리에서 글만 바뀐다. 입력 중(typing)은 Android 에 데이터가 없어 status 줄만 온다.
+                // 대화 글(itemsIndexed(room.messages))이 늘 맨 앞 — 도크·알림 이동의 항목 번호.
+                itemsIndexed(activityLines, key = { _, l -> l.key }) { i, l -> ActivityRow(l, Modifier.readingColumn().padding(top = if (i == 0) RowGap else 0.dp)) }
+                if (total == 0) item(key = "empty") { EmptyTimeline(canWrite = hasComposer, Modifier.fillParentMaxHeight()) }
+            }
+            HorizontalDivider(thickness = colors.lineWidth, color = colors.line)
+            // 입력 자리의 조각(도크 · 입력줄)은 제 안에 좌우 10 을 갖는다 — 그만큼 넓게 잡아 대화와 왼쪽 끝을 맞춘다.
+            Column(Modifier.padding(horizontal = if (paned) 14.dp else 0.dp).readingColumn(margin = 10.dp)) {
+                // 「내 차례」 도크(#954 ④): 열린 카드나 직접 답변 글이 화면 밖일 때만. 꺼진 자리에는 차례가 없다(`dockTurns` 가 빈다).
+                // #1039(§10.6): 화면 밖 차례가 여럿이면 줄을 쌓는다(오래된 것 먼저) — 줄마다 「질문으로 가기」.
+                if (dockRows.isNotEmpty()) TurnDock(dockRows, onJump = jumpToTurn)
+                if (halted == RoomListSlot.CLOSED) {
+                    RoomClosedNote()
+                } else if (!hasComposer) {
+                    ComposerOff(if (halted != null) Strings.composerHalted else Strings.notJoined)
+                } else {
+                    replying?.let { target -> ReplyBanner(target, onCancel = { replying = null }) }
+                    Composer(
+                        currentComposer(), onValue = setComposer, onSend = sendDraft,
+                        onAttach = if (onSendAttachment != null) attachments.pickFile else null,
+                        onTakePhoto = if (onSendAttachment != null) attachments.takePhoto else null,
+                        enabled = live,
+                        fieldModifier = Modifier.focusRequester(composerFocus).onFocusChanged { state ->
+                            composerFocused = state.hasFocus
+                            if (state.hasFocus) selectingByKey = false
+                        },
+                    )
                 }
             }
         }
-        OutlinedTextField(
-            value, onValue, Modifier.weight(1f).then(fieldModifier),
-            placeholder = { Text(Strings.composerPlaceholder) }, maxLines = 4,
-            shape = RoundedCornerShape(14.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = colors.focus, unfocusedBorderColor = colors.lineStrong,
-                focusedContainerColor = colors.surface, unfocusedContainerColor = colors.surface,
-                cursorColor = colors.accentText, focusedTextColor = colors.text, unfocusedTextColor = colors.text,
-                focusedPlaceholderColor = colors.text2, unfocusedPlaceholderColor = colors.text2,
-            ),
-        )
-        Box(
-            Modifier
-                .padding(bottom = 6.dp)
-                .size(44.dp)
-                .clip(CircleShape)
-                .sendFace(canSend, colors)
-                .clickable(enabled = canSend, role = Role.Button, onClick = onSend)
-                .semantics { contentDescription = Strings.sendButton },
-            contentAlignment = Alignment.Center,
-        ) { Icon(HandeIcons.send(if (canSend) colors.onPrimary else colors.disabledFg), contentDescription = null, Modifier.size(20.dp), tint = Color.Unspecified) }
     }
 }
 
-/** 보내기 단추의 면(입력창 「↑」 · 「내 차례」 주 버튼): 불색 + 선(낮불만). 꺼지면 면 없이 점선. */
+/** 「내 차례」 주 버튼의 면: 입력줄의 보내기와 같은 불색 + 선(낮불만). 꺼지면 면 없이 점선. */
 private fun Modifier.sendFace(enabled: Boolean, colors: HandeColors): Modifier =
     if (enabled) background(colors.primary).border(colors.lineWidth, colors.primaryLine, CircleShape) else disabledOutline(false, colors)
-
-/**
- * #880 답할 글: 보낸 이 이름 · 릴레이 seq(없으면 null) · 원문(인용 요약은 보낼 때 `ReplyQuote.compose` 가 만든다).
- * #1039(§10.3): [askQuestion] = §10 직접 답변 질문의 「답 쓰기」 — 보낼 때 요약을 `[직접 답변] <질문>` 으로 싣는다(`AgentChoicesMulti.composeQuoted`). null = 보통 답장.
- */
-private data class ReplyTarget(val name: String, val seq: Long?, val original: String, val askQuestion: String? = null) {
-    /** 보낼 본문: 앞에 `> 이름 #seq: 요약` + 빈 줄. 직접 답변 「답 쓰기」면 요약이 `[직접 답변] 질문`(공유 벡터 `quoteCompose`). */
-    fun body(reply: String): String {
-        val ask = askQuestion
-        return if (ask != null && seq != null) {
-            AgentChoicesMulti.composeQuoted(name, seq, AgentChoicesMulti.QuotedQuestion.Ask(ask), reply)
-        } else {
-            ReplyQuote.compose(name, seq, original, reply)
-        }
-    }
-}
-
-/**
- * #880 말풍선 「밀어서 답장」(판정 `SwipeReply` — iOS 와 같은 수치): 왼쪽으로 밀면 말풍선이 손가락을 따라가고 오른쪽 끝에 답장 표시가 드러난다.
- * 문턱을 넘으면 진동 한 번, 그 상태로 손을 떼면 [onReply]. 세로·오른쪽·비스듬한 끌기는 건드리지 않아 타임라인 스크롤이 그대로 받는다.
- * 답장 끌기로 정해진 뒤에만 포인터를 먹는다(그 전의 누르기·링크는 종전 그대로). 놓으면 애니메이션 없이 제자리(전자잉크).
- * 말풍선 안에서 옆으로 스크롤되는 블록(#887 넘치는 코드 블록·표) 위에서 시작한 가로 끌기는 그 블록의 스크롤이다 — 답장은 말풍선의 다른 자리를 밀면 된다.
- */
-@Composable
-private fun SwipeToReply(enabled: Boolean, onReply: () -> Unit, content: @Composable () -> Unit) {
-    if (!enabled) {
-        content()
-        return
-    }
-    val colors = LocalHandeColors.current
-    val haptic = LocalHapticFeedback.current
-    val latestOnReply by rememberUpdatedState(onReply)
-    var offsetDp by remember { mutableStateOf(0f) }
-    var armed by remember { mutableStateOf(false) }
-    Box(
-        Modifier.fillMaxWidth().pointerInput(Unit) {
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
-                var axis: SwipeReply.Axis? = null
-                var dx = 0.0
-                var dy = 0.0
-                try {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        val moved = change.position - down.position
-                        dx = moved.x.toDp().value.toDouble()
-                        dy = moved.y.toDp().value.toDouble()
-                        if (!change.pressed) break
-                        // #887: 말풍선 안의 옆으로 스크롤되는 블록(넘치는 코드 블록·표)이 이 끌기를 먼저 받았으면 답장 끌기로 삼지 않는다 — 놓아준다.
-                        if (axis == null && change.isConsumed) break
-                        if (axis == null) {
-                            axis = SwipeReply.axis(dx, dy)
-                            // 세로 스크롤·오른쪽 끌기: 이 끌기는 놓아준다(먹지 않으니 타임라인이 받는다).
-                            if (axis == SwipeReply.Axis.IGNORE) break
-                        }
-                        if (axis == SwipeReply.Axis.REPLY) {
-                            change.consume()
-                            offsetDp = SwipeReply.offset(dx).toFloat()
-                            val now = SwipeReply.shouldReply(dx, dy)
-                            if (now && !armed) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            armed = now
-                        }
-                    }
-                    if (axis == SwipeReply.Axis.REPLY && SwipeReply.shouldReply(dx, dy)) latestOnReply()
-                } finally {
-                    offsetDp = 0f
-                    armed = false
-                }
-            }
-        },
-    ) {
-        Box(Modifier.fillMaxWidth().offset { IntOffset(offsetDp.dp.roundToPx(), 0) }) { content() }
-        if (offsetDp < 0f) {
-            Text(
-                "↩", Modifier.align(Alignment.CenterEnd).padding(end = 12.dp),
-                color = if (armed) colors.accentText else colors.text2, fontSize = 20.sp, fontWeight = if (armed) FontWeight.Bold else FontWeight.Normal,
-            )
-        }
-    }
-}
-
-/** #880 작성창 위 「OO에게 답장 · 원문 요약 ✕」 띠(iOS `replyBanner`). ✕ 는 답장만 취소한다(쓰던 글은 그대로). */
-@Composable
-private fun ReplyBanner(target: ReplyTarget, onCancel: () -> Unit) {
-    val colors = LocalHandeColors.current
-    val snippet = remember(target.original) { ReplyQuote.snippet(target.original) }
-    Row(
-        Modifier.fillMaxWidth().padding(start = 18.dp, end = 10.dp, top = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("↩", color = colors.text2, fontSize = 15.sp)
-        Column(Modifier.weight(1f)) {
-            Text(Strings.replyingTo(target.name), color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(snippet, color = colors.text2, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Box(
-            Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onCancel)
-                .semantics { contentDescription = Strings.replyCancel },
-            contentAlignment = Alignment.Center,
-        ) { Text("✕", color = colors.text2, fontSize = 16.sp) }
-    }
-}
-
-/** #880 답장 글의 인용 상자(iOS `ReplyQuoteBox`): 왼쪽 세로줄 + 이름 + 원문 요약(3줄). 번호(seq)가 있으면 눌러서 원래 글로. */
-@Composable
-private fun ReplyQuoteBox(parsed: ReplyQuote.Parsed, tint: Color, onOpen: (() -> Unit)?) {
-    Row(
-        Modifier
-            .height(IntrinsicSize.Min)
-            .then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClickLabel = Strings.replyQuoteOpenHint, onClick = onOpen) else Modifier),
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
-        Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(1.5.dp)).background(tint))
-        Column {
-            parsed.name?.let { Text(it, color = tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            Text(parsed.snippet, color = tint, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-/**
- * 말풍선: 남 = `you`(꼬리 왼쪽 아래 6) · 나 = `me`(꼬리 오른쪽 아래 6) · 에이전트 = `agentSoft`(낮불은 에이전트색 선, 보고서 카드는 더 굵게) ·
- * 이 기기에서 열 수 없는 글 = 면 없이 점선 + 꺼진 글자색(흐리게 하지 않는다). 보낸 이 라벨 = 좌석 점 + 이름(에이전트는 에이전트 글자색). 너비는 82% 까지(에이전트의 서식 글은 88%). 첨부는 본문의 자리 표시 글 그대로(C 단계).
- */
-@Composable
-private fun MessageRow(
-    m: MessageUi,
-    previews: LinkPreviews? = null,
-    sites: PreviewSites.Registry = PreviewSites.FALLBACK,
-    opening: Boolean = false,
-    onAttachment: (() -> Unit)? = null,
-    thumb: ThumbSource? = null,
-    /** #880 인용 상자를 누르면 그 seq 글로. */
-    onReplyQuote: ((Long) -> Unit)? = null,
-    /** 꾹 누르기 메뉴 「답장」(보낼 수 있는 방에서만 — null 이면 항목 없음). */
-    onReply: (() -> Unit)? = null,
-    /** 꾹 누르기 메뉴 「선택해서 복사」 — 그 글을 「선택해서 복사」 창으로. */
-    onSelectCopy: ((String) -> Unit)? = null,
-    /** 4차 1b(#954 ④): 이 글의 직접 답변 카드가 열려 있다 — 서식 본문의 「직접 답변」 줄은 카드로 옮긴다(복사 글은 그대로). */
-    hideAsk: Boolean = false,
-    /** #1128: 이 글에 보일 시각(「오후 3:05」, 묶음의 마지막 글에만 — `TimelineStamps`). null 이면 없다. 말풍선 옆 아래, 보고서 카드는 머리. */
-    time: String? = null,
-    /** 이 글이 있는 방 ID — 보고서 카드의 처음 접힘(`AgentMarkdown.foldsReports`, 오너 2026-12-21). null 이면 펼친 채로. */
-    room: String? = null,
-    // 마지막 자리 유지: 호출부가 끝 람다 `{ id -> … }` 로 넘긴다.
-    onAlertRef: ((String) -> Unit)? = null,
-) {
-    val colors = LocalHandeColors.current
-    val haptic = LocalHapticFeedback.current
-    // 꾹 누르기 메뉴(iOS `MessageCopyMenu` 와 같은 항목): 복사할 글이 없으면(첨부·복호화 실패·빈 글) 메뉴를 붙이지 않는다.
-    val copyText = remember(m) { MessageCopy.text(m) }
-    var menuOpen by remember(m.seq) { mutableStateOf(false) }
-    // 무엇으로(말풍선 · 서식 글 · 보고서 카드 · 플릿 알림 카드) 어떤 글을 보일지의 규칙은 `core/MessagePresentation`(JVM 테스트).
-    // 여기서는 글마다 한 번만 계산하도록 기억만 한다 — `remember` 키 = 그 함수의 인자.
-    val agent = MessagePresentation.isAgent(m)
-    val fleetReport = remember(m) { MessagePresentation.isFleetReport(m) }
-    val reply = remember(m.text, agent, m.attachment, fleetReport) { MessagePresentation.reply(m.text, agent, m.attachment, fleetReport) }
-    val skillSplit = remember(m.text, agent, m.attachment) { MessagePresentation.skillSplit(m.text, agent, m.attachment) }
-    val shown = MessagePresentation.shown(m.text, reply, skillSplit)
-    val markdown = remember(shown, agent, m.attachment) { MessagePresentation.markdown(shown, agent, m.attachment) }
-    val report = remember(shown, agent, m.attachment) { MessagePresentation.isReport(shown, agent, m.attachment) }
-    val reportBlocks = remember(shown, report, markdown) { MessagePresentation.reportBlocks(shown, report, markdown) }
-    val askHidden = MessagePresentation.askHidden(hideAsk, agent, markdown)
-    val bodyBlocks = remember(markdown, askHidden) { MessagePresentation.visibleBlocks(markdown, askHidden) }
-    val shownReportBlocks = remember(reportBlocks, askHidden) { MessagePresentation.visibleBlocks(reportBlocks, askHidden) }
-    val reportText = remember(shown, m.text, fleetReport) { MessagePresentation.reportText(shown, m.text, fleetReport) }
-    val askOnly = MessagePresentation.askOnly(askHidden, bodyBlocks)
-    // 접은 보고서는 글마다 기억한다(웹 `reportFoldChoice` 와 같은 뜻 — 대화 목록 행(글 키)의 저장 상태라 스크롤로 나갔다 와도 접힌 채로.
-    // 설정·messages.db 에는 저장하지 않는다). 처음 값만 방이 정한다(`AgentMarkdown.REPORT_FOLD_ROOMS` — 오너 2026-12-21, 그 방은 접힌 채로,
-    // 다른 방은 펼친 채로). 한 번 누르면 그 뒤로는 읽는 이가 고른 값. 키는 글 seq 그대로 — 저장 상태가 이미 방마다 따로라(`roomStates.SaveableStateProvider(방)`) 방끼리 섞이지 않는다.
-    var reportCollapsed by rememberSaveable(m.seq) { mutableStateOf(AgentMarkdown.foldsReports(room)) }
-    Column(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalAlignment = if (m.mine) Alignment.End else Alignment.Start) {
-        if (!m.mine) {
-            // #1077: 사람은 릴레이 닉네임 → 기본 표 → actor. v1.1: 봇은 주인이 정한 이름(주인 표에 있을 때만) → 고정 이름.
-            val name = AgentActors.displayName(m.sender, LocalNicknames.current, LocalNicknameOwners.current)
-            Row(Modifier.padding(start = 4.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                SeatDot(agent, 7.dp)
-                Spacer(Modifier.width(4.dp))
-                // 이름만 보인다(종류는 방이 말한다 — 오너 2026-12-22). 점의 색을 못 보는 TalkBack 에는 「이름, 에이전트」로 읽어 준다.
-                Text(
-                    name, if (agent) Modifier.semantics { contentDescription = "$name, ${Strings.agentBadge}" } else Modifier,
-                    style = MaterialTheme.typography.bodySmall, color = if (agent) colors.agentText else colors.text2,
-                )
-            }
-        }
-        val shape = if (m.mine) RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp) else RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp)
-        val fill = when {
-            m.undecryptable -> Modifier.dashedBorder(colors.lineWidth, colors.lineStrong, shape)
-            m.mine -> Modifier.background(colors.me).border(colors.lineWidth, colors.meLine, shape)
-            // 밤 · 볕의 `agentLine` 은 투명이다. 낮불: 말풍선 1.5 · 보고서 카드 2(둘 다 실선 — 점선은 꺼진 것 · 못 보낸 것 · 못 읽는 것의 표시다).
-            agent -> Modifier.background(colors.agentSoft).border(if (report) colors.cardLineWidth else colors.lineWidth, colors.agentLine, shape)
-            else -> Modifier.background(colors.you).border(colors.lineWidth, colors.youLine, shape)
-        }
-        // 에이전트 · 사람(내 글 포함) 말풍선은 http·https 주소면 어떤 호스트든 링크(`TextLinks.agentLinks` — 에이전트 오너 2026-11-16,
-        // 사람 #1033 오너 2026-12-11 「가족끼리 쓰는 채팅」). 서비스 봇(카드 · 번개장터 알림은 문자 · 모르는 판매자 글을 옮긴다)만
-        // 허용 호스트(사이트 목록 hosts 합집합, 폴백 = x.com 계열 — #683 · #690 v2)의 https 주소 — 목록이 open(#1162)이면 평범한 호스트 이름 아무거나
-        // (`sites.links` 가 고른다). 웹·iOS 와 같은 규칙. 미리보기 카드는 이와 상관없이 `sites.target`(사이트 목록 안, open 이면 첫 https 링크)으로 고른다.
-        // 말풍선 글은 remember 로 캐시된다 — 그 안 클릭은 늘 최신 콜백(최신 목록·index)을 부르게.
-        val latestOnAlertRef by rememberUpdatedState(onAlertRef)
-        val body = remember(shown, m.text, agent, sites, opening, onAttachment != null, markdown != null) {
-            // 서식 글은 `AgentMarkdownBody` 가 블록마다 따로 그린다 — 평문용 글은 만들지 않는다.
-            if (markdown != null) AnnotatedString("")
-            // #366 C: 첨부 말풍선 = 자리 표시 + 「눌러서 열기」/「여는 중…」 한 줄(링크·참조는 찾지 않는다).
-            else if (m.attachment) AnnotatedString(if (onAttachment == null) m.text else m.text + "\n" + (if (opening) Strings.attachmentOpening else Strings.attachmentTapHint))
-            else buildAnnotatedString {
-                append(shown)
-                val found = if (AgentActors.isServiceDevice(m.sender)) sites.links(shown) else TextLinks.agentLinks(shown)
-                for (link in found) {
-                    addLink(LinkAnnotation.Url(link.url, TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))), link.start, link.end)
-                }
-                // alert-refs-v1: 플릿 알림 봇 글의 참조 `#번호` → 원래 알림으로 이동(허용 링크와 겹치면 링크가 이긴다).
-                if (onAlertRef != null && AlertRefs.isFleetDevice(m.sender)) {
-                    for (ref in AlertRefs.parse(shown).refs) {
-                        if (found.any { it.start < ref.end && ref.start < it.end }) continue
-                        addLink(
-                            LinkAnnotation.Clickable("alert:${ref.id}", TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))) { latestOnAlertRef?.invoke(ref.id) },
-                            ref.start, ref.end,
-                        )
-                    }
-                }
-            }
-        }
-        // 서식 글 말풍선은 조금 더 넓게(웹 `.bubble:has(.body.md)` 의 88% 와 같은 값) — 표·코드 블록이 한 열이라도 더 보이게.
-        // 너비 상한·정렬은 바깥 줄(`bubbleSlot`)이 쥔다 — 메뉴가 말풍선 자리(빈 여백 말고)에 붙고, 꾹 누르기도 말풍선 위에서만 받게.
-        // 보고서 카드는 대화 칸 전체 폭(웹 `.bubble.report { width: 100% }`).
-        // #1128: 사진 썸네일 행도 전체 폭(iOS 사진 행 `Spacer(minLength: 0)`) — 썸네일 자리(최대 260dp)가 옆 시각 때문에 줄지 않게.
-        val bubbleSlot = Modifier
-            .fillMaxWidth(if (report || fleetReport || thumb != null) 1f else if (markdown != null) 0.88f else 0.82f)
-            .wrapContentWidth(if (m.mine) Alignment.End else Alignment.Start)
-        // #1128: 말풍선 옆 아래 시각(iOS `bubbleRow` — 내 글은 왼쪽, 남의 글은 오른쪽). 보고서 · 플릿 알림 카드는 전체 폭이라 머리에 둔다.
-        val sideTime = time.takeUnless { report || fleetReport }
-        val longPress = if (copyText != null) {
-            Modifier.messageLongPress(Strings.messageMenuHint) {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                menuOpen = true
-            }
-        } else Modifier
-        val bubbleModifier = Modifier
-            .clip(shape)
-            .then(fill)
-            .then(longPress)
-            .then(if (onAttachment != null) Modifier.clickable(enabled = !opening, role = Role.Button, onClick = onAttachment) else Modifier)
-            .padding(horizontal = 14.dp, vertical = 11.dp)
-        val textColor = when {
-            m.undecryptable -> colors.disabledFg
-            m.mine -> colors.onMe
-            agent -> colors.text
-            else -> colors.onYou
-        }
-        val bubble: @Composable () -> Unit = {
-            Box {
-                if (report || fleetReport) {
-                    // 플릿 알림 카드: 블록이 없어(`shownReportBlocks` = null) 본문은 평문 `body`(허용 링크 · `#번호` 이동) 그대로, 면·선도 서비스 봇 말풍선의 것.
-                    // 접힌 한 줄은 글의 첫 줄(웹 `reportText.split('\n', 1)[0]`).
-                    AgentReportCard(
-                        text = reportText, blocks = shownReportBlocks, plain = body,
-                        collapsed = reportCollapsed, onToggle = { reportCollapsed = !reportCollapsed },
-                        modifier = Modifier.fillMaxWidth().then(bubbleModifier), textColor = textColor,
-                        summarySource = if (fleetReport) reportText.substringBefore('\n') else reportText,
-                        time = time,
-                    )
-                } else if (markdown != null) {
-                    AgentMarkdownBody(bodyBlocks ?: markdown, bubbleModifier, textColor)
-                } else if (reply == null) {
-                    Text(body, bubbleModifier, color = textColor, style = MaterialTheme.typography.bodyLarge)
-                } else {
-                    Column(bubbleModifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val openQuote: (() -> Unit)? = reply.seq?.let { seq -> onReplyQuote?.let { jump -> { jump(seq) } } }
-                        ReplyQuoteBox(reply, tint = if (m.mine) colors.onMe else colors.text2, onOpen = openQuote)
-                        Text(body, color = textColor, style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-                if (copyText != null) {
-                    MessageMenu(
-                        menuOpen, onDismiss = { menuOpen = false }, text = copyText, onReply = onReply,
-                        onSelectCopy = { text -> onSelectCopy?.invoke(text) },
-                    )
-                }
-            }
-        }
-        // #698 C2: 사진으로 판별된 첨부는 자리 표시 글 대신 썸네일(누르면 같은 뷰어). 사진이 아니거나 받지 못하면 글 그대로.
-        // #1128: 시각은 말풍선 바로 옆(아래 맞춤) — 말풍선은 남은 너비 안에서만 넓어져 긴 글에서도 시각이 밀려나지 않는다.
-        if (!askOnly) {
-            Row(bubbleSlot, verticalAlignment = Alignment.Bottom) {
-                if (sideTime != null && m.mine) BubbleTime(sideTime, Modifier.padding(end = 6.dp))
-                Box(Modifier.weight(1f, fill = false)) {
-                    if (thumb != null) AttachmentThumbnail(thumb, shape, opening, onAttachment, fallback = bubble) else bubble()
-                }
-                if (sideTime != null && !m.mine) BubbleTime(sideTime, Modifier.padding(start = 6.dp))
-            }
-        }
-        // #887 3단계: 답이 쓴 스킬 — 말풍선 아래 칩 줄(서식 글 말풍선과 같은 최대 너비 안에서 여러 줄로 넘어간다).
-        // 접은 보고서는 스킬 칩도 숨긴다(웹 `.bubble.report.collapsed .skill-chips`).
-        val skills = skillSplit?.skills.orEmpty()
-        if (skills.isNotEmpty() && !(report && reportCollapsed)) AgentSkillChips(skills, Modifier.padding(start = 4.dp, top = 6.dp).fillMaxWidth(0.88f))
-        // #683 2단계 · #690 v2: 사람 말풍선(내 글 포함, 첨부 자리 글 제외)의 카드 대상(v2 = preview 사이트의 첫 링크, open #1162 = 첫 https 링크 —
-        // 목록 밖 호스트면 `siteOf` 가 null 이라 작은 이름은 응답 `site`, 폴백 = 첫 x.com 글 링크) → 릴레이 미리보기 카드. 없거나 실패면 아무것도 그리지 않는다. 접은 플릿 알림 카드는 미리보기도 숨긴다(웹 `.bubble.fleet-report.collapsed .link-preview`).
-        if (!agent && !m.attachment && previews != null && !(fleetReport && reportCollapsed)) {
-            val target = remember(shown, sites) { sites.target(shown) }
-            if (target != null) LinkPreviewCard(target, previews, siteName = remember(target, sites) { sites.siteOf(target)?.name.orEmpty() })
-        }
-    }
-}
-
-/** #1128 말풍선 옆 시각(iOS `timeLabel` — caption2 · 보조 글자색 · 줄바꿈 없음). */
-@Composable
-private fun BubbleTime(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier, color = LocalHandeColors.current.text2, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
-}
-
-/** #1128 날짜 구분선(iOS `DayDivider`): 양쪽 선 + 가운데 날짜(작은 굵은 보조 글자). 접근성에서는 머리글로 읽는다. */
-@Composable
-private fun DayDivider(text: String) {
-    val colors = LocalHandeColors.current
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f).height(colors.lineWidth).background(colors.line))
-        Text(
-            text, Modifier.padding(horizontal = 10.dp), color = colors.text2,
-            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1,
-        )
-        Box(Modifier.weight(1f).height(colors.lineWidth).background(colors.line))
-    }
-}
-
-/**
- * 보내는 글 말풍선(#837, iOS 보내는 글 줄과 같은 말): 내 말풍선 모양에서 면을 비우고 선으로 말한다(흐리게 하지 않는다) — 「보내는 중…」 = 실선,
- * 「보내지 못함」 = 위험 점선 + 「다시 보내기」. 첨부의 진행 표시는 이 이슈 밖이다.
- */
-@Composable
-private fun OutgoingRow(o: OutgoingUi, onRetrySend: ((Long) -> Unit)?) {
-    val colors = LocalHandeColors.current
-    val shape = RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp)
-    Column(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalAlignment = Alignment.End) {
-        val outline = if (o.failed) Modifier.dashedBorder(colors.cardLineWidth, colors.warn, shape) else Modifier.border(colors.lineWidth, colors.lineStrong, shape)
-        Text(
-            o.text,
-            Modifier
-                .fillMaxWidth(0.82f)
-                .wrapContentWidth(Alignment.End)
-                .clip(shape)
-                .then(outline)
-                .padding(horizontal = 14.dp, vertical = 11.dp),
-            color = colors.text,
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        Row(Modifier.padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (o.failed) Strings.outgoingFailed else Strings.outgoingSending,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (o.failed) colors.warnText else colors.text2,
-            )
-            if (o.failed && onRetrySend != null) {
-                TextButton(onClick = { onRetrySend(o.id) }) { Text(Strings.outgoingRetry, color = colors.warnText) }
-            }
-        }
-    }
-}
-
-/**
- * 말풍선 사진 썸네일(#698 C2): 이 행이 그려질 때만(LazyColumn 의 보이는 항목) 이력에서 시도 여부·w/h 힌트를 읽고, 사진일 만하면 바이트를
- * 얻어 긴 변 360dp × density 로 디코드한다(`AttachmentThumbs` — 메모리 LRU 만, 디스크 없음). 힌트가 있으면 받기 전에 자리를 최종 크기로
- * 잡는다(#647). 사진이 아니거나 그릴 수 없거나 받지 못하면 [fallback](자리 표시 말풍선). 누르면 [onClick] — 기존 전체 화면 뷰어.
- */
-@Composable
-private fun AttachmentThumbnail(thumb: ThumbSource, shape: Shape, opening: Boolean, onClick: (() -> Unit)?, fallback: @Composable () -> Unit) {
-    val colors = LocalHandeColors.current
-    val density = LocalDensity.current.density
-    var preview by remember(thumb.key) { mutableStateOf(AttachmentThumbs.cachedPreview(thumb.key)) }
-    var bitmap by remember(thumb.key) { mutableStateOf(AttachmentThumbs.cached(thumb.key)) }
-    var failed by remember(thumb.key) { mutableStateOf(AttachmentThumbs.knownNotImage(thumb.key)) }
-    LaunchedEffect(thumb.key) {
-        if (bitmap != null || failed) return@LaunchedEffect
-        val p = AttachmentThumbs.preview(thumb)
-        preview = p
-        if (p == null || !p.candidate) {
-            failed = true
-            return@LaunchedEffect
-        }
-        val loaded = AttachmentThumbs.load(thumb, ThumbnailSizing.targetLongSidePx(density))
-        if (loaded == null) failed = true else bitmap = loaded
-    }
-    val b = bitmap
-    val p = preview
-    val dims = when {
-        failed -> null
-        b != null -> ThumbnailSizing.box(b.width, b.height)
-        p != null && p.candidate && p.w != null && p.h != null -> ThumbnailSizing.box(p.w, p.h)
-        else -> null
-    }
-    if (dims == null) {
-        fallback()
-        return
-    }
-    val image = remember(b) { b?.asImageBitmap() }
-    Box(
-        Modifier
-            .size(dims.first.dp, dims.second.dp)
-            .clip(shape)
-            .background(colors.surface2)
-            .border(colors.lineWidth, colors.paneEdge, shape)
-            .then(if (onClick != null) Modifier.clickable(enabled = !opening, role = Role.Button, onClick = onClick) else Modifier)
-            .semantics { contentDescription = Strings.attachmentPhoto },
-        contentAlignment = Alignment.Center,
-    ) {
-        if (image != null) Image(image, contentDescription = null, Modifier.fillMaxSize().alpha(if (opening) 0.6f else 1f), contentScale = ContentScale.Fit)
-    }
-}
 
 /**
  * 첨부 이미지 뷰어(#366 C): 검은 바탕 전체 화면 Dialog — 이미지(긴 변 ≤ 2048px 로 줄여 디코딩, 비율 유지) + 아래 「공유」·「다른 앱으로 열기」·「닫기」.
@@ -2209,54 +1686,6 @@ private fun SelectCopyDialog(text: String, onClose: () -> Unit) {
                 TextButton(onClick = onClose, colors = link) { Text(Strings.close) }
                 TextButton(onClick = { clipboard.setText(AnnotatedString(text)); copied(); onClose() }, colors = link) { Text(Strings.messageCopyAll) }
             }
-        }
-    }
-}
-
-/**
- * 링크 미리보기 카드(#683 2단계 · #690 v2): 작은 사이트 이름(응답 `site`, 비면 사이트 목록의 이름) · 제목 1줄 · 본문 최대 4줄 · 이미지(있으면, 최대 높이 200dp, 비율 유지).
- * 화면에 보일 때(`LaunchedEffect` — LazyColumn 은 보이는 항목만 그린다) 한 번 묻고, 결과는 `LinkPreviews` 메모리 캐시. 카드 탭 = 말풍선의 원래 링크 열기.
- * 남 말풍선과 같은 면 · 선 — 내 말풍선 아래에서도 같은 모양.
- */
-@Composable
-private fun LinkPreviewCard(link: String, previews: LinkPreviews, siteName: String = "") {
-    val colors = LocalHandeColors.current
-    val uriHandler = LocalUriHandler.current
-    var card by remember(link) { mutableStateOf(previews.cachedCard(link)) }
-    LaunchedEffect(link) { if (card == null) card = previews.card(link) }
-    val c = card ?: return
-    val imagePath = c.image
-    var image by remember(imagePath) { mutableStateOf(imagePath?.let { previews.cachedImage(it) }) }
-    LaunchedEffect(imagePath) { if (imagePath != null && image == null) image = previews.image(imagePath) }
-    val shape = RoundedCornerShape(14.dp)
-    Column(
-        Modifier
-            .fillMaxWidth(0.82f)
-            .padding(top = 6.dp)
-            .clip(shape)
-            .background(colors.you)
-            .border(colors.lineWidth, colors.youLine, shape)
-            .clickable(role = Role.Button, onClickLabel = Strings.linkPreviewOpen) { runCatching { uriHandler.openUri(link) } },
-    ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val site = c.site.ifEmpty { siteName }
-            if (site.isNotEmpty()) {
-                Text(site, color = colors.text2, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (c.title.isNotEmpty()) {
-                Text(c.title, color = colors.onYou, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (c.description.isNotEmpty()) {
-                Text(c.description, color = colors.text2, style = MaterialTheme.typography.bodySmall, maxLines = 4, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        image?.let { bitmap ->
-            Image(
-                bitmap = bitmap,
-                contentDescription = null,
-                modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp),
-                contentScale = ContentScale.Fit,
-            )
         }
     }
 }
@@ -2656,55 +2085,4 @@ private fun StalePill() {
         Modifier.heightIn(min = 20.dp).clip(CircleShape).border(colors.lineWidth, colors.lineStrong, CircleShape).padding(horizontal = 7.dp, vertical = 1.dp),
         contentAlignment = Alignment.Center,
     ) { Text(Strings.turnStale, color = colors.text2, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
-}
-
-/**
- * 활동 줄 한 줄(리디자인 4차 1a · #954 ⑥, 웹 `activityRow`): 타임라인 맨 아래, 보낸이마다 하나 — 점(에이전트색 · 사람색, 대기 중은 빈 점) ·
- * 이름 · 상태(「입력 중」·「생각하는 중」·「작업 중」·「대기 중」) · 내용(고정폭, 한 줄 말줄임). 말풍선 상자 없이 첫 줄 위에만 점선.
- * status-v1(#560) 말풍선을 대신한다 — 키가 보낸이라 제자리에서 글만 바뀌고, 답이 오면 사라진다(저장·안 읽음·새 글 따라가기 밖은 그대로).
- */
-@Composable
-private fun ActivityRow(line: ActivityLine.Line, first: Boolean) {
-    val colors = LocalHandeColors.current
-    val waiting = line.kind == ActivityLine.Kind.WAITING
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .then(
-                if (first) Modifier.drawBehind {
-                    drawLine(
-                        colors.line, start = Offset(0f, 0f), end = Offset(size.width, 0f), strokeWidth = colors.lineWidth.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())),
-                    )
-                } else Modifier,
-            )
-            .padding(start = 4.dp, end = 4.dp, top = if (first) 6.dp else 2.dp, bottom = 6.dp)
-            .semantics(mergeDescendants = true) {},
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .then(
-                    if (waiting) Modifier.border(1.5.dp, colors.agent, CircleShape)
-                    else Modifier.background(if (line.agent) colors.agent else colors.person),
-                ),
-        )
-        Text(line.name, color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
-        val kind = line.kind
-        if (kind != null) {
-            Text(
-                Strings.activityLabel(kind), color = if (line.agent) colors.agentText else colors.text2, fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
-            )
-        }
-        if (line.detail.isNotEmpty()) {
-            Text(
-                line.detail, Modifier.weight(1f, fill = false), color = colors.text2, fontSize = 12.sp, fontFamily = FontFamily.Monospace,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
 }

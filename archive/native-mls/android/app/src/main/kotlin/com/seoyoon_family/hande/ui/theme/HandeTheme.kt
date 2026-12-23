@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -181,20 +182,35 @@ private fun materialColors(c: HandeColors): ColorScheme = lightColorScheme(
 
 // ---- 타이포(인계 노트): displaySmall 32/600 · titleLarge 22/600 · bodyLarge 17/400 행간 24 · labelLarge 15/500 · bodySmall 13/400. 나머지 슬롯은 M3 기본.
 //      sp 단위 — 시스템 글꼴 크기 설정을 따른다. 글꼴은 FontFamily.Default = Roboto + Noto Sans KR(시스템) — Pretendard 번들 안 함.
+//      자간은 모두 0 이다: M3 는 본문을 0.5 까지 벌리는데 웹과 iOS 에는 없는 간격이라, 같은 글이 여기서만 넓게 퍼져 줄이 먼저 바뀐다.
+//      줄은 웹(`word-break: keep-all`)과 iOS 처럼 낱말 사이에서만 바꾼다. 이것을 모르는 옛 기기에서는 글자 사이에서도 바뀐다. 한 줄보다 긴 낱말(주소)은 어디서나 글자 사이에서 바뀐다.
+private val WordByWord: LineBreak = LineBreak(LineBreak.Strategy.Simple, LineBreak.Strictness.Normal, LineBreak.WordBreak.Phrase)
 private val HandeTypography: Typography = Typography().let { base ->
-    base.copy(
-        displaySmall = base.displaySmall.copy(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.SemiBold),
-        headlineLarge = base.headlineLarge.copy(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.SemiBold),
-        titleLarge = base.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold),
-        bodyLarge = base.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal),
-        labelLarge = base.labelLarge.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
-        bodySmall = base.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal),
-        labelSmall = base.labelSmall.copy(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal),
+    fun TextStyle.even(): TextStyle = copy(letterSpacing = 0.sp, lineBreak = WordByWord)
+    fun TextStyle.sized(size: Int, line: Int, weight: FontWeight): TextStyle = even().copy(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight)
+    Typography(
+        displayLarge = base.displayLarge.even(),
+        displayMedium = base.displayMedium.even(),
+        displaySmall = base.displaySmall.sized(32, 40, FontWeight.SemiBold),
+        headlineLarge = base.headlineLarge.sized(32, 40, FontWeight.SemiBold),
+        headlineMedium = base.headlineMedium.even(),
+        headlineSmall = base.headlineSmall.even(),
+        titleLarge = base.titleLarge.sized(22, 28, FontWeight.SemiBold),
+        titleMedium = base.titleMedium.even(),
+        titleSmall = base.titleSmall.even(),
+        bodyLarge = base.bodyLarge.sized(17, 24, FontWeight.Normal),
+        bodyMedium = base.bodyMedium.even(),
+        bodySmall = base.bodySmall.sized(13, 18, FontWeight.Normal),
+        labelLarge = base.labelLarge.sized(15, 20, FontWeight.Medium),
+        labelMedium = base.labelMedium.even(),
+        labelSmall = base.labelSmall.sized(13, 18, FontWeight.Normal),
     )
 }
 
-/** M3 슬롯 밖의 글자 스타일: 지문 모노 19 자간 .06em(등록·승인 화면의 8행) · 기기 ID 모노 13. */
+/** M3 슬롯 밖의 글자 스타일: 말풍선 글 16(줄 1.6) · 지문 모노 19 자간 .06em(등록·승인 화면의 8행) · 기기 ID 모노 13. */
 object HandeType {
+    /** 대화 칸의 글. */
+    val bubble: TextStyle = HandeTypography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 25.6.sp)
     val fingerprint: TextStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 19.sp, letterSpacing = 0.06.em)
     val mono: TextStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp)
 }
@@ -266,12 +282,4 @@ fun FlameIcon(level: Int, dim: Boolean, size: Dp = 26.dp, contentDescription: St
     val colors = LocalHandeColors.current
     val icon = remember(colors, level, dim) { HandeIcons.flame(level, colors, dim) }
     Icon(imageVector = icon, contentDescription = contentDescription, modifier = modifier.size(size), tint = Color.Unspecified)
-}
-
-/** 꺼진 자리의 장작 — 2차-B 아이콘 `embers-out`(선 1.6, `disabledFg`). */
-@Composable
-fun LogIcon(size: Dp = 24.dp, modifier: Modifier = Modifier) {
-    val colors = LocalHandeColors.current
-    val icon = remember(colors) { HandeIcons.embersOut(colors) }
-    Icon(imageVector = icon, contentDescription = null, modifier = modifier.size(size), tint = Color.Unspecified)
 }

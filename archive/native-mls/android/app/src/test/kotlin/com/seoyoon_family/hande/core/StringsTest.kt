@@ -313,8 +313,21 @@ class StringsTest {
         assertEquals("2026년 12월 31일 목요일", Strings.dayLabel(LocalDate.of(2026, 12, 31), LocalDate.of(2027, 1, 2)))
     }
 
-    @Test fun reportHeadAddsTheTimeWhenKnown() {
-        assertEquals("보고서 · 오후 3:05", Strings.reportHead("오후 3:05"))
-        assertEquals("보고서", Strings.reportHead(null))
+    @Test fun roomSubtitleSaysOnlyWhatIsKnown() {
+        assertEquals("에이전트 · 개인방", Strings.roomSubtitle(RoomBoard.RoomKind.AGENT))
+        assertEquals("알림만 오는 방", Strings.roomSubtitle(RoomBoard.RoomKind.SERVICE))
+        assertNull(Strings.roomSubtitle(RoomBoard.RoomKind.PERSON), "명단이 없어 멤버 수를 말하지 않는다")
+    }
+
+    @Test fun haltedReasonExplainsEveryKnownToken() {
+        // 사유 토큰은 공용 코어의 것이다(`host-core/src/policy.rs` · `room.rs`). 아는 토큰이면 토큰이 글에 나오지 않는다.
+        val known = listOf(
+            "history_gap", "removed_from_room", "room_closed", "report_format", "roster_unavailable", "committer_path", "committer_mismatch", "committer_not_member",
+            "unexpected_update_proposal", "add_already_member", "add_duplicate", "remove_not_member", "remove_duplicate", "add_remove_overlap", "outer_inner_mismatch",
+        )
+        for (token in known) assertFalse(token in Strings.haltedReason(token), token)
+        assertEquals("다른 기기가 이 기기를 내보냈습니다.", Strings.haltedReason("removed_from_room"))
+        assertEquals("운영자가 이 대화방을 닫았습니다.", Strings.haltedReason("room_closed"))
+        assertEquals("알 수 없는 사유(new_token)로 멈췄습니다.", Strings.haltedReason("new_token"))
     }
 }

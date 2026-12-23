@@ -74,6 +74,17 @@ class MessagePresentationTest {
         }
     }
 
+    // ---- 카드인가: 줄이 스스로 정하는 것(`report` · `fleetReport`)과 언제나 같다
+
+    @Test fun cardsAreTheRowsThatDrawACard() {
+        val rows = listOf(
+            agent("확인했습니다."), agent("## 결과\n본문"), agent("## 결과\n본문").copy(mine = true), agent(lines(13)), agent(lines(12)), agent(lines(12) + "\n\n📘 gh-pr-flow"),
+            person("## 결과\n본문"), person(lines(30)), fleet(alert), fleet("ok 받았습니다"), fleet(lines(30)), from("card-bot", lines(30)), mine(lines(30)),
+        )
+        for (m in rows) assertEquals(Row(m).run { report || fleetReport }, MessagePresentation.isCard(m), "${m.sender} ${m.text.take(20)}")
+        assertTrue(rows.count { MessagePresentation.isCard(it) } >= 3)
+    }
+
     // ---- 답장(#880)
 
     @Test fun replyIsSplitForBubblesButNotForAgents() {
