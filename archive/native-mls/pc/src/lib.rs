@@ -8,10 +8,15 @@
 //! - [`rooms`] · [`store`] — 릴레이의 방들과, 열쇠를 두는 곳
 //! - [`pairing`] · [`trust`] · [`words`] — 어디에 연결해 누구의 말을 듣고, 그 말을 어떻게 알아듣는가
 //! - [`link`] — 연결을 이어 두고 온 것을 가려내기
+//! - [`agent`] · [`engine`] — 명령 · 허락 · 멈춤을 세션과 잇고, 두 스레드로 돌리기
+//! - [`node`] — 반대쪽: 노드의 조작 도구
 
+pub mod agent;
 pub mod desktop;
+pub mod engine;
 pub mod geometry;
 pub mod link;
+pub mod node;
 pub mod pairing;
 pub mod policy;
 pub mod proto;

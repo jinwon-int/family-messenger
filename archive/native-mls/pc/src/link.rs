@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
 use family_mls_ios_ffi::{HttpTransport, RoomError};
-use native_mls_host::{api::ref_hex, policy::Member};
+use native_mls_host::policy::Member;
 
 use crate::desktop::Brake;
 use crate::pairing::{Pairing, Registration};
@@ -22,18 +22,13 @@ const RESTOCK_MS: u64 = 60 * 60 * 1000;
 const INVITE_WAIT_MS: u32 = 5_000;
 const OWNERS: &str = "owners";
 
-/// 시작한 뒤 지난 시간. PC 가 잠든 시간을 세지 않는 시계도 있어, 벽시계와 견주어 더 많이 간 쪽을 믿는다.
-pub struct Clock(Instant, SystemTime);
+/// 지난 시간(밀리초)을 알려 주는 것.
+pub type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
 
-impl Clock {
-    pub fn start() -> Clock {
-        Clock(Instant::now(), SystemTime::now())
-    }
-
-    /// 밀리초.
-    pub fn now(&self) -> u64 {
-        self.0.elapsed().max(self.1.elapsed().unwrap_or_default()).as_millis() as u64
-    }
+/// 지금부터 잰다. PC 가 잠든 시간을 세지 않는 시계도 있어, 벽시계와 견주어 더 많이 간 쪽을 믿는다.
+pub fn start_clock() -> Clock {
+    let (steady, wall) = (Instant::now(), SystemTime::now());
+    Arc::new(move || steady.elapsed().max(wall.elapsed().unwrap_or_default()).as_millis() as u64)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -80,12 +75,14 @@ pub struct Link {
 }
 
 impl Link {
-    pub fn open(pairing: Pairing, transport: Arc<dyn HttpTransport>, store: Arc<dyn Store>, brake: Arc<Brake>) -> Result<Link, RoomError> {
+    pub fn open(
+        pairing: Pairing, transport: Arc<dyn HttpTransport>, store: Arc<dyn Store>, brake: Arc<Brake>, clock: Clock,
+    ) -> Result<Link, RoomError> {
         let rooms = Rooms::open(&pairing.device, &pairing.relay, transport, store.clone(), &[&pairing.talk, &pairing.control])?;
         let owners = load_json(&*store, OWNERS)?.unwrap_or_default();
         let mut link = Link {
-            pairing, rooms: Arc::new(rooms), store, brake, clock: Clock::start(), owners, talk: None, control: None, registered: false,
-            restocked: None, contact: None, standing: None,
+            pairing, rooms: Arc::new(rooms), store, brake, clock, owners, talk: None, control: None, registered: false, restocked: None,
+            contact: None, standing: None,
         };
         link.talk = link.members(&link.pairing.talk);
         link.control = link.members(&link.pairing.control);
@@ -116,14 +113,14 @@ impl Link {
 
     fn go(&mut self, wait_ms: u32, events: &mut Vec<Event>) -> Result<Standing, RoomError> {
         if !self.registered {
-            if let Some(record) = self.unregistered()? {
+            if let Some(record) = self.rooms.unregistered()? {
                 return Ok(Standing::Unregistered(record));
             }
             self.registered = true;
         }
-        let now = self.clock.now();
+        let now = (self.clock)();
         if self.restocked.is_none_or(|at| now.saturating_sub(at) > RESTOCK_MS) {
-            self.rooms.lobby().replenish(INVITES_READY)?;
+            self.rooms.restock(INVITES_READY)?;
             self.restocked = Some(now);
         }
         let sides = [(self.pairing.talk.as_str(), self.talk.is_some()), (self.pairing.control.as_str(), self.control.is_some())];
@@ -134,23 +131,11 @@ impl Link {
         } else {
             self.rooms.wait(&pick(true), if outside.is_empty() { wait_ms } else { wait_ms.min(INVITE_WAIT_MS) })?;
         }
-        let late = self.contact.is_none_or(|at| self.clock.now().saturating_sub(at) > LATE_MS);
+        let late = self.contact.is_none_or(|at| (self.clock)().saturating_sub(at) > LATE_MS);
         self.hear_talk(events)?;
         self.hear_control(late, events)?;
-        self.contact = Some(self.clock.now());
+        self.contact = Some((self.clock)());
         Ok(self.where_we_are())
-    }
-
-    /// 릴레이가 이 기기를 아는가. 모르면 운영자가 등록할 기록을 돌려준다.
-    fn unregistered(&self) -> Result<Option<Registration>, RoomError> {
-        let me = self.rooms.lobby().me()?;
-        let key = self.rooms.lobby().public_key()?;
-        let (device_id, fingerprint) = (self.pairing.device.clone(), ref_hex(&key));
-        if me.devices.iter().any(|d| d.device_id == device_id && d.status == "active" && d.fingerprint == fingerprint) {
-            return Ok(None);
-        }
-        let signing_key = key.iter().map(|b| format!("{b:02x}")).collect();
-        Ok(Some(Registration { actor: actor_of(&device_id).into(), device_id, subject: me.subject, signing_key, fingerprint }))
     }
 
     /// 들어가 있는 방이면 명단. 쫓겨났거나 멈춘 방은 `None`.

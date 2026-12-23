@@ -2,9 +2,10 @@
 #![allow(dead_code)] // 시험 파일마다 쓰는 부분이 다르다
 
 use std::cell::{Ref, RefCell, RefMut};
+use std::sync::Arc;
 use std::time::Duration;
 
-use hande_pc::desktop::{Act, DeskError, DeskResult, Desktop, Picture, Window};
+use hande_pc::desktop::{Act, Brake, DeskError, DeskResult, Desktop, Picture, Window};
 use hande_pc::geometry::{Pixels, Point, Rect};
 use hande_pc::policy::{Element, Kind};
 
@@ -17,7 +18,7 @@ pub struct App {
     pub parts: Vec<(Rect, Element)>,
 }
 
-type Effect = Box<dyn FnOnce(&mut World)>;
+type Effect = Box<dyn FnOnce(&mut World) + Send>;
 
 #[derive(Default)]
 pub struct World {
@@ -32,12 +33,16 @@ pub struct World {
     /// 고른 글이 있는가(없으면 복사해도 클립보드가 그대로다).
     pub selected: bool,
     pub interrupted: bool,
+    /// 진짜 멈춤 신호(두 스레드로 돌리는 시험).
+    pub brake: Option<Arc<Brake>>,
     pub refuses_focus: bool,
     /// 받은 입력.
     pub log: Vec<String>,
     /// 보낸(가린 뒤의) 마지막 화면.
     pub sent: Option<Pixels>,
     pub slept: Duration,
+    /// 입력 하나에 실제로 걸리는 시간.
+    pub act_takes: Duration,
     /// n 번째 입력 바로 뒤에 일어날 일.
     pub after_act: Option<(usize, Effect)>,
     /// 화면을 찍는 바로 그 순간에 일어날 일.
@@ -153,6 +158,7 @@ impl Desktop for Fake {
     }
 
     fn act(&self, act: &Act) -> DeskResult<()> {
+        std::thread::sleep(self.see().act_takes);
         let mut w = self.world();
         let name = |w: &World, at: Point| w.element(at).map(|e| e.name).unwrap_or_default();
         match act {
@@ -215,7 +221,7 @@ impl Desktop for Fake {
     }
 
     fn interrupted(&self) -> bool {
-        self.see().interrupted
+        self.see().interrupted || self.see().brake.as_ref().is_some_and(|b| b.is_on())
     }
 
     fn sleep(&self, time: Duration) {

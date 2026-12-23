@@ -26,6 +26,10 @@ native-mls-host = { path = "../host-core" }
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.151"
 
+# 종단 시험이 ios-ffi 의 메모리 릴레이(`ios-ffi/tests/support`)를 그대로 쓴다. 핀은 그쪽과 같다.
+[dev-dependencies]
+sha2 = "=0.10.9"
+
 # 새 직접 의존 1개, 윈도우에서만(README 「의존성」): Microsoft 의 Win32·COM 바인딩.
 [target.'cfg(windows)'.dependencies]
 windows = { version = "=0.101.0", default-features = false, features = [

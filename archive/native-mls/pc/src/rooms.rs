@@ -6,14 +6,17 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use family_mls_ios_ffi::{
-    HttpTransport, LobbyObserver, MlsInvite, MlsLobby, MlsLobbySlot, MlsRoom, MlsWatchRoom, PendingInvite, RoomError, RoomEvent, RoomObserver,
-    RoomSyncState,
+    HttpTransport, LobbyObserver, MlsInvite, MlsLobby, MlsLobbySlot, MlsRemove, MlsRoom, MlsWatchRoom, PendingInvite, RoomError, RoomEvent,
+    RoomObserver, RoomSyncState, SendResult,
 };
+use native_mls_host::api::ref_hex;
 use native_mls_host::policy::{parse_roster, Member};
 use native_mls_host::{b64, file_v2};
 use serde::{Deserialize, Serialize};
 
+use crate::pairing::Registration;
 use crate::store::{load_json, save_json, Store};
+use crate::trust::actor_of;
 
 /// 방에서 받은 것 하나.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -212,13 +215,25 @@ impl Rooms {
         lock(&self.rooms).get(room).cloned().ok_or_else(|| host("아직 이 방에 들어가지 않았습니다"))
     }
 
-    pub fn device(&self) -> &str {
-        &self.device
+    pub fn public_key(&self) -> Result<Vec<u8>, RoomError> {
+        self.lobby.public_key()
     }
 
-    /// 기기 신원: 등록 상태, 서명 공개키, 초대받을 준비.
-    pub fn lobby(&self) -> &MlsLobby {
-        &self.lobby
+    /// 릴레이가 이 기기를 아는가. 모르면 운영자가 등록할 공개 기록을 돌려준다.
+    pub fn unregistered(&self) -> Result<Option<Registration>, RoomError> {
+        let me = self.lobby.me()?;
+        let key = self.public_key()?;
+        let (device_id, fingerprint) = (self.device.clone(), ref_hex(&key));
+        if me.devices.iter().any(|d| d.device_id == device_id && d.status == "active" && d.fingerprint == fingerprint) {
+            return Ok(None);
+        }
+        let signing_key = key.iter().map(|b| format!("{b:02x}")).collect();
+        Ok(Some(Registration { actor: actor_of(&device_id).into(), device_id, subject: me.subject, signing_key, fingerprint }))
+    }
+
+    /// 초대받을 준비를 `count` 개까지 채운다.
+    pub fn restock(&self, count: u32) -> Result<(), RoomError> {
+        self.lobby.replenish(count).map(drop)
     }
 
     /// 들어왔고, 멈추지도 릴레이와 어긋나지도 않은 방인가. 아니면 다시 초대받아야 한다. 쫓겨난 것은 명단으로 안다([`Rooms::roster`]).
@@ -232,10 +247,21 @@ impl Rooms {
         self.adopt(room, 0)?.core.dispatch("create".into(), Vec::new()).map(drop).map_err(host)
     }
 
+    /// 로비의 신원으로 방을 시작한다. `MlsRoom::adopt` 와 같지만, 전에 이 방에서 쓴 글 번호를 잇는다. 번호가 1 부터 다시 시작하면
+    /// 릴레이가 새 글을 「이미 받은 번호」라며 받지 않는다(방·기기·번호가 같은 글은 하나뿐이다).
     fn adopt(&self, room: &str, entered: i64) -> Result<Arc<Room>, RoomError> {
-        let inbox = self.inbox(room, entered);
+        let sends = match self.room(room) {
+            Ok(before) => before.core.sync_state()?.sends,
+            Err(_) => 0,
+        };
         let (seed, after) = (self.lobby.seed_state()?, (entered - 1).max(0));
-        let core = MlsRoom::adopt(self.device.clone(), room.into(), seed, after, self.base.clone(), self.transport.clone(), inbox.clone())?;
+        let sync = RoomSyncState {
+            room: room.into(), cursor: after, epoch: 0, joined: false, joinable: true, acked: after, ack_sent: after, ack_disabled: false,
+            halted: false, sends, pending_invite: None,
+        };
+        let inbox = self.inbox(room, entered);
+        inbox.persist(seed.clone(), sync.clone())?;
+        let core = MlsRoom::import(self.device.clone(), room.into(), seed, sync, self.base.clone(), self.transport.clone(), inbox.clone())?;
         let made = Arc::new(Room { core, inbox });
         lock(&self.rooms).insert(room.into(), made.clone());
         Ok(made)
@@ -291,8 +317,19 @@ impl Rooms {
         self.room(room)?.core.invite(device.into())
     }
 
+    pub fn remove(&self, room: &str, device: &str) -> Result<MlsRemove, RoomError> {
+        self.room(room)?.core.remove(device.into())
+    }
+
+    /// 글을 보낸다. 번호가 겹쳐 릴레이가 받지 않으면 다음 번호로 다시 보낸다 — 이때 릴레이에 있는 것은 이 글이 아니다.
     pub fn say(&self, room: &str, text: &str) -> Result<(), RoomError> {
-        self.room(room)?.core.send(text.as_bytes().to_vec()).map(drop)
+        let room = self.room(room)?;
+        for _ in 0..8 {
+            if !matches!(room.core.send(text.as_bytes().to_vec())?, SendResult::AlreadyDelivered { .. }) {
+                return Ok(());
+            }
+        }
+        Err(host("릴레이가 글을 받지 않습니다(글 번호가 겹칩니다)"))
     }
 
     /// 파일을 올리고 그 blob 이름을 돌려준다.

@@ -83,9 +83,12 @@ impl Brake {
         self.pressed.fetch_add(1, Ordering::SeqCst);
     }
 
-    /// 누른 것 하나를 세션이 받아 멈춘 상태로 옮겼다.
+    /// 누른 것 하나를 세션이 받아 멈춘 상태로 옮겼다(또는 멈출 것이 없었다).
     pub fn handled(&self) {
-        self.handled.fetch_add(1, Ordering::SeqCst);
+        // 누르지도 않은 것을 세어 두면 다음 멈춤이 먹지 않는다.
+        if self.is_on() {
+            self.handled.fetch_add(1, Ordering::SeqCst);
+        }
     }
 
     pub fn is_on(&self) -> bool {
