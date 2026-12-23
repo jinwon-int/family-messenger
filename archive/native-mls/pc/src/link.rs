@@ -8,7 +8,7 @@ use native_mls_host::policy::Member;
 
 use crate::desktop::Brake;
 use crate::pairing::{Pairing, Registration};
-use crate::rooms::{passing, Item, Rooms};
+use crate::rooms::{passing, reason, Item, Rooms};
 use crate::store::{load_json, save_json, Store};
 use crate::trust::{actor_of, only_us, Owners};
 use crate::words::{closes_cards, word, Word};
@@ -53,8 +53,8 @@ pub enum Standing {
     Waiting { talk: bool, control: bool },
     /// 조작 통로에 다른 기기가 있다. 비울 때까지 아무 명령도 듣지 않는다.
     Stranger,
-    /// 이어졌다. `owners` = 허락을 받아들일 오너 기기.
-    Ready { owners: Vec<String> },
+    /// 이어졌다. `owners` = 허락을 받아들일 오너 기기, `unknown` = 대화방에 있지만 이 PC 가 모르는 오너 기기([`Link::trust_owners`]).
+    Ready { owners: Vec<String>, unknown: Vec<String> },
 }
 
 pub struct Link {
@@ -96,13 +96,20 @@ impl Link {
         self.rooms.clone()
     }
 
+    /// PC 앞의 사람이 확인했다: 지금 대화방에 있는 오너 기기들의 답을 허락으로 듣는다.
+    pub fn trust_owners(&mut self) -> Result<(), RoomError> {
+        let Some(roster) = &self.talk else { return Ok(()) };
+        self.owners.renew(&self.pairing.owner, roster);
+        save_json(&*self.store, OWNERS, &self.owners)
+    }
+
     /// 한 바퀴: 새 것이 올 때까지 최대 `wait_ms` 기다렸다가 받는다. 연결이 끊겼거나 등록 전이면 바로 돌아온다 — 부르는 쪽이 쉬었다 부른다.
     pub fn turn(&mut self, wait_ms: u32) -> Vec<Event> {
         let mut events = Vec::new();
         let standing = self.go(wait_ms, &mut events).unwrap_or_else(|err| {
             // 끊긴 것이 아니라 거절당했다: 등록이 풀렸는지 다음 바퀴에 다시 본다.
             self.registered &= passing(&err);
-            Standing::Offline(err.to_string())
+            Standing::Offline(reason(&err))
         });
         if self.standing.as_ref() != Some(&standing) {
             self.standing = Some(standing.clone());
@@ -209,7 +216,11 @@ impl Link {
 
     fn where_we_are(&self) -> Standing {
         match (&self.talk, &self.control) {
-            (Some(_), Some(_)) if self.just_us() => Standing::Ready { owners: self.owners.devices().map(String::from).collect() },
+            (Some(talk), Some(_)) if self.just_us() => {
+                let owners: Vec<String> = self.owners.devices().map(String::from).collect();
+                let mine = talk.iter().map(|m| m.id.clone()).filter(|id| actor_of(id) == self.pairing.owner);
+                Standing::Ready { unknown: mine.filter(|id| !owners.contains(id)).collect(), owners }
+            }
             (Some(_), Some(_)) => Standing::Stranger,
             (talk, control) => Standing::Waiting { talk: talk.is_none(), control: control.is_none() },
         }

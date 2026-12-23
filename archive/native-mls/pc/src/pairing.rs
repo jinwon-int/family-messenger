@@ -70,7 +70,7 @@ impl Registration {
 
 impl Pairing {
     pub fn read(text: &str) -> Result<Pairing, String> {
-        let p: Pairing = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| "짝짓기 파일이 아닙니다".to_string())?;
+        let mut p: Pairing = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| "짝짓기 파일이 아닙니다".to_string())?;
         if p.v != VERSION {
             return Err("이 프로그램과 판이 다른 짝짓기 파일입니다".into());
         }
@@ -81,6 +81,12 @@ impl Pairing {
         if !relay_is_safe(&p.relay) {
             return Err("릴레이 주소는 https 여야 합니다".into());
         }
+        // 요청 머리말에 그대로 들어가는 값이다.
+        let clean = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_graphic());
+        if p.pass.as_ref().is_some_and(|pass| !clean(&pass.id) || !clean(&pass.secret)) {
+            return Err("출입증의 모양이 맞지 않습니다".into());
+        }
+        p.relay.truncate(p.relay.trim_end_matches('/').len());
         Ok(p)
     }
 }
@@ -117,6 +123,7 @@ mod tests {
             ("owner", serde_json::json!("owner-phone")),
             ("control", serde_json::json!("pc-talk")),
             ("hands", serde_json::json!({ "device": "hands-1", "fingerprint": "AB".repeat(32) })),
+            ("pass", serde_json::json!({ "id": "a.access", "secret": "s\r\nHost: x" })),
             ("extra", serde_json::json!(true)),
         ] {
             let mut file = sample();
@@ -124,8 +131,9 @@ mod tests {
             assert!(Pairing::read(&file.to_string()).is_err(), "{field} = {bad}");
         }
         let mut local = sample();
-        local["relay"] = serde_json::json!("http://127.0.0.1:8080");
+        local["relay"] = serde_json::json!("http://127.0.0.1:8080/");
         local.as_object_mut().unwrap().remove("pass");
-        assert!(Pairing::read(&local.to_string()).unwrap().pass.is_none(), "the machine itself, for tests");
+        let local = Pairing::read(&local.to_string()).unwrap();
+        assert_eq!((local.relay.as_str(), local.pass), ("http://127.0.0.1:8080", None), "the machine itself, for tests");
     }
 }

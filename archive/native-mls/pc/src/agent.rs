@@ -11,7 +11,7 @@ use crate::link::{Event, Standing};
 use crate::pairing::Pairing;
 use crate::policy::{AppRule, Mode};
 use crate::proto::{Command, ImageRef, Op, Reply, State};
-use crate::rooms::{passing, Rooms};
+use crate::rooms::{passing, reason, Rooms};
 use crate::session::{Dropped, Halt, Question, Session, Step};
 use crate::store::{load_json, save_json, Store};
 use crate::words::{answered, card, Word};
@@ -76,17 +76,17 @@ impl Agent {
 
     // ---- PC 앞의 사람이 시킨 것 ----
 
-    /// 고른 앱을 `minutes` 분 동안 조작하게 한다. 하지 못하면 까닭을 돌려준다.
+    /// 고른 앱을 `minutes` 분 동안 조작하게 한다. 하지 못하면 까닭을 돌려준다. 이미 조작 중이면 그대로 둔다.
     pub fn begin(&mut self, rules: Vec<AppRule>, minutes: u32, now: u64) -> Result<(), String> {
         let owners = match &self.standing {
-            Some(Standing::Ready { owners }) => owners.join(", "),
+            Some(Standing::Ready { owners, .. }) => owners.join(", "),
             _ => return Err("아직 대화방과 조작 통로에 이어지지 않았습니다".into()),
         };
         if owners.is_empty() {
-            return Err("대화방에 오너의 기기가 없어 허락을 받을 수 없습니다. 오너의 기기를 넣은 뒤 이 PC 를 다시 초대해 주세요".into());
+            return Err("허락해 줄 오너의 기기를 아직 모릅니다. 대화방에 오너의 기기가 들어온 뒤 이 창에서 확인해 주세요".into());
         }
         if self.session.is_some() {
-            return Err("이미 조작 중입니다".into());
+            return Ok(()); // 단추를 두 번 눌렀다
         }
         let until = now + u64::from(minutes) * 60_000;
         let session = Session::new(random_id(), rules, until, self.next_ask, &[&self.pairing.relay]);
@@ -99,7 +99,7 @@ impl Agent {
             "🖥️ PC 조작을 시작합니다({minutes}분).\n앱: {}\n멈추려면 이 방에 「멈춰」라고 써 주세요. 허락은 이 기기의 답만 듣습니다: {owners}",
             apps.join(", ")
         ))
-        .map_err(|err| format!("대화방에 알리지 못해 시작하지 않았습니다: {err}"))?;
+        .map_err(|err| format!("대화방에 알리지 못해 시작하지 않았습니다: {}", reason(&err)))?;
         self.session = Some(session);
         Ok(())
     }

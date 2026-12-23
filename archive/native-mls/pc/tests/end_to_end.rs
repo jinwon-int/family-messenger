@@ -156,6 +156,11 @@ impl Person {
     }
 }
 
+fn ready(owners: &[&str], unknown: &[&str]) -> Standing {
+    let list = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect();
+    Standing::Ready { owners: list(owners), unknown: list(unknown) }
+}
+
 fn enroll(relay: &Relay, record: &Registration) {
     relay.enroll(&record.device_id, &record.fingerprint().unwrap(), &[]);
 }
@@ -207,7 +212,7 @@ impl House {
         assert_eq!(house.pc().standing(), Standing::Waiting { talk: true, control: false });
         house.bot.bring(TALK, "bot-study");
         house.pc().turn();
-        assert_eq!(house.pc().standing(), Standing::Ready { owners: vec!["owner-phone".into()] });
+        assert_eq!(house.pc().standing(), ready(&["owner-phone"], &[]));
         house
     }
 
@@ -435,7 +440,7 @@ fn the_session_ends_when_its_rooms_change() {
     // 다시 부르면 이어진다. 처음 만난 기기는 열쇠가 그대로라 다시 믿는다.
     house.bot.bring(TALK, "bot-study");
     house.pc().turn();
-    assert_eq!(house.pc().standing(), Standing::Ready { owners: vec!["owner-phone".into()] });
+    assert_eq!(house.pc().standing(), ready(&["owner-phone"], &[]));
     house.pc().begin();
     assert!(house.run(LOOK).0.ok);
 
@@ -496,9 +501,24 @@ fn a_room_without_the_owner_cannot_start() {
     // 오너의 기기가 방을 나갔다.
     house.bot.drop_from(TALK, "owner-phone");
     house.pc().turn();
-    assert_eq!(house.pc().standing(), Standing::Ready { owners: Vec::new() });
+    assert_eq!(house.pc().standing(), ready(&[], &[]));
     let err = house.pc().agent.begin(rules(), 30, 0).unwrap_err();
-    assert!(err.contains("오너의 기기가 없어"), "{err}");
+    assert!(err.contains("오너의 기기를 아직 모릅니다"), "{err}");
+
+    // 새 폰을 봇이 데려왔다. PC 앞의 사람이 확인해야 믿고, 다시 켜도 기억한다.
+    let new = Person::new(&house.relay, "owner-new");
+    house.bot.bring(TALK, "owner-new");
+    new.0.enter(&[TALK]).unwrap();
+    house.pc().turn();
+    assert_eq!(house.pc().standing(), ready(&[], &["owner-new"]));
+    assert!(house.pc().agent.begin(rules(), 30, 0).is_err());
+    house.pc().link.trust_owners().unwrap();
+    house.pc().turn();
+    assert_eq!(house.pc().standing(), ready(&["owner-new"], &[]));
+    house.restart_pc();
+    house.pc().turn();
+    assert_eq!(house.pc().standing(), ready(&["owner-new"], &[]));
+    house.pc().begin();
 }
 
 #[test]

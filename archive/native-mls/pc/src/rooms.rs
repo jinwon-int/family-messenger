@@ -45,6 +45,12 @@ pub fn passing(err: &RoomError) -> bool {
     matches!(err, RoomError::Relay { transient: true, .. })
 }
 
+/// 사람에게 보일 까닭. 코어가 겹겹이 붙인 머리말은 뗀다.
+pub fn reason(err: &RoomError) -> String {
+    let (RoomError::Relay { reason, .. } | RoomError::Mls { reason } | RoomError::Host { reason }) = err;
+    reason.rsplit_once("host: ").map_or(reason.as_str(), |(_, said)| said).to_string()
+}
+
 pub(crate) fn host(err: impl std::fmt::Display) -> RoomError {
     RoomError::Host { reason: err.to_string() }
 }

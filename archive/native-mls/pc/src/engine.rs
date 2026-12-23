@@ -44,6 +44,7 @@ pub struct Engine {
     brake: Arc<Brake>,
     shown: Arc<Mutex<Shown>>,
     quit: Arc<AtomicBool>,
+    trust: Arc<AtomicBool>,
     worker: JoinHandle<()>,
 }
 
@@ -59,11 +60,11 @@ impl Engine {
         let mut link = Link::open(pairing.clone(), transport, store.clone(), brake.clone(), clock.clone())?;
         let mut agent = Agent::new(pairing, link.rooms(), store, brake.clone())?;
         let (jobs, inbox) = channel();
-        let quit = Arc::new(AtomicBool::new(false));
+        let (quit, trust) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
         let shown = Arc::new(Mutex::new(Shown::default()));
 
-        let (to_worker, stop) = (jobs.clone(), quit.clone());
-        std::thread::spawn(move || listen(&mut link, &to_worker, &stop));
+        let (to_worker, stop, confirmed) = (jobs.clone(), quit.clone(), trust.clone());
+        std::thread::spawn(move || listen(&mut link, &to_worker, &stop, &confirmed));
         let (screen, brake_there) = (shown.clone(), brake.clone());
         let worker = std::thread::spawn(move || {
             let show = |next: Shown| {
@@ -79,7 +80,7 @@ impl Engine {
                 Err(err) => show(Shown { trouble: Some(format!("화면을 쓸 수 없습니다: {err}")), ..Shown::default() }),
             }
         });
-        Ok(Engine { jobs, brake, shown, quit, worker })
+        Ok(Engine { jobs, brake, shown, quit, trust, worker })
     }
 
     pub fn shown(&self) -> Shown {
@@ -100,6 +101,11 @@ impl Engine {
         let _ = self.jobs.send(Job::Resume);
     }
 
+    /// 지금 대화방에 있는 오너 기기들을 믿는다. 기다리던 것이 돌아온 뒤에 반영된다([`WAIT_MS`] 안).
+    pub fn trust_owners(&self) {
+        self.trust.store(true, Ordering::SeqCst);
+    }
+
     /// 하던 동작을 그 자리에서 끊고 조작을 끝낸다.
     pub fn end(&self) {
         self.brake.press();
@@ -115,11 +121,16 @@ impl Engine {
     }
 }
 
-fn listen(link: &mut Link, jobs: &Sender<Job>, quit: &AtomicBool) {
+fn listen(link: &mut Link, jobs: &Sender<Job>, quit: &AtomicBool, trust: &AtomicBool) {
     let mut pause = Duration::ZERO;
     let mut standing = None;
     while !quit.load(Ordering::SeqCst) {
-        for event in link.turn(WAIT_MS) {
+        let confirmed = trust.swap(false, Ordering::SeqCst);
+        if confirmed {
+            // 적어 두지 못했으면 이번에만 믿고, 다시 켤 때 또 묻는다.
+            let _ = link.trust_owners();
+        }
+        for event in link.turn(if confirmed { 0 } else { WAIT_MS }) {
             if let Event::Standing(now) = &event {
                 standing = Some(now.clone());
             }
@@ -150,7 +161,12 @@ fn work(agent: &mut Agent, desk: &dyn Desktop, inbox: &Receiver<Job>, clock: &Cl
         };
         let now = clock();
         match job {
-            Some(Job::Heard(event)) => agent.on(event, desk, now),
+            Some(Job::Heard(event)) => {
+                if matches!(event, Event::Standing(_)) {
+                    trouble = None;
+                }
+                agent.on(event, desk, now);
+            }
             Some(Job::Begin(rules, minutes)) => trouble = agent.begin(rules, minutes, now).err(),
             Some(Job::Halt) => agent.halt(Halt::Here),
             Some(Job::Resume) => agent.resume(Halt::Here),

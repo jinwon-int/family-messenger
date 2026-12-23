@@ -200,7 +200,7 @@ fn from_pairing_to_a_payment_over_the_real_relay() {
     let record = house.write("pc-record.json", &record);
     house.done(&["invite", "study", &record]);
     until("the control channel", || standing(&engine) == Some(Standing::Waiting { talk: true, control: false }));
-    let ready = Some(Standing::Ready { owners: vec!["owner-phone".into()] });
+    let ready = Some(Standing::Ready { owners: vec!["owner-phone".into()], unknown: Vec::new() });
     let bring_in = || {
         read(&phone);
         assert!(matches!(phone.invite(TALK, "bot-study").unwrap(), MlsInvite::Invited { .. }));

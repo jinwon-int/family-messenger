@@ -426,6 +426,15 @@ pub fn never_allowed(path: &str) -> bool {
     NEVER.contains(&exe_name(path).to_lowercase().as_str())
 }
 
+/// 대화 · 메일 앱인가. 남의 글이 오가는 곳이라 처음에는 보기만 권한다.
+pub fn is_message_app(path: &str) -> bool {
+    MESSAGE_APPS.contains(&exe_name(path).to_lowercase().as_str())
+}
+
+pub fn same_app(a: &str, b: &str) -> bool {
+    app_key(a) == app_key(b)
+}
+
 /// 같은 앱인지 견주는 값. 스토어 앱은 경로에 버전이 들어 업데이트마다 바뀌므로 버전만 뺀다.
 /// `…\WindowsApps\이름_버전_구조__게시자\…\앱.exe` → `이름__게시자\앱.exe`
 fn app_key(path: &str) -> String {
