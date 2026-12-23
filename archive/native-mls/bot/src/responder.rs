@@ -1629,10 +1629,7 @@ fn now_secs() -> u64 {
 
 // ---- pure helpers the poll loop uses before offering ----
 
-/// relay-app rule: the actor is the device id up to the first `-`.
-pub fn actor_of(device: &str) -> &str {
-    device.split('-').next().unwrap_or(device)
-}
+pub use crate::api::actor_of;
 
 /// `bot*` actors never trigger a turn (two agents would otherwise answer each
 /// other until the room cap — the same hazard `is_echo_client_id` guards).

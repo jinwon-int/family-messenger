@@ -481,7 +481,7 @@ impl MlsLobby {
         let key = inner.device.public_key().map_err(|e| mls_err(rejected(e)))?;
         let signing_key = hex(&key);
         let fingerprint = hex(&Sha256::digest(&key));
-        let actor = self.identity.split('-').next().unwrap_or(&self.identity).to_owned();
+        let actor = api::actor_of(&self.identity).to_owned();
         match inner.client.post_candidate(&self.identity, &actor, &signing_key, &fingerprint).map_err(relay_err)? {
             api::Answer::Ok(p) => Ok(MlsCandidatePost::Posted { fingerprint: p.fingerprint, policy_revision: p.policy_revision, expires_at: p.expires_at }),
             api::Answer::Refused(r) => Ok(MlsCandidatePost::Refused { refusal: refusal(r) }),

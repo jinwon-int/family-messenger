@@ -6,14 +6,14 @@
 //! - [`RoomObserver`]: 영속(`persist` — bytes 가 나가기 전, review 2 B-H2)·로그(`event`)·복호화된 메시지(`application`)·
 //!   정지(`halted` — 정지 마커 영속은 호스트 몫, #263/#268).
 //!
-//! 프레이밍은 봇 `session.rs` 와 바이트 단위로 같다(encrypt `u32le len‖room‖u32le len‖client_id‖plaintext`,
-//! decrypt 입력 `u32le len‖room‖ciphertext`, AAD client_id = 기기 identity — review H1). 릴레이 dedup client_id 는
+//! 프레이밍은 봇과 같은 host-core `facade_wire` 다(AAD client_id = 기기 identity — review H1). 릴레이 dedup client_id 는
 //! iOS 와 같은 모양 `<identity>-<8 hex>`(봇의 `-echo-` 형식은 쓰지 않는다 — 봇이 echo 로 오인).
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use family_mls_browser_experiment::Device;
 use native_mls_host::api::{self, Access, Client, EventPost, RelayError, StoredRow};
+use native_mls_host::facade_wire;
 use native_mls_host::http::{HttpError, Response};
 use native_mls_host::room::{self, Halt, RoomAccess, RoomSync, SendOutcome, SyncEvent};
 use zeroize::Zeroizing;
@@ -769,7 +769,7 @@ impl MlsRoom {
             Vec::new()
         };
         let members: Vec<api::MemberWire> =
-            roster.iter().map(|id| api::MemberWire { device: id, actor: id.split('-').next().unwrap_or(id) }).collect();
+            roster.iter().map(|id| api::MemberWire { device: id, actor: api::actor_of(id) }).collect();
         let post = EventPost {
             device: identity, client_id: &client_id, kind, epoch, revision: None, group_id: &room,
             targets, members, bytes,
@@ -781,7 +781,7 @@ impl MlsRoom {
 
 // ---- host-core 쪽 어댑터 ----
 
-/// 파사드 `Device` 를 host-core `MlsGroup` 으로(봇 `Bound` 와 같은 프레이밍).
+/// 파사드 `Device` 를 host-core `MlsGroup` 으로(봇 `Bound` 와 같은 모양).
 pub(crate) struct Bound<'a> {
     dev: &'a mut Device,
     own: &'a str,
@@ -803,10 +803,11 @@ impl room::MlsGroup for Bound<'_> {
     fn members(&self) -> Result<Vec<u8>, ()> { self.dev.members().map_err(drop) }
     fn join(&mut self, welcome: &[u8]) -> Result<(), ()> { self.dev.join(welcome).map_err(drop) }
     fn decrypt(&mut self, ciphertext: &[u8]) -> Result<(Vec<u8>, Vec<u8>), ()> {
-        decrypt_frame(self.dev, self.room, ciphertext)
+        let output = self.dev.decrypt(&facade_wire::decrypt_input(self.room, ciphertext)).map_err(drop)?;
+        facade_wire::decrypt_output(&output).ok_or(())
     }
     fn encrypt(&mut self, plaintext: &[u8]) -> Result<Vec<u8>, ()> {
-        encrypt_frame(self.dev, self.room, self.own, plaintext)
+        self.dev.encrypt(&facade_wire::encrypt_input(self.room, self.own, plaintext)).map_err(drop)
     }
     fn epoch(&self) -> Option<u64> { self.dev.epoch() }
 }
@@ -985,41 +986,4 @@ impl room::SendHost for Host<'_> {
     fn post(&mut self, room: &str, post: &EventPost<'_>) -> Result<api::EventResponse, RelayError> {
         self.inner.client.post_event(room, post)
     }
-}
-
-// ---- 프레이밍(봇 session.rs 와 바이트 동일) ----
-
-fn push_identity(out: &mut Vec<u8>, part: &[u8]) {
-    out.extend_from_slice(&(part.len() as u32).to_le_bytes());
-    out.extend_from_slice(part);
-}
-
-fn read_identity(bytes: &[u8], at: &mut usize) -> Option<Vec<u8>> {
-    let end = at.checked_add(4)?;
-    if bytes.len() < end { return None; }
-    let len = u32::from_le_bytes(bytes[*at..end].try_into().ok()?) as usize;
-    *at = end.checked_add(len)?;
-    if bytes.len() < *at { return None; }
-    Some(bytes[end..*at].to_vec())
-}
-
-/// encrypt 입력: `u32 LE room_len ‖ room ‖ u32 LE client_len ‖ client ‖ plaintext`.
-fn encrypt_frame(device: &mut Device, room: &str, client_id: &str, plaintext: &[u8]) -> Result<Vec<u8>, ()> {
-    let mut input = Vec::with_capacity(8 + room.len() + client_id.len() + plaintext.len());
-    push_identity(&mut input, room.as_bytes());
-    push_identity(&mut input, client_id.as_bytes());
-    input.extend_from_slice(plaintext);
-    device.encrypt(&input).map_err(drop)
-}
-
-/// decrypt 입력: `u32 LE room_len ‖ room ‖ ciphertext`; 출력(DECRYPT_FORMAT 2)에서 sender 와 평문을 꺼낸다.
-fn decrypt_frame(device: &mut Device, room: &str, ciphertext: &[u8]) -> Result<(Vec<u8>, Vec<u8>), ()> {
-    let mut input = Vec::with_capacity(4 + room.len() + ciphertext.len());
-    push_identity(&mut input, room.as_bytes());
-    input.extend_from_slice(ciphertext);
-    let out = device.decrypt(&input).map_err(drop)?;
-    let mut at = 0;
-    let sender = read_identity(&out, &mut at).ok_or(())?;
-    let _client = read_identity(&out, &mut at).ok_or(())?;
-    Ok((sender, out[at..].to_vec()))
 }
