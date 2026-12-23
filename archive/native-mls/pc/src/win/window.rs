@@ -75,6 +75,8 @@ struct Part {
 struct Ui {
     main: HWND,
     main_parts: Vec<Part>,
+    /// 본 창 안쪽의 높이.
+    tall: i32,
     headline: HWND,
     detail: HWND,
     action: HWND,
@@ -193,21 +195,24 @@ impl Ui {
             Ok::<HWND, windows::core::Error>(window)
         };
         let press = WS_TABSTOP.0;
+        // 작은 화면이면 목록을 줄여 맨 아래 단추까지 화면 안에 남긴다. 40 은 제목 줄과 테두리다.
+        let (area, dpi) = (work_area(main), unsafe { GetDpiForWindow(main) } as i32);
+        let short = (MAIN_SIZE.1 + 40 - (area.bottom - area.top) * 96 / dpi).clamp(0, 140);
         let mut on_main = |class, text: &str, style, id, at| make(&mut main_parts, main, class, text, style, id, at);
         let headline = on_main(WC_STATICW, "", SS_NOPREFIX, 0, [20, 16, 420, 30])?;
         let detail = on_main(WC_STATICW, "", SS_NOPREFIX, 0, [20, 50, 420, 78])?;
         let action = on_main(WC_BUTTONW, "", press, ACTION, [20, 134, 190, 32])?;
         let list_style = press | WS_BORDER.0 | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOSORTHEADER;
-        let list = on_main(WC_LISTVIEWW, "맡길 앱", list_style, LIST, [20, 180, 420, 212])?;
+        let list = on_main(WC_LISTVIEWW, "맡길 앱", list_style, LIST, [20, 180, 420, 212 - short])?;
         let hint = on_main(
             WC_STATICW,
             "지금 열려 있는 앱이 보입니다. 맡길 앱에 표시하세요.\n오른쪽 글을 누르면 「조작」과 「보기만」이 바뀝니다.",
-            SS_NOPREFIX, 0, [20, 398, 420, 38],
+            SS_NOPREFIX, 0, [20, 398 - short, 420, 38],
         )?;
-        let how_long = on_main(WC_STATICW, "맡길 시간", SS_NOPREFIX, 0, [20, 453, 70, 22])?;
-        let time = on_main(WC_COMBOBOXW, "", press | CBS_DROPDOWNLIST as u32, TIME, [92, 449, 110, 200])?;
-        let begin = on_main(WC_BUTTONW, "시작", press, BEGIN, [310, 446, 130, 34])?;
-        let again = on_main(WC_BUTTONW, "다른 짝짓기 파일 열기", press, AGAIN, [20, 496, 190, 28])?;
+        let how_long = on_main(WC_STATICW, "맡길 시간", SS_NOPREFIX, 0, [20, 453 - short, 70, 22])?;
+        let time = on_main(WC_COMBOBOXW, "", press | CBS_DROPDOWNLIST as u32, TIME, [92, 449 - short, 110, 200])?;
+        let begin = on_main(WC_BUTTONW, "시작", press, BEGIN, [310, 446 - short, 130, 34])?;
+        let again = on_main(WC_BUTTONW, "다른 짝짓기 파일 열기", press, AGAIN, [20, 496 - short, 190, 28])?;
         let mut on_banner = |class, text: &str, style, id, at| make(&mut banner_parts, banner, class, text, style, id, at);
         let says = on_banner(WC_STATICW, "", SS_NOPREFIX | SS_ENDELLIPSIS, 0, [14, 8, 440, 20])?;
         let halt = on_banner(WC_BUTTONW, "멈춤", press, HALT, [462, 4, 82, 27])?;
@@ -229,7 +234,7 @@ impl Ui {
 
         let before = load_json::<Vec<Choice>>(&vault, APPS).ok().flatten().unwrap_or_default();
         Ok(Ui {
-            main, main_parts, headline, detail, action, list, time, begin, choosing: vec![list, hint, how_long, time, again],
+            main, main_parts, tall: MAIN_SIZE.1 - short, headline, detail, action, list, time, begin, choosing: vec![list, hint, how_long, time, again],
             banner, banner_parts, says, halt,
             paper: unsafe { CreateSolidBrush(COLORREF(0x00ff_ffff)) },
             calm: unsafe { CreateSolidBrush(CALM) },
@@ -242,7 +247,7 @@ impl Ui {
     /// 처음 한 번: 자리를 잡아 보이고, 짝지은 PC 면 바로 잇는다.
     fn open(&self, file: Option<PathBuf>) {
         let dpi = unsafe { GetDpiForWindow(self.main) } as i32;
-        let mut size = RECT { left: 0, top: 0, right: MAIN_SIZE.0 * dpi / 96, bottom: MAIN_SIZE.1 * dpi / 96 };
+        let mut size = RECT { left: 0, top: 0, right: MAIN_SIZE.0 * dpi / 96, bottom: self.tall * dpi / 96 };
         let style = WINDOW_STYLE(unsafe { GetWindowLongPtrW(self.main, GWL_STYLE) } as u32);
         let _ = unsafe { AdjustWindowRectExForDpi(&mut size, style, false, WS_EX_CONTROLPARENT, dpi as u32) };
         let area = work_area(self.main);
