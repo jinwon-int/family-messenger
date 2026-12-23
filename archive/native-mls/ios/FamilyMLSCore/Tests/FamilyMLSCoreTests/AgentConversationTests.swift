@@ -134,6 +134,7 @@ final class AgentConversationTests: XCTestCase {
         let names = ["gongmyoung": "공명", "owner": "나"]
         XCTAssertEqual(AgentRoster.displayName(device: bot, names: names), "공명")
         XCTAssertEqual(AgentRoster.displayName(device: "bot-newnode", names: names), "newnode")
+        XCTAssertEqual(AgentRoster.displayName(device: "botpc-study", names: ["botpc": "PC"]), "PC", "이름표에 있는 actor 가 먼저")
         XCTAssertEqual(AgentRoster.displayName(device: me, names: names), "나")
         XCTAssertEqual(AgentRoster.displayName(device: "jungin-iphone-1b89e3", names: names), "jungin")
     }
@@ -153,7 +154,7 @@ final class AgentConversationTests: XCTestCase {
         let vectors = try XCTUnwrap(root, "agent-actors-vectors.json not found")
         let actors = try XCTUnwrap(vectors["agent_actors"] as? [String])
         let listed = AgentRoster(setting: actors.joined(separator: ","))
-        XCTAssertEqual(listed.actors.count, 14, "bot + 노드 12 + 상향")
+        XCTAssertEqual(listed.actors.count, 17, "bot + 노드 12 + 상향 + PC 3")
         let cases = try XCTUnwrap(vectors["cases"] as? [[String: Any]])
         XCTAssertGreaterThanOrEqual(cases.count, 20)
         for c in cases {

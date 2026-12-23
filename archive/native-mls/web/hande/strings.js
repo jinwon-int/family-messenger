@@ -16,6 +16,7 @@ export const agentNames = {
   bangtong: '방통✳️', daegyo: '대교✴️', dungae: '등애🎭', gongmyoung: '공명✴️', gongyung: '공융✴️', gwakga: '곽가✳️',
   jingun: '진군✳️', nosuk: '노숙✳️', seoseo: '서서✴️', sogyo: '소교✴️', soonwook: '순욱✴️', yukson: '육손✳️',
   sanghyang: '상향✴️', // 정인 전용 에이전트(플릿 밖 가족 노드, 2026-12-05) — 공융과 같은 계정
+  botpc: 'PC🖥️', botpc2: 'PC 2🖥️', botpc3: 'PC 3🖥️', // 윈도우 PC 프로그램(archive/native-mls/pc, #1200) — PC 마다 하나
 };
 /** 에이전트(봇) actor — 기기 ID 첫 마디. 옛 `bot-<node>` 와 새 `<node>-<suffix>`(#422) 둘 다(iOS FC_AGENT_ACTORS 와 같은 목록). */
 export const AGENT_ACTORS = new Set(['bot', ...Object.keys(agentNames)]);
@@ -178,7 +179,8 @@ const callWords = (node) => [...new Set([
  */
 export function callableAgents(roster) {
   if (isOneToOne(roster)) return [];
-  return groupParticipants(roster).filter((group) => isAgentDevice(group.devices[0]))
+  // PC 프로그램(botpc…)은 허락 요청과 시작 · 끝을 올릴 뿐, 이름을 불러도 답하지 않는다.
+  return groupParticipants(roster).filter((group) => isAgentDevice(group.devices[0]) && !actorOf(group.devices[0]).startsWith('botpc'))
     .map((group) => ({ name: group.name, words: callWords(agentNode(group.devices[0])) }))
     .filter((agent) => agent.words.length > 0);
 }

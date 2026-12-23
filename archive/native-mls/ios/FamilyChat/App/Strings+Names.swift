@@ -12,6 +12,7 @@ extension Strings {
         "gongyung": "공융✴️", "gwakga": "곽가✳️", "jingun": "진군✳️", "nosuk": "노숙✳️",
         "seoseo": "서서✴️", "sogyo": "소교✴️", "soonwook": "순욱✴️", "yukson": "육손✳️",
         "sanghyang": "상향✴️",  // 정인 전용 에이전트(플릿 밖 가족 노드, 2026-12-05)
+        "botpc": "PC🖥️", "botpc2": "PC 2🖥️", "botpc3": "PC 3🖥️",  // 윈도우 PC 프로그램(archive/native-mls/pc, #1200) — PC 마다 하나
     ]
     /// 사람 actor → 보여 줄 이름. 오너(관리자)는 「진원」(오너 결정 2026-10-21, Matrix `jinon86` 대신), 그 밖은 Matrix 닉네임. 없으면 actor 그대로.
     static let peopleNames: [String: String] = [
@@ -91,7 +92,7 @@ struct PersonNames: Equatable {
     /// 닉네임(Core `AgentRoster.displayName` 과 같은 규칙), 그 밖은 기기 ID 의 첫 `-` 앞(actor)으로 `person`.
     func participant(device: String) -> String {
         let parts = device.split(separator: "-", maxSplits: 1)
-        if parts.count == 2, parts[0].hasPrefix("bot") {
+        if parts.count == 2, parts[0].hasPrefix("bot"), Strings.agentNames[String(parts[0])] == nil {
             if let owned = Nickname.ownedName(String(parts[1]), nicknames: nicknames, owners: owners) { return owned }
             return AgentRoster.displayName(device: device, names: Strings.agentNames.merging(Strings.serviceNames) { a, _ in a })
         }

@@ -50,6 +50,8 @@ final class NicknameStringsTests: XCTestCase {
         XCTAssertEqual(Strings.senderLabel(device: "jungin-iphone-1b89e3", names: names), "정인 · 아이폰")
         XCTAssertEqual(Strings.senderLabel(device: "card-bot", names: names), Strings.serviceNames["card"])
         XCTAssertEqual(Strings.senderLabel(device: "bot-gongmyoung", names: names), Strings.agentNames["gongmyoung"])
+        XCTAssertEqual(Strings.senderLabel(device: "botpc-study", names: names), Strings.agentNames["botpc"], "PC 프로그램(#1200)은 actor 가 이름")
+        XCTAssertEqual(Strings.senderLabel(device: "botpc-study", names: PersonNames(nicknames: ["botpc": "거실 PC"], owners: ["botpc": "owner"])), "거실 PC")
         XCTAssertEqual(Strings.senderLabel(device: "owner-pc"), "진원 · PC")
     }
 

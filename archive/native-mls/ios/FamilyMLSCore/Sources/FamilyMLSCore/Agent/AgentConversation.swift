@@ -18,11 +18,12 @@ public struct AgentRoster: Equatable {
     public func isAgent(_ record: MessageRecord) -> Bool { actors.contains(record.senderActor) }
 
     /// 에이전트 기기 → 보여 줄 이름. `bot-gongmyoung` → names["gongmyoung"] ?? "gongmyoung".
+    /// 이름표에 있는 actor 는 그 이름: `botpc-study` → names["botpc"].
     /// 사람 기기는 actor 그대로(`owner-iphone-27a879` → names["owner"] ?? "owner").
     public static func displayName(device: DeviceID, names: [String: String]) -> String {
         let parts = device.split(separator: "-", maxSplits: 1).map(String.init)
         let actor = parts.first ?? device
-        if parts.count == 2, actor == "bot" || actor.hasPrefix("bot") {
+        if parts.count == 2, names[actor] == nil, actor == "bot" || actor.hasPrefix("bot") {
             let node = parts[1]
             return names[node] ?? node
         }

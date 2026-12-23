@@ -62,8 +62,8 @@ class AgentActorsTest {
         assertFalse(AgentActors.isAgentDevice("mom-iphone-aaaaaa"))
         assertFalse(AgentActors.isAgentDevice("card-bot"), "알림 서비스 봇은 에이전트가 아니다(웹 serviceNames)")
         assertFalse(AgentActors.isAgentDevice(""))
-        assertEquals(14, AgentActors.ACTORS.size, "bot + 노드 12 + 상향")
-        assertEquals(13, AgentActors.NAMES.size)
+        assertEquals(17, AgentActors.ACTORS.size, "bot + 노드 12 + 상향 + PC 3")
+        assertEquals(16, AgentActors.NAMES.size)
     }
 
     @Test fun displayNameUsesNicknames() {
@@ -71,6 +71,7 @@ class AgentActorsTest {
         assertEquals("서서✴️", AgentActors.displayName("seoseo-iphone"))
         assertEquals("등애🎭", AgentActors.displayName("bot-dungae"), "옛 bot-<node> 는 둘째 마디가 노드")
         assertEquals("에이전트", AgentActors.displayName("bot"), "노드를 모르는 에이전트")
+        assertEquals("PC🖥️", AgentActors.displayName("botpc-study"), "PC 프로그램은 actor 가 이름")
         assertEquals("진원", AgentActors.displayName("owner-android-bbbbbb"))
         assertEquals("mom", AgentActors.displayName("mom-iphone-aaaaaa"), "모르는 사람은 actor 그대로")
         assertEquals("", AgentActors.displayName(""))
