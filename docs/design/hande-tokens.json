@@ -1,6 +1,6 @@
 {
   "$schema": "https://design-tokens.github.io/community-group/format/",
-  "$description": "한데(Hande) 디자인 토큰 — v3 「A 둘레」(2026-12-22, #1174). 세 층: common(공통 — 테마와 무관) / role(테마 역할 67 = 색 55 + 모양 12, 네 테마가 같은 이름을 빠짐없이) / alias(부품 별칭 — role 을 가리킨다. 테마마다 다른 것만 except 에 이유와 함께). 웹 styles.css 의 토큰 구간은 archive/native-mls/web/hande/tools/tokens.mjs 가 이 파일에서 만든다 — CSS 를 손으로 고치지 않는다. iOS(Theme.swift) · Android(HandeTheme.kt)는 night · day · sun 을 쓴다(office 는 웹 전용). 두 앱은 값을 손으로 옮겨 적고, web/hande/tests/app-tokens.test.mjs 가 이름과 값을 하나씩 대조한다.",
+  "$description": "한데(Hande) 디자인 토큰 — v3 「A 둘레」(2026-12-22, #1174). 세 층: common(공통 — 테마와 무관) / role(테마 역할 68 = 색 56 + 모양 12, 네 테마가 같은 이름을 빠짐없이) / alias(부품 별칭 — role 을 가리킨다. 테마마다 다른 것만 except 에 이유와 함께). 웹 styles.css 의 토큰 구간은 archive/native-mls/web/hande/tools/tokens.mjs 가 이 파일에서 만든다 — CSS 를 손으로 고치지 않는다. iOS(Theme.swift) · Android(HandeTheme.kt)는 night · day · sun 을 쓴다(office 는 웹 전용). 두 앱은 값을 손으로 옮겨 적고, web/hande/tests/app-tokens.test.mjs 가 이름과 값을 하나씩 대조한다.",
   "themes": {
     "night": { "label": "밤", "colorScheme": "dark", "meta": "#161B28", "$description": "기본. 파란 기가 도는 짙은 면에 사람 말은 크림, 에이전트 말은 파랑. 잉걸불은 목록 칸 아래에만" },
     "day": { "label": "낮불", "colorScheme": "light", "meta": "#FFFFFF", "$description": "e-ink · 강한 햇빛. 흰 바탕에 먹, 선 1.5px 이상, 그라데이션 · 반투명 · 그림자 · 움직임 없음. 주황은 보내기와 답 쓰기에만" },
@@ -78,7 +78,8 @@
       "accent-text": { "$description": "「새 글」 글자, 알림 점", "night": "#F7A24B", "day": "#111111", "sun": "#A84300", "office": "#0E4C8A" },
       "accent-soft": { "$description": "「권장」 알약 바탕", "night": "#3B3226", "day": "transparent", "sun": "#FBE6D6", "office": "#DDEAF7" },
       "rec-text": { "$description": "「권장」 알약 글자", "night": "#FFC385", "day": "#111111", "sun": "#8F3A00", "office": "#0E4C8A" },
-      "flame": { "$description": "둘레 표지 가운데 불", "night": "#F7A24B", "day": "#111111", "sun": "#D9600F", "office": "#0E4C8A" },
+      "flame": { "$description": "달아오른 숯과 연기, 큰 둘레 그림의 불", "night": "#F7A24B", "day": "#111111", "sun": "#D9600F", "office": "#0E4C8A" },
+      "coal": { "$description": "둘레 표지의 식어 가는 숯", "night": "#A3734F", "day": "#111111", "sun": "#AD8163", "office": "#7F8B98" },
       "ring-bg": { "$description": "둘레 표지 바탕", "night": "#262D3F", "day": "#FFFFFF", "sun": "#FFFFFF", "office": "#FFFFFF" },
       "ring-line": { "$description": "둘레 표지 고리", "night": "#465069", "day": "#9A9A96", "sun": "#C3CFDB", "office": "#B9C3CD" },
       "sel": { "$description": "목록에서 열린 방", "night": "#262E42", "day": "#ECECE8", "sun": "#FFFFFF", "office": "#FFFFFF" },

@@ -110,6 +110,23 @@ export function activityLineOf(text) {
 }
 
 /**
+ * 에이전트의 글 뒤 이만큼은 아직 말하는 중으로 본다(#1233). 일하는 중간에 보낸 글은 그 보낸이의 status 를 지우고, 봇은 곧
+ * (잰 값: 95% 2.2초, 99% 10초) 다시 보낸다. 마지막 글 뒤에는 오지 않는다. 기다리지 않으면 중간 글마다 「작업 중」이 꺼졌다 켜진다.
+ */
+export const SPEECH_SETTLE_MS = 10_000;
+
+/**
+ * 에이전트가 말을 마칠 때까지 남은 시간(ms). 0 = 마쳤다. 사람의 글은 보내면 끝난 말이고, 「대기 중」이면 턴이 끝났다.
+ * 이 기기 시계가 글 시각보다 10초 넘게 늦으면 잴 수 없으므로 기다리지 않는다. iOS · Android `RoomBoard` 와 같은 판정(공유 벡터 `speech-wait`).
+ * @param {{agent?: boolean, waiting?: boolean, at?: number|null}} last 마지막 글이 에이전트의 글인가 · 「대기 중」 줄이 보이는가 · 그 글의 시각(ms)
+ */
+export function speechWait({agent = false, waiting = false, at = null}, now = Date.now()) {
+  if (!agent || waiting || !Number.isFinite(at)) return 0;
+  const wait = at + SPEECH_SETTLE_MS - now;
+  return wait > 2 * SPEECH_SETTLE_MS ? 0 : Math.max(0, wait);
+}
+
+/**
  * 밀린 status 건너뛰기(#978 A): 한 번에 받은 이벤트 페이지에서 **복호화하지 않아도 되는** status 의 seq 를 고른다.
  * 주말처럼 오래 닫혀 있던 기기는 에이전트가 5초마다 보낸 status(턴당 최대 720건)를 한꺼번에 받는데, 화면에는
  * 보낸이별 가장 새 status 하나만, 그것도 5분 안의 것만 보인다(위 applyStatus·STATUS_TTL_MS). 나머지를 하나씩

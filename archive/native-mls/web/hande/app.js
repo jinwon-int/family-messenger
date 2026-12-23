@@ -195,6 +195,8 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
       // 1:1 방은 상대가 한 명뿐이라 「이름: 」 접두를 빼고 내용만(2026-10-26 오너).
       preview: last ? previewLine(isOneToOne(S.roster) ? '' : last.senderName, body) : (S.joined ? strings.rooms.noMessages : strings.rooms.pendingPreview),
       time: last?.ts ? relativeTime(last.ts, Date.now()) : '', unread: isUnread(R.entries, R.readSeq) && !(app.roomOpen && app.current === roomId),
+      // 에이전트가 말을 마쳤는지는 마지막 글의 시각으로 가늠한다(#1233).
+      lastAgent: last?.isAgent === true, lastAt: last?.ts ?? null,
       muted: S.muted === true,
       state: halted ? 'halted' : S.joined ? 'joined' : 'pending', members: participantCount(S.roster), order: R.order,
       // 둘레 표지(2026-12-22): 이 방에 둘러앉은 이들 — 나를 맨 앞에, 사람 · 에이전트 단위로 최대 다섯.
@@ -252,6 +254,10 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     }
     // 닫힌 방(room_closed)은 목록에서 뺀다(2026-12-07 오너) — 열려 있으면 방 화면은 그대로.
     const rows = orderRooms(listedRoomIds(app.rooms).map(roomRow), app.roomOrder);
+    // #1233: 다른 일이 없어도 말을 마친 때에 상태가 바뀌게 그 순간에 한 번 다시 그린다.
+    clearTimeout(app.speechTimer);
+    const speechEnd = ui.nextSpeechEnd(rows);
+    if (speechEnd !== null) app.speechTimer = setTimeout(render, speechEnd + 50);
     // #760 후속: watch 가 정상 응답한 시각(변화 없음 포함)도 「동기화」 시각이다 — 방별 폴링이 60 s 안전망일 때 줄이 멈춰 보이지 않게.
     const anySynced = [...[...app.rooms.values()].map(R => R.session.state.syncedAt), app.watchAliveAt].filter(Boolean).sort().at(-1) ?? app.lastCheckedAt ?? null;
     const list = {

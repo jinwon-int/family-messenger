@@ -64,7 +64,7 @@ data class HandeColors(
     // 강조: 주 단추 · 「내 차례」 「답변 필요」 알약 · 고른 칸 · 질문 카드 테두리와 그 글자 · 「새 글」 글자와 알림 점 · 「권장」 알약의 면과 글자.
     val accent: Color, val onAccent: Color, val accentText: Color, val accentSoft: Color, val recText: Color,
     // 둘레 표지: 가운데 불 · 바탕 · 고리. 목록에서 열린 방: 바탕 · 낮불의 안쪽 선.
-    val flame: Color, val ringBg: Color, val ringLine: Color, val sel: Color, val selLine: Color,
+    val flame: Color, val coal: Color, val ringBg: Color, val ringLine: Color, val sel: Color, val selLine: Color,
     // 위험: 선 · 글자와 표시 · 바탕. 반드시 글자와 함께 쓴다(빨강과 초록의 짝을 만들지 않는다).
     val warn: Color, val warnText: Color, val warnSoft: Color,
     // 키보드로 움직일 때의 굵은 선 · 토스트의 면과 글자.
@@ -102,7 +102,7 @@ data class HandeColors(
             mentionText = Color(0xFF1D4C94), mentionMark = Color(0xFF2C66C4),
             primary = Color(0xFFF7A24B), primaryPress = Color(0xFFDE9244), onPrimary = Color(0xFF241604), primaryLine = Color.Transparent,
             accent = Color(0xFFF7A24B), onAccent = Color(0xFF241604), accentText = Color(0xFFF7A24B), accentSoft = Color(0xFF3B3226), recText = Color(0xFFFFC385),
-            flame = Color(0xFFF7A24B), ringBg = Color(0xFF262D3F), ringLine = Color(0xFF465069), sel = Color(0xFF262E42), selLine = Color.Transparent,
+            flame = Color(0xFFF7A24B), coal = Color(0xFFA3734F), ringBg = Color(0xFF262D3F), ringLine = Color(0xFF465069), sel = Color(0xFF262E42), selLine = Color.Transparent,
             warn = Color(0xFFA8615A), warnText = Color(0xFFFFB3A3), warnSoft = Color(0xFF3A2529),
             focus = Color(0xFFF1DFBD), toastBg = Color(0xFF2B3348), toastFg = Color(0xFFF1EEE7),
             isDay = false,
@@ -121,7 +121,7 @@ data class HandeColors(
             mentionText = Color(0xFFBFD5FA), mentionMark = Color(0xFF7FB0FF),
             primary = Color(0xFFD9741A), primaryPress = Color(0xFFC36817), onPrimary = Color(0xFF111111), primaryLine = Color(0xFF111111),
             accent = Color(0xFF111111), onAccent = Color(0xFFFFFFFF), accentText = Color(0xFF111111), accentSoft = Color.Transparent, recText = Color(0xFF111111),
-            flame = Color(0xFF111111), ringBg = Color(0xFFFFFFFF), ringLine = Color(0xFF9A9A96), sel = Color(0xFFECECE8), selLine = Color(0xFF111111),
+            flame = Color(0xFF111111), coal = Color(0xFF111111), ringBg = Color(0xFFFFFFFF), ringLine = Color(0xFF9A9A96), sel = Color(0xFFECECE8), selLine = Color(0xFF111111),
             warn = Color(0xFF111111), warnText = Color(0xFF111111), warnSoft = Color(0xFFFFFFFF),
             focus = Color(0xFF111111), toastBg = Color(0xFF111111), toastFg = Color(0xFFFFFFFF),
             isDay = true,
@@ -141,7 +141,7 @@ data class HandeColors(
             mentionText = Color(0xFFA9C9FF), mentionMark = Color(0xFF7FB0FF),
             primary = Color(0xFFBF4C00), primaryPress = Color(0xFFAC4400), onPrimary = Color(0xFFFFFFFF), primaryLine = Color.Transparent,
             accent = Color(0xFFBF4C00), onAccent = Color(0xFFFFFFFF), accentText = Color(0xFFA84300), accentSoft = Color(0xFFFBE6D6), recText = Color(0xFF8F3A00),
-            flame = Color(0xFFD9600F), ringBg = Color(0xFFFFFFFF), ringLine = Color(0xFFC3CFDB), sel = Color(0xFFFFFFFF), selLine = Color.Transparent,
+            flame = Color(0xFFD9600F), coal = Color(0xFFAD8163), ringBg = Color(0xFFFFFFFF), ringLine = Color(0xFFC3CFDB), sel = Color(0xFFFFFFFF), selLine = Color.Transparent,
             warn = Color(0xFFC4675D), warnText = Color(0xFFA3261B), warnSoft = Color(0xFFFBE8E5),
             focus = Color(0xFF1A212A), toastBg = Color(0xFF1A212A), toastFg = Color(0xFFFFFFFF),
             isDay = false,

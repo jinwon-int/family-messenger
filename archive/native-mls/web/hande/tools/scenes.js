@@ -98,6 +98,21 @@ const ROWS = [
   {roomId: 'reading', name: '책 모임', kind: 'person', state: 'pending', preview: strings.rooms.pendingPreview, time: '', members: 0},
   {roomId: 'saeron', name: '새론✴️', kind: 'agent', seats: ['p', 'a'], state: 'halted', preview: '지난주 정리 글', time: '12.10.', hasAgent: true, members: 3},
 ];
+/** 바쁜 목록: 작업 중 다섯 사이에서 답변 필요 하나가 먼저 보이는가(#1233). */
+const BUSY = [
+  ['하람✴️', '방금', {working: '⏳ Working — 41s | Bash: npm test'}], ['누리✳️', '방금', {working: '⏳ Working — 3m 10s | Bash: python3 sort_photos.py --year 2026'}],
+  ['다온✴️', '16:52', {preview: '예매 확인 메일을 정리했습니다', unread: true}], ['라온✳️', '방금', {preview: '12월 영수증을 읽고 있습니다', working: '⏳ Working — 12s'}],
+  ['마루✴️', '15:10', {preview: '휴대폰 백업을 확인했어요'}], ['가온✳️', '방금', {unread: true, answer: {...CHOICE_ANSWER, question: '숙소를 바다 쪽으로 바꿀까요?'}}],
+  ['나래✴️', '방금', {working: '⏳ Working — 1m 2s | Bash: git log --since=yesterday'}], ['도담✳️', '14:31', {preview: '장보기 목록을 저장했습니다'}],
+  ['미르✴️', '방금', {preview: '사진 312장을 날짜별로 나눕니다', working: '⏳ Working — 8s'}], ['아라✳️', '13:47', {preview: '내일 날씨와 옷차림을 적었습니다', unread: true}],
+  ['한별✴️', '어제', {preview: '치과 예약을 옮겼습니다'}], ['이든✳️', '어제', {preview: '난방비를 지난달과 견주었습니다'}],
+].map(([name, time, more], i) => ({roomId: `busy-${i}`, name, time, kind: 'agent', seats: ['p', 'a'], state: 'joined', preview: '', members: 2, ...more}));
+/** 사람들이 있는 방의 다섯 상태. */
+const GROUPS = [
+  ['🏠 가족', {time: '16:30', preview: '엄마: 고마워 👍 그럼 7시에 보자'}], ['겨울 여행 준비', {time: '16:21', preview: '아빠: 숙소는 바다 쪽으로 잡았어', unread: true}],
+  ['주말 장보기', {time: '방금', working: '⏳ Working — 20s | Bash: ls'}], ['영화 고르기', {time: '방금', working: '⏳ Waiting for results · 상영 시간표'}],
+  ['생일 준비', {time: '방금', unread: true, answer: {...CHOICE_ANSWER, question: '케이크는 어느 것으로 할까요?'}}],
+].map(([name, more], i) => ({roomId: `group-${i}`, name, kind: 'person', seats: ['p', 'p', 'a', 'p'], state: 'joined', preview: '', members: 4, ...more}));
 const listOf = (extra = {}) => ({
   rooms: ROWS, currentRoomId: null, onSelect: noop, onOpenMenu: noop, onOpenBox: noop, onOpenCreate: noop, sync: {lastSyncAt: '17:05', offlineSince: null, reconnecting: false},
   notice: null, deviceLabel: ME.id, invites: [], candidates: [], notes: [], orderEditing: false, orderSynced: true, onToggleOrderEdit: noop, onMoveRoom: noop, onOpenNotify: noop, ...extra});
@@ -258,6 +273,8 @@ export const SCENES = {
   box: ['파일 칸 — 넓은 화면에서 세 번째 열', () => shell(familyRoom({boxOpen: true}), {box: {open: true}})],
   // 목록
   list: ['방 목록 — 상태가 다른 방들', () => shell(null)],
+  listbusy: ['방 목록 — 작업 중 다섯과 답변 필요 하나', () => shell(null, {list: {rooms: BUSY}})],
+  listgroups: ['방 목록 — 사람들이 있는 방의 다섯 상태', () => shell(null, {list: {rooms: GROUPS}})],
   listalerts: ['방 목록 — 새 기기 승인 · 초대 · 안내', () => shell(null, {list: {candidates: [CANDIDATE], invites: INVITES, notice: {text: '새 버전이 있어요. 새로고침하면 바뀝니다.', tone: 'info', onClose: noop}}})],
   listorder: ['방 목록 — 순서 바꾸기', () => shell(null, {list: {orderEditing: true}})],
   listempty: ['방 목록 — 아직 방이 없음', () => shell(null, {list: {rooms: [], invites: [INVITES[0]]}})],
@@ -337,7 +354,7 @@ const markup = () => {
  */
 globalThis.handePatch = async (nextTheme) => {
   const fresh = {}, problems = [];
-  const draw = async (name) => { seq = 300; SCENES[name][1](); await settle(); };
+  const draw = async (name) => { seq = 300; SCENES[name][1](); for (const motion of document.getAnimations()) { try { motion.finish(); } catch { /* 끝이 없는 움직임 */ } } await settle(); };
   theme = nextTheme;
   applyTheme(theme, document, false);
   for (const name of Object.keys(SCENES)) { root.replaceChildren(); await draw(name); fresh[name] = markup(); }

@@ -52,7 +52,7 @@ struct HandeThemeHost: ViewModifier {
 }
 
 /// 색 토큰 한 벌(밤 / 낮불 / 볕). 뷰는 `@Environment(\.hande)` 로 받는다.
-/// 이름과 값은 정본 docs/design/hande-tokens.json v3 `role.color` 55개 그대로다(`bg-pane` → `bgPane`). 바꿀 때는 정본부터 고친다 —
+/// 이름과 값은 정본 docs/design/hande-tokens.json v3 `role.color` 56개 그대로다(`bg-pane` → `bgPane`). 바꿀 때는 정본부터 고친다 —
 /// 웹 시험 web/hande/tests/app-tokens.test.mjs 가 이름과 값을 하나씩 대조한다. 색이 같아도 쓰임이 다르면 다른 역할을 쓴다(낮불에서 갈라진다).
 /// `isDay` = 낮불(e-ink) 모양 규칙(◆ · 굵은 선 · 움직임 0).
 struct HandePalette: Equatable {
@@ -75,7 +75,7 @@ struct HandePalette: Equatable {
     // 강조: 주 단추 · 「내 차례」 「답변 필요」 알약 · 고른 칸 · 질문 카드 테두리와 그 글자 · 「새 글」 글자와 알림 점 · 「권장」 알약의 면과 글자.
     let accent, onAccent, accentText, accentSoft, recText: Color
     // 둘레 표지: 가운데 불 · 바탕 · 고리. 목록에서 열린 방: 바탕 · 낮불의 안쪽 선.
-    let flame, ringBg, ringLine, sel, selLine: Color
+    let flame, coal, ringBg, ringLine, sel, selLine: Color
     // 위험: 선 · 글자와 표시 · 바탕. 반드시 글자와 함께 쓴다(빨강과 초록의 짝을 만들지 않는다).
     let warn, warnText, warnSoft: Color
     // 키보드로 움직일 때의 굵은 선 · 토스트의 면과 글자.
@@ -129,7 +129,7 @@ struct HandePalette: Equatable {
         primary: Color(hande: 0xF7A24B), primaryPress: Color(hande: 0xDE9244), onPrimary: Color(hande: 0x241604), primaryLine: .clear,
         accent: Color(hande: 0xF7A24B), onAccent: Color(hande: 0x241604), accentText: Color(hande: 0xF7A24B), accentSoft: Color(hande: 0x3B3226),
         recText: Color(hande: 0xFFC385),
-        flame: Color(hande: 0xF7A24B), ringBg: Color(hande: 0x262D3F), ringLine: Color(hande: 0x465069), sel: Color(hande: 0x262E42),
+        flame: Color(hande: 0xF7A24B), coal: Color(hande: 0xA3734F), ringBg: Color(hande: 0x262D3F), ringLine: Color(hande: 0x465069), sel: Color(hande: 0x262E42),
         selLine: .clear,
         warn: Color(hande: 0xA8615A), warnText: Color(hande: 0xFFB3A3), warnSoft: Color(hande: 0x3A2529),
         focus: Color(hande: 0xF1DFBD), toastBg: Color(hande: 0x2B3348), toastFg: Color(hande: 0xF1EEE7),
@@ -150,7 +150,7 @@ struct HandePalette: Equatable {
         primary: Color(hande: 0xD9741A), primaryPress: Color(hande: 0xC36817), onPrimary: Color(hande: 0x111111), primaryLine: Color(hande: 0x111111),
         accent: Color(hande: 0x111111), onAccent: Color(hande: 0xFFFFFF), accentText: Color(hande: 0x111111), accentSoft: .clear,
         recText: Color(hande: 0x111111),
-        flame: Color(hande: 0x111111), ringBg: Color(hande: 0xFFFFFF), ringLine: Color(hande: 0x9A9A96), sel: Color(hande: 0xECECE8),
+        flame: Color(hande: 0x111111), coal: Color(hande: 0x111111), ringBg: Color(hande: 0xFFFFFF), ringLine: Color(hande: 0x9A9A96), sel: Color(hande: 0xECECE8),
         selLine: Color(hande: 0x111111),
         warn: Color(hande: 0x111111), warnText: Color(hande: 0x111111), warnSoft: Color(hande: 0xFFFFFF),
         focus: Color(hande: 0x111111), toastBg: Color(hande: 0x111111), toastFg: Color(hande: 0xFFFFFF),
@@ -172,7 +172,7 @@ struct HandePalette: Equatable {
         primary: Color(hande: 0xBF4C00), primaryPress: Color(hande: 0xAC4400), onPrimary: Color(hande: 0xFFFFFF), primaryLine: .clear,
         accent: Color(hande: 0xBF4C00), onAccent: Color(hande: 0xFFFFFF), accentText: Color(hande: 0xA84300), accentSoft: Color(hande: 0xFBE6D6),
         recText: Color(hande: 0x8F3A00),
-        flame: Color(hande: 0xD9600F), ringBg: Color(hande: 0xFFFFFF), ringLine: Color(hande: 0xC3CFDB), sel: Color(hande: 0xFFFFFF),
+        flame: Color(hande: 0xD9600F), coal: Color(hande: 0xAD8163), ringBg: Color(hande: 0xFFFFFF), ringLine: Color(hande: 0xC3CFDB), sel: Color(hande: 0xFFFFFF),
         selLine: .clear,
         warn: Color(hande: 0xC4675D), warnText: Color(hande: 0xA3261B), warnSoft: Color(hande: 0xFBE8E5),
         focus: Color(hande: 0x1A212A), toastBg: Color(hande: 0x1A212A), toastFg: Color(hande: 0xFFFFFF),

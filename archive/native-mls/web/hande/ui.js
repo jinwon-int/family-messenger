@@ -19,10 +19,10 @@ import {mentionRanges} from './mention.js';
 import {FALLBACK_LINKS} from './preview-sites.js';
 import {isCaretMode} from './timeline-caret.js';
 import {outgoingText} from './keyboard.js';
-import {lineIcon, ringMark, bigRing} from './icons.js';
+import {lineIcon, ringMark, bigRing, playMarkChange} from './icons.js';
 import {choiceLayout, choiceToggle, plainLabel, questionAnswer, shownLabel, turnQuestion} from './agent-choices.js';
 import {approvalReply} from './agent-approval.js';
-import {activityOf, activityLineOf} from './status-v1.js';
+import {activityOf, activityLineOf, speechWait} from './status-v1.js';
 
 // ---- DOM 도우미 ----
 
@@ -347,18 +347,29 @@ export function roomPreviewSlot(room) {
 
 /**
  * 방 행 첫 줄 끝의 상태(리디자인 4차 1a · #954 ⑤): 하나만 — 답변 필요(불 채움 알약) > 작업 중(파랑 ●) > 새 글(「새 글」과 시각) >
- * 대기 중(파랑 ○) > 시각. 작업 중에는 중간 말풍선이 계속 새 글로 들어와 「작업 중」을 가리므로 작업 중이 새 글보다 앞선다. 정지 · 닫힘 · 초대 대기는 그 말. 순수 함수 — DOM 없는 CI 테스트용.
- * @param {{state?: string, unread?: boolean, time?: string}} room
+ * 대기 중(파랑 ○) > 시각. 에이전트의 글 바로 뒤에는 아직 말하는 중이므로 작업 중이다(status-v1.js speechWait, #1233). 작업 중에는 중간 말풍선이 계속 새 글로 들어와 「작업 중」을 가리므로 작업 중이 새 글보다 앞선다. 정지 · 닫힘 · 초대 대기는 그 말. 순수 함수 — DOM 없는 CI 테스트용.
+ * @param {{state?: string, unread?: boolean, time?: string, lastAgent?: boolean, lastAt?: number|null}} room  lastAgent · lastAt = 마지막 글이 에이전트의 글인가와 그 시각
  * @param {{kind: string}} slot roomPreviewSlot 결과
  * @returns {'answer'|'unread'|'working'|'waiting'|'state'|'time'}
  */
-export function roomStatusKind(room, slot) {
+export function roomStatusKind(room, slot, now = Date.now()) {
   if (STATE_LABEL[room.state]) return 'state';
   if (slot.kind === 'answer') return 'answer';
-  if (slot.kind === 'working') return 'working';
+  if (slot.kind === 'working' || roomSpeechWait(room, slot, now) > 0) return 'working';
   if (room.unread) return 'unread';
   if (slot.kind === 'waiting') return 'waiting';
   return 'time';
+}
+
+const roomSpeechWait = (room, slot, now) => speechWait({ agent: room.lastAgent, waiting: slot.kind === 'waiting', at: room.lastAt }, now);
+
+/**
+ * 가장 먼저 말을 마칠 방까지 남은 시간(ms). 말하는 중인 방이 없으면 null. app.js 가 그때 한 번 다시 그린다.
+ * @param {object[]} rooms
+ */
+export function nextSpeechEnd(rooms, now = Date.now()) {
+  const waits = rooms.map((room) => roomSpeechWait(room, roomPreviewSlot(room), now)).filter((ms) => ms > 0);
+  return waits.length ? Math.min(...waits) : null;
 }
 
 /** 첫 줄 끝의 상태 한 칸: 답변 필요 = 불 채움 알약 · 새 글 = 「새 글」과 시각 · 작업 중 = 파랑 ● 과 글자 · 대기 중 = 파랑 ○ 과 글자 · 그 밖 = 시각. */
@@ -379,13 +390,13 @@ function roomStatusCell(status, room) {
 /** 둘레 표지의 종류: 에이전트와 둘이 쓰는 방 · 알림 전용 방 · 그 밖(사람들이 있는 방). */
 const ringKind = (room) => (room.kind === 'agent' || room.kind === 'service' ? room.kind : 'person');
 
-/**
- * 방 앞의 둘레 표지(icons.js ringMark): 누가 있는 방인가. 볼 것이 있으면(답변 필요 · 새 글) 가운데 불이 켜진다.
- * 불만으로 알리지 않는다 — 켜질 때는 오른쪽에 「답변 필요」나 「새 글」 글자가 늘 같이 있다. 그래서 「작업 중」이 보이는 방의 새 글에는 켜지 않는다.
- */
-function roomRing(room, { kind, status, size }) {
+/** 상태 한 칸(roomStatusKind) → 표지의 그림. 글자와 그림은 늘 같은 값에서 나온다. */
+const STATUS_MARK = { answer: 'answer', working: 'work', unread: 'unread', waiting: 'wait', time: 'read' };
+
+/** 방 앞의 둘레 표지(icons.js ringMark): 에이전트의 지금 상태와 누가 있는 방인가. status 가 없으면 상태를 보이지 않는다. */
+function roomRing(room, { kind, status = null, size }) {
   const state = room.state === 'pending' ? 'pending' : room.state === 'halted' || room.state === 'closed' ? 'out' : 'joined';
-  return ringMark({ kind, state, size, lit: status === 'answer' || status === 'unread', seats: room.seats ?? (kind === 'agent' ? ['p', 'a'] : ['p']) });
+  return ringMark({ kind, state, size, mark: STATUS_MARK[status] ?? null, seats: room.seats ?? (kind === 'agent' ? ['p', 'a'] : ['p']) });
 }
 
 /**
@@ -408,7 +419,7 @@ function roomListItem(room, onSelect, active, order = null) {
   const signature = JSON.stringify([room.roomId, room.name, kind, room.seats ?? null, slot.kind, slot.text, status, room.answer?.total ?? null, room.time, unread, muted, room.state, room.members ?? 0, active, order ? [order.index, order.count] : null]);
   const classes = ['room-item', `state-${room.state}`, unread ? 'unread' : '', working ? 'working' : '', answer ? 'answer-needed' : ''].filter(Boolean).join(' ');
   const name = room.name || room.roomId;
-  // 순서를 바꾸는 동안에는 상태 글자가 없으므로 불도 켜지 않는다(불만으로 알리지 않는다).
+  // 순서를 바꾸는 동안에는 상태 글자가 없으므로 그림으로도 보이지 않는다.
   const mark = roomRing(room, { kind, status: order ? null : status, size: order ? 36 : 42 });
   const kindLabel = el('span', { class: 'visually-hidden' }, strings.rooms.kindLabel[kind]);   // 표지는 장식이다 — 종류는 글로
   const content = order ? [lineIcon('grip', { size: 18 }), mark, kindLabel, el('span', { class: 'room-name' }, name)] : [
@@ -687,7 +698,13 @@ function updateListPane(shell, fresh) {
   // rooms.length > 0 is in the frame, so both panes have the list or both show the empty card.
   const oldRooms = old.querySelector('ul.rooms');
   const freshRooms = fresh.querySelector('ul.rooms');
-  if (oldRooms && freshRooms) reconcileChildren(oldRooms, [...freshRooms.children], keyOfRow);
+  if (oldRooms && freshRooms) {
+    const marks = new Map([...oldRooms.children].map((li) => [keyOfRow(li), li.querySelector('svg.ring')]));
+    for (const li of reconcileChildren(oldRooms, [...freshRooms.children], keyOfRow)) {
+      const mark = li.querySelector('svg.ring'), before = marks.get(keyOfRow(li));
+      if (mark !== before) playMarkChange(before, mark);
+    }
+  }
   // 「내 차례」 모음(4차 1a)은 틀 서명 밖 — 행처럼 따로 맞춘다(방에 답하면 빠지고, 새 질문이 오면 생긴다).
   const oldTurn = old.querySelector(':scope > .turn-rooms');
   const freshTurn = fresh.querySelector(':scope > .turn-rooms');
@@ -1905,7 +1922,7 @@ function roomHeader(room, live) {
   return signed(el('header', { class: 'appbar room-bar', 'data-part': 'header' },
     el('button', { type: 'button', class: 'icon ghost tool back narrow-only', 'aria-label': c.back, title: c.back, onclick: () => live()?.onBack?.() }, lineIcon('back', { size: 24 })),
     el('h2', { class: 'titles' }, el('button', { type: 'button', class: 'room-who', 'data-testid': 'open-members', title: c.membersInvite, onclick: () => live()?.onOpenMembers?.() },
-      roomRing({ state, seats: room.seats }, { kind, status: null, size: 40 }),
+      roomRing({ state, seats: room.seats }, { kind, status: room.status, size: 40 }),
       el('span', { class: 'texts' }, el('span', { class: 'room-name' }, name), ' ', el('span', { class: 'subtitle' }, subtitle)),
       el('span', { class: 'visually-hidden' }, ' ', c.membersInvite))),
     el('div', { class: 'tools' },
@@ -1915,7 +1932,7 @@ function roomHeader(room, live) {
       muted === null ? null : el('button', { type: 'button', class: 'icon ghost tool wide-only', 'data-testid': 'room-mute', 'aria-pressed': muted ? 'true' : 'false', 'aria-label': muteLabel, title: muteLabel,
         onclick: () => live()?.onToggleMute?.() }, lineIcon(muted ? 'bell-off' : 'bell')),
       el('button', { type: 'button', class: 'icon ghost tool narrow-only', 'data-testid': 'room-more', 'aria-label': c.more, title: c.more, onclick: () => openRoomMenu(live()) }, lineIcon('more')))),
-  JSON.stringify([name, kind, state, room.seats ?? null, subtitle, Boolean(room.onOpenBox), Boolean(room.boxOpen), muted]));
+  JSON.stringify([name, kind, state, room.status ?? null, room.seats ?? null, subtitle, Boolean(room.onOpenBox), Boolean(room.boxOpen), muted]));
 }
 
 /** 방 화면의 상태 속성: 닫힌 방 · 동의 전은 작성창을 숨기고, 잠긴 방(멈춤 · 미참여)은 붙이기와 보내기를 숨겨 점선 입력칸만 남긴다(styles.css). */
@@ -1983,6 +2000,7 @@ function replacePart(old, fresh) {
   const active = document.activeElement;
   const testid = active && old.contains(active) ? active.dataset?.testid : null;
   old.replaceWith(fresh);
+  playMarkChange(old.querySelector('svg.ring'), fresh.querySelector('svg.ring'));
   if (testid) fresh.querySelector(`[data-testid="${testid}"]`)?.focus({ preventScroll: true });
 }
 
@@ -2020,8 +2038,11 @@ function patchRoomScreen(screen, built, room) {
 const emptyPane = (hasRooms) => el('div', { class: 'pane-empty', 'data-rooms': hasRooms ? 'true' : 'false' }, hasRooms ? [bigRing(), el('p', { class: 'empty' }, strings.rooms.selectHint)] : null);
 
 /** 목록 pane + 방 pane. 휴대폰은 data-view 로 하나씩, 900px 부터 나란히. room 이 null 이면 안내 자리. */
-export function renderShell(root, { list, room, box = null }) {
+export function renderShell(root, { list, room: opened, box = null }) {
   shellRoot = root;
+  // 머리의 표지는 목록의 그 방과 같은 상태를 보인다. 열어 둔 방은 읽은 것이다.
+  const row = opened ? (list.rooms ?? []).find(({ roomId }) => roomId === opened.roomId) : null;
+  const room = opened && { ...opened, status: row ? roomStatusKind({ ...row, unread: false }, roomPreviewSlot(row)) : null };
   const snap = snapshotRoomPane(root);
   const view = room ? 'room' : 'list';
   const listPane = buildRoomList({ ...list, currentRoomId: room?.roomId ?? list.currentRoomId ?? null });

@@ -276,8 +276,8 @@ function auditPage() {
     const value = Math.min(...backs(el.parentElement).map((back) => ratio(over(fill, back), back)));
     if (value < 3) add('표시 대비', el, value, `${value.toFixed(2)}:1 (기준 3)`);
   }
-  // 둘레 표지의 점과 불: 표지의 바탕 원에 대고 잰다(큰 둘레 그림은 뒤 바탕에). 속이 빈 점은 테두리 색으로 읽힌다.
-  for (const el of top.querySelectorAll('.ring-seat, .ring-fire')) {
+  // 둘레 표지의 점과 그림: 표지의 바탕 원에 대고 잰다(큰 둘레 그림은 뒤 바탕에). 속이 빈 점은 테두리 색으로 읽힌다.
+  for (const el of top.querySelectorAll('.ring-seat, .ring-fire, .mark path:not(.mk-gap, .mk-heart, .mk-core)')) {
     const s = getComputedStyle(el), ring = el.closest('.ring');
     if (s.display === 'none' || !seen(el)) continue;
     const disc = ring.querySelector('.ring-bg'), unders = disc ? [rgba(getComputedStyle(disc).fill)] : backs(ring);
