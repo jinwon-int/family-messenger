@@ -128,11 +128,13 @@ enum ShotScenes {
 
     private static let starts: [Shot] = [
         root("server") { ShotStage(signedIn: false, prepare: { _, deps in deps.server = nil }) },
+        search("serverfound", .success(ServerInfo(baseURL: URL(string: "https://hande.example.com")!, name: "우리 집", discoveredVia: .wellKnown))),
+        search("servererror", .failure(.notFound(host: "example.com"))),
         root("name", large: true) { ShotStage(signedIn: false, prepare: { _, deps in deps.actorStore = InMemoryActorStore(nil) }) },
         root("nameerror", { ShotStage(signedIn: false, prepare: { _, deps in deps.actorStore = InMemoryActorStore(nil) }) }, before: { model, _ in
             _ = await model.chooseActor("엄마")
         }),
-        root("login") { ShotStage(signedIn: false) },
+        root("login", large: true) { ShotStage(signedIn: false, prepare: { _, deps in deps.relayURL = URL(string: "https://hande.example.com") }) },
         root("enroll", large: true) { ShotStage(refusal: unregistered, prepare: { relay, _ in
             relay.now = { Date() }
             relay.seedDevice(ShotCast.myWeb, roles: ["registrar"])
@@ -143,8 +145,17 @@ enum ShotScenes {
         }) },
         part("starting", { ShotStage(signedIn: false) }) { _ in AnyView(OpeningView()) },
         part("kindling", { ShotStage(signedIn: false) }) { _ in AnyView(KindlingView()) },
-        root("fatal") { ShotStage(signedIn: false, prepare: { _, deps in deps.startupFailure = "방 저장소 응답 없음" }) },
+        root("fatal") { ShotStage(signedIn: false, prepare: { _, deps in deps.startupFailure = Strings.storageUnavailable("방 저장소 응답 없음") }) },
     ]
+
+    /// 「서버 찾기」를 눌러 답을 받은 화면.
+    private static func search(_ name: String, _ answer: Result<ServerInfo, ServerDiscoveryFailure>) -> Shot {
+        root(name, { ShotStage(signedIn: false, prepare: { _, deps in
+            deps.server = nil
+            deps.defaultRelayURL = URL(string: "https://example.com")   // 칸을 미리 채운다
+            deps.discoverServer = { _ in answer }
+        }) }, before: { model, _ in await model.discoverServer("https://example.com") })
+    }
 
     /// 릴레이가 이 기기를 모른다.
     private static let unregistered = RelayError.refused(code: "device_subject_mismatch", status: 403)

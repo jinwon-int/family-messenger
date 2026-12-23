@@ -3,7 +3,7 @@ import SwiftUI
 import FamilyMLSCore
 @testable import FamilyChat
 
-/// 디자인 2차-A(2026-10-31) 온보딩·새 기기 승인: 지문 행 묶음(OnboardingKit `FingerprintRows`)과 문구 — 규칙은 docs/design/HANDE-DESIGN-SYSTEM.md §A1~A2.
+/// 시작 화면과 새 기기 승인: 지문 줄 묶음(OnboardingKit `FingerprintRows`), 단계 막대, 문구 — 규칙은 docs/design/HANDE-DESIGN-SYSTEM.md A-8.
 final class OnboardingDesignTests: XCTestCase {
     private let hex64 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
@@ -33,13 +33,11 @@ final class OnboardingDesignTests: XCTestCase {
         XCTAssertEqual(FingerprintRows.perRow, 2)
     }
 
-    /// 진행 막대는 4칸(서버 → 이름 → 로그인 → 등록), 라벨은 「4단계 중 n단계」.
-    func testStepBarCountAndLabel() {
-        XCTAssertEqual(Strings.onboardingSteps, 4)
+    /// 단계 막대의 칸 이름은 화면의 순서와 같고, 화면 읽기에는 「4단계 중 n단계」로 읽힌다.
+    func testStepBarNamesAndLabel() {
+        XCTAssertEqual(Strings.onboardingSteps, ["서버", "이름", "로그인", "등록"])
         XCTAssertEqual(Strings.onboardingStep(1, of: 4), "4단계 중 1단계")
-        XCTAssertEqual(Strings.onboardingStep(4, of: Strings.onboardingSteps), "4단계 중 4단계")
-        XCTAssertEqual(StepBar(step: 2).total, 4)
-        XCTAssertEqual(StepBar(step: 3, of: 5).total, 5)
+        XCTAssertEqual(Strings.onboardingStep(4, of: Strings.onboardingSteps.count), "4단계 중 4단계")
     }
 
     /// 지난 칸과 남은 칸은 색이 아니어도 구별된다 — 낮불에서는 강조색과 진한 선이 같은 먹이다.
@@ -52,17 +50,18 @@ final class OnboardingDesignTests: XCTestCase {
         }
     }
 
-    /// 첫 화면 선언·설명은 1줄 + 「자세히」(2차-A 규칙), 옛 문구는 그대로 남는다.
+    /// 첫 화면은 회원가입이 없다는 말을 늘 보인다(App Store 가이드라인 4.2). 긴 설명은 접힌 줄에 있고, 그 제목은 한 줄이다.
     func testServerAndActorCopy() {
         XCTAssertTrue(Strings.serverDeclaration.contains("회원가입이 없습니다"))
         XCTAssertTrue(Strings.serverDeclaration.contains("가족 운영자가 등록해 줍니다"))
-        XCTAssertFalse(Strings.serverAddressHint.contains("\n"), "안내는 1줄")
+        for title in [Strings.serverStepTitle, Strings.serverAddressHint, Strings.actorStepTitle, Strings.actorStepHint] {
+            XCTAssertFalse(title.contains("\n"), title)
+        }
         XCTAssertTrue(Strings.serverAddressDetail.contains("http 주소는 쓸 수 없습니다"))
         XCTAssertEqual(Strings.onboardingMore, "자세히")
         XCTAssertEqual(Strings.actorStepInvalid, "영문 소문자와 숫자 2~16자로 써 주세요")
-        XCTAssertFalse(Strings.actorStepHint.contains("\n"))
         XCTAssertTrue(Strings.actorStepDetail.contains("2~16자"))
-        XCTAssertFalse(Strings.actorInvalid.isEmpty, "모델이 쓰는 옛 문구는 유지")
+        XCTAssertTrue(Strings.loginManualHint.contains("「\(Strings.loginGoogle)」"), "가족이 누를 단추를 이름으로 가리킨다")
     }
 
     /// #1031 B: 이름 화면 안내가 실제 동작과 맞는다(등록 전 「이름 다시 입력」, 등록 뒤에는 「이 기기 지우기」도 이름을 남김) — 웹 #1023 과 같은 뜻.
@@ -89,11 +88,20 @@ final class OnboardingDesignTests: XCTestCase {
         cal.timeZone = TimeZone.current
         let at = cal.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 21, minute: 40))!
         XCTAssertEqual(Strings.clockLabel(at), "21:40")
-        XCTAssertEqual(Strings.enrollWaitingSiblingUntil(at), "다른 기기의 승인을 기다리는 중 · 21:40까지")
+        XCTAssertEqual(Strings.enrollUntil(at), "21:40까지")
         let created = cal.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 21, minute: 10))!
         XCTAssertEqual(Strings.candidateTimes(created: created, expires: at), "21:10에 요청했고 21:40에 끝납니다.")
         XCTAssertEqual(Strings.kindlingTitle, "불을 피우는 중…")
         XCTAssertEqual(Strings.kindlingBody, "암호 키를 만들고 있어요")
+    }
+
+    /// 지문은 「자세히」보다 위에 있으므로 접힌 글은 「아래」가 아니라 「이 화면」의 여덟 줄이라고 한다. 이미 쓴 이름의 안내는 그 화면의 주 단추와 같은 일을 말한다.
+    func testEnrollCopyPointsAtWhatIsOnScreen() {
+        XCTAssertTrue(Strings.enrollStepLine.contains("아래 여덟 줄"))
+        XCTAssertTrue(Strings.enrollSiblingBody.contains("이 화면의 여덟 줄"))
+        XCTAssertFalse(Strings.enrollOperatorBody.contains("아래"))
+        XCTAssertTrue(Strings.enrollIdTakenBody.contains("지우고 새로 시작"))
+        XCTAssertEqual(Strings.wipeConfirmButton, "지우고 새로 시작")
     }
 
     /// 새 기기 승인: 8행을 모두 맞추기 전 「승인」 문구·VoiceOver, 진행 문구, 결과 문구(글자로만).

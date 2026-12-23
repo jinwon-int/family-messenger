@@ -228,7 +228,7 @@ struct EmptyTimeline: View {
 
     var body: some View {
         VStack(spacing: 20) {
-            EmptyRingArt(size: 148)
+            BigRingArt(seats: [.person], lit: false, size: 148)
             Text(canWrite ? "\(Strings.roomEmptyTitle)\n\(Strings.roomEmptyBody)" : Strings.roomEmptyTitle)
                 .font(.callout)
                 .lineSpacing(BubbleMetrics.lineSpacing)

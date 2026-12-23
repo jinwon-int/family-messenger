@@ -1,6 +1,7 @@
 // 시트의 틀과 그 안의 조각(「A 둘레」, #1174). 치수는 웹 styles.css 「시트」의 폰 값이다.
 // 틀은 하나다: 머리(제목 · ✕) → 밀리는 본문 → 맨 아래에 붙은 단추 줄. 닫는 일은 ✕ 와 쓸어내리기가 맡는다 — 「닫기」 단추를 따로 두지 않는다.
 import SwiftUI
+import UIKit
 
 // MARK: 틀
 
@@ -383,22 +384,26 @@ struct SheetState: View {
 
 // MARK: 입력과 알림 카드
 
-/// 이름표 · 입력칸 · 안내 한 벌.
+/// 이름표 · 입력칸 · 안내 한 벌. `problem` 이 있으면 칸의 선이 굵어지고 바로 밑에 까닭이 선다.
 struct SheetField: View {
     let label: String
     let placeholder: String
     @Binding var text: String
     var hint: String?
+    var problem: String?
     var mono = false
+    var keyboard: UIKeyboardType = .default
+    var contentType: UITextContentType?
     var testID: String
     var onSubmit: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             FieldLabel(label).accessibilityHidden(true)
-            HandeField(placeholder: placeholder, text: $text, mono: mono, onSubmit: onSubmit)
+            HandeField(placeholder: placeholder, text: $text, mono: mono, invalid: problem != nil, keyboard: keyboard, contentType: contentType, onSubmit: onSubmit)
                 .accessibilityLabel(label)
                 .accessibilityIdentifier(testID)
+            if let problem { HandeFieldHelper(problem) }
             if let hint { SheetHint(hint) }
         }
     }
