@@ -866,12 +866,13 @@ fun RoomScreen(
                             // #880: 왼쪽으로 밀면 답장. 허락 요청의 답은 단추로만 한다.
                             SwipeToReply(enabled = hasComposer && shape.turn !is MessageShape.Turn.Approval, onReply = { startReply(m) }) {
                                 MessageRow(
-                                    m, shape, room.room, follows, time, previews, sites, opening = attachments.opening == m.seq, thumb = thumb,
+                                    m, shape, follows, time, previews, sites, opening = attachments.opening == m.seq, thumb = thumb,
                                     onAttachment = onAttachment, desk = shape.turn?.takeIf { shape.asking }?.let { turnDesk(i, m, it) },
                                     // #1009: 답은 바로 다음 글이 아닐 수 있다 — 카드가 준 그 글의 위치(`card.by`)를 본다(open 이면 null → false).
                                     elsewhere = AgentChoices.sentElsewhere(room.messages, (shape.turn as? MessageShape.Turn.Choices)?.card?.by, ui.deviceId),
                                     onReplyQuote = onReplyQuote, onReply = if (hasComposer) ({ startReply(m) }) else null,
                                     onSelectCopy = { text -> selectCopyText = text }, onAlertRef = { id -> onAlertRef(i, id) },
+                                    onUnfold = follow::unfolded,
                                 )
                             }
                         }

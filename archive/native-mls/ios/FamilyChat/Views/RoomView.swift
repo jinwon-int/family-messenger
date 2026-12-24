@@ -65,11 +65,8 @@ struct RoomView: View {
     /// 선택지 카드의 체크(글 seq → 번호). 카드가 아니라 방이 들고 있어 §3.1(#629) ⌥1~9 단축키도 같은 선택을 토글한다.
     @State private var choiceSelections: [Int64: Set<Int>] = [:]
     /// #954 보고서 카드를 사용자가 직접 접거나(true) 펼친(false) 글 seq — 다시 그려도(lazy 행이 다시 생겨도) 그대로. 이 방 화면이 열려 있는
-    /// 동안만(저장 안 함, 웹 `reportFoldChoice`). 손대지 않은 카드는 아래 기본값을 따른다.
+    /// 동안만(저장 안 함, 웹 `reportFoldChoice`). 손대지 않은 카드는 접힌 채다.
     @State private var reportFoldChoice: [Int64: Bool] = [:]
-    /// #1029(오너 선택 2026-12-11): 이 seq 보다 오래된 보고서 카드는 기본 접힘(Core `ReportFold` — 방의 마지막 보고서 3개만 펼침).
-    /// 방에 들어올 때 한 번 정하고 고정한다(들어온 뒤 새로 온 보고서는 펼친 채 — 읽는 중에 위 카드가 접혀 화면이 밀리지 않게).
-    @State private var reportFoldBelow: Int64?
     /// #1039(§10.6): 방의 열린 「내 차례」 목록(Core `AgentChoices.openTurns` — 오래된 것 먼저, §10 질문은 여럿). 타임라인에서 계산(저장 안 함).
     @State private var openTurns: [AgentChoices.OpenTurn] = []
     /// 열린 차례의 질문 글 seq → 도크에 쓰는 질문 한 줄.
@@ -128,9 +125,10 @@ struct RoomView: View {
     /// 화면이 스스로 움직이는 속도. 「움직임 줄이기」와 낮불(e-ink)에서는 바로 바뀐다.
     private var ease: Animation? { p.isDay || reduceMotion ? nil : .easeOut(duration: 0.2) }
 
-    /// `lastSentShown`: 「내 마지막 말」을 내린 채로 연다(장면 촬영).
-    init(room: RoomID, lastSentShown: Bool = false) {
+    /// `lastSentShown`: 「내 마지막 말」을 내린 채로, `openReport`: 그 글의 보고서를 펼친 채로 연다(장면 촬영).
+    init(room: RoomID, lastSentShown: Bool = false, openReport: Int64? = nil) {
         self.room = room
+        _reportFoldChoice = State(initialValue: openReport.map { [$0: false] } ?? [:])
         _showLastSent = State(initialValue: lastSentShown)
     }
 
@@ -354,7 +352,6 @@ struct RoomView: View {
                 .onAppear {
                     guard !PhotoViewerPresence.active else { return }
                     reload()
-                    decideReportFold()   // #1029: 첫 배치 전에(같은 갱신 안에서) 지난 보고서를 접어 둔다
                     model.roomShown(room)   // #659: 보이는 방은 매 바퀴 GET(타이핑·읽음 위치 갱신).
                     model.noteScroll("\(room) appear rows=\(messages.count) tail=\(messages.count - tailStart) viewport=\(Self.pt(viewportHeight)) "
                                      + "content=\(Self.pt(contentHeight)) anchor=\(BottomAnchoredTimeline.mode)")
@@ -691,8 +688,9 @@ struct RoomView: View {
         // 사진 묶음이면 시각은 묶음의 마지막 사진 기준(같은 기기 · 같은 분 묶음의 마지막 행에만 — TimelineStamps).
         let album = albumItems[item.id] ?? []
         let timeItem = album.last ?? item
+        let shape = self.shape(of: item)
         MessageRow(item: item, mine: item.record.isMine(device: model.deviceId),   // 같은 사람의 다른 기기도 내 글(오른쪽)
-                   shape: shape(of: item),
+                   shape: shape,
                    time: stamps[timeItem.id]?.showTime == true ? timeItem.record.receivedAt : nil, follows: follows,
                    roster: model.agentRoster, names: model.personNames, callable: callable,
                    canAnswer: isReady,
@@ -709,7 +707,7 @@ struct RoomView: View {
                    selectText: { selecting = SelectableMessage(text: $0) },
                    reply: isReady && haltedReason == nil ? { startReply(item) } : nil,
                    openReplyTarget: { jumpToReplyTarget($0, proxy) },
-                   reportCollapsed: reportCollapse(item.id),
+                   reportCollapsed: reportCollapse(item.id, shape, proxy),
                    copied: { toast = Strings.notifyCopied },
                    choiceElsewhere: choicesAnsweredElsewhere.contains(item.id),
                    writeAnswer: { writeAnswer(item.id, $0) },
@@ -741,13 +739,6 @@ struct RoomView: View {
     private var activityLines: [ActivityLine] {
         ActivityLine.rows(statuses: model.agentStatuses[room] ?? [], typing: model.typing[room] ?? [],
                           myDevice: model.deviceId, agentActors: model.agentRoster.actors)
-    }
-
-    /// #1029: 지난 보고서 접힘 경계를 정한다(Core `ReportFold.foldBelow` — 불러온 보고서 중 뒤에서 3번째). 진입 때와, 경계가 없을 때의
-    /// 과거 글 읽기 뒤에만 부른다 — 동기화로 새 글이 올 때는 부르지 않는다(이미 보이는 카드를 접지 않게).
-    private func decideReportFold() {
-        let stored = messages.filter { $0.outgoing == nil }.map(\.record)
-        reportFoldBelow = ReportFold.foldBelow(stored, roster: model.agentRoster, myDevice: model.deviceId, cards: choiceCards)
     }
 
     private func reload() {
@@ -974,12 +965,21 @@ struct RoomView: View {
         _ = await model.send(room: room, text: text)
     }
 
-    /// #954 보고서 카드 접힘(글 seq 별) 바인딩. 접는 방(`ReportFold.foldedRooms`, 오너 2026-12-21)은 모든 보고서가 기본 접힘.
-    private func reportCollapse(_ seq: Int64) -> Binding<Bool> {
-        Binding(get: { reportFoldChoice[seq] ?? ReportFold.foldedByDefault(seq: seq, foldBelow: reportFoldBelow,
-                                                                      openTurnSeq: openTurns.contains { $0.turn.seq == seq } ? seq : nil,
-                                                                      room: room) },
-                set: { reportFoldChoice[seq] = $0 })
+    /// #954 보고서 카드 접힘(글 seq 별) 바인딩. 손대지 않은 카드는 접힌 채다(Core `MessageShape.startsFolded`).
+    private func reportCollapse(_ seq: Int64, _ shape: MessageShape, _ proxy: ScrollViewProxy) -> Binding<Bool> {
+        Binding(get: { reportFoldChoice[seq] ?? shape.startsFolded },
+                set: { fold in
+                    reportFoldChoice[seq] = fold
+                    if !fold { showReportTop(seq, proxy) }
+                })
+    }
+
+    /// 펼친 보고서를 첫머리부터 읽게 그 글의 위를 칸 위에 맞춘다. 그냥 두면 바닥 기준(`BottomAnchoredTimeline` · 바닥 보정)이 늘어난 만큼
+    /// 위로 밀어 제목이 화면 밖으로 나간다. 따라가기를 끄고 `lastDrag` 를 찍는 이유는 `scrollToMessage` 와 같다.
+    private func showReportTop(_ seq: Int64, _ proxy: ScrollViewProxy) {
+        followLatest = false
+        tracking.lastDrag = Date()
+        DispatchQueue.main.async { proxy.scrollTo(seq, anchor: .top) }   // 펼친 높이로 배치된 뒤
     }
 
     /// 선택지 카드 체크(글 seq 별) 바인딩 — 탭과 ⌥1~9 단축키가 같은 선택을 쓴다.
@@ -1037,8 +1037,6 @@ struct RoomView: View {
         olderBusy = true
         let before = messages.count
         reload()
-        // #1029: 들어올 때 보고서가 3개 미만이라 경계가 없었으면 지금 정한다 — 새로 붙은(더 오래된) 행만 경계 아래에 놓인다.
-        if reportFoldBelow == nil { decideReportFold() }
         guard messages.count > before else { olderBusy = false; return }   // 더 읽은 것이 없다(저장소 끝) — 창은 닿았다고 기록됐다.
         DispatchQueue.main.async {
             proxy.scrollTo(anchor, anchor: .top)

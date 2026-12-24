@@ -80,6 +80,12 @@ public struct MessageShape: Equatable {
     /// 답을 기다리는가 — 말풍선이 아니라 카드로 보인다.
     public var isAsking: Bool { Self.asks(turn) }
 
+    /// 알림의 질문: 알림 글까지 카드 한 장이다. 에이전트의 보고서는 한 열을 다 쓰는 카드라 질문 카드를 그 아래에 둔다.
+    public var alertAsks: Bool { report == .alert && isAsking && layout != nil }
+
+    /// 보고서 카드가 접힌 채로 오는가(오너 2026-12-24 — 어느 방에서나, 사용자가 손대기 전). 답을 기다리는 알림은 글이 곧 질문이라 펼쳐 둔다.
+    public var startsFolded: Bool { report != nil && !alertAsks }
+
     private static func asks(_ turn: Turn?) -> Bool {
         switch turn {
         case .approval(_, let state)?: return state == .open

@@ -98,8 +98,9 @@ class ShotScenes(private val context: Context) {
     private fun rooms() = listOf(
         Shot("work", ShotSet.PHONE, ShotSet.LARGE, ShotSet.TABLET) { RoomPane(ShotTalks.work()) },
         // 위로 올려 읽는 중 — 답할 질문이 화면 밖이라 입력창 위에 안내가 뜬다.
-        Shot("report", ShotSet.PHONE, after = { toTop() }) { RoomPane(ShotTalks.work()) },
-        Shot("reportfull", ShotSet.TALL, ShotSet.LARGETALL) { RoomPane(ShotTalks.work()) },
+        // 보고서는 접힌 채로 오므로(`work`) 눌러서 펼친다.
+        Shot("report", ShotSet.PHONE, after = { tap(ShotTalks.REPORT_TITLE); toTop() }) { RoomPane(ShotTalks.work()) },
+        Shot("reportfull", ShotSet.TALL, ShotSet.LARGETALL, after = { tap(ShotTalks.REPORT_TITLE) }) { RoomPane(ShotTalks.work()) },
         Shot("questions", ShotSet.PHONE, ShotSet.LARGE) { RoomPane(ShotTalks.questions()) },
         Shot("questionsfull", ShotSet.TALL) { RoomPane(ShotTalks.questions()) },
         Shot("answering", ShotSet.PHONE, after = { tap("기차표 알림 켜기"); tap("숙소 근처 식당 세 곳 찾기") }) { RoomPane(ShotTalks.questions()) },

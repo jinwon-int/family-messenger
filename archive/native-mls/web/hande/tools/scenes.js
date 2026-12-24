@@ -239,6 +239,9 @@ const workRoom = (extra = {}) => roomOf('haram', '하람✴️', work(), {status
 const FAMILY_MEMBERS = [ME.id, MY_PHONE.id, MOM.id, DAD.id, A.id];
 const familyRoom = (extra = {}) => roomOf('family', '🏠 가족', family(), {members: FAMILY_MEMBERS, seats: ['p', 'p', 'a', 'p'], typingPeople: [{sender: DAD.id, name: '아빠', isAgent: false}], ...extra});
 const click = (selector) => document.querySelector(selector)?.click();
+// 보고서는 접힌 채로 온다. 펼쳐 찍는 장면은 글의 키를 따로 써서, 펼친 선택(ui.js 가 키로 기억한다)이 다른 장면에 남지 않게 한다.
+const opened = (entries) => entries.map((entry) => ({...entry, key: `open-${entry.key}`}));
+const unfold = () => click('.bubble.agent.collapsed .report-toggle');
 const DEVICES = {canSign: true, actor: 'owner', devices: [
   {deviceId: ME.id, actor: 'owner', status: 'active', registrar: true, isSelf: true, grant: false, release: false, lastRegistrar: true, fingerprint: FINGERPRINT},
   {deviceId: MY_PHONE.id, actor: 'owner', status: 'active', registrar: false, isSelf: false, grant: true, release: false, fingerprint: FINGERPRINT.split('').reverse().join('')},
@@ -250,10 +253,10 @@ const enroll = (extra = {}) => ui.renderEnroll(root, {deviceId: 'owner-web-9f8e7
 
 export const SCENES = {
   // 대화
-  work: ['업무방 — 보고서 카드 · 질문 카드 · 작업 중', () => shell(workRoom())],
+  work: ['업무방 — 접힌 보고서 · 질문 카드 · 작업 중', () => shell(workRoom())],
   questions: ['질문들 — 답한 질문 · 닫은 질문 · 직접 답변 · 여러 개 선택', () => shell(roomOf('haram', '하람✴️', questions()))],
-  report: ['보고서 카드 — 표 · 코드 · 목록, 아래에는 「내 차례」 도크', () => {
-    shell(workRoom());
+  report: ['펼친 보고서 카드 — 표 · 코드 · 목록, 아래에는 「내 차례」 도크', () => {
+    shell(roomOf('haram', '하람✴️', opened(work()))); unfold();
     const list = document.querySelector('.timeline'); list.scrollTop = 0; list.dispatchEvent(new Event('scroll'));
   }],
   approval: ['허락 카드 — 허락한 것 · 기다리는 것', () => shell(roomOf('haram', '하람✴️', approval()))],
@@ -265,7 +268,7 @@ export const SCENES = {
   states: ['전송 상태와 연결 끊김 — 실패 · 보내는 중 · 못 읽는 글 · 파일', () => shell(familyRoom({timeline: states(), typingPeople: [], offline: true, attachmentPending: {size: 1_200_000, onRetry: noop}}),
     {list: {sync: {lastSyncAt: null, offlineSince: '17:03', reconnecting: false}}})],
   lastsent: ['「내 마지막 말」 펼침', () => { shell(workRoom()); click('[data-testid="last-sent-toggle"]'); }],
-  stress: ['넘침 확인 — 긴 글 · 긴 주소 · 넓은 표 · 긴 코드', () => shell(roomOf('trip', '겨울 여행 준비와 기차표 예매를 함께 하는 아주 긴 이름의 방', stress(), {members: FAMILY_MEMBERS}))],
+  stress: ['넘침 확인 — 긴 글 · 긴 주소 · 넓은 표 · 긴 코드', () => { shell(roomOf('trip', '겨울 여행 준비와 기차표 예매를 함께 하는 아주 긴 이름의 방', opened(stress()), {members: FAMILY_MEMBERS})); unfold(); }],
   halted: ['정지된 방 — 이 기기가 내보내짐', () => shell(familyRoom({halted: {reason: 'removed', removed: true, seq: 412, committer: MOM.id, at: '16:58'}, typingPeople: [], muted: null}))],
   closed: ['닫힌 방', () => shell(familyRoom({halted: {reason: 'room_closed'}, typingPeople: [], muted: null}))],
   gate: ['AI 동의 전 — 입력창 잠김', () => shell(familyRoom({consentRequired: true, typingPeople: []}))],

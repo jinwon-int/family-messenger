@@ -26,6 +26,14 @@ class BottomFollow {
         if (if (up) canScrollBackward else canScrollForward) scrolling = true
     }
 
+    /**
+     * 읽는 이가 접힌 보고서를 펼쳤다. 그대로 두면 [observe] 가 「내용이 커짐」으로 읽어 보고서 끝까지 내려가 제목이 화면 밖으로 나간다 —
+     * 사람의 스크롤처럼 쳐서, 펼친 뒤 바닥이 아니면 그 자리에서 읽게 둔다.
+     */
+    fun unfolded() {
+        scrolling = true
+    }
+
     /** true = 지금 바닥으로 다시 내려야 한다. */
     fun observe(scrollInProgress: Boolean, canScrollForward: Boolean): Boolean {
         if (scrollInProgress) {

@@ -2157,10 +2157,6 @@
  "report": {
   "note": "isReport(text) — redesign round 4-3 decision 1 (#954): heading, table or code block, or more than 12 non-blank lines. Callers apply it to agent text only, skill line removed.",
   "min_lines": 12,
-  "fold_note": "Rooms whose report cards start folded (owner 2026-12-21): every report card in these rooms opens as its one-line summary until the reader unfolds it. Other rooms keep their own default.",
-  "fold_rooms": [
-   "community-news"
-  ],
   "cases": [
    {
     "name": "short plain answer",

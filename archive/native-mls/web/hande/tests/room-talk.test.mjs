@@ -217,11 +217,12 @@ test('보고서의 제목: 제목으로 시작하면 카드 머리로 올라가�
   assert.equal(one(row, '.report-time').textContent, '16:30');
 });
 
-test('CSS 접힌 보고서: 종이 · 제목 · 시각 · 펼치기만 보이고 줄 전체가 「펼치기」로 눌린다', () => {
+test('CSS 접힌 보고서: 종이 · 제목 · 시각 · 펼치기 · 공유만 보이고, 공유 말고는 줄 전체가 「펼치기」로 눌린다', () => {
   assert.match(rules, /\.report-head > \.ln, \.report-summary, \.report-time \{ display: none; \}/, '펼친 카드에는 한 줄이 없다');
   assert.match(rules, /\.bubble\.collapsed \.report-head > \.ln, \.bubble\.collapsed \.report-summary, \.bubble\.collapsed \.report-time \{ display: block; \}/);
-  assert.match(rules, /\.bubble\.collapsed \.report-title, \.bubble\.collapsed \.report-kind, \.bubble\.collapsed \.report-actions button:not\(\.report-toggle\), \.bubble\.collapsed \.foot \{ display: none; \}/);
+  assert.match(rules, /\.bubble\.collapsed \.report-title, \.bubble\.collapsed \.report-kind, \.bubble\.collapsed \.report-actions button:not\(\.report-toggle, \.report-share\), \.bubble\.collapsed \.foot \{ display: none; \}/);
   assert.match(rules, /\.bubble\.collapsed \.report-toggle::after \{ content: ""; position: absolute; inset:/);
+  assert.match(rules, /\.bubble\.collapsed \.report-share \{ position: relative; z-index: 1;/, '줄을 덮는 「펼치기」보다 위라야 눌린다');
 });
 
 test('허락을 묻는 글은 길어도 보고서 카드로 싸지 않는다 — 카드가 두 겹이 된다', () => {

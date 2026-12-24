@@ -14,8 +14,9 @@ object ShotTalks {
 
     // ---- 방 ----
 
+    const val REPORT_TITLE = "가계부 앱 정리 결과"
     private const val REPORT = """
-        ## 가계부 앱 정리 결과
+        ## $REPORT_TITLE
 
         세 가지를 끝냈고 하나는 남겼습니다.
 

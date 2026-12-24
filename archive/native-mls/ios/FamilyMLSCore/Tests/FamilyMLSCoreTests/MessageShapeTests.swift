@@ -56,7 +56,6 @@ final class MessageShapeTests: XCTestCase {
         let many = "로고를 골라 주세요.\n\n**[답변 필요]** 여러 개 선택 가능\n" + (1...9).map { "\($0). 로고 \($0)\n   설명 \($0)" }.joined(separator: "\n")
         XCTAssertTrue(AgentMarkdown.isReport(many), "줄 수만 보면 보고서다")
         XCTAssertNil(MessageShape(record(many), fromAgent: true, card: try card(many, .open)).report)
-        XCTAssertFalse(ReportFold.isReportCard(record(many), roster: AgentRoster(actors: ["haram"]), myDevice: "owner-pc-9", card: try card(many, .open)))
     }
 
     /// 플릿 알림은 알림 글도 카드에 들어간다 — 그 글에서 머리줄과 선택지만 뺀다.
@@ -69,6 +68,31 @@ final class MessageShapeTests: XCTestCase {
         let other = MessageShape(record(body, from: "market-relay"), fromAgent: false, card: try card(body, .open))
         XCTAssertNil(other.report)
         XCTAssertNil(other.text)
+    }
+
+    /// 보고서 카드는 접힌 채로 온다(오너 2026-12-24). 질문이 든 보고서도 접힌다 — 질문은 아래 카드에 남는다. 알림의 질문만 답할 때까지 펼쳐 둔다.
+    func testReportsStartFolded() throws {
+        XCTAssertTrue(MessageShape(record(Self.report), fromAgent: true).startsFolded)
+        XCTAssertFalse(MessageShape(record("네, 켰습니다."), fromAgent: true).startsFolded, "보고서가 아니면 접을 것이 없다")
+        let asking = Self.report + "\n\n로고를 골라 주세요.\n\n" + Self.choices
+        XCTAssertTrue(MessageShape(record(asking), fromAgent: true, card: try card(asking, .open)).startsFolded)
+        XCTAssertTrue(MessageShape(record(Self.report), fromAgent: true, ask: "예약 번호를 알려 주세요.").startsFolded)
+        XCTAssertTrue(MessageShape(record("[거실 서버] #a1b2c3 디스크 92%", from: "fleet-relay"), fromAgent: false).startsFolded)
+        let alert = "[거실 서버] #a1b2c3 디스크 92%\n\n" + Self.choices
+        let open = MessageShape(record(alert, from: "fleet-relay"), fromAgent: false, card: try card(alert, .open))
+        XCTAssertTrue(open.alertAsks)
+        XCTAssertFalse(open.startsFolded)
+        XCTAssertTrue(MessageShape(record(alert, from: "fleet-relay"), fromAgent: false, card: try card(alert, .answered([1]))).startsFolded)
+    }
+
+    /// 보고서 카드로 그리는 글의 경계: 12줄 초과, 스킬 줄은 세지 않음, 플릿 알림은 노드 알림 머리이거나 긴 글.
+    func testReportCards() {
+        func lines(_ count: Int) -> String { (1...count).map { "줄 \($0)" }.joined(separator: "\n") }
+        XCTAssertEqual(MessageShape(record(lines(13)), fromAgent: true).report, .agent)
+        XCTAssertNil(MessageShape(record(lines(12) + "\n\n📘 gh-pr-flow"), fromAgent: true).report)
+        XCTAssertEqual(MessageShape(record(lines(13), from: "fleet-relay"), fromAgent: false).report, .alert)
+        XCTAssertEqual(MessageShape(record("[거실 서버] #p3tw6n 🔔 ccc-node\nself-update 완료", from: "fleet-relay"), fromAgent: false).report, .alert)
+        XCTAssertNil(MessageShape(record("회신 확인", from: "fleet-relay"), fromAgent: false).report)
     }
 
     func testDirectAnswer() {

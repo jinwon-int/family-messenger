@@ -79,6 +79,17 @@ class BottomFollowTest {
         assertTrue(f.observe(scrollInProgress = false, canScrollForward = true), "그 뒤 새 글은 다시 따라간다")
     }
 
+    @Test fun unfoldingAReportStaysAtItsTitle() {
+        val f = BottomFollow()
+        f.observe(scrollInProgress = false, canScrollForward = false)
+        f.unfolded()
+        assertFalse(f.observe(scrollInProgress = false, canScrollForward = true), "펼쳐서 길어진 것 — 보고서 끝으로 내리지 않는다")
+        assertFalse(f.isFollowing)
+        // 다시 접어 바닥이 보이면 새 글을 다시 따라간다.
+        assertFalse(f.observe(scrollInProgress = false, canScrollForward = false))
+        assertTrue(f.observe(scrollInProgress = false, canScrollForward = true))
+    }
+
     @Test fun wheelThatCannotMoveIsIgnored() {
         val f = BottomFollow()
         f.observe(scrollInProgress = false, canScrollForward = false)

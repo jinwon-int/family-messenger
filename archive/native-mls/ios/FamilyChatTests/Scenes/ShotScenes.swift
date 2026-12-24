@@ -43,8 +43,9 @@ enum ShotScenes {
 
     private static let rooms: [Shot] = [
         room("work", large: true) { ShotTalks.work() },
-        room("report", { ShotTalks.work() }, after: { try scrollToTop($0) }),
-        room("reportfull", height: 1_900) { ShotTalks.work() },
+        // 보고서는 접힌 채로 오므로(`work`) 펼친 모습은 방 화면만 따로 그린다.
+        openReport("report", after: { try scrollToTop($0) }),
+        openReport("reportfull", height: 1_900),
         room("questions", large: true) { ShotTalks.questions() },
         // 답한 질문 · 닫은 질문 · 내 답까지 다 보이는 긴 화면.
         room("questionsfull", height: 1_400) { ShotTalks.questions() },
@@ -192,6 +193,19 @@ enum ShotScenes {
                 try await filesReady(room)
                 try after?(window)
             })
+        }
+    }
+
+    /// 업무방의 보고서(둘째 글)를 펼친 채로 연 화면.
+    private static func openReport(_ name: String, height: CGFloat? = nil, after: (@MainActor (UIWindow) throws -> Void)? = nil) -> Shot {
+        Shot(name: name, height: height, large: false) { mode in
+            let (model, _) = try await ShotStage(rooms: [ShotTalks.work()]).open()
+            var screen = shown(AnyView(NavigationStack { RoomView(room: ShotCast.Room.haram, openReport: ShotRoom.firstSeq + 1) }), model, mode)
+            screen.then = { window in
+                try await ShotCamera.wait(1.6)
+                try after?(window)
+            }
+            return screen
         }
     }
 

@@ -82,20 +82,22 @@ import com.seoyoon_family.hande.ui.theme.handeClickable
  * 글 하나: 보낸 이 · 말풍선(또는 카드) · 시각. 시각은 말풍선 옆 아래(내 글은 왼쪽)에 두고, 카드와 큰 글자에서는 아래에 둔다.
  * [shape] = 무엇으로 어떤 글을 보일지. 답을 기다리는 질문은 글까지 카드 한 장이고, 나머지 글이 보고서면 그 아래에 카드가 따로 선다([desk] = 그 카드가 쓰는 것).
  * [follows] = 앞 글에 이어 쓴 글(`MessageRuns`)이라 이름을 되풀이하지 않는다. [time] = 이 글에 보일 시각(묶음의 마지막 글에만 — `TimelineStamps`).
- * [room] = 이 글이 있는 방 — 카드가 접힌 채로 시작하는지 정한다(`AgentMarkdown.foldsReports`, 오너 2026-12-21).
+ * [onUnfold] = 접힌 카드를 펼쳤다(바닥 따라가기를 멈춘다).
  * [elsewhere] = 이 질문의 답을 내 다른 기기에서 보냈다. [onReply] 가 null 이면 보낼 수 없는 방이다.
  */
 @Composable
 internal fun MessageRow(
-    m: MessageUi, shape: MessageShape, room: String, follows: Boolean, time: String?, previews: LinkPreviews?, sites: PreviewSites.Registry,
+    m: MessageUi, shape: MessageShape, follows: Boolean, time: String?, previews: LinkPreviews?, sites: PreviewSites.Registry,
     opening: Boolean, thumb: ThumbSource?, onAttachment: (() -> Unit)?, desk: TurnDesk?, elsewhere: Boolean,
-    onReplyQuote: (Long) -> Unit, onReply: (() -> Unit)?, onSelectCopy: (String) -> Unit, onAlertRef: (String) -> Unit,
+    onReplyQuote: (Long) -> Unit, onReply: (() -> Unit)?, onSelectCopy: (String) -> Unit, onAlertRef: (String) -> Unit, onUnfold: () -> Unit,
 ) {
     val colors = LocalHandeColors.current
     val report = shape.report
-    // 접은 카드는 글마다 기억한다(대화 목록 행의 저장 상태라 스크롤로 나갔다 와도 접힌 채로. 설정과 messages.db 에는 저장하지 않는다).
-    // 처음 값만 방이 정하고, 한 번 누르면 그 뒤로는 읽는 이가 고른 값이다. 키는 글 seq — 저장 상태가 이미 방마다 따로다(`roomStates.SaveableStateProvider`).
-    var collapsed by rememberSaveable(m.seq) { mutableStateOf(AgentMarkdown.foldsReports(room)) }
+    // 보고서 카드는 접힌 채로 오고(`MessageShape.startsFolded`), 한 번 누르면 그 뒤로는 읽는 이가 고른 값이다. 고른 값은 글마다 기억한다
+    // (대화 목록 행의 저장 상태라 스크롤로 나갔다 와도 그대로. 설정과 messages.db 에는 저장하지 않는다).
+    // 키는 글 seq — 저장 상태가 이미 방마다 따로다(`roomStates.SaveableStateProvider`).
+    var foldChoice by rememberSaveable(m.seq) { mutableStateOf<Boolean?>(null) }
+    val collapsed = foldChoice ?: shape.startsFolded
 
     val service = AgentActors.isServiceDevice(m.sender)
     val speaker = if (shape.agent) Speaker.AGENT else if (service) Speaker.SERVICE else Speaker.PERSON
@@ -159,13 +161,16 @@ internal fun MessageRow(
             // 접힌 한 줄: 보고서는 첫 제목(없으면 첫 글줄), 알림은 글의 첫 줄(웹 `reportText.split('\n', 1)[0]`).
             val summary = remember(shape) { AgentMarkdown.reportSummary(if (report == MessageShape.Report.ALERT) shape.shared.substringBefore('\n') else shape.shared) }
             FoldedCard(
-                summary, shape.agent, time, ink, if (inCard) RoundedCornerShape(Hande.radiusS) else face.shape,
+                summary, shape.shared, shape.agent, time, ink, if (inCard) RoundedCornerShape(Hande.radiusS) else face.shape,
                 if (inCard) place.outset(start = 17.dp, end = 14.dp) else place,
-            ) { collapsed = false }
+            ) {
+                foldChoice = false
+                onUnfold()
+            }
         } else if (report == MessageShape.Report.ALERT) {
-            AlertCard(shape.shared, plain, ink, place, inCard, onCollapse = { collapsed = true }) { preview(Modifier.padding(top = 10.dp, end = 10.dp)) }
+            AlertCard(shape.shared, plain, ink, place, inCard, onCollapse = { foldChoice = true }) { preview(Modifier.padding(top = 10.dp, end = 10.dp)) }
         } else {
-            AgentReportCard(shape.shared, blocks, plain, shape.skills, ink, place) { collapsed = true }
+            AgentReportCard(shape.shared, blocks, plain, shape.skills, ink, place) { foldChoice = true }
         }
     }
 

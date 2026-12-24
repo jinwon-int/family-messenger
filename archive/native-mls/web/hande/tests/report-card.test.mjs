@@ -84,63 +84,59 @@ test('reportHead: 머리 버튼은 접기 · 복사 · 공유 순서 — 「공�
     if (share) navigator.share = share;
     const li = renderBubbles([{ key: 'head-buttons', isAgent: true, sender: AGENT, body: REPORT }])('head-buttons');
     assert.deepEqual(flags(li), ['report']);
+    if (li.classList.contains('collapsed')) li.querySelector('[data-testid=report-toggle]').click();
     const buttons = actionButtons(li);
     assert.deepEqual(buttons.map((button) => button.textContent), [strings.chat.reportCollapse, strings.copy, strings.chat.reportShare]);
     assert.deepEqual(buttons.map((button) => button.dataset.testid ?? null), ['report-toggle', null, 'report-share']);
   }
 });
 
-test('reportHead: 「접기」는 말풍선을 접고 「펼치기」로 바뀐다 — 다시 그려도 접힌 채', () => {
-  const key = 'head-toggle';
-  const draw = () => renderBubbles([{ key, isAgent: true, sender: AGENT, body: REPORT }])(key);
+test('보고서 카드는 어느 방에서나 접힌 채로 온다(오너 2026-12-24) — 펼치거나 접은 선택은 다시 그려도 그대로, 보고서 아닌 글은 접지 않는다', () => {
   const toggle = (li) => li.querySelector('.report-head [data-testid=report-toggle]');
-  let li = draw();
-  assert.ok(!li.classList.contains('collapsed'));
-  assert.equal(toggle(li).getAttribute('aria-expanded'), 'true');
-  toggle(li).click();
-  assert.ok(li.classList.contains('collapsed'));
-  assert.equal(toggle(li).textContent, strings.chat.reportExpand);
-  assert.equal(toggle(li).getAttribute('aria-expanded'), 'false');
-  // 방을 다시 그려도(새 말풍선) 접힌 채로 그린다.
-  li = draw();
-  assert.ok(li.classList.contains('collapsed'));
-  assert.equal(toggle(li).textContent, strings.chat.reportExpand);
-  assert.equal(toggle(li).getAttribute('aria-expanded'), 'false');
-  // 펼치면 되돌아간다(다음 테스트에 접힌 상태를 남기지 않는다).
-  toggle(li).click();
-  assert.ok(!li.classList.contains('collapsed'));
-  assert.equal(toggle(li).textContent, strings.chat.reportCollapse);
-  assert.equal(toggle(li).getAttribute('aria-expanded'), 'true');
-  assert.ok(!draw().classList.contains('collapsed'));
+  for (const roomId of ['r1', 'community-news']) {
+    const key = `fold-${roomId}`;
+    const draw = () => renderBubbles([
+      { key, isAgent: true, sender: AGENT, body: REPORT },
+      { key: `${key}-short`, isAgent: true, sender: AGENT, body: '짧은 답' },
+      { key: `${key}-alert`, sender: FLEET, body: '[거실 서버] #a1b2c3 디스크 92%' },
+    ], { roomId });
+    const at = draw();
+    let li = at(key);
+    assert.ok(li.classList.contains('collapsed'), '처음부터 접힘');
+    assert.equal(toggle(li).textContent, strings.chat.reportExpand);
+    assert.equal(toggle(li).getAttribute('aria-expanded'), 'false');
+    assert.ok(at(`${key}-alert`).classList.contains('collapsed'), '알림 카드도 접힌 채로');
+    assert.ok(!at(`${key}-short`).classList.contains('collapsed'), '보고서가 아닌 말풍선은 접지 않는다');
+    // 펼치면 그 선택을 기억한다 — 방을 다시 그려도 펼친 채.
+    toggle(li).click();
+    assert.ok(!li.classList.contains('collapsed'));
+    assert.equal(toggle(li).textContent, strings.chat.reportCollapse);
+    assert.equal(toggle(li).getAttribute('aria-expanded'), 'true');
+    li = draw()(key);
+    assert.ok(!li.classList.contains('collapsed'));
+    // 다시 접으면 접힌 채.
+    toggle(li).click();
+    assert.equal(toggle(li).textContent, strings.chat.reportExpand);
+    assert.ok(draw()(key).classList.contains('collapsed'));
+  }
 });
 
-test('커뮤니티 뉴스 방(오너 2026-12-21): 보고서 카드는 처음부터 접힌 채 — 펼치면 다시 그려도 펼친 채, 다른 방 · 보고서 아닌 글은 그대로', () => {
-  const key = 'fold-room';
-  const draw = (roomId) => renderBubbles([
-    { key, isAgent: true, sender: AGENT, body: REPORT },
-    { key: 'fold-room-short', isAgent: true, sender: AGENT, body: '짧은 답' },
-  ], { roomId });
-  const toggle = (li) => li.querySelector('.report-head [data-testid=report-toggle]');
-  let at = draw('community-news');
-  let li = at(key);
-  assert.ok(li.classList.contains('collapsed'), '처음부터 접힘');
-  assert.equal(toggle(li).textContent, strings.chat.reportExpand);
-  assert.equal(toggle(li).getAttribute('aria-expanded'), 'false');
-  assert.ok(li.querySelector('[data-testid=report-summary]'), '접힌 한 줄이 있다');
-  assert.ok(!at('fold-room-short').classList.contains('collapsed'), '보고서가 아닌 말풍선은 접지 않는다');
-  // 펼치면 그 선택을 기억한다 — 방을 다시 그려도 펼친 채.
-  toggle(li).click();
-  assert.ok(!li.classList.contains('collapsed'));
-  assert.equal(toggle(li).textContent, strings.chat.reportCollapse);
-  li = draw('community-news')(key);
-  assert.ok(!li.classList.contains('collapsed'));
-  // 다시 접으면 접힌 채(다음 테스트에 펼친 선택을 남기지 않는다).
-  toggle(li).click();
-  assert.ok(draw('community-news')(key).classList.contains('collapsed'));
-  // 다른 방의 손대지 않은 보고서 카드는 지금처럼 펼친 채.
-  const other = renderBubbles([{ key: 'fold-other-room', isAgent: true, sender: AGENT, body: REPORT }], { roomId: 'r1' })('fold-other-room');
-  assert.ok(!other.classList.contains('collapsed'));
-  assert.equal(toggle(other).textContent, strings.chat.reportCollapse);
+test('접힌 채로 공유: 펼치지 않고 「공유」를 누르면 방 고르기 시트가 열리고 본문 전체가 간다', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const sent = [];
+  const alert = '[거실 서버] #a1b2c3 디스크 92%\n일주일 안에 가득 찹니다.';
+  const at = renderAttached(t, [
+    { key: 'folded-share', isAgent: true, sender: AGENT, body: REPORT },
+    { key: 'folded-share-alert', sender: FLEET, body: alert },
+  ], { shareTargets: [{ roomId: 'r2', name: '가족' }], onShareReport: (roomId, text) => { sent.push([roomId, text]); return true; } });
+  for (const key of ['folded-share', 'folded-share-alert']) {
+    const li = at(key);
+    assert.ok(li.classList.contains('collapsed'));
+    li.querySelector('[data-testid=report-share]').click();
+    assert.ok(li.classList.contains('collapsed'), '공유를 눌러도 펼쳐지지 않는다');
+    shareSheet(at.root).querySelector('[data-testid=report-share-room]').click();
+  }
+  assert.deepEqual(sent, [['r2', REPORT], ['r2', alert]]);
 });
 
 test('공유: 「어느 방에 보낼까요」 시트에서 고른 방으로 방 화면 props 의 onShareReport(roomId, 본문) — 시스템 공유 시트(navigator.share)는 부르지 않는다', (t) => {

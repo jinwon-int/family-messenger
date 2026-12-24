@@ -1,6 +1,6 @@
 // 보고서 카드(#954 → 「A 둘레」 #1174): 에이전트의 긴 답(Core `AgentMarkdown.isReport` — 제목 · 표 · 코드 또는 12줄 초과)과 알림 봇의 글(#998).
 // 대화 칸을 다 쓰는 카드 하나다. 에이전트의 보고서는 제목이 맨 위, 할 일(접기 · 복사 · 공유)이 맨 아래 줄이다 — 다 읽은 자리에 있어야 쓴다.
-// 접으면 제목 한 줄만 남고 줄 전체가 「펼치기」다. 보낸이 이름과 시각은 행(`MessageRow`)이 카드 위아래에 그린다(접힌 줄에만 시각이 들어 있다).
+// 접힌 채로 온다(오너 2026-12-24): 제목 줄만 남고, 누르면 펼쳐지며 오른쪽 「공유」만 따로 눌린다. 보낸이 이름과 시각은 행(`MessageRow`)이 카드 위아래에 그린다(접힌 줄에만 시각이 들어 있다).
 import SwiftUI
 import FamilyMLSCore
 
@@ -147,12 +147,7 @@ struct AgentReportCard<Extra: View>: View {
                     .padding(.vertical, 12)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .accessibilityAddTraits(.isHeader)
-                if let copyText {
-                    Button { MessageCopy.share(copyText) } label: { HandeLineIcon(.share) }
-                        .buttonStyle(HandeToolStyle(color: p.text2))
-                        .accessibilityLabel(Strings.messageShare)
-                        .accessibilityIdentifier("report-share")
-                }
+                if let copyText { shareTool(copyText) }
                 Menu {
                     Button(Strings.reportCollapse) { collapsed = true }.accessibilityIdentifier("report-toggle")
                     if let copyText {
@@ -177,34 +172,44 @@ struct AgentReportCard<Extra: View>: View {
 
     // MARK: 접힌 줄
 
+    /// 줄을 누르면 펼쳐지고, 오른쪽 끝의 「공유」는 펼치지 않고 바로 보낸다(오너 2026-12-24).
     private var folded: some View {
         let large = typeSize.isAccessibilitySize
-        return Button { collapsed = false } label: {
-            HStack(spacing: 10) {
-                HandeLineIcon(.doc).foregroundStyle(plain == nil ? p.agentText : p.text2)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(summary).font(.callout.weight(.bold)).lineLimit(large ? 3 : 1).truncationMode(.tail)
-                    if large { stamp }
+        return HStack(spacing: 0) {
+            Button { collapsed = false } label: {
+                HStack(spacing: 10) {
+                    HandeLineIcon(.doc).foregroundStyle(plain == nil ? p.agentText : p.text2)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(summary).font(.callout.weight(.bold)).lineLimit(large ? 3 : 2).truncationMode(.tail)
+                        if large { stamp }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if !large { stamp.fixedSize() }
+                    HandeLineIcon(.down, size: 16).foregroundStyle(p.text2)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if !large { stamp.fixedSize() }
-                HStack(spacing: 4) {
-                    if !large { Text(Strings.reportExpand).font(.subheadline).fixedSize() }
-                    HandeLineIcon(.down, size: 16)
-                }
-                .foregroundStyle(p.text2)
+                .multilineTextAlignment(.leading)
+                .padding(.vertical, 4)
+                .frame(minHeight: 52)
+                .contentShape(Rectangle())
             }
-            .multilineTextAlignment(.leading)
-            .padding(EdgeInsets(top: 4, leading: inCard ? 0 : 17, bottom: 4, trailing: inCard ? 0 : 14))
-            .frame(minHeight: 52)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([summary, time.map { Strings.messageTime($0) }].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityHint(Strings.reportExpand)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("report-summary")
+            if let copyText { shareTool(copyText) }
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel([summary, time.map { Strings.messageTime($0) }].compactMap { $0 }.joined(separator: ", "))
-        .accessibilityHint(Strings.reportExpand)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("report-summary")
+        .padding(.leading, inCard ? 0 : 17)
+        .padding(.trailing, (inCard ? 0 : 14) - (copyText == nil ? 0 : 12))   // 44 칸 안의 그림 끝을 카드 여백에 맞춘다
+    }
+
+    /// 그림만 있는 「공유」 — 알림의 제목 줄과 접힌 줄.
+    private func shareTool(_ text: String) -> some View {
+        Button { MessageCopy.share(text) } label: { HandeLineIcon(.share) }
+            .buttonStyle(HandeToolStyle(color: p.text2))
+            .accessibilityLabel(Strings.messageShare)
+            .accessibilityIdentifier("report-share")
     }
 
     @ViewBuilder private var stamp: some View {

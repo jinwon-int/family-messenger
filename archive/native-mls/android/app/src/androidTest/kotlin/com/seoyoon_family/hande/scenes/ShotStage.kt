@@ -44,7 +44,6 @@ object ShotCast {
 
     /** 방 ID. 에이전트 방은 앱처럼 에이전트 이름이 곧 방 ID 다. */
     const val ROOM_LONG_NAME = "winter-trip-long"
-    /** 보고서를 접어 두는 방(`AgentMarkdown.REPORT_FOLD_ROOMS`) — 이 ID 여야 접힌다. */
     const val ROOM_NEWS = "community-news"
 
     /** 사람 닉네임 표(릴레이가 주는 것과 같은 꼴). */
