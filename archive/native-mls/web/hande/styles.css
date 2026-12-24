@@ -791,6 +791,7 @@ html[data-theme="day"] .mark .mk-core { display: inline; }
 .ring[data-state="out"] .ring-seat { fill: var(--ring-bg); stroke: var(--line-strong); stroke-width: 1.5; }
 .ring[data-kind="service"] { border-radius: var(--radius-s); background: var(--ring-bg); box-shadow: inset 0 0 0 var(--pane-edge-w) var(--line); }
 .ring-bell { fill: none; stroke: var(--text-2); stroke-width: var(--icon-w); stroke-linecap: round; stroke-linejoin: round; }
+.ring-bell.lit { stroke: var(--flame); }   /* 새 글이나 답할 것이 있다(#1244) */
 .ring[data-kind="service"][data-state="out"] { box-shadow: inset 0 0 0 1.5px var(--line-strong); }
 .ring-big .ring-seat { stroke: none; }
 .ring-big.dashed .ring-line { stroke: var(--line-strong); stroke-dasharray: 4 6; }

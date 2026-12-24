@@ -100,12 +100,13 @@ class RoomBoardTest {
 
     /** 웹 app.js `kind`: 서비스 봇 방 · 에이전트 1:1 · 그 밖(같은 사람의 PC·폰은 한 명). */
     @Test fun roomKindFromMembers() {
-        assertEquals(RoomBoard.RoomKind.SERVICE, RoomBoard.roomKind(listOf("owner-iphone-27a879", "fleet-bot")))
-        assertEquals(RoomBoard.RoomKind.AGENT, RoomBoard.roomKind(listOf("owner-iphone-27a879", "owner-pc-1", "gongmyoung-a1b2c3")))
-        assertEquals(RoomBoard.RoomKind.AGENT, RoomBoard.roomKind(listOf("bot-gongmyoung")), "에이전트 글만 보관된 방")
-        assertEquals(RoomBoard.RoomKind.PERSON, RoomBoard.roomKind(listOf("owner-iphone-27a879", "jungin-iphone-1b89e3", "gongmyoung-a1b2c3")), "셋이면 사람 방")
-        assertEquals(RoomBoard.RoomKind.PERSON, RoomBoard.roomKind(listOf("owner-iphone-27a879", "jungin-iphone-1b89e3")))
-        assertEquals(RoomBoard.RoomKind.PERSON, RoomBoard.roomKind(emptyList()))
+        assertEquals(RoomBoard.RoomKind.SERVICE, RoomBoard.roomKind("trip", listOf("owner-iphone-27a879", "fleet-bot")))
+        assertEquals(RoomBoard.RoomKind.AGENT, RoomBoard.roomKind("trip", listOf("owner-iphone-27a879", "owner-pc-1", "gongmyoung-a1b2c3")))
+        assertEquals(RoomBoard.RoomKind.AGENT, RoomBoard.roomKind("trip", listOf("bot-gongmyoung")), "에이전트 글만 보관된 방")
+        assertEquals(RoomBoard.RoomKind.PERSON, RoomBoard.roomKind("trip", listOf("owner-iphone-27a879", "jungin-iphone-1b89e3", "gongmyoung-a1b2c3")), "셋이면 사람 방")
+        assertEquals(RoomBoard.RoomKind.PERSON, RoomBoard.roomKind("trip", listOf("owner-iphone-27a879", "jungin-iphone-1b89e3")))
+        assertEquals(RoomBoard.RoomKind.PERSON, RoomBoard.roomKind("trip", emptyList()))
+        assertEquals(RoomBoard.RoomKind.SERVICE, RoomBoard.roomKind("community-news", listOf("owner-iphone-27a879", "daegyo-bot")), "에이전트가 올려도 알림 방(#1244)")
     }
 
     private fun room(name: String, last: String, halted: String? = null, joined: Boolean = true) =

@@ -6,7 +6,7 @@
 // (owner actors join automatically, family devices accept with one tap — iOS
 // AppModel.discoverLobbyWelcomes / acceptInvite).
 import * as screens from './ui.js';
-import {strings, actorOf, callableAgents, displayName, isAgentDevice, isServiceDevice, isMine, isOneToOne, participantCount, ringSeats, roomLabel, previewLine, relativeTime, typingPeople, peopleNames, personName, setNicknames, setNicknameOwners, currentNicknameOwners, botName, botDefaultName, currentNicknames} from './strings.js';
+import {strings, actorOf, alertRooms, callableAgents, displayName, isAgentDevice, isServiceDevice, isMine, isOneToOne, participantCount, ringSeats, roomLabel, previewLine, relativeTime, typingPeople, peopleNames, personName, setNicknames, setNicknameOwners, currentNicknameOwners, botName, botDefaultName, currentNicknames} from './strings.js';
 import {createNicknameSync, readNicknames, writeNicknames, readNicknameOwners, writeNicknameOwners, ownedBots, nicknameProblem, nameTakenBy} from './nicknames.js';
 import {splitSkills} from './agent-markdown.js';
 import {orderRooms, moveRoom, readRoomOrder, writeRoomOrder, createRoomOrderSync} from './room-order.js';
@@ -172,10 +172,10 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     catch (_) { status(strings.app.copyFailed, 'warn'); return false; }
   }
   /**
-   * 방의 종류: 서비스 봇이 있으면 알림만 오는 방, 에이전트와 둘이 쓰면 에이전트 개인방, 그 밖(가족 · 사람끼리)은 사람 방.
+   * 방의 종류: 알림 방 목록(alertRooms)에 있거나 서비스 봇이 있으면 알림만 오는 방, 에이전트와 둘이 쓰면 에이전트 개인방, 그 밖(가족 · 사람끼리)은 사람 방.
    * 목록 행의 둘레 표지(알림만 오는 방은 종)와 방 머리의 부제가 같은 값을 쓴다.
    */
-  const roomKind = roster => (roster.some(isServiceDevice) ? 'service' : roster.some(isAgentDevice) && isOneToOne(roster) ? 'agent' : 'person');
+  const roomKind = (roomId, roster) => (alertRooms.has(roomId) || roster.some(isServiceDevice) ? 'service' : roster.some(isAgentDevice) && isOneToOne(roster) ? 'agent' : 'person');
   function roomRow(roomId) {
     const R = app.rooms.get(roomId), S = R.session.state;
     const halted = S.halted ? {...S.halted} : null;
@@ -191,16 +191,17 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     // §7.3(2026-12-22): 미리보기 자리에는 「하나만 선택 · 3개」 같은 설명이 아니라 질문 글이 온다.
     const turns = halted ? [] : openTurns(R.entries);
     const answer = turns.length > 0 ? {...turns[0], total: turns.length, question: turnQuestion(turns[0], R.entries)} : null;
+    const kind = roomKind(roomId, S.roster);
     return {roomId, name: roomLabel(roomId), working, answer,
       // 1:1 방은 상대가 한 명뿐이라 「이름: 」 접두를 빼고 내용만(2026-10-26 오너).
       preview: last ? previewLine(isOneToOne(S.roster) ? '' : last.senderName, body) : (S.joined ? strings.rooms.noMessages : strings.rooms.pendingPreview),
       time: last?.ts ? relativeTime(last.ts, Date.now()) : '', unread: isUnread(R.entries, R.readSeq) && !(app.roomOpen && app.current === roomId),
-      // 에이전트가 말을 마쳤는지는 마지막 글의 시각으로 가늠한다(#1233).
-      lastAgent: last?.isAgent === true, lastAt: last?.ts ?? null,
+      // 에이전트가 말을 마쳤는지는 마지막 글의 시각으로 가늠한다(#1233). 알림 방의 글은 올라오면 끝난 말이다(#1244).
+      lastAgent: last?.isAgent === true && kind !== 'service', lastAt: last?.ts ?? null,
       muted: S.muted === true,
       state: halted ? 'halted' : S.joined ? 'joined' : 'pending', members: participantCount(S.roster), order: R.order,
       // 둘레 표지(2026-12-22): 이 방에 둘러앉은 이들 — 나를 맨 앞에, 사람 · 에이전트 단위로 최대 다섯.
-      kind: roomKind(S.roster), seats: ringSeats(S.roster, {device: app.device, actor: app.actor})};
+      kind, seats: ringSeats(S.roster, {device: app.device, actor: app.actor})};
   }
   /** 대화 목록에서 방 하나를 옮긴다 — 화면은 즉시, 저장은 이 기기 localStorage(패밀리챗 moveRoomInList) + 릴레이 PUT(#715, 백그라운드). */
   function moveRoomInList(roomId, toIndex, focus = null) {
@@ -271,7 +272,7 @@ export function startApp(root, {storage = localStorage, fetch: fetchImpl = globa
     const R = app.roomOpen && app.current ? app.rooms.get(app.current) : null;
     const room = R ? (() => {
       const S = R.session.state, roomId = app.current;
-      return {roomId: app.current, name: roomLabel(app.current), kind: roomKind(S.roster), members: S.roster.slice(), agents: callableAgents(S.roster), joined: S.joined, halted: S.halted ? {...S.halted} : null,
+      return {roomId: app.current, name: roomLabel(app.current), kind: roomKind(app.current, S.roster), members: S.roster.slice(), agents: callableAgents(S.roster), joined: S.joined, halted: S.halted ? {...S.halted} : null,
         timeline: R.entries, draft: app.draft.get(app.current) ?? '', boxOpen: app.boxOpen,
         // status-v1(#560): 에이전트 「⏳ Working …」 임시 말풍선 — 타임라인 맨 아래, entries 밖(안 읽음·미리보기 제외).
         statuses: visibleStatuses(R.statuses).map(st => ({sender: st.sender, senderName: displayName(st.sender), text: st.text})), onSend: sendText, onAttach: sendAttachment, onOpenAttachment: e => e.load(), onRetryPreview: loadPreview,

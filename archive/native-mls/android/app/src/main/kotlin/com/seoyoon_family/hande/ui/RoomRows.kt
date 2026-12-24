@@ -69,7 +69,7 @@ internal fun bigText(): Boolean = LocalDensity.current.fontScale >= 1.5f
 /** 방 앞의 둘레 표지. 화면 모델에 명단이 없어 보관된 글의 보낸 이(`RoomUi.senders` — 최근 창이 아니라 전부, #1024)로 종류와 자리를 가늠한다. */
 @Composable
 internal fun RoomMark(r: RoomUi, seats: List<RoomRing.Seat>, size: Dp, mark: RoomBoard.Mark = RoomBoard.Mark.READ) {
-    val kind = remember(r.senders) { RoomBoard.roomKind(r.senders) }
+    val kind = remember(r.room, r.senders) { RoomBoard.roomKind(r.room, r.senders) }
     val state = if (r.halted != null) RingState.OUT else if (!r.joined) RingState.PENDING else RingState.JOINED
     RoomRingMark(kind, seats, mark = mark, state = state, size = size)
 }
@@ -96,7 +96,8 @@ internal fun rememberStanding(r: RoomUi, clock: () -> Long): RoomStanding {
     val last = r.messages.lastOrNull()
     var checks by remember { mutableIntStateOf(0) }
     val wait = remember(last, slot, checks) {
-        val agent = last != null && !last.mine && AgentActors.isAgentDevice(last.sender)
+        // 알림 방의 글은 올라오면 끝난 말이다(#1244).
+        val agent = last != null && !last.mine && r.room !in AgentActors.ALERT_ROOMS && AgentActors.isAgentDevice(last.sender)
         RoomBoard.speechWaitMs(agent, waiting = slot == RoomListSlot.Kind.WAITING, at = last?.receivedAtMs, now = clock())
     }
     LaunchedEffect(wait, checks) {

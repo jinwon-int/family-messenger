@@ -80,6 +80,14 @@ object AgentActors {
     )
 
     /**
+     * 알림만 오는 방(#1244). 전용 봇([SERVICE_ACTORS])이 아니라 에이전트의 봇이 글을 올리는 방도 있어 방 ID 로 정한다. 목록의 표지는 종이다.
+     * 새 알림 방을 만들면 [ROOM_NAMES] 와 여기에 함께 넣는다(웹 `alertRooms` 와 같은 목록).
+     */
+    val ALERT_ROOMS: Set<String> = setOf(
+        "family-card", "fleet-alerts", "bunjang-alerts", "kakaotalk-alerts", "insta-news", "community-news", "nclex-news",
+    )
+
+    /**
      * 보여 줄 방 이름(iOS `Strings.roomLabel`·웹 `roomLabel` 과 같은 규칙). 노드 개인방은 그 봇 이름([botName] — 주인이 바꾼 이름이면 그것).
      * 모르는 방은 ID 그대로. [table]·[owners] 는 화면이 Compose 상태로 넘길 때만 준다(기본 = 지금 프로세스 표).
      */

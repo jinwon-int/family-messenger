@@ -51,7 +51,7 @@ internal enum class RingState { JOINED, PENDING, OUT }
  * 방 앞의 동그라미(44 격자로 그려 목록에서 42) 「불씨」(#1233): 에이전트의 지금 상태([mark])를 모닥불로 보인다. 오른쪽 상태 글자와 같은 값에서 나온다.
  * 에이전트와 둘이 쓰는 방은 그림만 크게, 사람들이 있는 방은 둘레의 점(누가 있나, 나는 늘 맨 아래)을 두고 가운데에 작게 그린다. 원의 바탕을 칠하는 것은
  * 답변 필요뿐이다. 상태를 보이지 않는 곳(순서 바꾸기)은 읽은 모습이다. 초대를 기다리는 방은 점선 고리에 점이 없고, 멈춘 방은 속이 빈 점, 알림만 오는 방은
- * 둥근 네모에 종이다. 그림은 장식이라 보조기기에는 방의 종류만 읽힌다(상태는 곁의 글자가 말한다).
+ * 둥근 네모에 종이다(새 글이나 답할 것이 있으면 불색). 그림은 장식이라 보조기기에는 방의 종류만 읽힌다(상태는 곁의 글자가 말한다).
  */
 @Composable
 internal fun RoomRingMark(
@@ -73,7 +73,7 @@ internal fun RoomRingMark(
     Canvas(modifier.size(size).clearAndSetSemantics { contentDescription = label }) {
         scale(this.size.width / 44f, pivot = Offset.Zero) {
             when {
-                kind == RoomBoard.RoomKind.SERVICE -> drawBellBox(colors, state)
+                kind == RoomBoard.RoomKind.SERVICE -> drawBellBox(colors, state, mark)
                 state == RingState.JOINED -> drawEmber(colors, seats, alone = kind == RoomBoard.RoomKind.AGENT, mark, change.from, change.clock.value)
                 else -> drawSeats(colors, seats, state)
             }
@@ -237,7 +237,7 @@ private fun DrawScope.drawRing(colors: HandeColors, seats: List<RoomRing.Seat>, 
     }
 }
 
-private fun DrawScope.drawBellBox(colors: HandeColors, state: RingState) {
+private fun DrawScope.drawBellBox(colors: HandeColors, state: RingState, mark: RoomBoard.Mark) {
     val out = state == RingState.OUT
     val width = if (out) 1.5f else colors.lineWidth.value
     drawRoundRect(colors.ringBg, size = Size(44f, 44f), cornerRadius = CornerRadius(10f))
@@ -245,7 +245,8 @@ private fun DrawScope.drawBellBox(colors: HandeColors, state: RingState) {
         if (out) colors.lineStrong else colors.paneEdge, topLeft = Offset(width / 2, width / 2), size = Size(44f - width, 44f - width),
         cornerRadius = CornerRadius(10f - width / 2), style = Stroke(width),
     )
-    translate(11f, 11f) { scale(22f / 24f, pivot = Offset.Zero) { drawLineIcon(HandeLine.BELL, colors.text2, colors.iconWidth) } }
+    val lit = state == RingState.JOINED && (mark == RoomBoard.Mark.UNREAD || mark == RoomBoard.Mark.ANSWER)
+    translate(11f, 11f) { scale(22f / 24f, pivot = Offset.Zero) { drawLineIcon(HandeLine.BELL, if (lit) colors.flame else colors.text2, colors.iconWidth) } }
 }
 
 /** 자리 하나의 크기: ● 의 반지름 · ◆ 의 한 변. */

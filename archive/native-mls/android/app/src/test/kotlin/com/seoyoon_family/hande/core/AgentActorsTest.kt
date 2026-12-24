@@ -43,6 +43,7 @@ class AgentActorsTest {
         assertEquals(names["people"], AgentActors.PEOPLE)
         assertEquals(names["rooms"], AgentActors.ROOM_NAMES)
         assertEquals(names["services"], AgentActors.SERVICE_NAMES)
+        assertEquals((vectors["alert_rooms"] as List<*>).toSet(), AgentActors.ALERT_ROOMS, "알림만 오는 방(#1244)")
         assertEquals(AgentActors.SERVICE_NAMES.keys, AgentActors.SERVICE_ACTORS, "알림 봇 목록 = 이름표의 키")
     }
 

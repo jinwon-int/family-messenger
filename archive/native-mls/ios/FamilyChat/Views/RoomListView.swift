@@ -198,7 +198,7 @@ struct RoomListView: View {
 
     @ViewBuilder private func row(_ room: RoomRecord) -> some View {
         let glance = glances[room.room] ?? RoomGlance.make([], roster: model.agentRoster)
-        let kind = RoomBoard.kind(glance, serviceActors: Set(Strings.serviceNames.keys))
+        let kind: RoomBoard.Kind = Strings.alertRooms.contains(room.room) ? .service : RoomBoard.kind(glance, serviceActors: Set(Strings.serviceNames.keys))
         let seats = RoomRing.seats(glance, myDevice: model.deviceId)
         if orderEditing {
             OrderRow(room: room, ids: orderedIds, kind: kind, seats: seats, names: model.personNames,

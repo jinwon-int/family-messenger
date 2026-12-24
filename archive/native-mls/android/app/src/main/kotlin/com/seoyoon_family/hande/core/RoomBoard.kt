@@ -57,10 +57,11 @@ object RoomBoard {
         if (AgentActors.isAgentDevice(device)) "agent:${AgentActors.agentNode(device)}" else AgentActors.actorOf(device)
 
     /**
-     * 웹 app.js `kind`: 서비스 봇이 있으면 SERVICE, 에이전트가 있고 1:1(사람·봇 단위 1~2)이면 AGENT, 그 밖 PERSON.
+     * 웹 app.js `kind`: 알림 방 목록에 있거나 서비스 봇이 있으면 SERVICE, 에이전트가 있고 1:1(사람·봇 단위 1~2)이면 AGENT, 그 밖 PERSON.
      * `members` = 명단(기기 ID). Android 화면 모델에는 명단이 없어 화면은 보관된 글의 보낸 이를 넘긴다(둘레 표지의 자리 `RoomRing` 과 같은 가늠).
      */
-    fun roomKind(members: List<String>): RoomKind {
+    fun roomKind(room: String, members: List<String>): RoomKind {
+        if (room in AgentActors.ALERT_ROOMS) return RoomKind.SERVICE
         val devices = members.filter { it.isNotEmpty() }
         if (devices.any { AgentActors.isServiceDevice(it) }) return RoomKind.SERVICE
         val count = devices.mapTo(HashSet()) { participantOf(it) }.size

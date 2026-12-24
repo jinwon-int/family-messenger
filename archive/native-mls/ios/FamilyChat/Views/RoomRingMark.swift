@@ -5,7 +5,7 @@ import FamilyMLSCore
 
 /// 방 앞의 동그라미(44 격자로 그려 목록에서 42) 「불씨」(#1233): 에이전트의 지금 상태를 모닥불로 보인다. 오른쪽 상태 글자와 같은 값에서 나온다.
 /// 에이전트와 둘이 쓰는 방은 그림만 크게, 사람들이 있는 방은 둘레의 점(누가 있나, 나는 늘 맨 아래)을 두고 가운데에 작게 그린다.
-/// 원의 바탕을 칠하는 것은 답변 필요뿐이다. 멈춘 방과 닫힌 방은 속이 빈 점, 알림만 오는 방은 둥근 네모에 종이다.
+/// 원의 바탕을 칠하는 것은 답변 필요뿐이다. 멈춘 방과 닫힌 방은 속이 빈 점, 알림만 오는 방은 둥근 네모에 종이다(새 글이나 답할 것이 있으면 불색).
 /// 그림은 장식이고 방 종류만 보조기기에 말로 알린다(상태는 곁의 글자가 말한다).
 struct RoomRingMark: View {
     let kind: RoomBoard.Kind
@@ -52,7 +52,7 @@ struct RoomRingMark: View {
         let box = RoundedRectangle(cornerRadius: Hande.radiusS)
         box.fill(p.ringBg)
             .overlay(box.strokeBorder(out ? p.lineStrong : p.paneEdge, lineWidth: out ? 1.5 : p.lineWidth))
-        HandeLineIcon(.bell, size: 22 * k).foregroundStyle(p.text2)
+        HandeLineIcon(.bell, size: 22 * k).foregroundStyle(!out && (mark == .unread || mark == .answer) ? p.flame : p.text2)
     }
 }
 

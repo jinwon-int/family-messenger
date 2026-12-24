@@ -74,7 +74,7 @@ internal fun RoomHeader(room: RoomUi, connecting: Boolean, onBack: (() -> Unit)?
                     roomTitle(room.room), Modifier.semantics { heading() }, color = colors.text, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center, maxLines = if (bigText()) 2 else 1, overflow = TextOverflow.Ellipsis,
                 )
-                val kind = remember(room.senders) { RoomBoard.roomKind(room.senders) }
+                val kind = remember(room.room, room.senders) { RoomBoard.roomKind(room.room, room.senders) }
                 val note = if (connecting) Strings.connecting else room.halted?.let(Strings::roomOutState) ?: Strings.roomSubtitle(kind)
                 if (note != null) Text(note, color = colors.text2, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

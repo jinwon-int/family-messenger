@@ -31,6 +31,11 @@ extension Strings {
         "community-news": "📰 커뮤니티 뉴스",
         "nclex-news": "🩺 엔클렉스 뉴스",
     ]
+    /// 알림만 오는 방(#1244). 전용 봇(`serviceNames`)이 아니라 에이전트의 봇이 글을 올리는 방도 있어 방 ID 로 정한다. 목록의 표지는 종이다.
+    /// 새 알림 방을 만들면 `roomNames` 와 여기에 함께 넣는다(웹 `alertRooms` 와 같은 목록).
+    static let alertRooms: Set<String> = [
+        "family-card", "fleet-alerts", "bunjang-alerts", "kakaotalk-alerts", "insta-news", "community-news", "nclex-news",
+    ]
     /// 알림 전용 서비스 봇 actor → 보여 줄 이름(사람도 에이전트도 아님 — FC_AGENT_ACTORS 에 넣지 않는다). 웹 `serviceNames` 와 같은 표.
     /// `card` = 카드 결제 알림 봇(기기 `card-bot`, 방 `family-card` — Matrix 「💳 가족 카드 알림」과 같은 알림).
     static let serviceNames: [String: String] = [
