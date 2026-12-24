@@ -57,6 +57,9 @@ data class MessageShape(
     /** 알림의 질문: 알림 글까지 카드 한 장이다. 에이전트의 보고서는 한 열을 다 쓰는 카드라 질문 카드를 그 아래에 둔다. */
     val alertAsks: Boolean get() = report == Report.ALERT && asking && layout != null
 
+    /** 보고서 카드가 접힌 채로 오는가(오너 2026-12-24 — 어느 방에서나, 읽는 이가 손대기 전). 답을 기다리는 알림은 글이 곧 질문이라 펼쳐 둔다. */
+    val startsFolded: Boolean get() = report != null && !alertAsks
+
     /** 카드의 「복사」 · 「공유」가 담는 글: 플릿 알림은 끝의 ok/hold 블록을 뗀다(그 답은 플릿 알림 방에서만 뜻이 있다). 접힌 줄의 제목도 여기서 고른다. */
     val shared: String get() = if (report == Report.ALERT) AlertRefs.shareText(body) else body
 

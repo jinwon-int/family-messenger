@@ -11,7 +11,7 @@ import { pickTransferFile, transferHasFiles } from './composer-files.js';
 import { lastSentView, collapsedKey, sentDayPrefix, createExpandState } from './last-sent.js';
 import {fileboxRefreshUrl} from './filebox.js';
 import {attachmentTitle} from './attachments.js';
-import {parseBlocks, inlineSpans, hasMarkdown, splitSkills, isReport, foldsReports, MAX_SOURCE} from './agent-markdown.js';
+import {parseBlocks, inlineSpans, hasMarkdown, splitSkills, isReport, MAX_SOURCE} from './agent-markdown.js';
 import {linkParts, agentLinkParts} from './service-links.js';
 import {parseAlertRefs, isFleetDevice, isNodeAlert, alertShareText} from './alert-refs.js';
 import {previewTarget, createLinkPreviews} from './link-preview.js';
@@ -930,13 +930,13 @@ function linkPreviewSlot(text, anchor, links) {
 
 /**
  * 4차-3 결정 1(#954): 사용자가 직접 접거나(true) 펼친(false) 보고서 카드의 글 키 — 다시 그려도 그대로(이 탭이 열려 있는 동안만, 저장하지 않는다).
- * 손대지 않은 카드는 방의 기본값: 보통은 펼침, `foldsReports` 방(커뮤니티 뉴스, 오너 2026-12-21)은 접힘.
+ * 손대지 않은 카드는 어느 방에서나 접힌 채로 온다(오너 2026-12-24).
  */
 const reportFoldChoice = new Map();
 
-/** 이 보고서 카드가 지금 접혀 있는가 — 사용자의 선택, 없으면 방의 기본값. */
-function reportCollapsed(entry, roomId) {
-  return reportFoldChoice.get(entry.key) ?? foldsReports(roomId);
+/** 이 보고서 카드가 지금 접혀 있는가 — 사용자의 선택, 없으면 접힘. 답을 기다리는 알림(asks)은 글이 곧 질문이라 답할 때까지 펼쳐 둔다. */
+function reportCollapsed(entry, asks) {
+  return reportFoldChoice.get(entry.key) ?? !asks;
 }
 
 /** 보고서 카드의 코드(방향안 1c): 「코드 N줄」 머리 + 접힘이 기본. 펼치면 지금과 같은 코드 상자. */
@@ -1018,7 +1018,7 @@ function alertMoreButton(entry, text, title) {
 }
 
 /**
- * 보고서 카드의 머리. 접히면 한 줄 「종이 · 제목 · 시각 · 펼치기」(줄 전체가 「펼치기」로 눌린다), 펼치면 제목과 접기 · 복사 · 공유.
+ * 보고서 카드의 머리. 접히면 한 줄 「종이 · 제목 · 시각 · 펼치기 · 공유」(공유 말고는 줄 전체가 「펼치기」로 눌린다), 펼치면 제목과 접기 · 복사 · 공유.
  * 두 모양을 함께 그려 두고 li 의 .collapsed 로 하나만 보인다. 「복사」는 스킬 줄을 뗀 본문 그대로다.
  * 알림 카드(alert)는 제목이 본문의 첫 줄이라 머리에는 단추만 있다: 공유와 ⋯(접기, 복사).
  */
@@ -1416,7 +1416,7 @@ const isAsking = (choice) => choice?.state === 'open' || choice?.state === 'ask'
  * 보고서 · 질문 카드 · 보내지 못한 글의 시각은 아래 줄에 있다.
  * callable = 이 방에서 부를 수 있는 에이전트(callableOf) · follows = 바로 앞 글에 이어 쓴 글(이름을 다시 보이지 않고 붙여 그린다) · request = 이 글이 답한 허락 요청.
  */
-function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, links = FALLBACK_LINKS, onRetrySend = null, onDiscardSend = null, roomId = null, callable = NO_AGENTS, follows = false, request = null) {
+function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, links = FALLBACK_LINKS, onRetrySend = null, onDiscardSend = null, callable = NO_AGENTS, follows = false, request = null) {
   const time = formatTime(entry.ts);
   const called = calledNames(entry, callable);
   // 전송 상태(2차-B B3): entry.state 'sending'(보내는 중, #837) · 'queued'(연결되면 보냄) · 'failed'(보내지 못함) 가 오면 내 말풍선의 면·선과
@@ -1424,7 +1424,7 @@ function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, l
   const sendState = entry.isMe && (entry.state === 'sending' || entry.state === 'queued' || entry.state === 'failed') ? entry.state : null;
   const signature = JSON.stringify([entry.key, entry.kind, Boolean(entry.isMe), Boolean(entry.isAgent), entry.senderName ?? null, entry.body ?? '', time, entry.size ?? null, entry.image?.url ?? null, Boolean(entry.replay), entry.seq ?? null,
     entry.fileName ?? null, Boolean(entry.previewFailed), Boolean(entry.previewFailed) && Boolean(entry.previewBusy), choiceSignature(choice), sendState,
-    entry.dims ? [entry.dims.w, entry.dims.h] : null, pendingMedia(entry), linksSignature(entry, links), entry.pdf?.url ?? null, foldsReports(roomId),
+    entry.dims ? [entry.dims.w, entry.dims.h] : null, pendingMedia(entry), linksSignature(entry, links), entry.pdf?.url ?? null,
     follows, called.length ? [called, callable.key] : null, request?.summary ?? null]);
   if (entry.kind === 'system') {
     return signed(el('li', { class: 'system', 'data-key': entry.key, 'data-testid': 'system-row' }, el('span', { class: 'body' }, entry.body), time ? el('span', { class: 'foot' }, time) : null), signature);
@@ -1447,8 +1447,9 @@ function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, l
   const report = agentReport || fleetReport;
   // 보고서가 아닌 질문은 글이 모두 카드 안에 있다.
   const inCard = asking && !report && (layout !== null || choice.state === 'approval' || (choice.state === 'ask' && Boolean(entry.isAgent)));
-  // 접힘: 사용자가 손댄 카드는 그 선택, 아니면 방의 기본값(커뮤니티 뉴스 방은 처음부터 접힘 — 오너 2026-12-21).
-  const collapsed = report && reportCollapsed(entry, roomId);
+  // 알림의 질문은 알림 글까지 카드 한 장이다(에이전트 보고서는 한 열을 다 쓰는 카드라 질문 카드를 그 아래에 둔다).
+  const alertAsks = fleetReport && asking && layout !== null;
+  const collapsed = report && reportCollapsed(entry, alertAsks);
   // 머리의 「복사」·「공유」 글: 플릿 알림은 끝의 ok/hold 선택지 블록을 뗀다(alert-refs.js alertShareText).
   const reportText = fleetReport ? alertShareText(entry.body) : agentText;
   const reportTitle = report ? reportSummary(fleetReport ? reportText.split('\n', 1)[0] : reportText) : '';
@@ -1514,8 +1515,6 @@ function bubble(entry, onOpenAttachment, onRetryPreview = null, choice = null, l
   const alertId = entry.kind === 'text' && fleet ? parseAlertRefs(entry.body).self : null;   // alert-refs-v1 이동 대상 표시
   const chips = skillChips(skillSplit?.skills);
   const reportBox = report ? el('div', { class: 'report-card' }, reportHead(entry, { text: reportText, summary: reportTitle, title: reportCard?.title ?? null, when, collapsed, alert: fleetReport }), body, chips, preview) : null;
-  // 알림의 질문은 알림 글까지 카드 한 장이다(에이전트 보고서는 한 열을 다 쓰는 카드라 질문 카드를 그 아래에 둔다).
-  const alertAsks = fleetReport && asking && layout !== null;
   const card = choiceCard(choice, entry, { body: alertAsks ? reportBox : inCard ? [question, preview] : question, more: layout?.more, below: inCard ? layout?.below : '', voice });
   if (inCard && chips) card.append(chips);
   if (body && !report) body.append(...[chips, preview].filter(Boolean));
@@ -1582,7 +1581,7 @@ const followsUp = (prev, entry) => Boolean(prev) && entry.kind !== 'system' && B
  * links: preview-sites.js 링크 집합(#690) — 없으면 폴백(v1).
  * agents: 이 방에서 부를 수 있는 에이전트(strings.js callableAgents) — 내 글이 부른 이름을 보인다.
  */
-function timelineRows(timeline, onOpenAttachment, onRetryPreview = null, choices = null, links = FALLBACK_LINKS, onRetrySend = null, onDiscardSend = null, roomId = null, agents = null) {
+function timelineRows(timeline, onOpenAttachment, onRetryPreview = null, choices = null, links = FALLBACK_LINKS, onRetrySend = null, onDiscardSend = null, agents = null) {
   const rows = [];
   const callable = callableOf(agents);
   const requests = new Map();   // 허락 요청 번호 → 요청. 그 뒤의 「승인 11」이 무엇에 답했는지 보인다
@@ -1598,7 +1597,7 @@ function timelineRows(timeline, onOpenAttachment, onRetryPreview = null, choices
     const choice = choices?.get(entry.key) ?? null;
     if (choice?.state === 'approval') requests.set(choice.approval.number, choice.approval);
     const request = requests.size > 0 && entry.kind === 'text' && !entry.isAgent ? requests.get(approvalReply(entry.body)?.number) ?? null : null;
-    const row = bubble(entry, onOpenAttachment, onRetryPreview, choice, links, onRetrySend, onDiscardSend, roomId, callable, followsUp(prev, entry), request);
+    const row = bubble(entry, onOpenAttachment, onRetryPreview, choice, links, onRetrySend, onDiscardSend, callable, followsUp(prev, entry), request);
     prev = entry.kind === 'system' || entry.state === 'failed' || choice || row.classList.contains('report') ? null : entry;
     rows.push(row);
   }
@@ -1949,7 +1948,7 @@ function buildRoom(room) {
   const list = el('ul', { class: 'timeline', tabindex: '-1', 'aria-live': 'polite', 'aria-label': strings.chat.timelineLabel, 'data-testid': 'timeline' },
     room.timeline.length === 0
       ? signed(el('li', { class: 'empty room-empty', 'data-key': 'empty' }, bigRing({ seats: ['p'], lit: false, dashed: true, size: 148 }), el('p', {}, strings.chat.empty, el('br'), strings.chat.emptyHint)), 'empty')
-      : timelineRows(room.timeline, room.onOpenAttachment, room.onRetryPreview ?? null, room.choices ?? null, room.links ?? FALLBACK_LINKS, (entry) => liveProps.get(screen)?.onRetrySend?.(entry), (entry) => liveProps.get(screen)?.onDiscardSend?.(entry), room.roomId, room.agents ?? null),
+      : timelineRows(room.timeline, room.onOpenAttachment, room.onRetryPreview ?? null, room.choices ?? null, room.links ?? FALLBACK_LINKS, (entry) => liveProps.get(screen)?.onRetrySend?.(entry), (entry) => liveProps.get(screen)?.onDiscardSend?.(entry), room.agents ?? null),
     activityRows(room.statuses, room.typingPeople));
   const badge = el('button', { type: 'button', class: 'new-messages', hidden: true, onclick: () => { list.scrollTop = list.scrollHeight; badge.hidden = true; } }, strings.chat.newMessages);
   list.addEventListener('scroll', () => { if (isNearBottom(list)) badge.hidden = true; syncTurnDock(list.closest('.room-screen')); syncLastSent(list.closest('.room-screen')); }, { passive: true });

@@ -154,18 +154,6 @@ export function isReport(source) {
   return parseBlocks(source).some((block) => block.type === 'heading' || block.type === 'table' || block.type === 'code');
 }
 
-/**
- * 보고서 카드를 처음부터 접어 두는 방(오너 2026-12-21 — 커뮤니티 뉴스는 한 줄 요약만 보이다가 눌러서 펼친다).
- * 이 방의 보고서 카드는 사용자가 펼치기 전까지 접힌 채로 그린다. 다른 방은 그대로(웹 · Android = 펼침, iOS = 마지막 3개만 펼침 #1032).
- * 공유 벡터 `report.fold_rooms`(iOS `ReportFold.foldedRooms` · Android `AgentMarkdown.REPORT_FOLD_ROOMS`).
- */
-export const REPORT_FOLD_ROOMS = Object.freeze(['community-news']);
-
-/** 이 방의 보고서 카드가 처음부터 접혀 있는가. */
-export function foldsReports(roomId) {
-  return typeof roomId === 'string' && REPORT_FOLD_ROOMS.includes(roomId);
-}
-
 /** 블록으로 나눌 가치가 있는가 — 평범한 대화(서식 없음)는 지금처럼 한 덩어리 평문으로 둔다. */
 export function hasMarkdown(source) {
   if (typeof source !== 'string' || source.length === 0 || source.length > MAX_SOURCE) return false;

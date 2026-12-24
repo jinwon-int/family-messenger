@@ -448,3 +448,15 @@ test('CSS 도크: 「질문으로 가기」는 폰에서 공통 단추 높이(44
   assert.doesNotMatch(rules.slice(at, rules.indexOf('}', at)), /min-height/);
   assert.match(rules, /@media \(min-width: 900px\) \{\s*\.turn-dock > \.turn-pill \{ margin-top: 8px; \}\s*\.turn-dock \.turn-dock-jump \{ min-height: 40px; \}/);
 });
+
+test('질문이 든 보고서는 접힌 채로 오고 질문 카드는 그 아래에 그대로 — 알림의 질문은 글이 곧 질문이라 답할 때까지 펼쳐 둔다(오너 2026-12-24)', (t) => {
+  const report = ['haram', `## 정리 결과\n\n세 가지를 끝냈습니다.\n\n이어서 할까요?\n\n[답변 필요] 하나만 선택\n1. 네\n2. 아니요`];
+  const row = draw(t, talk(report))('k301');
+  assert.ok(row.classList.contains('collapsed'));
+  assert.equal(row.querySelectorAll('.turn-card').length, 1);
+  assert.equal(row.querySelectorAll('.report-card .turn-card').length, 0, '질문 카드는 접히는 보고서 밖에 있다');
+  const alert = ['alert', '[거실 서버] #a1b2c3 디스크 92%\n일주일 안에 가득 찹니다.\n\n[답변 필요] 하나만 선택\n1. ok a1b2c3\n2. hold a1b2c3'];
+  assert.ok(!draw(t, talk(alert))('k301').classList.contains('collapsed'));
+  const done = draw(t, talk(alert, ['me', '답변 안 함']).map((entry) => ({ ...entry, key: `done-${entry.key}` })))('done-k301');
+  assert.ok(done.classList.contains('collapsed'), '질문이 끝난 알림은 접힌다');
+});

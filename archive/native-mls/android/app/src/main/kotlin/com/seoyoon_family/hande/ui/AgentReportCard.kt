@@ -154,33 +154,41 @@ internal fun AlertCard(
 }
 
 /**
- * 접은 카드 한 줄: 문서 그림 · 요약(보고서는 첫 제목, 알림은 첫 줄) · 시각 · 「펼치기」. 줄 전체가 단추다. [shape] = 카드의 모양(누르는 면이 넘치지 않게).
- * 큰 글자에서는 요약을 세 줄까지 쓰고 시각을 그 아래로 내린다.
+ * 접힌 카드 한 줄: 문서 그림 · 요약(보고서는 첫 제목, 알림은 첫 줄) · 시각 · 펼치기 · 공유. 줄 전체가 「펼치기」이고, 오른쪽 끝의 「공유」만 펼치지 않고 바로
+ * [text] 를 보낸다(오너 2026-12-24). [shape] = 카드의 모양(누르는 면이 넘치지 않게).
+ * 요약은 두 줄까지, 큰 글자에서는 세 줄까지 쓰고 시각을 그 아래로 내린다.
  */
 @Composable
-internal fun FoldedCard(summary: String, agent: Boolean, time: String?, ink: BubbleInk, shape: Shape, modifier: Modifier, onExpand: () -> Unit) {
+internal fun FoldedCard(
+    summary: String, text: String, agent: Boolean, time: String?, ink: BubbleInk, shape: Shape, modifier: Modifier, onExpand: () -> Unit,
+) {
     val colors = LocalHandeColors.current
+    val actions = cardActions(text)
     val big = bigText()
     Row(
         modifier
             .handeClickable(colors, shape, press = ink.tile, hint = Strings.reportExpand, onClick = onExpand)
-            .clearAndSetSemantics { contentDescription = listOfNotNull(summary, time).joinToString(", ") }
+            .semantics { contentDescription = listOfNotNull(summary, time).joinToString(", ") }
             .heightIn(min = 52.dp)
-            .padding(start = 17.dp, top = 4.dp, end = 14.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+            .padding(start = 17.dp, end = 2.dp),   // 공유 그림의 오른쪽 끝이 14 에 온다(칸 44, 그림 20)
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        HandeLineIcon(HandeLine.DOC, color = if (agent) colors.agentText else colors.text2)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                summary, color = ink.text, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = if (big) 3 else 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (big && time != null) BubbleStamp(time)
-        }
-        if (!big && time != null) BubbleStamp(time)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (!big) Text(Strings.reportExpand, color = colors.text2, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, softWrap = false)
+        // 읽어 줄 말은 위에서 줄 전체에 붙였다. 「공유」는 제 이름을 가진 단추로 따로 남는다.
+        Row(
+            Modifier.weight(1f).padding(vertical = 4.dp).clearAndSetSemantics {},
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            HandeLineIcon(HandeLine.DOC, color = if (agent) colors.agentText else colors.text2)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    summary, color = ink.text, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = if (big) 3 else 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (big && time != null) BubbleStamp(time)
+            }
+            if (!big && time != null) BubbleStamp(time)
             HandeLineIcon(HandeLine.DOWN, size = 16.dp, color = colors.text2)
         }
+        HandeTool(HandeLine.SHARE, Strings.messageShare, color = colors.text2, onClick = actions.share)
     }
 }

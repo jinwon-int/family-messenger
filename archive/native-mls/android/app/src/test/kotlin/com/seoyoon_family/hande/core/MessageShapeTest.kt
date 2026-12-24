@@ -180,6 +180,18 @@ class MessageShapeTest {
         assertFalse(other.alertAsks)
     }
 
+    /** 보고서 카드는 접힌 채로 온다(오너 2026-12-24). 질문이 든 보고서도 접힌다 — 질문은 아래 카드에 남는다. 알림의 질문만 답할 때까지 펼쳐 둔다. */
+    @Test fun reportsStartFolded() {
+        assertTrue(MessageShape.of(agent(report)).startsFolded)
+        assertTrue(MessageShape.of(fleet(alert)).startsFolded)
+        assertFalse(MessageShape.of(agent("짧은 답")).startsFolded, "보고서가 아니면 접을 것이 없다")
+        val asking = "$report\n\n로고를 골라 주세요.\n\n$choices"
+        assertTrue(MessageShape.of(agent(asking), card = card(asking)).startsFolded)
+        val alertAsking = "$alert\n\n[답변 필요] 하나만 선택\n1. ok k3m9x2\n2. hold k3m9x2"
+        assertFalse(MessageShape.of(fleet(alertAsking), card = card(alertAsking)).startsFolded)
+        assertTrue(MessageShape.of(fleet(alertAsking), card = card(alertAsking, AgentChoices.State.Answered(listOf(1)))).startsFolded)
+    }
+
     // ---- 직접 답변
 
     @Test fun directAnswerTakesTheTextIntoTheCard() {

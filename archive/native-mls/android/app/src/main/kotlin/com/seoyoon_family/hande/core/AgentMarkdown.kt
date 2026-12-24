@@ -182,15 +182,6 @@ object AgentMarkdown {
     const val REPORT_MIN_LINES = 12
 
     /**
-     * 보고서 카드가 접힌 채로 열리는 방(오너 2026-12-21 — 웹 `REPORT_FOLD_ROOMS` · iOS `ReportFold.foldedRooms`, 공유 벡터 `report.fold_rooms`).
-     * 이 방의 보고서 카드(에이전트 보고서 · 플릿 알림 카드)는 읽는 이가 펼치기 전까지 한 줄 요약으로 보인다. 다른 방은 지금처럼 펼친 채로 연다.
-     */
-    val REPORT_FOLD_ROOMS: Set<String> = setOf("community-news")
-
-    /** 이 방의 보고서 카드가 접힌 채로 시작하는가([REPORT_FOLD_ROOMS] — 웹 `foldsReports` 와 같다). 방을 모르면(null) false. */
-    fun foldsReports(room: String?): Boolean = room != null && room in REPORT_FOLD_ROOMS
-
-    /**
      * 보고서 카드로 그릴 글인가(4차-3 결정 1 · 방향안 1c, #954 — 웹 `isReport` 와 같은 판정, 공유 벡터 `report`). **에이전트 글에만** 쓴다 —
      * 에이전트 여부와 스킬 줄(#834) 떼기는 호출 쪽 몫. 제목 · 표 · 코드 블록이 하나라도 있거나, 빈 줄(스페이스·탭뿐)을 뺀 줄이 [REPORT_MIN_LINES] 를 넘으면 true.
      * [MAX_SOURCE] 를 넘는 글은 블록을 나누지 않고 줄 수로만 본다.

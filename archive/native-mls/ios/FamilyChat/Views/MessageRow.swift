@@ -108,7 +108,7 @@ struct MessageRow: View {
         VStack(alignment: mine ? .trailing : .leading, spacing: mine ? 4 : 5) {
             if !mine, !follows { SenderLine(speaker: speaker, name: speakerName) }
             if shape.report != nil {
-                if !alertAsks { reportCard(inCard: false).messageCopyMenu(copyText, select: selectText, reply: reply) }
+                if !shape.alertAsks { reportCard(inCard: false).messageCopyMenu(copyText, select: selectText, reply: reply) }
             } else if hasBubble {
                 bubbleLine
                     // 이어 쓴 글에도 누구의 글인지는 화면 낭독기에 읽힌다.
@@ -340,9 +340,6 @@ struct MessageRow: View {
 
     // MARK: 「내 차례」 카드
 
-    /// 알림의 질문: 알림 글까지 카드 한 장이다. 에이전트의 보고서는 한 열을 다 쓰는 카드라 질문 카드를 그 아래에 둔다.
-    private var alertAsks: Bool { shape.report == .alert && shape.isAsking && shape.layout != nil }
-
     /// 선택지 · 직접 답변 카드의 활성 — 방이 준비됐고, 보내는 중(「보내기」·「답변 안 함」)이 아니고, 꺼진 자리가 아니다.
     /// 「보내기」와 「답변 안 함」은 이 값 하나로 같이 잠긴다(#1009, 규격 §9.2).
     private var turnEnabled: Bool { canAnswer && !choiceSending && !turnHalted }
@@ -380,7 +377,7 @@ struct MessageRow: View {
         let pieces = questionPieces
         return TurnCard(kind: Strings.turnKind(choices.mode, service: !fromAgent), number: questionNumber.map(Strings.questionNumber),
                         service: !fromAgent) {
-            if alertAsks {
+            if shape.alertAsks {
                 reportCard(inCard: true)
             } else {
                 if !pieces.isEmpty { TurnText(pieces: pieces) }

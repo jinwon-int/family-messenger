@@ -43,7 +43,6 @@ enum ShotCast {
         static let maru: RoomID = "마루✴️"
         static let saeron: RoomID = "새론✴️"
         static let reading: RoomID = "책 모임"
-        /// 보고서를 접어 두는 방(`ReportFold.foldedRooms`) — 이 ID 여야 접힌다.
         static let news: RoomID = "community-news"
         static let longName: RoomID = "겨울 여행 준비와 기차표 예매를 함께 하는 아주 긴 이름의 방"
     }

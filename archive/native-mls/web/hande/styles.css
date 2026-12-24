@@ -1019,7 +1019,7 @@ html:not([data-theme="day"]) .bubble.agent .body.md .md-quote { background: var(
 
 /* ---------- 보고서 카드(#954) ----------
  * 에이전트의 긴 답과 알림 봇의 글. 한 열을 다 쓰는 카드 하나에 머리(.report-head)와 본문이 들어간다.
- * 접으면 한 줄 「종이 · 제목 · 시각 · 펼치기」가 되고 그 줄 전체가 「펼치기」로 눌린다. */
+ * 접으면 한 줄 「종이 · 제목 · 시각 · 펼치기 · 공유」가 되고 공유 말고는 그 줄 전체가 「펼치기」로 눌린다. */
 .bubble.report { align-self: stretch; }
 .report-card { position: relative; display: flex; flex-direction: column; gap: 12px; padding: calc(16px - var(--line-w)) calc(18px - var(--line-w)) calc(14px - var(--line-w));
   border: var(--line-w) solid var(--agent-line); border-radius: var(--bubble-tail) var(--bubble-radius) var(--bubble-radius); background: var(--agent-soft); }
@@ -1054,10 +1054,12 @@ html:not([data-theme="day"]) .bubble.agent .body.md .md-quote { background: var(
 .bubble.collapsed .report-head > .ln { color: var(--agent-text); }
 .report-summary { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .report-time { flex: none; font-size: var(--text-xs); color: var(--text-2); }
-.bubble.collapsed .report-title, .bubble.collapsed .report-kind, .bubble.collapsed .report-actions button:not(.report-toggle), .bubble.collapsed .foot { display: none; }
+.bubble.collapsed .report-title, .bubble.collapsed .report-kind, .bubble.collapsed .report-actions button:not(.report-toggle, .report-share), .bubble.collapsed .foot { display: none; }
 .bubble.collapsed .report-toggle { flex-direction: row-reverse; gap: 4px; min-height: var(--touch); padding: 0; background: transparent; }
 .bubble.collapsed .report-toggle .ln { transform: none; }
 .bubble.collapsed .report-toggle::after { content: ""; position: absolute; inset: calc(-1 * var(--line-w)); border-radius: var(--bubble-tail) var(--bubble-radius) var(--bubble-radius); }
+/* 공유는 줄 전체를 덮는 「펼치기」보다 위에 있다. 그림의 오른쪽 끝을 카드 여백에 맞춘다. */
+.bubble.collapsed .report-share { position: relative; z-index: 1; margin-right: -10px; }
 .bubble.collapsed .report-toggle:focus-visible { outline: none; }
 .bubble.collapsed .report-toggle:focus-visible::after { outline: 3px solid var(--focus); outline-offset: 2px; }
 /* 알림 봇의 글(ui.js alertBody, 오너 2026-12-07): 본문은 평문 그대로고 첫 줄이 제목이다. 제목 줄 오른쪽에는 공유와 ⋯(접기, 복사)만 있다 — 그 자리를 본문의 빈 상자(::before)가 비워 둔다. */
@@ -1071,8 +1073,12 @@ html:not([data-theme="day"]) .bubble.agent .body.md .md-quote { background: var(
 .fleet-report .report-card .body { font-size: var(--text-ms); }
 .fleet-report .report-card .body::before { content: ""; float: right; width: 86px; height: 44px; }
 .alert-title { display: block; min-height: 44px; margin-bottom: 2px; padding: 10.4px 0; font-size: var(--text-m); font-weight: 700; line-height: 1.45; white-space: normal; }
-/* 폰: 펼친 에이전트 보고서의 단추 셋은 카드 맨 아래 줄로 간다. */
+/* 폰: 펼친 에이전트 보고서의 단추 셋은 카드 맨 아래 줄로 간다. 접힌 줄은 단추를 그림만 남기고(글은 읽어 주는 이름으로만) 제목을 두 줄까지 보인다. */
 @media not all and (min-width: 900px) {
+  .bubble.collapsed .report-actions .tool-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .bubble.collapsed .report-toggle { width: var(--touch); margin-left: calc(18px - var(--touch)); }   /* 그림은 제자리에 두고 누르는 칸만 시각 쪽으로 넓힌다 */
+  .bubble.collapsed .report-share { width: var(--touch); padding: 0; justify-content: center; margin-right: -13px; }
+  .bubble.collapsed .report-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; line-height: 1.35; }
   .bubble.report.agent:not(.collapsed) .report-head { display: contents; }
   .bubble.report.agent:not(.collapsed) .report-actions { order: 1; margin: -4px -8px -4px; padding-top: 4px; border-top: var(--line-w) solid var(--agent-inner); }
   /* 넓은 표는 카드 오른쪽 끝까지 이어져 「옆으로 더 있다」가 보인다. */
