@@ -159,8 +159,11 @@ internal fun RoomRow(r: RoomUi, me: String, now: Long, clock: () -> Long, paned:
                     RoomState(r, status, standing.turns, now)
                 }
             }
+            // 하는 일은 「작업 중」 「대기 중」과 같은 색이다(#1242). 내용이 없으면 마지막 글이 원래 색으로 나온다.
+            val doing = if (standing.slot == RoomListSlot.Kind.WORKING || standing.slot == RoomListSlot.Kind.WAITING) RoomListSlot.detail(r.working) else ""
             Text(
-                roomPreview(r, standing.slot, standing.turn, named = seats.size > 2), color = if (strong) colors.text else colors.text2, fontSize = 15.sp, lineHeight = 20.sp,
+                doing.ifEmpty { roomPreview(r, standing.slot, standing.turn, named = seats.size > 2) },
+                color = if (doing.isNotEmpty()) colors.agentText else if (strong) colors.text else colors.text2, fontSize = 15.sp, lineHeight = 20.sp,
                 maxLines = lines, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -168,7 +171,7 @@ internal fun RoomRow(r: RoomUi, me: String, now: Long, clock: () -> Long, paned:
 }
 
 /**
- * 미리보기 자리: 멈춘 까닭 · 초대 대기 > 열린 질문 > 하고 있는 일 > 마지막 글(웹 `roomPreviewSlot`). 여럿이 앉은 방만([named]) 누가 했는지
+ * 미리보기 자리: 멈춘 까닭 · 초대 대기 > 열린 질문 > 하고 있는 일(부르는 쪽이 먼저 쓴다) > 마지막 글(웹 `roomPreviewSlot`). 여럿이 앉은 방만([named]) 누가 했는지
  * 앞에 붙인다 — 1:1 방은 방 이름이 곧 상대다. 답장의 인용 머리와 에이전트 답 끝의 스킬 줄은 뺀다(말풍선에서도 따로 그린다).
  */
 @Composable
@@ -183,8 +186,7 @@ private fun roomPreview(r: RoomUi, slot: RoomListSlot.Kind, turn: AgentChoices.T
         RoomListSlot.Kind.HALTED -> Strings.roomOutNote(r.halted)
         RoomListSlot.Kind.NOT_JOINED -> Strings.notJoined
         RoomListSlot.Kind.ANSWER -> question.ifEmpty { lastLine }
-        RoomListSlot.Kind.WORKING, RoomListSlot.Kind.WAITING -> RoomListSlot.detail(r.working).ifEmpty { lastLine }
-        RoomListSlot.Kind.PREVIEW -> lastLine
+        RoomListSlot.Kind.WORKING, RoomListSlot.Kind.WAITING, RoomListSlot.Kind.PREVIEW -> lastLine
     }
 }
 

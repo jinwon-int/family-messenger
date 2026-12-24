@@ -90,7 +90,7 @@ struct RoomRow: View {
     @ViewBuilder private var previewLine: some View {
         let line = Text(preview)
             .font(.subheadline)
-            .foregroundStyle(fresh || waiting ? p.text : p.text2)
+            .foregroundStyle(doing != nil ? p.agentText : fresh || waiting ? p.text : p.text2)
             .lineLimit(big ? 2 : 1)
         if activity != nil && !waiting && !out {
             line.accessibilityIdentifier("room-working")
@@ -99,11 +99,17 @@ struct RoomRow: View {
         }
     }
 
+    /// 에이전트가 하고 있는 일. 「작업 중」 「대기 중」과 같은 색으로 쓴다(#1242). 내용이 없으면 nil — 마지막 글이 원래 색으로 나온다.
+    private var doing: String? {
+        guard !out, turn == nil, let activity, !activity.detail.isEmpty else { return nil }
+        return activity.detail
+    }
+
     /// 미리보기 자리: 멈춘 까닭 > 열린 질문 > 하고 있는 일 > 마지막 글(웹 `roomPreviewSlot`).
     private var preview: String {
         if out { return Strings.roomOutNote(room.haltedReason) }
         if let turn, !turn.preview.isEmpty { return turn.preview }
-        if turn == nil, let activity, !activity.detail.isEmpty { return activity.detail }
+        if let doing { return doing }
         guard let last = glance.last else { return Strings.roomNoMessages }
         // 답장 글은 인용 머리(원문 요약)를 빼고 내 글만(ReplyQuote, 2026-11-09).
         // #834: 에이전트 답 끝의 스킬 줄(`📘 …`)은 미리보기에서 뺀다(말풍선에서도 칩이다).

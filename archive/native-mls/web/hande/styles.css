@@ -678,6 +678,7 @@ html[data-theme="day"] .room-item:focus-visible { outline-width: 4.5px; outline-
 .room-item .preview { font-size: var(--text-ms); line-height: var(--lh-list); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-item.unread .room-name, .room-item.answer-needed .room-name { font-weight: 700; }
 .room-item.unread .preview, .room-item .preview.answer { color: var(--text); }
+.room-item .preview.doing { color: var(--agent-text); }   /* 하는 일은 「작업 중」 「대기 중」과 같은 색 — 새 글이 있어도 */
 /* 아직 들어가지 않은 방 · 멈춘 방 · 닫힌 방: 흐리지 않고 보조 글자색으로. */
 .room-item.state-pending .room-name, .room-item.state-halted .room-name, .room-item.state-closed .room-name { color: var(--text-2); }
 /* 첫 줄 끝의 상태 한 칸: 답변 필요(알약) · 작업 중 · 새 글과 시각 · 대기 중 · 시각. 알약은 답변 필요 하나뿐이고 나머지는 글자다. */
