@@ -221,6 +221,16 @@ test('내 차례 줄: 답을 기다리는 방마다 한 줄, 목록 순서 그�
   assert.equal(root.querySelectorAll('[data-testid="turn-rooms"]').length, 0);
 });
 
+test('하는 일 한 줄: 「작업 중」 「대기 중」과 같은 색 — 새 글이 있어도 같고, 하는 일이 없어 나온 마지막 글은 원래 색(#1242)', () => {
+  const line = (more) => { const texts = one(draw({ rooms: [row('a', { kind: 'agent', preview: '마지막 글', ...more })] }), '[data-testid="room-item"]').querySelectorAll('.preview'); assert.equal(texts.length, 1); return [texts[0].textContent, texts[0].classList.contains('doing')]; };
+  assert.deepEqual(line({ working: '⏳ Working — 10s | Bash: ls' }), ['Bash: ls', true]);
+  assert.deepEqual(line({ working: '⏳ 대기 중 · PR #1 CI', unread: true }), ['PR #1 CI', true]);
+  assert.deepEqual(line({ working: '⏳ Working — 10s' }), ['마지막 글', false]);
+  assert.deepEqual(line({}), ['마지막 글', false]);
+  assert.equal(line({ working: '⏳ Working — 10s | Bash: ls', answer: ask('?') })[1], false, '답변 필요가 먼저다');
+  assert.equal(line({ working: '⏳ Working — 10s | Bash: ls', state: 'halted' })[1], false);
+});
+
 // ---- 순서 바꾸기 ----
 
 test('순서 바꾸기: 손잡이 · 표지 · 이름과 위아래 단추만 남고, 내 차례 줄과 상태는 없다', () => {
