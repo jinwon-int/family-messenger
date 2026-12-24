@@ -415,8 +415,9 @@ function roomListItem(room, onSelect, active, order = null) {
   const slot = roomPreviewSlot(room);
   const answer = slot.kind === 'answer';
   const working = slot.kind === 'working' || slot.kind === 'waiting';
-  const doing = working && Boolean(activityOf(room.working).detail);   // 하는 일이 없어 마지막 글이 대신 나온 줄은 파랗게 하지 않는다(#1242)
   const status = roomStatusKind({ ...room, unread }, slot);
+  // 아래 한 줄은 상태 글자와 같은 색이다: 「작업 중」 「대기 중」이면 마지막 글이 나와도, 새 글이 앞서도 하는 일이면 파랗다(#1242, #1248).
+  const doing = status === 'working' || status === 'waiting' || (working && Boolean(activityOf(room.working).detail));
   const signature = JSON.stringify([room.roomId, room.name, kind, room.seats ?? null, slot.kind, slot.text, doing, status, room.answer?.total ?? null, room.time, unread, muted, room.state, room.members ?? 0, active, order ? [order.index, order.count] : null]);
   const classes = ['room-item', `state-${room.state}`, unread ? 'unread' : '', working ? 'working' : '', answer ? 'answer-needed' : ''].filter(Boolean).join(' ');
   const name = room.name || room.roomId;
@@ -439,7 +440,7 @@ function roomListItem(room, onSelect, active, order = null) {
         roomStatusCell(status, room)),
       answer ? el('span', { class: 'preview answer', 'data-testid': 'room-answer-preview' }, slot.text)
         : working ? el('span', { class: `preview working${doing ? ' doing' : ''}`, 'data-testid': 'room-working' }, slot.text)
-        : el('span', { class: 'preview' }, slot.text)),
+        : el('span', { class: `preview${doing ? ' doing' : ''}` }, slot.text)),
   ];
   const rowAttrs = { class: classes, 'data-room-id': room.roomId, 'data-testid': 'room-item', 'data-state': room.state, 'data-members': String(room.members ?? 0), 'aria-current': active ? 'true' : null };
   const dragAttrs = order ? {

@@ -90,7 +90,7 @@ struct RoomRow: View {
     @ViewBuilder private var previewLine: some View {
         let line = Text(preview)
             .font(.subheadline)
-            .foregroundStyle(doing != nil ? p.agentText : fresh || waiting ? p.text : p.text2)
+            .foregroundStyle(busy ? p.agentText : fresh || waiting ? p.text : p.text2)
             .lineLimit(big ? 2 : 1)
         if activity != nil && !waiting && !out {
             line.accessibilityIdentifier("room-working")
@@ -99,7 +99,10 @@ struct RoomRow: View {
         }
     }
 
-    /// 에이전트가 하고 있는 일. 「작업 중」 「대기 중」과 같은 색으로 쓴다(#1242). 내용이 없으면 nil — 마지막 글이 원래 색으로 나온다.
+    /// 아래 한 줄은 상태 글자와 같은 색이다: 「작업 중」 「대기 중」이면 마지막 글이 나와도, 새 글이 앞서도 하는 일이면 파랗다(#1242, #1248).
+    private var busy: Bool { status == .working || status == .waiting || doing != nil }
+
+    /// 에이전트가 하고 있는 일. 내용이 없으면 nil — 마지막 글이 나온다.
     private var doing: String? {
         guard !out, turn == nil, let activity, !activity.detail.isEmpty else { return nil }
         return activity.detail

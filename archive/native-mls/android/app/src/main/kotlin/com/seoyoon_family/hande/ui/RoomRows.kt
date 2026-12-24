@@ -160,11 +160,12 @@ internal fun RoomRow(r: RoomUi, me: String, now: Long, clock: () -> Long, paned:
                     RoomState(r, status, standing.turns, now)
                 }
             }
-            // 하는 일은 「작업 중」 「대기 중」과 같은 색이다(#1242). 내용이 없으면 마지막 글이 원래 색으로 나온다.
+            // 아래 한 줄은 상태 글자와 같은 색이다: 「작업 중」 「대기 중」이면 마지막 글이 나와도, 새 글이 앞서도 하는 일이면 파랗다(#1242, #1248).
             val doing = if (standing.slot == RoomListSlot.Kind.WORKING || standing.slot == RoomListSlot.Kind.WAITING) RoomListSlot.detail(r.working) else ""
+            val busy = status == RoomBoard.Status.WORKING || status == RoomBoard.Status.WAITING || doing.isNotEmpty()
             Text(
                 doing.ifEmpty { roomPreview(r, standing.slot, standing.turn, named = seats.size > 2) },
-                color = if (doing.isNotEmpty()) colors.agentText else if (strong) colors.text else colors.text2, fontSize = 15.sp, lineHeight = 20.sp,
+                color = if (busy) colors.agentText else if (strong) colors.text else colors.text2, fontSize = 15.sp, lineHeight = 20.sp,
                 maxLines = lines, overflow = TextOverflow.Ellipsis,
             )
         }
