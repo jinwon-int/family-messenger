@@ -116,8 +116,10 @@ test('「내 차례」 모음: 답변 필요 방만, 순서 편집 중에는 없
   assert.match(update.slice(0, update.indexOf('\n}\n')), /querySelector\(':scope > \.turn-rooms'\)/);
 });
 
-test('app.js: 방 종류 — 서비스 봇 방 · 에이전트 1:1 · 그 밖', () => {
-  assert.match(app, /const roomKind = roster => \(roster\.some\(isServiceDevice\) \? 'service' : roster\.some\(isAgentDevice\) && isOneToOne\(roster\) \? 'agent' : 'person'\);/);
-  assert.equal(app.match(/kind: roomKind\(S\.roster\)/g)?.length, 2, '목록 행의 표지와 방 머리의 부제가 같은 판정을 쓴다');
+test('app.js: 방 종류 — 알림 방 목록 · 서비스 봇 방 · 에이전트 1:1 · 그 밖', () => {
+  assert.match(app, /const roomKind = \(roomId, roster\) => \(alertRooms\.has\(roomId\) \|\| roster\.some\(isServiceDevice\) \? 'service' : roster\.some\(isAgentDevice\) && isOneToOne\(roster\) \? 'agent' : 'person'\);/);
+  assert.match(app, /const kind = roomKind\(roomId, S\.roster\);/, '목록 행의 표지');
+  assert.match(app, /kind: roomKind\(app\.current, S\.roster\)/, '방 머리의 부제도 같은 판정을 쓴다');
+  assert.match(app, /lastAgent: last\?\.isAgent === true && kind !== 'service'/, '에이전트가 올린 알림 뒤에 「작업 중」을 띄우지 않는다(#1244)');
   assert.match(app, /seats: ringSeats\(S\.roster, \{device: app\.device, actor: app\.actor\}\)/, '둘레의 자리는 방 명단에서 — 새로 묻거나 저장하지 않는다');
 });

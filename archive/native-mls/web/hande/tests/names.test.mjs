@@ -3,12 +3,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { agentNames, peopleNames, roomNames, serviceNames } from '../strings.js';
+import { agentNames, alertRooms, peopleNames, roomNames, serviceNames } from '../strings.js';
 
 test('이름표: 네 표가 공유 자료 agent-actors-vectors.json 의 names 와 통째로 같다', () => {
-  const { names } = JSON.parse(readFileSync(new URL('../../../tests/fixtures/agent-actors-vectors.json', import.meta.url), 'utf8'));
+  const { names, alert_rooms: alerts } = JSON.parse(readFileSync(new URL('../../../tests/fixtures/agent-actors-vectors.json', import.meta.url), 'utf8'));
   assert.deepEqual(agentNames, names.agents);
   assert.deepEqual(peopleNames, names.people);
   assert.deepEqual(roomNames, names.rooms);
   assert.deepEqual(serviceNames, names.services);
+  assert.deepEqual([...alertRooms], alerts, '알림만 오는 방(#1244)');
+  for (const id of alerts) assert.ok(Object.hasOwn(roomNames, id), id);
 });

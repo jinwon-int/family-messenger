@@ -47,7 +47,7 @@ struct RoomRow: View {
     /// 에이전트가 말을 마치는 때에 이 값이 바뀌어 줄이 다시 그려진다(#1233).
     @State private var clock = Date.distantPast
     private var speechWait: TimeInterval {
-        RoomBoard.speechWait(agent: glance.lastFromAgent, waiting: activity?.kind == .waiting, at: glance.last?.receivedAt, now: max(clock, Date()))
+        RoomBoard.speechWait(agent: kind != .service && glance.lastFromAgent, waiting: activity?.kind == .waiting, at: glance.last?.receivedAt, now: max(clock, Date()))
     }
     private var big: Bool { typeSize.isAccessibilitySize }
 

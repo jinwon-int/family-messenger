@@ -2,6 +2,7 @@
 // 가짜 DOM(_fakes.mjs)에 실제 renderShell 로 그린다. 크기 · 색은 CSS 시험(theme-parts · day-list-position · theme-tokens)이 본다.
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { renderShell } from '../ui.js';
 import { bigRing, LINE_ICON_IDS, lineIcon, lineIconSpec, ringMark, ringPoints, RING_MARKS, RING_MAX } from '../icons.js';
 import { strings } from '../strings.js';
@@ -86,6 +87,14 @@ test('초대 대기는 점 없음 · 멈춘 방과 닫힌 방에는 그림이 �
   assert.equal(service.querySelectorAll('.ring-bell').length, 1);
   assert.equal(service.querySelectorAll('.ring-seat').length + service.querySelectorAll('.ring-line').length + service.querySelectorAll('.mark').length, 0);
   assert.equal(ringMark({ seats: Array(9).fill('p') }).querySelectorAll('.ring-seat').length, RING_MAX, '많아도 다섯');
+});
+
+test('알림만 오는 방의 종은 새 글이나 답할 것이 있을 때만 불색이다(#1244)', () => {
+  const lit = (options) => ringMark({ kind: 'service', ...options }).querySelectorAll('.ring-bell.lit').length === 1;
+  for (const mark of ['answer', 'unread']) assert.equal(lit({ mark }), true, mark);
+  for (const mark of ['work', 'wait', 'read', null]) assert.equal(lit({ mark }), false, String(mark));
+  for (const state of ['pending', 'out']) assert.equal(lit({ mark: 'unread', state }), false, state);
+  assert.match(readFileSync(new URL('../styles.css', import.meta.url), 'utf8'), /\.ring-bell\.lit \{ stroke: var\(--flame\); \}/);
 });
 
 test('큰 둘레 그림: 220 은 여섯 자리와 불, 작게 그릴 때(빈 목록)는 둘레 여백을 잘라 고리를 크게 보인다', () => {

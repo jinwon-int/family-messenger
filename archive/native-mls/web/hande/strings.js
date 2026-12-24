@@ -28,6 +28,11 @@ export const peopleNames = { owner: '진원', jungin: '쩡이🍎' };
  */
 export const roomNames = { family: '🏠 가족', 'family-acc': '공명✴️', 'family-card': '💳 가족 카드 알림', 'fleet-alerts': '🔔 플릿 알림', 'bunjang-alerts': '⚡ 번개장터 알림', 'kakaotalk-alerts': '💬 카카오톡 알림', 'insta-news': '📷 인스타 새 글', 'community-news': '📰 커뮤니티 뉴스', 'nclex-news': '🩺 엔클렉스 뉴스' };
 /**
+ * 알림만 오는 방(#1244). 전용 봇(`serviceNames`)이 아니라 에이전트의 봇이 글을 올리는 방도 있어 방 ID 로 정한다. 목록의 표지는 종이다.
+ * 새 알림 방을 만들면 roomNames 와 여기에 함께 넣는다(iOS Strings.alertRooms · Android AgentActors.ALERT_ROOMS 와 같은 목록).
+ */
+export const alertRooms = new Set(['family-card', 'fleet-alerts', 'bunjang-alerts', 'kakaotalk-alerts', 'insta-news', 'community-news', 'nclex-news']);
+/**
  * 알림 전용 서비스 봇 actor → 보여 줄 이름(사람도 에이전트도 아님 — 🤖 표시·에이전트 동작 없음, iOS Strings.serviceNames).
  * `card` = 카드 결제 알림 봇(기기 `card-bot`, 방 `family-card` — Matrix 「💳 가족 카드 알림」과 같은 알림).
  */

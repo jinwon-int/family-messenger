@@ -505,7 +505,10 @@ struct RoomView: View {
     }
 
     private var subtitle: String? { RoomTitle.subtitle(halted: haltedReason, kind: kind, members: roster?.participants.count) }
-    private var kind: RoomBoard.Kind { roster?.kind ?? RoomBoard.kind(glance, serviceActors: Set(Strings.serviceNames.keys)) }
+    private var kind: RoomBoard.Kind {
+        if Strings.alertRooms.contains(room) { return .service }
+        return roster?.kind ?? RoomBoard.kind(glance, serviceActors: Set(Strings.serviceNames.keys))
+    }
     /// 명단을 읽기 전의 근사 — 목록과 같은 방법(이 방에서 말한 사람).
     private var glance: RoomGlance { RoomGlance.make(messages.map(\.record), roster: model.agentRoster) }
 

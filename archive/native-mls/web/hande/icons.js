@@ -149,13 +149,14 @@ export const RING_MARKS = Object.keys(EMBER);
  * @param {{seats?: ('p'|'a')[], mark?: 'answer'|'work'|'unread'|'wait'|'read'|null, state?: 'joined'|'pending'|'out', kind?: 'person'|'agent'|'service', size?: number, doc?: Document}} options
  *   seats = 둘러앉은 이(나를 맨 앞에, strings.js ringSeats) · mark = 지금 상태. 상태를 보이지 않는 곳(순서 바꾸기 · 방 고르기)은 비운다 → 읽은 모습
  *   state = pending(초대 대기: 점선 고리, 점 없음) · out(멈춘 방 · 닫힌 방: 속이 빈 점, 그림 없음)
- *   kind = service(알림만 오는 방: 둥근 네모에 종)
+ *   kind = service(알림만 오는 방: 둥근 네모에 종. 새 글이나 답할 것이 있으면 종이 불색이다)
  */
 export function ringMark({ seats = ['p'], mark = null, state = 'joined', kind = 'person', size = 42, doc = globalThis.document } = {}) {
   const attrs = { width: size, height: size, viewBox: '0 0 44 44', 'aria-hidden': 'true', focusable: 'false', 'data-kind': kind, 'data-state': state };
   if (kind === 'service') {
+    const lit = state === 'joined' && (mark === 'unread' || mark === 'answer');
     return shape(doc, 'svg', { ...attrs, class: 'ring' },   // 둥근 네모 바탕은 styles.css 가 svg 상자에 칠한다
-      shape(doc, 'g', { class: 'ring-bell', transform: 'translate(11 11) scale(.917)' }, LINE_BELL.map((d) => shape(doc, 'path', { d }))));
+      shape(doc, 'g', { class: `ring-bell${lit ? ' lit' : ''}`, transform: 'translate(11 11) scale(.917)' }, LINE_BELL.map((d) => shape(doc, 'path', { d }))));
   }
   const name = state === 'joined' ? mark ?? 'read' : null;
   const full = name === 'answer' || (name !== null && kind === 'agent');

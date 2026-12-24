@@ -1,5 +1,5 @@
 {
- "spec": "#422 — 누가 에이전트인가. actor = 기기 ID 첫 `-` 앞; agent_actors 에 있으면 에이전트(웹 strings.js AGENT_ACTORS · 안드로이드 AgentActors.ACTORS · iOS FC_AGENT_ACTORS 기본값 · 봇 NATIVE_MLS_BOT_AGENT_ACTORS 와 같은 목록). names = 그 에이전트와 사람 · 방 · 알림 봇의 고정 이름.",
+ "spec": "#422 — 누가 에이전트인가. actor = 기기 ID 첫 `-` 앞; agent_actors 에 있으면 에이전트(웹 strings.js AGENT_ACTORS · 안드로이드 AgentActors.ACTORS · iOS FC_AGENT_ACTORS 기본값 · 봇 NATIVE_MLS_BOT_AGENT_ACTORS 와 같은 목록). names = 그 에이전트와 사람 · 방 · 알림 봇의 고정 이름. alert_rooms = 알림만 오는 방(#1244) — 에이전트의 봇이 올려도 알림 방이다. 새 알림 방은 names.rooms 와 여기에, 세 앱과 함께 넣는다.",
  "agent_actors": [
   "bot",
   "bangtong",
@@ -61,6 +61,15 @@
    "insta": "📷 인스타 알림"
   }
  },
+ "alert_rooms": [
+  "family-card",
+  "fleet-alerts",
+  "bunjang-alerts",
+  "kakaotalk-alerts",
+  "insta-news",
+  "community-news",
+  "nclex-news"
+ ],
  "cases": [
   {
    "device": "bot",

@@ -17,5 +17,7 @@ final class NameTablesTests: XCTestCase {
             // 글자 코드로 견준다 — Swift 의 == 는 풀어 쓴 한글(NFD)도 같은 글자로 보지만 웹 · 안드로이드 · 봇은 다르게 본다.
             for (id, name) in shared { XCTAssertEqual(table[id].map { Array($0.unicodeScalars) }, Array(name.unicodeScalars), "\(key).\(id)") }
         }
+        let alerts = try XCTUnwrap(root["alert_rooms"] as? [String])
+        XCTAssertEqual(Strings.alertRooms, Set(alerts), "알림만 오는 방(#1244)")
     }
 }
