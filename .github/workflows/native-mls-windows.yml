@@ -18,7 +18,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 env:
-  RUST_TOOLCHAIN: 1.91.1
+  RUST_TOOLCHAIN: 1.94.1
 defaults:
   run:
     shell: bash

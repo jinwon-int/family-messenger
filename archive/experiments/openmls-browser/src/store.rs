@@ -1,4 +1,4 @@
-//! Storage v2 (#177 §3.5): an OpenMLS 0.9 `StorageProvider` owned by this crate.
+//! Storage v2 (#177 §3.5): an OpenMLS 0.10 `StorageProvider` owned by this crate.
 //!
 //! Vendored from `openmls_memory_storage` 0.6.0 (MIT, Copyright (c) OpenMLS
 //! Authors) — `src/lib.rs` from `impl MemoryStorage` onward — with exactly these
@@ -6,7 +6,7 @@
 //!
 //! 1. **Codec**: the local `serde_json` module below is a CBOR (RFC 8949) shim.
 //!    Every upstream `serde_json::…` call site now encodes keys and values as
-//!    binary, self-describing CBOR (OpenMLS 0.9 does not support
+//!    binary, self-describing CBOR (OpenMLS does not support
 //!    non-self-describing formats). Decoding rejects trailing bytes.
 //! 2. **Dirty set**: the key/value map is a [`Journaled`] map that remembers the
 //!    original value of every key touched since the last [`Store::commit`],
@@ -19,6 +19,9 @@
 //!    format-1 migration hook (`crate::migrate`). The two `entry()` helpers (`append`, `remove_item`) use `get` + `insert`,
 //!    `thiserror` / `log` / `test-utils` code is removed, `MemoryStorage` is renamed
 //!    [`Store`], and `values` is private — nothing outside reads its internals.
+//! 5. `delete_all_encryption_epoch_key_pairs` (new in the 0.7.0 trait) follows
+//!    upstream 0.7.0; the other methods that release added belong to the
+//!    virtual-clients draft feature, which this crate does not enable.
 //!
 //! Upstream semantics (key layout, list handling, deletes) are otherwise unchanged.
 #![allow(unexpected_cfgs)]
@@ -959,6 +962,18 @@ impl StorageProvider<CURRENT_VERSION> for Store {
     ) -> Result<(), Self::Error> {
         let key = epoch_key_pairs_id(group_id, epoch, leaf_index)?;
         self.delete::<CURRENT_VERSION>(EPOCH_KEY_PAIRS_LABEL, &key)
+    }
+
+    /// Drop a group's key pairs of every epoch. The encoded group id is
+    /// self-delimiting CBOR, so it is never a prefix of another id.
+    fn delete_all_encryption_epoch_key_pairs<GroupId: traits::GroupId<CURRENT_VERSION>>(
+        &self,
+        group_id: &GroupId,
+    ) -> Result<(), Self::Error> {
+        let mut prefix = EPOCH_KEY_PAIRS_LABEL.to_vec();
+        prefix.extend_from_slice(&serde_json::to_vec(group_id)?);
+        self.remove_with_label(&prefix);
+        Ok(())
     }
 
     fn clear_proposal_queue<

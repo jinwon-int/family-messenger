@@ -63,7 +63,7 @@ MLS 전방 보안 때문에 기기가 키를 지운 뒤의 옛 암호문은 읽�
 ## 봉인 형식
 
 - **HPKE base mode (RFC 9180)** — DHKEM(X25519, HKDF-SHA256) · HKDF-SHA256 · ChaCha20-Poly1305. MLS 암호 묶음 0x0003 의
-  HPKE 와 같고, 봇이 이미 쓰는 `openmls_rust_crypto 0.6.0` 구현을 그대로 쓴다(새 크레이트 없음).
+  HPKE 와 같고, 봇이 이미 쓰는 `openmls_rust_crypto 0.7.0` 구현을 그대로 쓴다(새 크레이트 없음).
 - `info = "hande-archive-v1"`, `aad = "hande-archive-v1|<room>|<seq>"`. 줄을 다른 방·seq 로 옮기면 열리지 않는다.
 - 줄: `{"v":1,"room":"family","seq":8244,"enc":"<base64>","ct":"<base64>"}` — 방과 seq 만 평문.
 - 기록(봉인 안): `{"v":1,"room","seq","created_at","device","actor","client_id","type", …}`

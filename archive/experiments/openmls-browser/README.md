@@ -40,7 +40,7 @@ only initial two-member creation and removal, not adding third/fourth devices.
 
 ## Runnable proof
 
-Requirements: verified isolated Rust 1.91.1 + `wasm32-unknown-unknown`, exact
+Requirements: verified isolated Rust 1.94.1 + `wasm32-unknown-unknown`, exact
 wasm-bindgen CLI 0.2.126, Python with requirements-native-test.txt and Chromium.
 No npm, bundler, wasm-pack or new Go dependency. Rust/its standard library are
 MIT OR Apache-2.0 except separately attributed components; the verified distribution
@@ -83,12 +83,12 @@ KeyPackage consumption or post-restart Welcome replay protection**.
 
 ## Dependencies, licenses and security evidence
 
-Cargo.lock pins **202 external packages across all targets**, not the earlier
-upstream 485-package workspace. Target-filtered cargo metadata resolves **163
-external packages: 13 direct, 150 transitive** (zeroize 1.9.0 became direct in #231 batch g — it was already in the graph), including build/procedural-macro
+Cargo.lock pins **201 external packages across all targets**, not the earlier
+upstream 485-package workspace. Target-filtered cargo metadata resolves **147
+external packages: 13 direct, 134 transitive** (zeroize 1.9.0 became direct in #231 batch g — it was already in the graph), including build/procedural-macro
 requirements. This is a dependency graph, not an assertion that all their code is
-reachable in the optimized WASM. Direct imports are OpenMLS 0.9.0, RustCrypto
-provider 0.6.0, BasicCredential 0.6.0, openmls_traits 0.6.0 (the storage trait
+reachable in the optimized WASM. Direct imports are OpenMLS 0.10.0, RustCrypto
+provider 0.7.0, BasicCredential 0.7.0, openmls_traits 0.7.0 (the storage trait
 implemented by `src/store.rs`), tls_codec 0.5.0, wasm-bindgen 0.2.126, serde/serde_json,
 ciborium 0.2.2 (storage v2 CBOR codec, #177 M2), hmac 0.12.1 + sha2 0.10.9 (record
 authentication, `src/record.rs`; already in the graph via the provider) and getrandom 0.2.17 for the older
@@ -118,9 +118,12 @@ The provider pulls additional HPKE/libcrux/ML-DSA algorithms and experimental HP
 features despite choosing only the mandatory suite. They have not been pruned by
 inventing a provider or asserted audited. The full lockfile was checked offline
 with verified cargo-audit 0.22.2 against the pinned RustSec snapshot in
-[toolchain-evidence.json](toolchain-evidence.json): **zero reported vulnerabilities,
-one unmaintained advisory RUSTSEC-2026-0173 for proc-macro-error2 2.0.1**. The latter
-is absent from the resolved WASM graph; the all-target lock still retains it.
+[toolchain-evidence.json](toolchain-evidence.json): **four reported
+advisories (2026-12-25), all also present before the OpenMLS 0.10.0 upgrade**, and one
+unmaintained advisory RUSTSEC-2026-0173 for proc-macro-error2 2.0.1. RUSTSEC-2026-0620
+(curve25519-dalek 5.0.0) needs the AVX-512 backend, which no build here enables.
+RUSTSEC-2026-0649/0650 (serde_json 1.0.151) concern the `raw_value` feature, which is off,
+and RUSTSEC-2026-0659 maps with `bool` keys, which this code does not use.
 This observation is not a full audit, nor proof of future safety. Recheck
 advisories, licenses and feature graph on every dependency change. Runtime native
 Go dependencies remain two direct, zero transitive. Rust/compiler/CLI tools are

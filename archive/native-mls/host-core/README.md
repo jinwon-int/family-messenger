@@ -15,6 +15,6 @@
 - 이 크레이트는 MLS 파사드를 링크하지 않는다: 호스트가 파사드 출력(프레이밍된 바이트·stage 보고서)을 넘긴다.
 
 ```bash
-cargo +1.91.1 test --locked          # 10 tests
+cargo +1.94.1 test --locked          # 10 tests
 ```
 CI: `.github/workflows/native-mls.yml` `native-mls-bot` job(경로 필터에 `archive/native-mls/host-core/` 포함).

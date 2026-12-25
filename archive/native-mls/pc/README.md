@@ -107,15 +107,15 @@ PC 에 남는 것은 `hande-pc.exe` 와 `%LOCALAPPDATA%\hande-pc` 폴더뿐이�
 ## 빌드 · 시험
 
 ```bash
-cargo +1.91.1 test --locked                                          # 규칙 · 세션 · 메모리 릴레이로 하는 종단 시험(어디서나)
-cargo +1.91.1 check --locked --tests --target x86_64-pc-windows-msvc # 리눅스에서 하는 윈도우 1차 확인(링크 없음)
+cargo +1.94.1 test --locked                                          # 규칙 · 세션 · 메모리 릴레이로 하는 종단 시험(어디서나)
+cargo +1.94.1 check --locked --tests --target x86_64-pc-windows-msvc # 리눅스에서 하는 윈도우 1차 확인(링크 없음)
 
 # 진짜 릴레이로 하는 종단 시험(리눅스): 앞문 확인을 켠 릴레이, 등록 도구, 명령줄 도구가 모두 진짜이고 화면만 가짜다
 (cd ../server && go build -o /tmp/relay/native-mls-relay . && go build -o /tmp/relay/native-devices ./cmd/native-devices)
-HANDE_PC_RELAY=/tmp/relay cargo +1.91.1 test --locked --test real_relay -- --ignored
+HANDE_PC_RELAY=/tmp/relay cargo +1.94.1 test --locked --test real_relay -- --ignored
 
 # 윈도우에서: 배포할 파일
-cargo +1.91.1 build --release --locked --bin hande-pc
+cargo +1.94.1 build --release --locked --bin hande-pc
 ```
 
 아래 둘은 **그 컴퓨터의 마우스와 글쇠를 실제로 움직인다**. 윈도우에서 `HANDE_PC_DRIVE_THIS_DESKTOP=1` 일 때만 돌고, CI 가 아닌 곳에서는 켜지 않는다.

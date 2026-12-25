@@ -82,7 +82,7 @@ Demo credentials valid until: 〔YYYY-MM-DD KST〕
 ## 3. 수출 규정(Export Compliance) — 결정과 질문지 답
 
 ### 3-1. 사실
-- 앱의 암호화: **IETF MLS(RFC 9420) — OpenMLS `0.9.0` + `openmls_rust_crypto` `0.6.0`**(RustCrypto: AES-128-GCM, ChaCha20-Poly1305, X25519/HPKE, Ed25519, HKDF, SHA-256; ciphersuite `MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519`)이 xcframework/`.so` 에 **정적으로 들어간다**. 즉 **OS 가 제공하는 암호화가 아닌, 표준 알고리즘의 자체 포함 구현**이다. libsodium 은 쓰지 않는다(iOS 파일 봉인은 CryptoKit `ChaChaPoly` = OS 제공, Android 는 Keystore = OS 제공). TLS 는 OS(URLSession/OkHttp+플랫폼 TLS).
+- 앱의 암호화: **IETF MLS(RFC 9420) — OpenMLS `0.10.0` + `openmls_rust_crypto` `0.7.0`**(RustCrypto: AES-128-GCM, ChaCha20-Poly1305, X25519/HPKE, Ed25519, HKDF, SHA-256; ciphersuite `MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519`)이 xcframework/`.so` 에 **정적으로 들어간다**. 즉 **OS 가 제공하는 암호화가 아닌, 표준 알고리즘의 자체 포함 구현**이다. libsodium 은 쓰지 않는다(iOS 파일 봉인은 CryptoKit `ChaChaPoly` = OS 제공, Android 는 Keystore = OS 제공). TLS 는 OS(URLSession/OkHttp+플랫폼 TLS).
 - 독자(비표준) 알고리즘 없음.
 - 소스는 공개 저장소(`jinwon-int/family-messenger`, OpenMLS 도 공개).
 

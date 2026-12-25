@@ -1300,6 +1300,34 @@ fn clear_proposal_queue_removes_queued_proposals() {
     assert_eq!(refs(), 0, "and the refs list");
 }
 
+/// OpenMLS 0.10 (#938): deleting a group drops its key pairs of every epoch and
+/// leaves another group's in the same store. The second id extends the first,
+/// so a match on raw id bytes would take both.
+#[test]
+fn delete_all_epoch_key_pairs_is_scoped_to_one_group() {
+    use openmls_traits::storage::StorageProvider as _;
+    let provider = Provider::default();
+    let signer = SignatureKeyPair::new(SUITE.signature_algorithm()).unwrap();
+    let config = MlsGroupCreateConfig::builder().ciphersuite(SUITE)
+        .use_ratchet_tree_extension(true).build();
+    let group = |id: &[u8]| MlsGroup::new_with_group_id(&provider, &signer, &config, GroupId::from_slice(id), CredentialWithKey {
+        credential: BasicCredential::new(b"alice".to_vec()).into(),
+        signature_key: signer.public().into(),
+    }).unwrap();
+    let (mut one, mut two) = (group(b"room"), group(b"room-2"));
+    let stored = || provider.storage().count_with_label(b"EpochKeyPairs");
+    for group in [&mut one, &mut two] {
+        group.self_update(&provider, &signer, LeafNodeParameters::default()).unwrap();
+        group.merge_pending_commit(&provider).unwrap();
+    }
+    let both = stored();
+    provider.storage().delete_all_encryption_epoch_key_pairs(two.group_id()).unwrap();
+    let left = stored();
+    assert!(0 < left && left < both, "only one group's key pairs go: {both} -> {left}");
+    provider.storage().delete_all_encryption_epoch_key_pairs(one.group_id()).unwrap();
+    assert_eq!(stored(), 0);
+}
+
 // ---- Batch g (#231 후속): the durable lane (`Session.apply` + journal +
 // reopen) under the same races the memory lane proved in batches c/e, plus
 // three committers at one epoch and a winner that evicts a loser mid-pending.

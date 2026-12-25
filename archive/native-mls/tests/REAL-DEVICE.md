@@ -202,6 +202,6 @@ deploy/native-relay/build/build.sh /tmp/relay-repro && cat /tmp/relay-repro/BUIL
 
 릴레이 바이너리의 **재현 여부는 `go version -m <binary>`의 `vcs.revision`·`vcs.modified`로 판정**한다(sha 일치만으로 "= 커밋 빌드"라고 쓰지 말 것 — 2026-10-03 오판). 재현 빌드(해시 일치)는 **5)의 digest 고정 컨테이너로 만든 바이너리끼리만** 의미가 있다 —
 `native-mls-relay`는 cgo(go-sqlite3)라 Go 버전이 같아도 빌드 호스트의 gcc·binutils·libc가 다르면 해시가 달라진다(2026-10-13 불일치, #243 D9). 배포 바이너리도 같은 컨테이너(`build.sh`)로 빌드해 스테이징해야 대조가 성립한다.
-수행 시 이 표에 "재현 ✓/✗ + 빌드 노드 + 커밋"을 추가한다. 번들의 재현 빌드는 rustc 1.91.1 +
+수행 시 이 표에 "재현 ✓/✗ + 빌드 노드 + 커밋"을 추가한다. 번들의 재현 빌드는 rustc 1.94.1 +
 `wasm32` 툴체인(gwakga)에서 수행한다.
 

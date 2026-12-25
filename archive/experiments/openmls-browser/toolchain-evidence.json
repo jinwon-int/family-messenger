@@ -1,27 +1,27 @@
 {
-  "observed_date": "2026-09-09",
+  "observed_date": "2026-12-25",
   "rust": {
-    "manifest_sha256": "483bb8b271168ee654e3be4f111beefa23b9d0c8b7f4a563a8278978dbe982e5",
+    "manifest_sha256": "cc2f04dfc883549d683c8cc2a9393f523a3dfbd931f5d5eaef00303cca64a60d",
     "components": [
       {
-        "url": "https://static.rust-lang.org/dist/2025-11-10/rustc-1.91.1-x86_64-unknown-linux-gnu.tar.xz",
-        "sha256": "4b4c596fc5268435c310a79c2e231a5a3567572c930ac0740ef9e147e83baf4e",
-        "bytes": 78129936
+        "url": "https://static.rust-lang.org/dist/2026-03-26/rustc-1.94.1-x86_64-unknown-linux-gnu.tar.xz",
+        "sha256": "0a6b16ca476461c6238f48efcb74a7aa08a3983e61adf587f208ba48504d87e1",
+        "bytes": 78645148
       },
       {
-        "url": "https://static.rust-lang.org/dist/2025-11-10/cargo-1.91.1-x86_64-unknown-linux-gnu.tar.xz",
-        "sha256": "8d17d5a4734e684228adee4ea4a75da94eb7f71993804adf29f344709e65fe09",
-        "bytes": 10718664
+        "url": "https://static.rust-lang.org/dist/2026-03-26/cargo-1.94.1-x86_64-unknown-linux-gnu.tar.xz",
+        "sha256": "03595624775204f80ff3a67986f69c8918e4cd311877ced635108888013a1e39",
+        "bytes": 10972128
       },
       {
-        "url": "https://static.rust-lang.org/dist/2025-11-10/rust-std-1.91.1-x86_64-unknown-linux-gnu.tar.xz",
-        "sha256": "2023ed689529516d7bd5533738ca6d205b2561f8d51947dabeeb39dd51a024c9",
-        "bytes": 29255600
+        "url": "https://static.rust-lang.org/dist/2026-03-26/rust-std-1.94.1-x86_64-unknown-linux-gnu.tar.xz",
+        "sha256": "74109ee2c19098f1d7122087dd338a8f643203b3ce678c9d58169db733e17a03",
+        "bytes": 29846424
       },
       {
-        "url": "https://static.rust-lang.org/dist/2025-11-10/rust-std-1.91.1-wasm32-unknown-unknown.tar.xz",
-        "sha256": "04fecc4e13090cf8a6c28013d93f244909a348ba525483dd2a21ae050d2e64b5",
-        "bytes": 21488136
+        "url": "https://static.rust-lang.org/dist/2026-03-26/rust-std-1.94.1-wasm32-unknown-unknown.tar.xz",
+        "sha256": "26b8953083b942aeaf870de742962e4ba17c0da2095725fbf4ab5ab85a4d5fd5",
+        "bytes": 21592824
       }
     ]
   },
@@ -40,17 +40,307 @@
     "cargo": 117968896,
     "target": 280469504,
     "advisory-db": 10326016,
-    "entire_isolated_directory": 1992757248
+    "entire_isolated_directory": 1992757248,
+    "observed_date": "2026-09-09"
   },
   "audit": {
     "version": "0.22.2",
-    "database_commit": "bf25f6575a93a35f30796c65c0ed91bee7fa19fd",
-    "advisory_count": 1242,
-    "lockfile_dependency_count": 198,
+    "database_commit": "bc59f0e1a3b483937cc168f612e1fee83e0216ec",
+    "advisory_count": 1691,
+    "lockfile_dependency_count": 202,
     "vulnerabilities": {
-      "found": false,
-      "count": 0,
-      "list": []
+      "found": true,
+      "count": 4,
+      "list": [
+        {
+          "advisory": {
+            "id": "RUSTSEC-2026-0620",
+            "package": "curve25519-dalek",
+            "title": "Scalar Multiplication Arithmetic Bug in AVX-512 Backend",
+            "date": "2026-11-29",
+            "aliases": [],
+            "related": [],
+            "collection": "crates",
+            "categories": [
+              "crypto-failure"
+            ],
+            "keywords": [],
+            "cvss": null,
+            "informational": null,
+            "references": [],
+            "source": null,
+            "url": "https://github.com/dalek-cryptography/curve25519-dalek/issues/934",
+            "withdrawn": null,
+            "license": "CC0-1.0",
+            "expect-deleted": false
+          },
+          "versions": {
+            "patched": [
+              ">=5.1.0"
+            ],
+            "unaffected": [
+              "<1.1.0"
+            ]
+          },
+          "affected": {
+            "arch": [
+              "x86_64"
+            ],
+            "os": [],
+            "functions": {}
+          },
+          "package": {
+            "name": "curve25519-dalek",
+            "version": "5.0.0",
+            "source": "registry+https://github.com/rust-lang/crates.io-index",
+            "checksum": "b5eed333089e2e1c1ac8c6c0398e5e2497b4c9926ca6d0365ed1e099afa5bc23",
+            "dependencies": [
+              {
+                "name": "cfg-if",
+                "version": "1.0.4",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              },
+              {
+                "name": "cpufeatures",
+                "version": "0.3.1",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              },
+              {
+                "name": "curve25519-dalek-derive",
+                "version": "0.1.1",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              },
+              {
+                "name": "digest",
+                "version": "0.11.3",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              },
+              {
+                "name": "fiat-crypto",
+                "version": "0.3.0",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              },
+              {
+                "name": "rand_core",
+                "version": "0.10.1",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              },
+              {
+                "name": "rustc_version",
+                "version": "0.4.1",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              },
+              {
+                "name": "subtle",
+                "version": "2.6.1",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              },
+              {
+                "name": "zeroize",
+                "version": "1.9.0",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              }
+            ],
+            "replace": null
+          }
+        },
+        {
+          "advisory": {
+            "id": "RUSTSEC-2026-0650",
+            "package": "serde_json",
+            "title": "Parsing Value from untrusted input can overflow stack",
+            "date": "2026-12-06",
+            "aliases": [],
+            "related": [],
+            "collection": "crates",
+            "categories": [
+              "denial-of-service"
+            ],
+            "keywords": [],
+            "cvss": null,
+            "informational": null,
+            "references": [],
+            "source": null,
+            "url": "https://github.com/serde-rs/json/issues/1383",
+            "withdrawn": null,
+            "license": "CC0-1.0",
+            "expect-deleted": false
+          },
+          "versions": {
+            "patched": [
+              ">=1.0.157"
+            ],
+            "unaffected": [
+              "<1.0.29"
+            ]
+          },
+          "affected": null,
+          "package": {
+            "name": "serde_json",
+            "version": "1.0.151",
+            "source": "registry+https://github.com/rust-lang/crates.io-index",
+            "checksum": "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14",
+            "dependencies": [
+              {
+                "name": "itoa",
+                "version": "1.0.18",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              },
+              {
+                "name": "memchr",
+                "version": "2.8.3",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              },
+              {
+                "name": "serde",
+                "version": "1.0.229",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              },
+              {
+                "name": "serde_core",
+                "version": "1.0.229",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              },
+              {
+                "name": "zmij",
+                "version": "1.0.23",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              }
+            ],
+            "replace": null
+          }
+        },
+        {
+          "advisory": {
+            "id": "RUSTSEC-2026-0659",
+            "package": "serde_json",
+            "title": "Deserialization of `bool` in a map key can produce non-UTF-8 error message",
+            "date": "2026-12-06",
+            "aliases": [],
+            "related": [],
+            "collection": "crates",
+            "categories": [],
+            "keywords": [
+              "undefined-behavior"
+            ],
+            "cvss": null,
+            "informational": null,
+            "references": [],
+            "source": null,
+            "url": "https://github.com/serde-rs/json/issues/1364",
+            "withdrawn": null,
+            "license": "CC0-1.0",
+            "expect-deleted": false
+          },
+          "versions": {
+            "patched": [
+              ">=1.0.156"
+            ],
+            "unaffected": [
+              "<1.0.105"
+            ]
+          },
+          "affected": null,
+          "package": {
+            "name": "serde_json",
+            "version": "1.0.151",
+            "source": "registry+https://github.com/rust-lang/crates.io-index",
+            "checksum": "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14",
+            "dependencies": [
+              {
+                "name": "itoa",
+                "version": "1.0.18",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              },
+              {
+                "name": "memchr",
+                "version": "2.8.3",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              },
+              {
+                "name": "serde",
+                "version": "1.0.229",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              },
+              {
+                "name": "serde_core",
+                "version": "1.0.229",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              },
+              {
+                "name": "zmij",
+                "version": "1.0.23",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              }
+            ],
+            "replace": null
+          }
+        },
+        {
+          "advisory": {
+            "id": "RUSTSEC-2026-0649",
+            "package": "serde_json",
+            "title": "Deserializing RawValue from Map skips JSON validation",
+            "date": "2026-12-06",
+            "aliases": [],
+            "related": [],
+            "collection": "crates",
+            "categories": [],
+            "keywords": [],
+            "cvss": null,
+            "informational": null,
+            "references": [],
+            "source": null,
+            "url": "https://github.com/serde-rs/json/issues/1382",
+            "withdrawn": null,
+            "license": "CC0-1.0",
+            "expect-deleted": false
+          },
+          "versions": {
+            "patched": [
+              ">=1.0.157"
+            ],
+            "unaffected": [
+              "<1.0.131"
+            ]
+          },
+          "affected": null,
+          "package": {
+            "name": "serde_json",
+            "version": "1.0.151",
+            "source": "registry+https://github.com/rust-lang/crates.io-index",
+            "checksum": "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14",
+            "dependencies": [
+              {
+                "name": "itoa",
+                "version": "1.0.18",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              },
+              {
+                "name": "memchr",
+                "version": "2.8.3",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              },
+              {
+                "name": "serde",
+                "version": "1.0.229",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              },
+              {
+                "name": "serde_core",
+                "version": "1.0.229",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              },
+              {
+                "name": "zmij",
+                "version": "1.0.23",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              }
+            ],
+            "replace": null
+          }
+        }
+      ]
     },
     "warnings": {
       "unmaintained": [
@@ -89,7 +379,6 @@
             "id": "RUSTSEC-2026-0173",
             "package": "proc-macro-error2",
             "title": "proc-macro-error2 is unmaintained",
-            "description": "The author of `proc-macro-error2` has [confirmed](https://github.com/GnomedDev/proc-macro-error-2/issues/17#issuecomment-4643215473) that the crate is no longer maintained and recommends that users migrate away from it.\n\n`proc-macro-error2` was originally created as a maintained fork of [`proc-macro-error`](https://crates.io/crates/proc-macro-error) (see [RUSTSEC-2024-0370](https://rustsec.org/advisories/RUSTSEC-2024-0370)). Both the original crate and this fork are now unmaintained.\n\n## Possible Alternative(s)\n\n- [manyhow](https://crates.io/crates/manyhow)\n- [proc-macro2-diagnostics](https://github.com/SergioBenitez/proc-macro2-diagnostics)",
             "date": "2026-06-07",
             "aliases": [],
             "related": [],
@@ -111,22 +400,112 @@
             "unaffected": []
           }
         }
+      ],
+      "yanked": [
+        {
+          "kind": "yanked",
+          "package": {
+            "name": "pin-project-lite",
+            "version": "0.2.17",
+            "source": "registry+https://github.com/rust-lang/crates.io-index",
+            "checksum": "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd",
+            "replace": null
+          },
+          "advisory": null,
+          "affected": null,
+          "versions": null
+        },
+        {
+          "kind": "yanked",
+          "package": {
+            "name": "serde",
+            "version": "1.0.229",
+            "source": "registry+https://github.com/rust-lang/crates.io-index",
+            "checksum": "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba",
+            "dependencies": [
+              {
+                "name": "serde_core",
+                "version": "1.0.229",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              },
+              {
+                "name": "serde_derive",
+                "version": "1.0.229",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              }
+            ],
+            "replace": null
+          },
+          "advisory": null,
+          "affected": null,
+          "versions": null
+        },
+        {
+          "kind": "yanked",
+          "package": {
+            "name": "serde_core",
+            "version": "1.0.229",
+            "source": "registry+https://github.com/rust-lang/crates.io-index",
+            "checksum": "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48",
+            "dependencies": [
+              {
+                "name": "serde_derive",
+                "version": "1.0.229",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              }
+            ],
+            "replace": null
+          },
+          "advisory": null,
+          "affected": null,
+          "versions": null
+        },
+        {
+          "kind": "yanked",
+          "package": {
+            "name": "serde_derive",
+            "version": "1.0.229",
+            "source": "registry+https://github.com/rust-lang/crates.io-index",
+            "checksum": "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348",
+            "dependencies": [
+              {
+                "name": "proc-macro2",
+                "version": "1.0.107",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              },
+              {
+                "name": "quote",
+                "version": "1.0.47",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              },
+              {
+                "name": "syn",
+                "version": "3.0.5",
+                "source": "registry+https://github.com/rust-lang/crates.io-index"
+              }
+            ],
+            "replace": null
+          },
+          "advisory": null,
+          "affected": null,
+          "versions": null
+        }
       ]
     },
-    "scope": "entire lockfile; proc-macro-error2 absent from wasm target graph, present via hax-lib-macros with --target all; no ignores",
+    "scope": "entire lockfile, no ignores; advisory descriptions omitted. The same four findings are present before the OpenMLS 0.10.0 upgrade",
     "limitations": "Known-advisory database check, not cryptographic audit. cargo-audit offline database timestamps were null; commit recorded separately."
   },
   "source_sha256": {
-    "experiments/openmls-browser/Cargo.toml": "76d2459e6ab1ac6c4df478eb21075d80cd1e714994fe4872c12ee35469b67b22",
-    "experiments/openmls-browser/Cargo.lock": "8298358c7a49873bde47b121e42b56eaccbd11aa75604bb27147895c2c02c711",
-    "experiments/openmls-browser/src/lib.rs": "beb1b8aaaa7773b5d801b1dc2653935627ddf0b0777cdb97aae8a0b3f8fee5ec",
-    "tests/native_mls_browser_smoke.py": "4c883109336fa476ad85114254489c4958f7a79c786322b394b290c66fe29399"
+    "archive/experiments/openmls-browser/Cargo.toml": "87c44302e64339d8ec9cb2d8da595dbfcd6e3c904d8ef22e95def2b81f4c42a1",
+    "archive/experiments/openmls-browser/Cargo.lock": "c156c8dbe006dee83d2622130dfb6f747072754e3263d4c54e1f9022e647a125",
+    "archive/experiments/openmls-browser/src/lib.rs": "b8779140f0c9fb6c3438abe98d9fceb25d49c6730b6ad641dbe935de069288d6",
+    "archive/native-mls/tests/native_mls_browser_smoke.py": "076a0380a103a16aa9dd38498c1c6a26c774c2683298ea3ed3030f095f7f5009"
   },
   "rust_standard_library_notice": {
     "license": "MIT OR Apache-2.0 except separately attributed components",
     "location_in_verified_distribution": "share/doc/rust/COPYRIGHT-library.html",
-    "bytes": 398128,
-    "sha256": "3aa41caccecaeddad6fcf2f36ce14146ab7baae57064b05b12ecc6b52d5e917f",
+    "bytes": 425661,
+    "sha256": "af70aaabed1b73e872f14f9130db37e09f3f4d73a5f7c598b9173697a5d2729f",
     "scope": "Rust standard-library component notices; not part of Cargo application graph; retain distribution notices before redistributing compiled bundles"
   }
 }

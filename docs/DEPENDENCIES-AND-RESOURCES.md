@@ -21,7 +21,7 @@ OWN-SYSTEM.md 구현 순서 1번의 기록 의무("직접/간접 패키지 목�
 | 구성요소 | 직접 | 간접 | 비고 |
 | --- | --- | --- | --- |
 | 네이티브 서버 (Go, `server/`) | 2 — `github.com/golang-jwt/jwt/v5` v5.3.1, `github.com/mattn/go-sqlite3` v1.14.52 | go.sum 고유 모듈 2 (직접 2와 동일 — 간접 모듈 추가 없음) | `server/go.mod`, `server/go.sum` |
-| 브라우저 MLS 실험 (WASM) | 8 | 151 (락 전체 외부 패키지 197) | `archive/experiments/openmls-browser/dependencies.json` 고정 기록(패키지별 라이선스·해시 포함). 소스 그래프 기준이며 도달가능성 분석이 아니다 |
+| 브라우저 MLS 실험 (WASM) | 13 | 134 (락 전체 외부 패키지 201) | `archive/experiments/openmls-browser/dependencies.json` 고정 기록(패키지별 라이선스·해시 포함). 소스 그래프 기준이며 도달가능성 분석이 아니다 |
 | 한데 PC 프로그램 (Rust, `archive/native-mls/pc/`) | 3 — `serde`, `serde_json`, `windows` v0.101.0(윈도우에서만) + 저장소 안 크레이트 2(`ios-ffi`, `host-core`) | 256 (잠금 파일 외부 패키지 259. `ios-ffi` 잠금 파일에 없는 것은 `windows` 계열 11) | `archive/native-mls/pc/Cargo.lock`. 만드는 중이며 배포본은 없다(2026-12-23, #1200) |
 | Matrix 브리지 시험 (Python) | `matrix-nio[e2e]==0.25.2` | 해당 SDK 의존 그래프 | `tests/tuwunel_smoke.py` 루프백 통합 시험 의존성이다(운영 런타임 의존성 아님) |
 | 브라우저 검증 (Python) | `playwright==1.62.0` | 해당 도구 의존 그래프 | 검증 전용이며 메신저 런타임 의존성이 아니다 |
@@ -31,7 +31,7 @@ OWN-SYSTEM.md 구현 순서 1번의 기록 의무("직접/간접 패키지 목�
 - Tuwunel `v1.9.1` — x86-64-v3 정적 단일 바이너리. 추출 바이너리 107,045,776 B, sha256 `e365ba0c…88acea`; deb 자산 크기·sha256 고정. `deploy/tuwunel/fetch-tuwunel.sh`가 다운로드·추출 후 대조하고 불일치 시 삭제한다.
 - 이전 compose 고정 이미지(postgres 17, Synapse v1.160.0, Element Web v1.12.27)는 보존 브랜치 `archive-frozen-20260917`의 `archive/synapse-stack/compose.yaml`에 보관됐다.
 
-고정 툴체인(CI가 해시·버전으로 고정): Go 1.27.1(`server/go.mod`), Rust 1.91.1 +
+고정 툴체인(CI가 해시·버전으로 고정): Go 1.27.1(`server/go.mod`), Rust 1.94.1 +
 wasm-bindgen 0.2.126(보관된 MLS 실험, 수동 실행만), Node 22.23.4, Python 3.11(`verify.yml`의
 단위 시험·린트 job이 `actions/setup-python`으로 고정 — README의 3.11+ 하한을 실제로 검증;
 Tuwunel 루프백 통합 단계도 같은 job이므로 동일 버전). `ruff==0.16.7`·`mypy==2.3.1`(린트 job, mypy는 비차단).
