@@ -16,6 +16,7 @@
 - [이슈 #92](https://github.com/jinwon-int/family-messenger/issues/92) — 결정 D 로드맵 진행 추적과 결정에 이른 대화 기록. 2026-11-24 「대체됨」으로 닫힘 — **이력**
 - [ROADMAP.md](ROADMAP.md) — Matrix 제품 순서 0~4단계와 KPI, 5단계 독자 E2EE 병행. 결정 D · #92 기준이라 한데 전환 뒤로는 갱신되지 않음 — **이력**
 - [VISION.md](VISION.md) — 제품 비전, 원칙 6개, 첫 버전 수용 기준(결정 D·E로 변경 없음) — **현행**
+- [THREAT-MODEL.md](THREAT-MODEL.md) — 「한데」가 지키는 것 · 믿는 상대 · 막는 장치 · 지키지 못하는 한계와, 무엇을 막고 무엇을 오너에게 물을지의 기준. 보안 제보 창구는 [SECURITY.md](../SECURITY.md) — **현행**
 
 ## 운영·의존성
 
