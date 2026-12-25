@@ -961,6 +961,18 @@ impl StorageProvider<CURRENT_VERSION> for Store {
         self.delete::<CURRENT_VERSION>(EPOCH_KEY_PAIRS_LABEL, &key)
     }
 
+    /// OpenMLS 0.10 (#2366): drop a group's key pairs of every epoch. The encoded
+    /// group id is self-delimiting CBOR, so it is never a prefix of another id.
+    fn delete_all_encryption_epoch_key_pairs<GroupId: traits::GroupId<CURRENT_VERSION>>(
+        &self,
+        group_id: &GroupId,
+    ) -> Result<(), Self::Error> {
+        let mut prefix = EPOCH_KEY_PAIRS_LABEL.to_vec();
+        prefix.extend_from_slice(&serde_json::to_vec(group_id)?);
+        self.remove_with_label(&prefix);
+        Ok(())
+    }
+
     fn clear_proposal_queue<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         ProposalRef: traits::ProposalRef<CURRENT_VERSION>,

@@ -15,7 +15,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 env:
-  RUST_TOOLCHAIN: 1.91.1
+  RUST_TOOLCHAIN: 1.94.1
   WASM_BINDGEN_VERSION: 0.2.126
   WASM_BINDGEN_SHA256: 064948d58e2d6c0a745216477a639ba696216d6309aaa902939d1b865b1d869d
 jobs:
