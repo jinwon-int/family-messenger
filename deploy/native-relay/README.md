@@ -6,7 +6,7 @@
 
 | 파일 | 용도 |
 |---|---|
-| `native-relay-snapshot.service` / `.timer` | 릴레이 호스트에서 5분마다(오너 결정 D1) 온라인 스냅샷 → 로컬 보관 + 수신 호스트 2곳으로 rsync(아카이브 + 그 DB가 가리키는 첨부 파일은 수신 디렉터리의 `blobs/` 미러로 증분). 경로·대상은 `/etc/native-relay/snapshot.env` (`scripts/native_relay_snapshot.py`) |
+| `native-relay-snapshot.service` / `.timer` | 릴레이 호스트에서 5분마다(오너 결정 D1) 온라인 스냅샷 → 로컬 보관 + 수신 호스트 2곳으로 rsync(아카이브는 수신 쪽 `.basis.tar.gz`와 비교해 바뀐 부분만 #1252 + 그 DB가 가리키는 첨부 파일은 수신 디렉터리의 `blobs/` 미러로 증분). 경로·대상은 `/etc/native-relay/snapshot.env` (`scripts/native_relay_snapshot.py`) |
 | `native-relay-snapshot-push.service` / `.timer` | **#426 느린 push** — 회선이 얇은 수신 호스트는 5분 대상에서 빼고, 1시간마다 가장 최근 완성 아카이브만 `--bwlimit`으로 보낸다(`--push-latest`, 잠금 따로·새 스냅샷 없음·30분 넘은 아카이브는 거부). 그 아카이브의 첨부도 같은 대상의 `blobs/` 미러로 보낸다(`--data-dir`). 대상·대역은 `SNAPSHOT_SLOW_PUSH_ARGS` |
 | `snapshot.env.example` | 환경 파일 모양(실제 호스트명·키 경로는 호스트에만) |
 | `native-relay-snapshot-prune.service` / `.timer` | 수신 호스트 쪽 보존 정리 — **매시**, 보낸 쪽과 같은 규칙(6 h 전량 + 하루 1개 30일). 남은 아카이브가 가리키지 않는 `blobs/` 미러 파일도 여기서 정리한다 |

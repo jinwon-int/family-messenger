@@ -12,6 +12,12 @@ with a per-room summary (``epoch``/``revision``/``last_seq``), packs it as one
 archive and ships it to each ``--push`` target with rsync over ssh. Retention
 is local only (``--prune`` on the receiving host trims its own copy).
 
+Only what changed since the previous archive travels (#1252). The archive is
+an ordinary ``.tar.gz``, but its compression restarts every 16 KiB of input, so
+a changed database page alters only the bytes around it, and each target keeps
+one extra copy of the last archive it got, ``<target>/.basis.tar.gz``, for
+rsync to compare with. Every archive on the target is still complete by itself.
+
 Attachment ciphertext ("blobs", file-v2 — server/blobs.go) lives outside the
 database as ``<data-dir>/blobs/<room>/<id>`` and is far too large to repeat in
 every 5-minute archive (each file up to ~50 MiB, immutable, named by its own
@@ -48,6 +54,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import zlib
 
 DB_NAME = 'native-mls-v2.db'
 POLICY_RE = re.compile(r'^policy-(\d{6})\.json$')
@@ -60,6 +67,12 @@ BLOB_DIR = 'blobs'
 BLOB_ROOM_RE = re.compile(r'[A-Za-z0-9_-]{1,64}')
 BLOB_ID_RE = re.compile(r'[0-9a-f]{64}')
 BLOB_EXAMPLES = 10
+# #1252 delta push. A dot file: no retention, restore or cutover glob ('relay-*.tar.gz') can take it for an archive.
+BASIS_NAME = '.basis.tar.gz'
+GZIP_CHUNK = 16384
+GZIP_LEVEL = 6
+RSYNC_BLOCK = 2048
+SENT_RE = re.compile(r'^Total bytes sent: ([\d,.]+)$', re.M)
 
 
 def utcnow():
@@ -343,13 +356,43 @@ def stage(args, staging):
     }
 
 
+class ChunkedGzip:
+    """Write-only gzip stream whose output for one 16 KiB input chunk does not depend on the chunks before it.
+
+    A plain gzip stream differs from the first changed byte to the end, which leaves rsync nothing to reuse.
+    ``Z_FULL_FLUSH`` at fixed input offsets ends that dependency; SQLite pages sit at fixed offsets too, so a
+    changed page changes its own chunk only. Any gzip reader reads the result.
+    """
+
+    def __init__(self, raw):
+        self.raw = raw
+        self.deflate = zlib.compressobj(GZIP_LEVEL, zlib.DEFLATED, 16 + zlib.MAX_WBITS)
+        self.pending = bytearray()
+
+    def write(self, data):
+        self.pending += data
+        whole = len(self.pending) - len(self.pending) % GZIP_CHUNK
+        for start in range(0, whole, GZIP_CHUNK):
+            self.raw.write(self.deflate.compress(bytes(self.pending[start:start + GZIP_CHUNK])))
+            self.raw.write(self.deflate.flush(zlib.Z_FULL_FLUSH))
+        del self.pending[:whole]
+        return len(data)
+
+    def finish(self):
+        self.raw.write(self.deflate.compress(bytes(self.pending)))
+        self.raw.write(self.deflate.flush())
+
+
 def pack(staging, manifest, dest, blobs=None):
     (staging / 'manifest.json').write_text(json.dumps(manifest, indent=2, sort_keys=True) + '\n')
     os.chmod(staging / 'manifest.json', 0o600)
     archive = Path(dest) / (manifest['id'] + '.tar.gz')
     partial = archive.with_suffix('.gz.partial')
-    with tarfile.open(partial, 'w:gz') as tar:
-        tar.add(staging, arcname=manifest['id'])
+    with open(partial, 'wb') as raw:
+        stream = ChunkedGzip(raw)
+        with tarfile.open(fileobj=stream, mode='w|') as tar:
+            tar.add(staging, arcname=manifest['id'])
+        stream.finish()
     os.chmod(partial, 0o600)
     partial.rename(archive)
     if blobs is not None:
@@ -361,22 +404,55 @@ def pack(staging, manifest, dest, blobs=None):
     return archive, checksum, digest
 
 
+def push_basis(archive, target, ssh_key, timeout, runner, bwlimit):
+    """Bring ``<target>/.basis.tar.gz`` from the previous archive to this one; only the difference travels.
+
+    rsync names the received file after the source, hence the link in a scratch directory beside the archive.
+    ``-L`` is resolved on this side; a receiver restricted by rrsync never sees it.
+    """
+    scratch = tempfile.mkdtemp(prefix='.basis-', dir=Path(archive).parent)
+    try:
+        link = Path(scratch) / BASIS_NAME
+        link.symlink_to(Path(archive).resolve())
+        return rsync(['-aL', '--chmod=F600', '-B', str(RSYNC_BLOCK)], [str(link)], target, ssh_key, timeout, runner,
+                     bwlimit)
+    except OSError as exc:
+        return {'target': target, 'ok': False, 'error': type(exc).__name__}
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
 def push(archive, checksum, target, ssh_key=None, timeout=600, runner=None, bwlimit=None):
     """rsync the pair to user@host:/dir; a failing target is reported, never retried silently.
 
+    The target's basis copy is updated first. The archive then has a file of the same size and mtime there,
+    which is what ``--fuzzy`` takes before it looks at names, so it is built on the target instead of sent.
+    By name alone rsync may pick an archive hours older and send many times more (#1252). The basis only saves
+    bytes: if it could not be updated the archive is pushed all the same, except after a timeout, where a second
+    try would double the time a dead link holds the snapshot lock.
+
     ``bwlimit`` (KiB/s) caps the transfer for a receiver on a thin line (#426: gongmyoung).
     """
+    basis = push_basis(archive, target, ssh_key, timeout, runner, bwlimit)
+    if basis.get('error') == 'timeout':
+        return basis
     files = [str(archive)] + [str(p) for p in (blob_list_path(archive),) if p.is_file()] + [str(checksum)]
-    return rsync(['-a', '--chmod=F600'], files, target, ssh_key, timeout, runner, bwlimit)
+    result = rsync(['-a', '--chmod=F600', '--fuzzy', '-B', str(RSYNC_BLOCK)], files, target, ssh_key, timeout,
+                   runner, bwlimit)
+    del basis['target']
+    result['basis'] = basis
+    return result
 
 
 def rsync(options, sources, target, ssh_key, timeout, runner, bwlimit, listing=None):
     ssh = 'ssh -o BatchMode=yes -o ConnectTimeout=15' + (' -i ' + ssh_key if ssh_key else '')
-    command = ['rsync'] + options
+    command = ['rsync', '--stats'] + options
     if bwlimit:
         command.append('--bwlimit=' + str(int(bwlimit)))
     command += ['-e', ssh] + sources + [target.rstrip('/') + '/']
-    extra = {} if listing is None else {'input': listing}
+    extra = {'env': dict(os.environ, LC_ALL='C')}  # the --stats line is parsed
+    if listing is not None:
+        extra['input'] = listing
     run = runner or subprocess.run
     try:
         proc = run(command, capture_output=True, text=True, timeout=timeout, check=False, **extra)
@@ -385,7 +461,8 @@ def rsync(options, sources, target, ssh_key, timeout, runner, bwlimit, listing=N
     if proc.returncode:
         return {'target': target, 'ok': False, 'error': 'rsync exit ' + str(proc.returncode),
                 'stderr': (proc.stderr or '')[-400:]}
-    return {'target': target, 'ok': True}
+    sent = SENT_RE.search(proc.stdout or '')
+    return {'target': target, 'ok': True, 'sent': int(re.sub(r'\D', '', sent.group(1))) if sent else None}
 
 
 def push_blobs(data_dir, rows, target, ssh_key=None, runner=None, bwlimit=None):
