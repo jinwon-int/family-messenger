@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """윈도우 프로그램에 들어간 외부 크레이트와 Rust 표준 라이브러리의 고지를 폴더 하나에 모은다.
 
-    RUSTUP_TOOLCHAIN=1.91.1 python notices.py <폴더>
+    RUSTUP_TOOLCHAIN=1.94.1 python notices.py <폴더>
 
 잠금 파일이 고정한 소스에서 그대로 옮기고, 같은 글은 한 번만 적는다. 고지를 찾지 못한 크레이트가 있으면 실패한다.
 """

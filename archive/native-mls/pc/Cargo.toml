@@ -39,7 +39,7 @@ serde_json = "=1.0.151"
 # 시험에만 쓴다. 둘 다 이미 잠금 파일에 있던 판이다: 메모리 릴레이(`ios-ffi/tests/support`)의 해시와, 진짜 릴레이에 낼 시험용 증표의 서명.
 [dev-dependencies]
 sha2 = "=0.10.9"
-p256 = { version = "=0.13.2", default-features = false, features = ["ecdsa"] }
+p256 = { version = "=0.14.0", default-features = false, features = ["ecdsa"] }
 
 # 새 직접 의존 1개, 윈도우에서만(README 「의존성」): Microsoft 의 Win32·COM 바인딩.
 [target.'cfg(windows)'.dependencies]

@@ -2,14 +2,14 @@
 # Reproducible WASM bundle build for the native E2EE track (#177 M0).
 #
 # Pins (must match toolchain-evidence.json):
-#   rustc/cargo 1.91.1 with target wasm32-unknown-unknown
+#   rustc/cargo 1.94.1 with target wasm32-unknown-unknown
 #   wasm-bindgen CLI 0.2.126
 #   esbuild 0.27.2 from node_modules (run `npm ci --ignore-scripts` here first;
 #   package-lock.json pins age-encryption 0.3.1 + libsodium-wrappers 0.8.4)
 #
 # Usage:
 #   MLS_WASM_BINDGEN=/path/to/wasm-bindgen ./build.sh [out-dir]
-# Optional: RUSTUP_TOOLCHAIN (default 1.91.1), CARGO_TARGET_DIR.
+# Optional: RUSTUP_TOOLCHAIN (default 1.94.1), CARGO_TARGET_DIR.
 # Output: <out-dir>/family_mls_browser_experiment.js + _bg.wasm, <out-dir>/custody.js
 # (custody bundle, #177 M2b-3) and their sha256.
 # Never installs anything; fails closed on any version mismatch.
@@ -17,7 +17,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 out="${1:-$here/pkg}"
-toolchain="${RUSTUP_TOOLCHAIN:-1.91.1}"
+toolchain="${RUSTUP_TOOLCHAIN:-1.94.1}"
 bindgen="${MLS_WASM_BINDGEN:?set MLS_WASM_BINDGEN to the pinned wasm-bindgen 0.2.126 binary}"
 # HOME drives the --remap-path-prefix table below. Under `systemd-run` (no User=) HOME is
 # unset, the remap is silently skipped and the wasm hashes differ from CI (observed 2026-10-16:
@@ -28,7 +28,7 @@ expect() { # expect <label> <actual> <required>
   if [ "$2" != "$3" ]; then echo "build.sh: $1 is '$2', required '$3'" >&2; exit 2; fi
 }
 rustc_version="$(rustc "+$toolchain" --version | awk '{print $2}')"
-expect rustc "$rustc_version" "1.91.1"
+expect rustc "$rustc_version" "1.94.1"
 bindgen_version="$("$bindgen" --version | awk '{print $2}')"
 expect wasm-bindgen "$bindgen_version" "0.2.126"
 # Pin the generator binary, not just its --version string: a cargo-installed

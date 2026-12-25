@@ -21,7 +21,7 @@
 
 ```bash
 # 1) 호스트 cdylib(dev, uniffi 메타데이터 포함) + Kotlin 바인딩
-cd ../ios-ffi && cargo +1.91.1 build --locked --features cli
+cd ../ios-ffi && cargo +1.94.1 build --locked --features cli
 target/debug/uniffi-bindgen generate --library target/debug/libfamily_mls_ios_ffi.so --language kotlin --out-dir out/android/kotlin --no-format
 # 2) JDK 17 · kotlinc 2.1.20 · jna 5.17.0 (CI 는 sha256 핀으로 받는다 — native-mls-android.yml)
 KOTLINC=/path/kotlinc/bin/kotlinc JNA_JAR=/path/jna-5.17.0.jar BINDINGS_DIR=out/android/kotlin FFI_LIB_DIR=target/debug \

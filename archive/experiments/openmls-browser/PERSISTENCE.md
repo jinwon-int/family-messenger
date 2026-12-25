@@ -24,7 +24,7 @@ custom messaging cryptography, or serializing the nonpublic MlsGroup layout.
 
 - **Store**: `src/store.rs` is `openmls_memory_storage` 0.6.0 vendored with an
   audited, listed set of changes: keys and values are **CBOR** (binary,
-  self-describing — OpenMLS 0.9 does not support non-self-describing formats), and
+  self-describing — OpenMLS does not support non-self-describing formats), and
   the map journals the pre-image of every touched key. Nothing reads another crate's
   internals (the old `provider.storage().values` access is gone).
 - **Formats**: snapshots now carry `version: 2`. A `version: 1` snapshot (JSON

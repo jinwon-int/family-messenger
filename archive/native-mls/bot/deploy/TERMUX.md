@@ -14,10 +14,10 @@ Termux에는 systemd와 root가 없으므로 봇은 runit 서비스, JWT 갱신�
 - **직접 빌드**(크로스 C 툴체인 불필요, 링커는 고정 툴체인의 `rust-lld`):
 
   ```bash
-  rustup +1.91.1 target add aarch64-unknown-linux-musl
+  rustup +1.94.1 target add aarch64-unknown-linux-musl
   cd archive/native-mls/bot
   CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
-    cargo +1.91.1 build --release --locked --target aarch64-unknown-linux-musl --bin native-mls-bot
+    cargo +1.94.1 build --release --locked --target aarch64-unknown-linux-musl --bin native-mls-bot
   # → target/aarch64-unknown-linux-musl/release/native-mls-bot (ELF64 aarch64, PT_INTERP 없음)
   ```
 

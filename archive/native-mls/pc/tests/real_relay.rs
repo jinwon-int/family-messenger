@@ -64,7 +64,7 @@ impl House {
             fs::set_permissions(dir.join(folder), fs::Permissions::from_mode(0o700)).unwrap();
         }
         let key = SigningKey::from_slice(&[7; 32]).unwrap();
-        let point = key.verifying_key().to_encoded_point(false);
+        let point = key.verifying_key().to_sec1_point(false);
         let jwk = json!({ "kty": "EC", "crv": "P-256", "alg": "ES256", "use": "sig", "kid": "test", "x": b64url(point.x().unwrap()), "y": b64url(point.y().unwrap()) });
         fs::write(dir.join("jwks.json"), json!({ "keys": [jwk] }).to_string()).unwrap();
 

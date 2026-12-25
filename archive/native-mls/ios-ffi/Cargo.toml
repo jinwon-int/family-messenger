@@ -22,7 +22,7 @@ cli = ["uniffi/cli"]
 
 [dependencies]
 family-mls-browser-experiment = { path = "../../experiments/openmls-browser" }
-# 새 직접 의존 1개 (#177 원칙 5: 결정 기록·정확 핀·고지 — README "의존성" 절). MPL-2.0, rust-version 미선언(1.91.1 에서 빌드).
+# 새 직접 의존 1개 (#177 원칙 5: 결정 기록·정확 핀·고지 — README "의존성" 절). MPL-2.0, rust-version 미선언(1.94.1 에서 빌드).
 uniffi = { version = "=0.32.2" }
 # 지문 = sha256(서명 공개키 원본 바이트) — DEVICES-V4. 파사드 그래프에 이미 있는 핀과 동일.
 sha2 = "=0.10.9"

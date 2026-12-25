@@ -5,7 +5,7 @@
 //! 승인 서명은 고정 벡터 `archive/native-mls/tests/fixtures/ios-ffi-approval-vector.json` 과 바이트 단위로
 //! 비교하고, 같은 벡터를 Go 테스트(`server/cmd/native-devices/approval_vector_test.go`)가 실제
 //! `-add-device` 경로로 수락하는지 검사한다(Ed25519 서명은 결정적이라 같은 기기 상태 → 같은 바이트).
-//! 재생성: `FM_REGEN_APPROVAL_VECTOR=1 cargo +1.91.1 test --locked --test policy_wire`.
+//! 재생성: `FM_REGEN_APPROVAL_VECTOR=1 cargo +1.94.1 test --locked --test policy_wire`.
 use family_mls_ios_ffi::{methods, MlsDevice, MlsError};
 
 fn ok<T>(result: Result<T, MlsError>, what: &str) -> T {
@@ -124,7 +124,7 @@ fn sign_roles_rejections_keep_the_device_usable() {
 const ROLES_VECTOR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/fixtures/ios-ffi-roles-vector.json");
 
 /// #574 E5 고정 벡터: 같은 approver 상태 → 같은 `set-roles` canonical + 서명(Ed25519 는 결정적).
-/// 재생성: `FM_REGEN_ROLES_VECTOR=1 cargo +1.91.1 test --locked --test policy_wire`.
+/// 재생성: `FM_REGEN_ROLES_VECTOR=1 cargo +1.94.1 test --locked --test policy_wire`.
 /// Go 쪽(`native-devices -set-roles`, #578)이 이 벡터를 수락하는 검사는 후속 PR 이 붙인다.
 #[test]
 fn sign_roles_matches_the_pinned_vector() {

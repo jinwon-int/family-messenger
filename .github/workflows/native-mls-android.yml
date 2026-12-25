@@ -32,7 +32,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 env:
-  RUST_TOOLCHAIN: 1.91.1
+  RUST_TOOLCHAIN: 1.94.1
   CARGO_NDK_VERSION: 4.1.2
   SO_TOTAL_BYTES_MAX: 15728640   # 15 MiB — #338 §4 A 수용 기준
   # #366 3b JVM 왕복: Kotlin 컴파일러·JNA 는 정확 핀 + sha256(새 외부 의존 — Android 바인딩 런타임이 JNA 를 요구, #177 원칙 5).
