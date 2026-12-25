@@ -1,0 +1,126 @@
+name: Native MLS cache
+# Fills the build caches that native-mls.yml reads, on main. A pull request and a merge
+# queue run can read main's caches but not each other's, and native-mls.yml itself never
+# runs on main. When both caches exist (the usual case) this ends in seconds; it builds
+# only after a lock file, the Go modules or the toolchain changed, or after an eviction.
+# Not a check: nothing waits for it, and a failure only means the next runs build cold.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "archive/**"
+      - "server/**"
+      - ".github/workflows/native-mls.yml"
+      - ".github/workflows/native-mls-cache.yml"
+      - ".github/actions/native-mls-cargo-cache/**"
+permissions:
+  contents: read
+concurrency:
+  # Let a running fill finish: cancelling it on every merge could starve the cache.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  # Same pins as native-mls.yml (tests/test_native_mls_workflows.py compares them).
+  RUST_TOOLCHAIN: 1.94.1
+  WASM_BINDGEN_VERSION: 0.2.126
+  WASM_BINDGEN_SHA256: 064948d58e2d6c0a745216477a639ba696216d6309aaa902939d1b865b1d869d
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cargo cache — is it there?
+        id: cargo
+        uses: ./.github/actions/native-mls-cargo-cache
+        with:
+          track: browser
+          lookup-only: "true"
+      - name: Pinned Rust toolchain + wasm-bindgen CLI
+        if: steps.cargo.outputs.hit != 'true'
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target wasm32-unknown-unknown
+          curl -sSfL -o wb.tar.gz "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${WASM_BINDGEN_VERSION}/wasm-bindgen-${WASM_BINDGEN_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          echo "${WASM_BINDGEN_SHA256}  wb.tar.gz" | sha256sum -c
+          tar xzf wb.tar.gz
+          echo "MLS_WASM_BINDGEN=$PWD/wasm-bindgen-${WASM_BINDGEN_VERSION}-x86_64-unknown-linux-musl/wasm-bindgen" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        if: steps.cargo.outputs.hit != 'true'
+        with:
+          node-version: '^22.23.4'
+      # The bundle is built from nothing here, so this is also the clean-build check of the
+      # committed manifest: the cached dependencies are the ones that reproduce it.
+      - name: WASM bundle (clean) matches the committed manifest
+        if: steps.cargo.outputs.hit != 'true'
+        run: |
+          set -euo pipefail
+          (cd archive/experiments/openmls-browser && npm ci --ignore-scripts --no-audit --no-fund)
+          archive/experiments/openmls-browser/build.sh artifacts/mls-pkg
+          (cd artifacts/mls-pkg && sha256sum -c --strict "$GITHUB_WORKSPACE/archive/experiments/openmls-browser/bundle-sha256.txt")
+      - name: Facade tests and smoke bot — compile only
+        if: steps.cargo.outputs.hit != 'true'
+        run: |
+          set -euo pipefail
+          (cd archive/experiments/openmls-browser
+           cargo "+$RUST_TOOLCHAIN" test --locked --no-run
+           RUSTFLAGS='--cfg getrandom_backend="wasm_js"' cargo "+$RUST_TOOLCHAIN" test --locked --no-run --target wasm32-unknown-unknown)
+          (cd archive/native-mls/bot
+           CARGO_TARGET_DIR="$GITHUB_WORKSPACE/archive/experiments/openmls-browser/target" cargo "+$RUST_TOOLCHAIN" build --locked)
+      - uses: actions/cache/save@v4
+        if: steps.cargo.outputs.hit != 'true'
+        with:
+          key: ${{ steps.cargo.outputs.key }}
+          path: ${{ steps.cargo.outputs.path }}
+
+  bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cargo cache — is it there?
+        id: cargo
+        uses: ./.github/actions/native-mls-cargo-cache
+        with:
+          track: bot
+          lookup-only: "true"
+      - name: Host crate, bot tests, responder and Termux build — compile only
+        if: steps.cargo.outputs.hit != 'true'
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target aarch64-unknown-linux-musl
+          (cd archive/native-mls/host-core && cargo "+$RUST_TOOLCHAIN" test --locked --no-run)
+          cd archive/native-mls/bot
+          cargo "+$RUST_TOOLCHAIN" test --locked --no-run
+          cargo "+$RUST_TOOLCHAIN" build --locked --bin native-responder
+          cargo "+$RUST_TOOLCHAIN" build --release --locked --target aarch64-unknown-linux-musl --bin native-mls-bot
+      - uses: actions/cache/save@v4
+        if: steps.cargo.outputs.hit != 'true'
+        with:
+          key: ${{ steps.cargo.outputs.key }}
+          path: ${{ steps.cargo.outputs.path }}
+
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      # setup-go saves its module and build cache at the end of the job when the key is new.
+      - uses: actions/setup-go@v5
+        id: go
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: |
+            server/go.sum
+            archive/native-mls/server/go.sum
+      - name: Relay and trust-gate servers — compile only (plain and -race)
+        if: steps.go.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          (cd server && go build -trimpath -o /dev/null ./cmd/family-dev && go build -trimpath -o /dev/null ./cmd/family-policy)
+          cd archive/native-mls/server
+          go vet ./...
+          go build -trimpath ./...
+          go test -race -run '^$' ./...

@@ -40,7 +40,8 @@ allowlist, 2인 고정 `LeafNodeIndex(1)`. 전부 태그 `archive-frozen-2026091
 
 ## 규칙
 
-- CI: `.github/workflows/native-mls.yml`은 main 필수 체크다. 모든 PR · 머지 큐에서 보고하고, 바뀐 범위만 무거운 단계를 돈다(job `native-mls` ≤25분 · `native-mls-bot` ≤15분).
+- CI: `.github/workflows/native-mls.yml`은 main 필수 체크다. 모든 PR · 머지 큐에서 보고하고, 바뀐 범위만 무거운 단계를 돈다(job `native-mls-browser` ≤25분 · `native-mls-relay` ≤15분 · `native-mls-bot` ≤15분).
+  필수 체크 이름은 `native-mls` 하나로, 브라우저 · 릴레이 두 job이 모두 성공해야 통과하는 관문이다. 빌드 캐시는 `native-mls-cache.yml`이 main에서 채운다.
   iOS · Android는 `native-mls-ios.yml` · `native-mls-android.yml`이 경로 필터로 돈다. 옛 `mls-experiment.yml`(16 job/535분)은 되돌리지 않는다.
 - CodeQL은 이 트리를 스캔한다. `.github/codeql/codeql-config.yml`의 `paths-ignore`는 퇴역한 `archive/sygnal/**` 하나뿐이다([#1047](https://github.com/jinwon-int/family-messenger/issues/1047) A-3).
 - 공개 저장소다. 사람 키 · 실대화 · 운영 호스트 이름과 배포 설정은 넣지 않는다.

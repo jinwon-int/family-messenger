@@ -1,0 +1,54 @@
+name: Native MLS cargo cache
+description: >-
+  Restore the cargo registry and target directories of one native-track job.
+  The single definition of the cache key and paths, shared by native-mls.yml
+  (uses the cache) and native-mls-cache.yml (fills it on main). GitHub lets a
+  pull request or a merge queue read only its own caches and those of main, so
+  without the main copy every first PR run and every queue run built all
+  dependencies from nothing.
+inputs:
+  track:
+    description: "browser (WASM bundle, facade tests, smoke bot) or bot (bot + host-core crates)."
+    required: true
+  lookup-only:
+    description: "'true' = only report whether the exact key exists."
+    default: "false"
+outputs:
+  hit:
+    description: "'true' on an exact key match."
+    value: ${{ steps.restore.outputs.cache-hit }}
+  key:
+    description: Key to save under.
+    value: ${{ steps.key.outputs.key }}
+  path:
+    description: Paths to save.
+    value: ${{ steps.key.outputs.path }}
+runs:
+  using: composite
+  steps:
+    - id: key
+      shell: bash
+      env:
+        TRACK: ${{ inputs.track }}
+        BROWSER_LOCKS: ${{ hashFiles('archive/experiments/openmls-browser/Cargo.lock', 'archive/native-mls/bot/Cargo.lock') }}
+        BOT_LOCKS: ${{ hashFiles('archive/native-mls/bot/Cargo.lock', 'archive/native-mls/host-core/Cargo.lock') }}
+      run: |
+        set -euo pipefail
+        case "$TRACK" in
+          browser) locks="$BROWSER_LOCKS"; targets=(archive/experiments/openmls-browser/target) ;;
+          bot) locks="$BOT_LOCKS"; targets=(archive/native-mls/bot/target archive/native-mls/host-core/target) ;;
+          *) echo "::error::unknown track '$TRACK'"; exit 1 ;;
+        esac
+        [ -n "$RUST_TOOLCHAIN" ] && [ -n "$locks" ] || { echo "::error::RUST_TOOLCHAIN or Cargo.lock missing"; exit 1; }
+        {
+          echo "key=native-mls-$TRACK-cargo-v2-$RUNNER_OS-$RUST_TOOLCHAIN-$locks"
+          echo "path<<EOF"
+          printf '%s\n' '~/.cargo/registry' '~/.cargo/git' "${targets[@]}"
+          echo "EOF"
+        } >> "$GITHUB_OUTPUT"
+    - id: restore
+      uses: actions/cache/restore@v4
+      with:
+        key: ${{ steps.key.outputs.key }}
+        path: ${{ steps.key.outputs.path }}
+        lookup-only: ${{ inputs.lookup-only }}

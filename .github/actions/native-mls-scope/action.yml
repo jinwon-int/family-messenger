@@ -1,0 +1,44 @@
+name: Native MLS scope
+description: >-
+  Decide whether a native-track job runs its heavy steps: true when the change
+  touches `pattern`, or on any event other than pull_request / merge_group.
+  Fail closed — a git error fails the job, it never degrades to a silent skip.
+  Expects actions/checkout to have run first.
+inputs:
+  pattern:
+    description: Extended regular expression matched against the changed file paths.
+    required: true
+outputs:
+  run:
+    description: "'true' when the heavy steps must run."
+    value: ${{ steps.decide.outputs.run }}
+runs:
+  using: composite
+  steps:
+    - id: decide
+      shell: bash
+      env:
+        PATTERN: ${{ inputs.pattern }}
+        EVENT: ${{ github.event_name }}
+        PR_BASE: ${{ github.event.pull_request.base.sha }}
+        MG_BASE: ${{ github.event.merge_group.base_sha }}
+      run: |
+        set -euo pipefail
+        [ -n "$PATTERN" ] || { echo "::error::empty scope pattern"; exit 1; }
+        case "$EVENT" in
+          pull_request) base="$PR_BASE" ;;
+          merge_group) base="$MG_BASE" ;;
+          *) echo "run=true" >> "$GITHUB_OUTPUT"; echo "event=$EVENT → full run"; exit 0 ;;
+        esac
+        [ -n "$base" ] || { echo "::error::no base sha for $EVENT"; exit 1; }
+        git fetch --no-tags --depth=1 origin "$base"
+        changed="$(git diff --name-only "$base" HEAD)"
+        printf 'changed files:\n%s\n' "$changed"
+        # here-string, not a pipe: with pipefail, grep -q exiting early would SIGPIPE printf.
+        # grep's exit 2 (bad pattern) must not read as "no match".
+        rc=0; grep -qE "$PATTERN" <<<"$changed" || rc=$?
+        case "$rc" in
+          0) echo "run=true" >> "$GITHUB_OUTPUT"; echo "in scope → full run" ;;
+          1) echo "run=false" >> "$GITHUB_OUTPUT"; echo "out of scope → skip heavy steps" ;;
+          *) echo "::error::scope pattern failed (grep exit $rc)"; exit 1 ;;
+        esac
