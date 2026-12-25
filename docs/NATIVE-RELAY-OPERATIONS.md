@@ -49,6 +49,12 @@ python3 scripts/native_relay_snapshot.py \
   `native-relay-snapshot-prune.{service,timer}`(수신 호스트, **매시** — 하루 1회면 정리 사이에 5분 스냅샷이 하루치
   쌓여 2026-11-11 공명 수신함이 새벽 직전 약 35~40G까지 찼다. 매시면 최대 약 12G). 경로는 `/etc/native-relay/snapshot.env`
   (`deploy/native-relay/snapshot.env.example`). 체크아웃 경로가 다른 호스트는 drop-in으로 `ExecStart`를 재지정한다.
+- **전송은 바뀐 부분만**(#1252): 아카이브는 보통의 `tar.gz`지만 압축을 16 KiB마다 끊어, 바뀐 DB 페이지 주변만 바이트가 달라진다.
+  push 대상마다 직전 아카이브 사본 하나(`<수신 디렉터리>/.basis.tar.gz`)를 두고 rsync가 그것과 비교한다. 먼저 사본을 갱신하고, 새
+  아카이브는 대상에서 그 사본으로 만든다. 257 MB 아카이브 실측(5분 간격) 전송은 회당 약 4.4 MB. 첫 push나 사본이 없거나
+  망가진 때는 전체가 가고 결과는 같다(rsync가 완성본의 체크섬을 확인하고 `.sha256`도 그대로다). 사본은 아카이브가 아니다 —
+  보존·복원·전환이 보지 않으며, 지워도 다음 push가 다시 만든다. 보낸 바이트는 상태 기록의 `pushes[].sent`와
+  `pushes[].basis.sent`에 남는다. 매번 아카이브 크기만큼 나오면 이 경로가 동작하지 않는 것이다.
 - 수신 계정: 스냅샷만 받는 전용 계정 + `authorized_keys`에 `restrict,command="rsync --server ..."` 제한을 권장.
   키 값은 어디에도 기록하지 않는다(경로만).
 

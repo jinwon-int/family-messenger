@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -105,9 +106,15 @@ def mode(path):
     return oct(Path(path).stat().st_mode & 0o777)
 
 
+def is_basis(command):
+    """The rsync that refreshes the target's .basis.tar.gz (#1252); the archive and blob pushes are the others."""
+    return any(Path(part).name == snap.BASIS_NAME for part in command)
+
+
 def ok_runner(calls):
     def runner(command, **kwargs):
-        calls.append((command, kwargs))
+        if not is_basis(command):
+            calls.append((command, kwargs))
         return mock.Mock(returncode=0, stderr='', stdout='')
     return runner
 
@@ -192,7 +199,8 @@ class SnapshotTests(unittest.TestCase):
         calls = []
 
         def runner(command, **kwargs):
-            calls.append(command)
+            if not is_basis(command):
+                calls.append(command)
             rc = 0 if 'standby' in command[-1] else 23
             return mock.Mock(returncode=rc, stderr='rsync: connection refused', stdout='')
 
@@ -216,8 +224,10 @@ class SnapshotTests(unittest.TestCase):
         with mock.patch.object(snap.subprocess, 'run', runner):
             payload = snap.snapshot(args)
         self.assertEqual(payload['status'], 'complete')
-        self.assertIn('--bwlimit=300', calls[0][0])
-        self.assertGreaterEqual(calls[0][1], 600)
+        self.assertEqual(len(calls), 2, 'the basis, then the archive')
+        for command, timeout in calls:
+            self.assertIn('--bwlimit=300', command)
+            self.assertGreaterEqual(timeout, 600)
 
     def test_prune_keeps_recent_then_one_per_day(self):
         self.dest.mkdir(parents=True)
@@ -245,6 +255,112 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(set(removed), {names[4], names[5], names[6], names[7]})
         for name in removed:
             self.assertFalse((self.dest / name).with_suffix('.gz.sha256').exists())
+
+
+class DeltaPushTests(unittest.TestCase):
+    """#1252: after the first push only what changed travels, and every archive that arrives is still whole."""
+
+    PAGE = 4096
+    PAGES = 512  # 2 MiB of incompressible "database"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.dest = self.root / 'local'
+        self.inbox = self.root / 'inbox'
+        for directory in (self.dest, self.inbox):
+            directory.mkdir()
+        self.pages = [os.urandom(self.PAGE) for _ in range(self.PAGES)]
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def pack(self, name):
+        staging = self.root / 'staging' / name
+        (staging / 'data').mkdir(parents=True)
+        (staging / 'data' / snap.DB_NAME).write_bytes(b''.join(self.pages))
+        archive, checksum, _ = snap.pack(staging, {'id': name}, self.dest, blobs=[])
+        return archive, checksum
+
+    def push(self, pair, **extra):
+        # Two local paths make rsync copy whole files; over ssh the delta algorithm is already the default.
+        def runner(command, **kwargs):
+            return subprocess.run([command[0], '--no-whole-file'] + command[1:], **kwargs)
+        return snap.push(*pair, str(self.inbox), runner=runner, **extra)
+
+    def assert_arrived(self, archive):
+        for name in (archive.name, archive.name + '.sha256', archive.name + '.blobs'):
+            self.assertEqual((self.inbox / name).read_bytes(), (self.dest / name).read_bytes(), name)
+
+    def test_a_changed_page_alters_only_the_bytes_around_it(self):
+        first = self.pack('relay-20261225T000000Z')[0].read_bytes()
+        self.pages[100] = os.urandom(self.PAGE)
+        archive = self.pack('relay-20261225T000500Z')[0]
+        second = archive.read_bytes()
+        # Found at any offset, as rsync does: the changed chunk may compress to a different length.
+        same = sum(first[i:i + 1024] in second for i in range(0, len(first), 1024))
+        self.assertGreater(same * 1024, len(second) * 0.95)
+        with tarfile.open(archive, 'r:gz') as tar:  # what native_relay_restore.py opens it with
+            stored = tar.extractfile('relay-20261225T000500Z/data/' + snap.DB_NAME).read()
+        self.assertEqual(stored, b''.join(self.pages))
+
+    @NEEDS_RSYNC
+    def test_second_push_sends_only_the_difference(self):
+        first = self.pack('relay-20261225T000000Z')
+        size = first[0].stat().st_size
+        result = self.push(first)
+        self.assertTrue(result['ok'] and result['basis']['ok'], result)
+        self.assertGreater(result['basis']['sent'], size * 0.9, 'nothing to compare with yet')
+        self.assertLess(result['sent'], size * 0.05, 'built from the basis, not sent a second time')
+        self.assert_arrived(first[0])
+        for page in (3, 200, 201, 480):
+            self.pages[page] = os.urandom(self.PAGE)
+        self.pages.append(os.urandom(self.PAGE))
+        second = self.pack('relay-20261225T000500Z')
+        result = self.push(second)
+        self.assertLess(result['basis']['sent'] + result['sent'], size * 0.15, result)
+        self.assert_arrived(second[0])
+        self.assert_arrived(first[0])
+        self.assertEqual((self.inbox / snap.BASIS_NAME).read_bytes(), second[0].read_bytes())
+        self.assertEqual(mode(self.inbox / snap.BASIS_NAME), '0o600')
+        self.assertFalse(list(self.dest.glob('.basis*')), 'nothing is left on the sending side')
+
+    @NEEDS_RSYNC
+    def test_a_damaged_basis_costs_bytes_never_correctness(self):
+        self.push(self.pack('relay-20261225T000000Z'))
+        (self.inbox / snap.BASIS_NAME).write_bytes(os.urandom(self.PAGE * self.PAGES))
+        self.pages[7] = os.urandom(self.PAGE)
+        second = self.pack('relay-20261225T000500Z')
+        self.assertTrue(self.push(second)['ok'])
+        self.assert_arrived(second[0])
+
+    def test_basis_failure_still_pushes_the_archive_but_a_timeout_is_not_tried_twice(self):
+        pair = self.pack('relay-20261225T000000Z')
+        calls = []
+
+        def refuse(command, **kwargs):
+            calls.append(command)
+            return mock.Mock(returncode=23 if is_basis(command) else 0, stderr='no', stdout='')
+
+        result = snap.push(*pair, 'backup@standby:/inbox', runner=refuse)
+        self.assertEqual((result['ok'], result['basis']['ok'], len(calls)), (True, False, 2))
+        self.assertIn('--fuzzy', calls[1])
+        calls = []
+
+        def hang(command, **kwargs):
+            calls.append(command)
+            raise subprocess.TimeoutExpired(command, kwargs['timeout'])
+
+        result = snap.push(*pair, 'backup@standby:/inbox', runner=hang)
+        self.assertEqual((result['ok'], result['error'], len(calls)), (False, 'timeout', 1))
+
+    def test_retention_never_takes_the_basis_for_an_archive(self):
+        basis = self.inbox / snap.BASIS_NAME
+        basis.write_bytes(b'x')
+        os.utime(basis, (0, 0))
+        (self.inbox / 'relay-20200101T000000Z.tar.gz').write_bytes(b'x')
+        self.assertEqual(snap.prune(self.inbox, 6, 30), ['relay-20200101T000000Z.tar.gz'])
+        self.assertTrue(basis.is_file())
 
 
 class PushLatestTests(unittest.TestCase):
@@ -281,7 +397,8 @@ class PushLatestTests(unittest.TestCase):
         calls = []
 
         def runner(command, **kwargs):
-            calls.append((command, kwargs['timeout']))
+            if not is_basis(command):
+                calls.append((command, kwargs['timeout']))
             return mock.Mock(returncode=0, stderr='', stdout='')
 
         payload = snap.push_latest(self.args(), now=self.NOW, runner=runner)
@@ -408,7 +525,7 @@ class BlobSnapshotTests(unittest.TestCase):
             self.assertIn(flag, blob_cmd)
         for flag in blob_cmd[1:-2]:
             self.assertFalse(flag.startswith('--delete') or flag in ('-a', '-l', '-L', '-r', '--copy-links'), flag)
-        self.assertEqual(payload['pushes'][0]['blobs'], {'ok': True, 'listed': 2})
+        self.assertEqual(payload['pushes'][0]['blobs'], {'ok': True, 'sent': None, 'listed': 2})
 
     @NEEDS_RSYNC
     def test_real_rsync_mirrors_next_to_the_archive_without_tmp_orphans_or_rewrites(self):
@@ -544,7 +661,8 @@ class BlobSnapshotTests(unittest.TestCase):
         calls = []
 
         def runner(command, **kwargs):
-            calls.append(command)
+            if not is_basis(command):
+                calls.append(command)
             return mock.Mock(returncode=12 if 'down' in command[-1] else 0, stderr='', stdout='')
 
         with mock.patch.object(snap.subprocess, 'run', runner):
@@ -553,7 +671,7 @@ class BlobSnapshotTests(unittest.TestCase):
         self.assertEqual([c[-1] for c in calls], ['backup@down:/inbox/', 'backup@standby:/inbox/',
                                                   'backup@standby:/inbox/'])
         self.assertFalse(payload['pushes'][0]['blobs']['ok'])
-        self.assertEqual(payload['pushes'][1]['blobs'], {'ok': True, 'listed': 1})
+        self.assertEqual(payload['pushes'][1]['blobs'], {'ok': True, 'sent': None, 'listed': 1})
 
         def blobs_fail(command, **kwargs):
             return mock.Mock(returncode=23 if '--files-from=-' in command else 0, stderr='partial', stdout='')
