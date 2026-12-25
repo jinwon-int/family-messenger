@@ -65,7 +65,7 @@ python3 -m unittest discover -s tests -v
 ## 기여와 공개 범위
 
 재현 가능한 버그·작은 PR·제품 사용성 의견을 환영합니다. 재현 자료에는 합성 데이터를 사용하세요.
-[기여 안내](CONTRIBUTING.md)와 [보안 제보](SECURITY.md)를 먼저 확인해 주세요.
+[기여 안내](CONTRIBUTING.md)와 [보안 제보](SECURITY.md)를 먼저 확인해 주세요. 무엇을 지키고 무엇은 지키지 못하는지는 [위협 모델](docs/THREAT-MODEL.md)에 있습니다.
 음성·영상 통화는 현재 개발 범위에서 제외합니다.
 
 직접 작성한 코드는 [MIT License](LICENSE)를 따릅니다. 외부 구성요소의 라이선스와 고지는
