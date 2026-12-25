@@ -67,7 +67,7 @@
 
 - 해동은 PR #169로 끝났다(`archive/`). **2026-09-21 재설계 [#177](https://github.com/jinwon-int/family-messenger/issues/177)**이 이 트랙의 구현 설계다: successor 9단계·aggregate vault·의식 UI를 버리고, 서버는 순서 로그 + epoch CAS + 서명 기기 디렉터리(라우트 4개·테이블 3개), 기기 수명주기는 5연산(enroll-first / add-device / revoke / recover-all-lost / restore-history), 기기 교체는 별도 프로토콜이 아니라 MLS Add/Remove commit 하나. 오너 결정: 삭제 전부, actor당 활성 기기 4대, 봇은 Rust native + `openmls_sqlite_storage`, 지문 UI는 `archive/` 독립.
 - 구현 순서는 #177 §4: **M0 정리 → M1 N인 그룹+서버 v2 → M2 저장 v2 → M3 기기 v2 → M4 바인딩·실기기 → M5 파일·봇**. 각 PR 본문에 삭제/추가 줄 수와 CI 분을 숫자로 적는다.
-- 옛 `mls-experiment.yml` 팬아웃(535분)을 그대로 켜지 않는다. 독자 CI는 `native-mls.yml` **1 job ≤25분**(`workflow_dispatch` + `archive/**` 경로 필터)만.
+- 옛 `mls-experiment.yml` 팬아웃(535분)을 그대로 켜지 않는다. 독자 CI는 `native-mls.yml`만 쓴다. 무거운 job은 최대 3개다(브라우저 ≤25분 · 릴레이 ≤15분 · 봇 ≤15분).
 - 수용 기준은 [NATIVE-E2EE.md](NATIVE-E2EE.md)로 불변. #177은 그 기준을 만족하는 더 작은 구현 형태를 정한 것이다.
 - Matrix 2~4단계를 막거나 운영 경로에 독자 스키마를 섞지 않는다. 운영 `server/` 스키마 12는 손대지 않고, v2 서버는 `archive/` 안 별도 Go 모듈·별도 DB 파일이다.
 - 사람 키·실대화·운영 호스트는 기본 범위가 아니다. 복호화 실패를 평문으로 숨기지 않고, 복구 키를 서버가 수집하지 않는다.
