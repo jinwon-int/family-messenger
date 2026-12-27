@@ -818,6 +818,7 @@ fun RoomScreen(
     selectCopyText?.let { text -> SelectTextSheet(text, onClose = { selectCopyText = null }) }
 
     val paned = !showBack
+    val backSwipeStart = remember { BackSwipeStart() }
     Scaffold(
         containerColor = colors.bg, contentColor = colors.text,
         topBar = { RoomHeader(room, ui.connecting, onBack = if (showBack) onBack else null) },
@@ -831,8 +832,11 @@ fun RoomScreen(
             if (onLoadOlder != null && room.hasOlder && settledSeq != null && !listState.canScrollBackward) {
                 HandeTextButton(Strings.loadOlder, Modifier.align(Alignment.CenterHorizontally), onClick = onLoadOlder)
             }
+            // 왼쪽 3/5 안에서 오른쪽으로 밀면 목록으로(오너 2026-12-27, iOS 와 같은 규칙). 작성창에는 붙이지 않는다(글자 선택 끌기와 섞이지 않게).
+            CompositionLocalProvider(LocalBackSwipeStart provides backSwipeStart) {
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { turnCards.listPlaced(it) }.focusRequester(timelineFocus).focusable()
+                    .wideBackSwipe(backSwipeStart, if (showBack) onBack else null)
                     // #1137: 마우스 휠은 `isScrollInProgress` 를 보이지 않고 끝나 바닥 따라가기가 곧바로 되돌렸다 — 휠을 먼저(Initial) 보고 알린다.
                     // 소비하지 않는다(스크롤 자체는 목록 · 말풍선 안 가로 블록의 기본 처리 그대로).
                     .pointerInput(follow) {
@@ -888,6 +892,7 @@ fun RoomScreen(
                 // 대화 글(itemsIndexed(room.messages))이 늘 맨 앞 — 도크·알림 이동의 항목 번호.
                 itemsIndexed(activityLines, key = { _, l -> l.key }) { i, l -> ActivityRow(l, Modifier.readingColumn().padding(top = if (i == 0) RowGap else 0.dp)) }
                 if (total == 0) item(key = "empty") { EmptyTimeline(canWrite = hasComposer, Modifier.fillParentMaxHeight()) }
+            }
             }
             HorizontalDivider(thickness = colors.lineWidth, color = colors.line)
             // 입력 자리의 조각(도크 · 입력줄)은 제 안에 좌우 10 을 갖는다 — 그만큼 넓게 잡아 대화와 왼쪽 끝을 맞춘다.

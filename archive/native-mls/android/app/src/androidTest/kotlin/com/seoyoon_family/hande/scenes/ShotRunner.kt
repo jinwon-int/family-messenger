@@ -225,21 +225,44 @@ class ShotHands(private val runner: ShotRunner) {
 
     private fun drag(from: Float, to: Float) {
         val view = runner.onMain { windows().first() }
-        val x = view.width / 2f
+        finger(view.width / 2f, from * view.height, view.width / 2f, to * view.height)
+    }
+
+    /** 화면을 가로로 민다. [from] · [to] 는 화면 너비의 비율, [y] 는 화면 위에서부터의 픽셀(없으면 가운데). */
+    fun swipe(from: Float, to: Float, y: Float? = null) {
+        val view = runner.onMain { windows().first() }
+        val at = y ?: (view.height / 2f)
+        finger(from * view.width, at, to * view.width, at)
+    }
+
+    private fun finger(fromX: Float, fromY: Float, toX: Float, toY: Float) {
         val began = SystemClock.uptimeMillis()
-        fun touch(action: Int, y: Float) = runner.send(
-            MotionEvent.obtain(began, SystemClock.uptimeMillis(), action, x, y * view.height, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN },
+        fun touch(action: Int, part: Float) = runner.send(
+            MotionEvent.obtain(began, SystemClock.uptimeMillis(), action, fromX + (toX - fromX) * part, fromY + (toY - fromY) * part, 0)
+                .apply { source = InputDevice.SOURCE_TOUCHSCREEN },
         )
-        touch(MotionEvent.ACTION_DOWN, from)
+        touch(MotionEvent.ACTION_DOWN, 0f)
         for (i in 1..STEPS) {
             SystemClock.sleep(12)
-            touch(MotionEvent.ACTION_MOVE, from + (to - from) * i / STEPS)
+            touch(MotionEvent.ACTION_MOVE, i.toFloat() / STEPS)
         }
         // 멈췄다가 떼어 미끄러지지 않게.
         SystemClock.sleep(120)
-        touch(MotionEvent.ACTION_MOVE, to)
-        touch(MotionEvent.ACTION_UP, to)
+        touch(MotionEvent.ACTION_MOVE, 1f)
+        touch(MotionEvent.ACTION_UP, 1f)
         SystemClock.sleep(60)
+    }
+
+    /** 대화방이 떠 있는가 — 입력칸이 있으면 방, 없으면 목록이다. */
+    fun inRoom(): Boolean = runner.onMain { nodes().any { it.config.getOrNull(SemanticsActions.SetText) != null } }
+
+    /** 화면에 보이는, 옆으로 넘치는 첫 블록(표 · 코드): 가운데 높이(px)와 지금 밀린 거리. */
+    fun wideBlock(): Pair<Float, Float> = runner.onMain {
+        windows().flatMap(::roots).flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false) }.firstNotNullOfOrNull { node ->
+            val range = node.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) ?: return@firstNotNullOfOrNull null
+            val bounds = node.boundsInWindow
+            if (range.maxValue() > 0f && bounds.height > 40f) bounds.center.y to range.value() else null
+        } ?: error("옆으로 넘치는 블록이 화면에 없음")
     }
 
     private fun press(label: String, action: SemanticsPropertyKey<AccessibilityAction<() -> Boolean>>) = repeatedly(label) {

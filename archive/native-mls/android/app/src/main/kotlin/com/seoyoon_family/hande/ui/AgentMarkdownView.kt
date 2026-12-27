@@ -6,7 +6,6 @@ package com.seoyoon_family.hande.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -150,7 +149,6 @@ private fun FoldedCode(text: String, ink: BubbleInk) {
 
 /**
  * 코드 블록: 고정폭 · 줄바꿈 없이 그대로 · 자리보다 넓으면 그 안에서 옆으로 민다.
- * 넘치지 않는 블록은 스크롤을 켜지 않는다 — 그래야 그 위에서 시작한 「밀어서 답장」(#880)이 그대로 동작한다.
  */
 @Composable
 private fun CodeBlock(text: String, ink: BubbleInk) {
@@ -160,8 +158,7 @@ private fun CodeBlock(text: String, ink: BubbleInk) {
             .clip(InsetShape)
             .background(ink.code)
             .border(LocalHandeColors.current.lineWidth, ink.edge, InsetShape)
-            // maxValue 는 첫 배치 전에는 Int.MAX_VALUE — 재어 본 뒤 실제로 넘칠 때만 켠다.
-            .horizontalScroll(scroll, enabled = scroll.maxValue in 1 until Int.MAX_VALUE)
+            .sideScroll(scroll)
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) { Text(text, color = ink.text, softWrap = false, fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 21.sp) }
 }
@@ -246,7 +243,7 @@ private fun TableBlock(table: AgentMarkdown.Block.Table, ink: BubbleInk, side: D
                 val placeable = measurable.measure(constraints)
                 layout(placeable.width, placeable.height) { placeable.place(0, 0) }
             }
-            .then(if (wide) Modifier.horizontalScroll(scroll, enabled = scroll.maxValue in 1 until Int.MAX_VALUE).padding(end = side) else Modifier),
+            .then(if (wide) Modifier.sideScroll(scroll).padding(end = side) else Modifier),
     ) { measurables, _ ->
         val rows = measurables.size / columns
         val total = if (wide) {
