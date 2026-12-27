@@ -22,6 +22,9 @@ struct FamilyChatApp: App {
             } else if ProcessInfo.processInfo.arguments.contains("-photoViewerHarness") {
                 // 사진 보기 재현 화면(#844) — 모델은 넘기기만 하고 부트스트랩하지 않는다(폴링 없음 = 아무것도 알리지 않는 모델).
                 PhotoViewerHarness().environmentObject(appDelegate.model)
+            } else if ProcessInfo.processInfo.arguments.contains("-roomHeadHarness") {
+                // 방 머리와 「밀어서 뒤로」 확인 화면(#1257) — 실제 `RoomView` 를 실제 경로로 연다. 모델은 부트스트랩하지 않는다.
+                RoomHeadHarness().environmentObject(appDelegate.model)
             } else {
                 mainRoot
             }

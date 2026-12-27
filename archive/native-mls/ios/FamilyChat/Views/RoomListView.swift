@@ -62,7 +62,7 @@ struct RoomListView: View {
                 keyHighlight = nil
             }
         }
-        // 머리는 목록이 스스로 그린다(시스템 바는 숨김). 제목은 대화방의 뒤로 가기에 hande 로 남는다.
+        // 머리는 목록이 스스로 그린다(시스템 바는 숨김).
         .toolbar(.hidden, for: .navigationBar)
         .navigationTitle(Strings.wordmark)
         .navigationBarTitleDisplayMode(.inline)

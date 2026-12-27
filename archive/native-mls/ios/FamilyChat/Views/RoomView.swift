@@ -134,7 +134,12 @@ struct RoomView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Rectangle().fill(p.line).frame(height: p.lineWidth).accessibilityHidden(true)
+            // 「내 마지막 말」 패널이 내려올 때 머리 위로 지나가지 않게 머리를 앞에 둔다.
+            VStack(spacing: 0) {
+                roomHead
+                Rectangle().fill(p.line).frame(height: p.lineWidth).accessibilityHidden(true)
+            }
+            .zIndex(1)
             // 디자인 2차 2d: 릴레이에 닿지 않는 동안 방 머리 아래 띠 한 줄. 연결되면 사라진다.
             if model.reconnecting {
                 HandeStrip(Strings.relayUnreachableBanner)
@@ -440,11 +445,12 @@ struct RoomView: View {
         .background(keyboardShortcuts)
         .background(AgentChoiceKeyCommands(card: openChoiceKeyCard, perform: choiceKey))
         .handeToast($toast)
+        // 머리는 방이 스스로 그린다(#1257, 시스템 바는 숨김). 바와 함께 꺼지는 「밀어서 뒤로」와 화면 낭독기의 「뒤로」 손짓을 되살린다.
+        .toolbar(.hidden, for: .navigationBar)
         .navigationTitle(model.personNames.roomLabel(room))   // #1077 v1.1: 노드 개인방은 주인이 정한 봇 이름
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { roomBar }
-        .toolbarBackground(p.headBg, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
+        .background(PopSwipeKeeper())
+        .accessibilityAction(.escape) { navigator.backToList() }
         // 명단은 누가 들어오거나 나가야 바뀐다 — 그때마다 epoch 가 오른다.
         .task(id: model.rooms.first { $0.room == room }?.epoch) { loadRoster() }
         .onChange(of: model.personNames) { _ in nameCallable() }
@@ -481,24 +487,19 @@ struct RoomView: View {
     /// 이 방에서 가장 최근 내 말(없으면 nil — 버튼·패널 모두 없음).
     private var lastSent: LastSent? { LastSent.find(messages.map(\.record), myDevice: model.deviceId) }
 
-    /// 방 머리: 이름과 부제(누르면 멤버와 초대)와 단추 둘. 입력 중(#562)은 리디자인 4차 1a(#954 ⑥)부터 머리가 아니라 타임라인 맨 아래
+    /// 방 머리: 뒤로, 이름과 부제(누르면 멤버와 초대), 단추 둘. 입력 중(#562)은 리디자인 4차 1a(#954 ⑥)부터 머리가 아니라 타임라인 맨 아래
     /// 활동 줄(「쩡이 입력 중」)에 있다.
-    @ToolbarContentBuilder private var roomBar: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
+    private var roomHead: some View {
+        RoomHead(back: { navigator.backToList() }) {
             RoomTitle(name: model.personNames.roomLabel(room), subtitle: subtitle, kind: kind) {
                 showInvite = true
             }
-        }
-        .withoutGlass()
-        // 오너 2026-11-19: 단추들은 **한 항목 안의 HStack** — 따로 둔 ToolbarItem 은 시스템 간격이 넓어 오른쪽이 길어지고, 그만큼 이름이
-        // 가운데에서 밀린다.
-        ToolbarItem(placement: .primaryAction) {
+        } tools: {
             RoomTools(lastSentShown: lastSent == nil ? nil : showLastSent, muted: model.relayMuted[room],
                       toggleLastSent: { withAnimation(ease) { showLastSent.toggle() } },
                       toggleMute: toggleMute,
                       openMembers: { showInvite = true })
         }
-        .withoutGlass()
     }
 
     private var subtitle: String? { RoomTitle.subtitle(halted: haltedReason, kind: kind, members: roster?.participants.count) }

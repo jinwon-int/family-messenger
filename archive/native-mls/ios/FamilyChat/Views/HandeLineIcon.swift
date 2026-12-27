@@ -5,7 +5,7 @@
 import SwiftUI
 
 enum HandeLine: CaseIterable {
-    case order, bell, bellOff, plus, menu, close, next, up, down, alert, more, attach, send, photo, doc, book, copy, share, link, lastSaid, reply
+    case order, bell, bellOff, plus, menu, close, back, next, up, down, alert, more, attach, send, photo, doc, book, copy, share, link, lastSaid, reply
 
     /// 24 격자의 path. 웹의 `circle(…)` 은 펼쳐 적는다.
     var paths: [String] {
@@ -16,6 +16,7 @@ enum HandeLine: CaseIterable {
         case .plus: return ["M12 5v14M5 12h14"]
         case .menu: return ["M4 7h9M17 7h3M4 17h3M11 17h9", "M13 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z", "M7 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z"]
         case .close: return ["M6 6l12 12M18 6L6 18"]
+        case .back: return ["M15 5l-7 7 7 7"]
         case .next: return ["M9 5l7 7-7 7"]
         case .up: return ["M6 15l6-6 6 6"]
         case .down: return ["M6 9l6 6 6-6"]
