@@ -289,6 +289,8 @@ object ShotTalks {
         outgoing = listOf(OutgoingUi(1, "지금 지하철이라 잠깐 끊길 수 있어요", failed = true), OutgoingUi(2, "도착하면 연락할게요")),
     )
 
+    const val STRESS_TITLE = "여섯 칸짜리 표와 긴 코드"
+
     /** 넘침 확인 — 긴 글 · 긴 주소 · 넓은 표 · 긴 코드. */
     fun stress(): ShotRoom = ShotRoom.of(
         ShotCast.ROOM_LONG_NAME,
@@ -298,7 +300,7 @@ object ShotTalks {
             text(
                 15, 5, ShotCast.HARAM,
                 """
-                ## 여섯 칸짜리 표와 긴 코드
+                ## $STRESS_TITLE
 
                 | 날짜 | 출발 | 도착 | 걸리는 시간 | 좌석 | 메모 |
                 |---|---|---|---|---|---|

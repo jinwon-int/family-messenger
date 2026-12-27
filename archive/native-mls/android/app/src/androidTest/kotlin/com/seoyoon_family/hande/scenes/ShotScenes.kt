@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.seoyoon_family.hande.core.AgentApproval
 import com.seoyoon_family.hande.core.CandidateUi
@@ -125,10 +129,28 @@ class ShotScenes(private val context: Context) {
         // 저장된 대화만 먼저 보이는 동안(릴레이 확인 전).
         Shot("offline", ShotSet.PHONE) { RoomPane(ShotTalks.work(), live = false) },
         Shot("older", ShotSet.PHONE, after = { toTop() }) { RoomPane(ShotTalks.work().with { copy(hasOlder = true) }) },
+        // 대화방을 오른쪽으로 밀어 목록으로 나온다(`core/BackSwipe`). 나오지 말아야 할 밀기를 먼저 해 본다 — 하나라도 어긋나면 이 장면이 실패한다.
+        Shot("wideback", ShotSet.PHONE, after = { swipeBack() }) { RoomThenList(ShotTalks.stress()) },
         Shot("menu", ShotSet.PHONE, after = { hold(LAST_WORDS) }) { RoomPane(ShotTalks.family()) },
         Shot("selecttext", ShotSet.PHONE, after = { hold(LAST_WORDS); tap(Strings.messageSelectCopy) }) { RoomPane(ShotTalks.family()) },
         Shot("photo", ShotSet.PHONE, after = { tap(Strings.attachmentPhoto) }) { RoomPane(ShotTalks.family()) },
     )
+
+    private fun ShotHands.swipeBack() {
+        swipe(from = 0.70f, to = 0.97f)
+        check(inRoom()) { "왼쪽 3/5 밖에서 시작했는데 목록으로 나갔다" }
+        tap(ShotTalks.STRESS_TITLE)
+        toTop()
+        check(inRoom()) { "세로로 끌었는데 목록으로 나갔다" }
+        val table = wideBlock().first
+        swipe(from = 0.55f, to = 0.25f, y = table)
+        check(wideBlock().second > 0f) { "표가 옆으로 밀리지 않았다" }
+        swipe(from = 0.25f, to = 0.75f, y = table)
+        check(inRoom()) { "밀려 있던 표를 되돌렸는데 목록으로 나갔다" }
+        check(wideBlock().second == 0f) { "표가 맨 왼쪽으로 돌아오지 않았다" }
+        swipe(from = 0.25f, to = 0.75f, y = table)
+        check(!inRoom()) { "오른쪽으로 밀었는데 목록으로 나가지 않았다" }
+    }
 
     // ---- 시트: 설정 · 내 기기 · 승인 ----
 
@@ -191,9 +213,15 @@ class ShotScenes(private val context: Context) {
     }
 
     @Composable
-    private fun RoomPane(room: ShotRoom, live: Boolean = true, showBack: Boolean = true) {
+    private fun RoomThenList(room: ShotRoom) {
+        var open by remember { mutableStateOf(true) }
+        if (open) RoomPane(room, onBack = { open = false }) else ListPane()
+    }
+
+    @Composable
+    private fun RoomPane(room: ShotRoom, live: Boolean = true, showBack: Boolean = true, onBack: () -> Unit = {}) {
         RoomScreen(
-            room.ui, ShotStage.hub(listOf(room), phase = if (live) Phase.Ready else Phase.Stored, connecting = !live), onBack = {}, onSend = {}, onNoticeShown = {},
+            room.ui, ShotStage.hub(listOf(room), phase = if (live) Phase.Ready else Phase.Stored, connecting = !live), onBack = onBack, onSend = {}, onNoticeShown = {},
             previews = if (live) previews else null, onOpenAttachment = { room.open(it) }, onSendAttachment = { _, _ -> },
             onAttachmentPreview = { room.preview(it) }, live = live, onRetrySend = {}, onLoadOlder = {}, onSwitchRoom = {}, showBack = showBack,
         )
