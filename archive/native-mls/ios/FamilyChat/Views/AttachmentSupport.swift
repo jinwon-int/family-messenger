@@ -50,7 +50,7 @@ enum AttachmentPreparer {
     #endif
 }
 
-/// 「사진 보내기」 여러 장(오너 요청 2026-12-14): 선택 창에서 누른 순서대로 한 장씩 읽고 → 준비하고 → 보낸다.
+/// 「사진·동영상 보내기」 여러 개(오너 요청 2026-12-14, 동영상 2026-12-27): 선택 창에서 누른 순서대로 한 개씩 읽고 → 준비하고 → 보낸다.
 /// 한꺼번에 읽지 않는다(원본 사진 여러 장을 동시에 메모리에 올리지 않게). 보내기는 `AppModel` 의 직렬 줄을 타므로 순서도 그대로다.
 /// 한 장이 실패해도 나머지는 보낸다. 실패 안내는 다 끝난 뒤 한 번(`Report.message`) — 도중에 띄우면 다음 장의 성공 전송이
 /// `lastError` 를 지워 안내가 사라진다.
@@ -65,18 +65,23 @@ enum PhotoBatch {
         var unreadable = 0
         /// 줄여도 한도를 넘은 사진의 원래 크기(바이트).
         var tooLarge: [Int] = []
+        /// 고른 것 중 동영상 수(보내지 못한 것 포함)와, 화질을 낮춰도 한도를 넘은 동영상 수.
+        var videos = 0
+        var tooLong = 0
 
         /// 끝난 뒤 띄울 안내(nil = 모두 보내기로 넘겼다). 한 장만 골랐으면 종전 단일 선택 문구 그대로.
         var message: String? {
-            let failed = unreadable + tooLarge.count
+            let failed = unreadable + tooLarge.count + tooLong
             guard failed > 0 else { return nil }
+            if total == 1, videos == 1 { return tooLong > 0 ? Strings.attachVideoTooLong(limit: AttachmentPreparer.limit) : Strings.attachVideoFailed }
             if total == 1 { return unreadable > 0 ? Strings.attachPhotoUnreadable : Strings.attachmentTooLarge(tooLarge[0]) }
-            return Strings.attachPhotosSkipped(total: total, unreadable: unreadable, tooLarge: tooLarge.count)
+            return Strings.attachPhotosSkipped(total: total, unreadable: unreadable, tooLarge: tooLarge.count + tooLong, videos: videos > 0)
         }
     }
 
-    /// `progress(n)` 은 n 번째(1부터) 사진을 읽기 시작할 때 부른다.
+    /// `progress(n)` 은 n 번째(1부터) 것을 읽기 시작할 때 부른다. `video` = 동영상이면 바꾼 결과, 사진이면 nil(→ `load`·`prepare`).
     static func send<Item>(_ items: [Item],
+                           video: (Item) async -> VideoPreparer.Outcome? = { _ in nil },
                            load: (Item) async -> Data?,
                            prepare: (Data) -> Data?,
                            send: (Data) async -> Void,
@@ -84,6 +89,15 @@ enum PhotoBatch {
         var report = Report(total: items.count)
         for (index, item) in items.enumerated() {
             progress(index + 1)
+            if let outcome = await video(item) {
+                report.videos += 1
+                switch outcome {
+                case .ready(let movie): await send(movie)
+                case .tooLong: report.tooLong += 1
+                case .failed: report.unreadable += 1
+                }
+                continue
+            }
             guard let raw = await load(item) else { report.unreadable += 1; continue }
             guard let prepared = prepare(raw) else { report.tooLarge.append(raw.count); continue }
             await send(prepared)

@@ -245,6 +245,7 @@ final class NotificationProcessorTests: XCTestCase {
         XCTAssertEqual(processor.content(for: record("alice-pc", .fileV2, "image/jpeg"))?.body, Strings.pushPhoto)
         XCTAssertEqual(processor.content(for: record("alice-pc", .fileV2, ""))?.body, Strings.pushFile)
         XCTAssertEqual(processor.content(for: record("alice-pc", .fileV2, "application/pdf"))?.body, Strings.pushFile)
+        XCTAssertEqual(processor.content(for: record("alice-pc", .fileV2, "video/mp4"))?.body, Strings.pushVideo)
     }
 
     /// #1184: 에이전트 글의 알림에는 서식 기호와 「대체」 줄이 없다. 버튼 판정은 원문으로 하므로 그대로고, 사람 글은 바꾸지 않는다.

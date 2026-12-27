@@ -23,6 +23,8 @@ struct AttachmentPreview {
     var pixelSize: PixelSize? = nil
     /// PDF(내용 판별) 첫 장 미리보기 — 시스템 썸네일 서비스가 앱 밖 프로세스에서 그린다(`PDFFirstPage`). 실패하면 nil(카드는 아이콘).
     var pdfFirstPage: UIImage? = nil
+    /// 동영상(내용 판별)의 첫 화면 — PDF 첫 장과 같은 시스템 썸네일 서비스(`VideoPoster`). 실패하면 nil(카드는 재생 표시만).
+    var videoPoster: UIImage? = nil
     /// #851: 보낸 쪽 파일 이름 힌트(file-v2 `name`)가 쓸 수 있는 이름일 때 그 저장 이름(`AttachmentFormat.exportName`) — 파일 말풍선의 표시 이름. 없으면 nil.
     var name: String? = nil
 }
@@ -46,7 +48,7 @@ final class AttachmentPreviewCache {
 
     /// 캐시 비용 = 축소 비트맵의 픽셀 바이트(RGBA) — 공유 파일은 디스크라 세지 않는다.
     static func cost(of preview: AttachmentPreview) -> Int {
-        let bitmaps = [preview.thumbnail, preview.pdfFirstPage].compactMap { $0?.cgImage }
+        let bitmaps = [preview.thumbnail, preview.pdfFirstPage, preview.videoPoster].compactMap { $0?.cgImage }
         return max(1, bitmaps.reduce(0) { $0 + $1.bytesPerRow * $1.height })
     }
 
@@ -71,8 +73,12 @@ final class AttachmentPreviewCache {
             if AttachmentFormat.isPDF(mime: record.body), let shareURL {
                 firstPage = await PDFFirstPage.make(url: shareURL, scale: scale)
             }
+            var poster: UIImage?
+            if AttachmentFormat.isVideo(mime: record.body), let shareURL {
+                poster = await VideoPoster.make(url: shareURL, scale: scale)
+            }
             return AttachmentPreview(thumbnail: thumbnail, shareURL: shareURL,
-                                     mime: record.body, size: bytes.count, pixelSize: pixels, pdfFirstPage: firstPage,
+                                     mime: record.body, size: bytes.count, pixelSize: pixels, pdfFirstPage: firstPage, videoPoster: poster,
                                      name: AttachmentFormat.safeFileName(nameHint).map { _ in
                                          // 보이는 이름 = 실제 저장 이름(내용과 어긋난 확장자는 내용의 확장자가 붙은 채로 보인다).
                                          AttachmentFormat.exportName(seq: record.seq, mime: record.body, nameHint: nameHint)
@@ -92,6 +98,19 @@ enum PDFFirstPage {
 
     static func make(url: URL, scale: CGFloat) async -> UIImage? {
         let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: cardWidth, height: pageHeight),
+                                                   scale: scale, representationTypes: .thumbnail)
+        return try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).uiImage
+    }
+}
+
+/// 동영상 카드의 첫 화면(오너 요청 2026-12-27). PDF 와 같이 받은 파일을 앱이 직접 풀지 않고 iOS 썸네일 서비스에 맡긴다.
+enum VideoPoster {
+    /// 카드 폭과 화면 칸 높이(pt) — 가로 · 세로 동영상이 같은 틀에 들어가 로딩 전후 행 높이가 같다(#647).
+    static let cardWidth: CGFloat = 240
+    static let height: CGFloat = 180
+
+    static func make(url: URL, scale: CGFloat) async -> UIImage? {
+        let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: cardWidth, height: height),
                                                    scale: scale, representationTypes: .thumbnail)
         return try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).uiImage
     }

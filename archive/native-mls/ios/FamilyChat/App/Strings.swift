@@ -243,5 +243,6 @@ enum Strings {
     static let lockPreviewOpenSettings = "설정 열기"
     static let lockPreviewLater = "나중에"
     static let pushPhoto = "「사진」"
+    static let pushVideo = "「동영상」"
     static let pushFile = "「파일」"
 }

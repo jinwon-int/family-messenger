@@ -45,13 +45,17 @@ public enum AttachmentFormat {
             let brand = String(decoding: head[8..<12], as: UTF8.self)
             if ["heic", "heix", "hevc", "hevx", "mif1", "msf1"].contains(brand) { return "image/heic" }
             if ["avif", "avis"].contains(brand) { return "image/avif" }
-            return "video/mp4"
+            if ["M4A ", "M4B "].contains(brand) { return audioMime }   // 소리만 든 파일(음성 메모 등) — 동영상 카드로 보이지 않게
+            return videoMime
         }
         if starts([0x25, 0x50, 0x44, 0x46, 0x2D]) { return "application/pdf" }
         if starts([0x50, 0x4B, 0x03, 0x04]) { return officeMime(data) ?? zipMime }
         return fallbackMime
     }
 
+    /// `ftyp` 상자로 가린 동영상(mp4·mov·m4v·3gp)과 소리 파일(m4a).
+    public static let videoMime = "video/mp4"
+    public static let audioMime = "audio/mp4"
     public static let zipMime = "application/zip"
     public static let pptxMime = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
     public static let docxMime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -113,6 +117,17 @@ public enum AttachmentFormat {
     /// 앱은 이것일 때만 첨부를 QuickLook 으로 연다(오너 요청 2026-11-06).
     public static func isPDF(mime: String) -> Bool { mime == "application/pdf" }
 
+    /// 동영상인가. 받은 것을 열 때는 내용 판별(`sniffMime`) 결과를, 목록·자리 모양에는 보낸 쪽 힌트를 넘긴다.
+    public static func isVideo(mime: String) -> Bool { mime.hasPrefix("video/") }
+
+    /// 동영상을 보낼 때 file-v2 설명자에 싣는 이름(그 밖은 nil — 이름 없이 보낸다). 받는 웹은 동영상을 내용으로 가리지 않아
+    /// 이름이 없으면 `attachment-<seq>.bin` 으로 저장된다 — 확장자가 있어야 그 기기에서 바로 재생된다. 사용자의 파일 이름은 싣지 않는다.
+    public static func sendName(_ data: Data) -> String? {
+        guard sniffMime(data) == videoMime else { return nil }
+        let quickTime = data.dropFirst(8).prefix(4).elementsEqual("qt  ".utf8)
+        return quickTime ? "동영상.mov" : "동영상.mp4"
+    }
+
     /// 저장·공유용 확장자(웹은 `attachment-<seq>.bin`; 여기서는 MIME 을 알면 그 확장자).
     public static func fileExtension(mime: String) -> String {
         switch mime {
@@ -122,7 +137,8 @@ public enum AttachmentFormat {
         case "image/webp": return "webp"
         case "image/heic": return "heic"
         case "image/avif": return "avif"
-        case "video/mp4": return "mp4"
+        case videoMime: return "mp4"
+        case audioMime: return "m4a"
         case "application/pdf": return "pdf"
         case zipMime: return "zip"
         case pptxMime: return "pptx"
@@ -133,7 +149,7 @@ public enum AttachmentFormat {
     }
 
     /// 내용으로 정한 MIME 에 맞는 확장자들(소문자, 첫째 = `fileExtension`). 빈 배열 = 내용만으로는 종류를 모른다(그냥 ZIP·알 수 없는 바이트).
-    /// `video/mp4` 는 `ftyp` 상자 전체(mov·m4a·3gp 포함)라 그 확장자들도 맞는 것으로 본다. OOXML 은 같은 계열(서식·쇼)까지.
+    /// `video/mp4` 는 `ftyp` 상자 거의 전부(mov·3gp, 다른 표식을 쓴 m4a 포함)라 그 확장자들도 맞는 것으로 본다. OOXML 은 같은 계열(서식·쇼)까지.
     public static func matchingExtensions(mime: String) -> [String] {
         switch mime {
         case "image/jpeg": return ["jpg", "jpeg"]
@@ -142,7 +158,8 @@ public enum AttachmentFormat {
         case "image/webp": return ["webp"]
         case "image/heic": return ["heic", "heif"]
         case "image/avif": return ["avif"]
-        case "video/mp4": return ["mp4", "m4v", "mov", "m4a", "3gp"]
+        case videoMime: return ["mp4", "m4v", "mov", "m4a", "3gp"]
+        case audioMime: return ["m4a", "m4b", "mp4"]
         case "application/pdf": return ["pdf"]
         case pptxMime: return ["pptx", "ppsx", "potx"]
         case docxMime: return ["docx", "dotx"]

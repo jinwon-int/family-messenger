@@ -1,8 +1,9 @@
 // 사진 보관함 선택 창(오너 요청 2026-12-14 「사진 선택 창에서 드래그로 선택」 — 결정 `드래그 선택 창 착수`).
 // iOS 시스템 선택 창(PHPicker)은 끌어서 여러 장 고르기를 켤 공개 API 가 없고(오너 실기기: 한 손가락·두 손가락 끌기 모두 안 됨),
 // 그래서 앱이 보관함 사진을 직접 격자로 그린다. 사진 보관함 **읽기** 권한(NSPhotoLibraryUsageDescription)이 필요하다:
-//   · 허용·「선택한 사진만」 → 이 창. 「선택한 사진만」이면 위에 「사진 더 고르기」(시스템의 제한 접근 선택 창).
+//   · 허용·「선택한 사진만」 → 이 창. 「선택한 사진만」이면 위에 「더 고르기」(시스템의 제한 접근 선택 창).
 //   · 거절·제한(보호자 설정) → 종전 시스템 선택 창(RoomView `.photosPicker`) — 사진 보내기는 계속 된다.
+// 동영상도 고른다(오너 요청 2026-12-27): 칸 왼쪽 아래에 길이가 보이고, 보내기 전에 `VideoPreparer` 가 mp4 로 바꾼다.
 // 사진은 기기 안에서 격자로만 보여 준다. 고른 사진만 종전처럼 한 장씩 읽어(`PhotoBatch`) 그 대화에 E2EE 로 보낸다.
 //
 // 조작(사진 앱과 같은 방식): 누르기 = 토글(오른쪽 위 원에 고른 순서 번호) · **옆으로** 끌기 = 시작 칸부터 손가락 칸까지 고르기
@@ -13,7 +14,7 @@ import Photos
 import PhotosUI
 import FamilyMLSCore
 
-/// 「사진 보내기」가 띄울 창 — 사진 보관함 권한 상태로 정한다.
+/// 「사진·동영상 보내기」가 띄울 창 — 사진 보관함 권한 상태로 정한다.
 enum PhotoLibraryAccess {
     enum Route: Equatable {
         /// 이 앱의 보관함 선택 창(끌어서 고르기).
@@ -143,11 +144,11 @@ final class PhotoLibraryPickerController: UIViewController, UICollectionViewData
         PHPhotoLibrary.shared().unregisterChangeObserver(self)
     }
 
-    /// 보관함의 사진(동영상 제외), 최근 것이 위.
+    /// 보관함의 사진과 동영상, 최근 것이 위.
     static func fetchPhotos() -> PHFetchResult<PHAsset> {
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-        options.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
+        options.predicate = NSPredicate(format: "mediaType == %d OR mediaType == %d", PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
         return PHAsset.fetchAssets(with: options)
     }
 
@@ -481,6 +482,8 @@ final class PhotoLibraryCell: UICollectionViewCell {
     private let imageView = UIImageView()
     private let dimView = UIView()
     private let badge = UILabel()
+    /// 동영상의 길이(왼쪽 아래). 사진이면 숨긴다.
+    private let length = UILabel()
     private(set) var assetID: String?
     private var requestID: PHImageRequestID?
     private weak var manager: PHImageManager?
@@ -499,7 +502,14 @@ final class PhotoLibraryCell: UICollectionViewCell {
         badge.layer.borderWidth = 1.5
         badge.layer.borderColor = UIColor.white.cgColor
         badge.clipsToBounds = true
-        for subview in [imageView, dimView, badge] {
+        length.font = .monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
+        length.textColor = .white
+        length.layer.shadowColor = UIColor.black.cgColor   // 밝은 장면 위에서도 읽히게
+        length.layer.shadowOpacity = 0.9
+        length.layer.shadowRadius = 2
+        length.layer.shadowOffset = .zero
+        length.isHidden = true
+        for subview in [imageView, dimView, badge, length] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             contentView.addSubview(subview)
         }
@@ -516,9 +526,10 @@ final class PhotoLibraryCell: UICollectionViewCell {
             badge.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -5),
             badge.widthAnchor.constraint(equalToConstant: Self.badgeSize),
             badge.heightAnchor.constraint(equalToConstant: Self.badgeSize),
+            length.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 6),
+            length.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -4),
         ])
         isAccessibilityElement = true
-        accessibilityLabel = Strings.attachmentImage
         accessibilityHint = Strings.libraryPickerItemHint
     }
 
@@ -537,6 +548,10 @@ final class PhotoLibraryCell: UICollectionViewCell {
         let id = asset.localIdentifier
         assetID = id
         self.manager = manager
+        let video = asset.mediaType == .video
+        length.text = video ? Strings.videoLength(asset.duration) : nil
+        length.isHidden = !video
+        accessibilityLabel = video ? "\(Strings.attachmentVideo), \(Strings.videoLength(asset.duration))" : Strings.attachmentImage
         requestID = manager.requestImage(for: asset, targetSize: size, contentMode: .aspectFill,
                                          options: PhotoLibraryPickerController.thumbnailOptions) { [weak self] image, _ in
             // 비동기 요청의 결과는 메인 스레드로 온다. 그사이 칸이 다른 사진으로 재사용됐으면 버린다.

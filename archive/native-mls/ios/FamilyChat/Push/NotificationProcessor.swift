@@ -167,8 +167,8 @@ final class NotificationProcessor {
             let shown = isAgent ? AgentNotice.text(visible) : visible
             body = shown.isEmpty ? Strings.pushFallbackBody : shown
         case .attachment, .fileV2:
-            // fileV2 의 body 는 보낸 쪽 mime 힌트(설명자 JSON·키는 attachment 칸에만) — 「사진」/「파일」 문구만 고른다.
-            body = Self.isImage(record.body) ? Strings.pushPhoto : Strings.pushFile
+            // fileV2 의 body 는 보낸 쪽 mime 힌트(설명자 JSON·키는 attachment 칸에만) — 「사진」/「동영상」/「파일」 문구만 고른다.
+            body = Self.isImage(record.body) ? Strings.pushPhoto : AttachmentFormat.isVideo(mime: record.body) ? Strings.pushVideo : Strings.pushFile
         case .undecryptable:
             return nil
         }

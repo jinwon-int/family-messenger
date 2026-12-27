@@ -83,6 +83,7 @@ final class ShareDirectSender: ShareDirectSending {
             let mime = AttachmentFormat.sniffMime(data)
             let pixels = AttachmentFormat.isImage(mime: mime) ? ImagePixelSize.probe(data) : nil
             let sent = try await engine.send(fileV2: data, mime: mime == AttachmentFormat.fallbackMime ? nil : mime,
+                                             name: AttachmentFormat.sendName(data),
                                              width: pixels?.width, height: pixels?.height)
             return sent.outcome
         }
