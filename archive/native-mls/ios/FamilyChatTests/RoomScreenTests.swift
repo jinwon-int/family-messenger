@@ -52,6 +52,21 @@ final class RoomScreenTests: XCTestCase {
         XCTAssertNil(RoomTitle.subtitle(halted: nil, kind: .person, members: nil), "명단을 읽기 전에는 수를 짐작하지 않는다")
     }
 
+    // MARK: 방 머리의 자리(#1257)
+
+    func testHeadKeepsTheNameInTheMiddleUntilAButtonIsInTheWay() {
+        func title(_ ideal: CGFloat) -> [CGFloat] {
+            let place = RoomHeadLayout.title(ideal: ideal, width: 380, leading: 44, trailing: 88)
+            return [place.x, place.width]
+        }
+        XCTAssertEqual(title(100), [140, 100], "짧은 이름은 화면 가운데")
+        XCTAssertEqual(title(180), [100, 180], "오른쪽 단추에 막 닿지 않는 이름")
+        XCTAssertEqual(title(220), [66, 220], "닿으면 그만큼만 왼쪽으로")
+        XCTAssertEqual(title(900), [50, 236], "그래도 모자라면 남은 자리만 쓴다")
+        let narrow = RoomHeadLayout.title(ideal: 100, width: 60, leading: 44, trailing: 88)
+        XCTAssertEqual(narrow.width, 0, "자리가 없어도 너비가 음수가 되지 않는다")
+    }
+
     // MARK: 「내 마지막 말」 한 줄
 
     func testLastSentLineIsOnlyWhatISaid() {
