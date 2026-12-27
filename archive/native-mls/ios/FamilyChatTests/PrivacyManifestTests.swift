@@ -89,8 +89,8 @@ final class PrivacyManifestTests: XCTestCase {
 
     /// 사진 보관함 문구 두 개가 모두 있어야 한다 — project.yml 원문은 어디서 돌든 확인하고, 실제 번들 값은 호스트 앱에서 도는 경우에만 확인한다.
     ///   · #862 `NSPhotoLibraryAddUsageDescription`: 공유 시트의 「이미지 저장」(없으면 받은 사진을 사진 앱에 저장할 수 없다).
-    ///   · `NSPhotoLibraryUsageDescription`(오너 결정 2026-12-14): 「사진 보내기」 보관함 선택 창 — 없으면 권한을 묻는 순간 앱이 종료된다.
-    ///   · 「선택한 사진만」 허용 때 iOS 의 자동 안내는 끈다(선택 창의 「사진 더 고르기」가 같은 일을 한다).
+    ///   · `NSPhotoLibraryUsageDescription`(오너 결정 2026-12-14): 「사진·동영상 보내기」 보관함 선택 창 — 없으면 권한을 묻는 순간 앱이 종료된다.
+    ///   · 「선택한 사진만」 허용 때 iOS 의 자동 안내는 끈다(선택 창의 「더 고르기」가 같은 일을 한다).
     func testPhotoLibraryUsageDescriptionsAreDeclared() throws {
         let project = try String(contentsOf: Self.iosDir.appendingPathComponent("project.yml"), encoding: .utf8)
         XCTAssertTrue(project.contains("\n        NSPhotoLibraryAddUsageDescription: "), "project.yml FamilyChat info.properties")

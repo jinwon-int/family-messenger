@@ -3,6 +3,7 @@ import SwiftUI
 import Photos
 import PhotosUI
 import UniformTypeIdentifiers
+import AVFoundation
 import QuickLook
 import FamilyMLSCore
 
@@ -34,7 +35,7 @@ struct RoomView: View {
     @State private var showInvite = false
     /// 방별 알림(mute.go): `POST /mute` 실패 알림.
     @State private var muteFailed = false
-    /// 「사진 보내기」 선택 창에서 고른 사진(여러 장, 누른 순서 — `PhotoBatch`). 받자마자 비운다.
+    /// 「사진·동영상 보내기」 선택 창에서 고른 것(여러 장, 누른 순서 — `PhotoBatch`). 받자마자 비운다.
     @State private var pickedPhotos: [PhotosPickerItem] = []
     /// 종전 시스템 선택 창 — 사진 보관함 권한을 거절한 사람에게(`PhotoLibraryAccess.Route.system`).
     @State private var showPhotoPicker = false
@@ -42,6 +43,8 @@ struct RoomView: View {
     @State private var showLibraryPicker = false
     /// 사진 여러 장을 보내는 중: (지금 몇 번째, 모두 몇 장). 한 장이면 nil — 종전 「첨부 준비 중…」.
     @State private var photoBatchStep: (current: Int, total: Int)?
+    /// 고른 것 중에 동영상이 있다 — 준비가 오래 걸리므로 안내 문구가 다르다.
+    @State private var sendingVideo = false
     @State private var showFileImporter = false
     @State private var showCamera = false // #947 「사진 찍기」
     /// 「선택해서 복사」 창에 띄울 글(말풍선 꾹 누르기 메뉴). 행이 아니라 방에 둔다 — lazy 행이 화면 밖으로 나가도 창이 닫히지 않게.
@@ -426,7 +429,8 @@ struct RoomView: View {
                 .accessibilityElement(children: .combine)
             }
             if attachBusy {
-                Text(photoBatchStep.map { Strings.attachPhotosProgress($0.current, $0.total) } ?? Strings.attachPreparing)
+                Text(photoBatchStep.map { Strings.attachPhotosProgress($0.current, $0.total, videos: sendingVideo) }
+                     ?? (sendingVideo ? Strings.attachVideoPreparing : Strings.attachPreparing))
                     .font(.footnote).foregroundStyle(p.text2)
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
@@ -459,7 +463,7 @@ struct RoomView: View {
         .sheet(item: $selecting) { SelectableTextSheet(text: $0.text, focusText: $0.fromKeyboard, onKeyNote: { model.noteKey($0) }) }
         // 여러 장 선택(최대 `PhotoBatch.maxCount`) · `.ordered` = 누른 순서대로 번호가 붙고 그 순서로 보낸다.
         .photosPicker(isPresented: $showPhotoPicker, selection: $pickedPhotos, maxSelectionCount: PhotoBatch.maxCount,
-                      selectionBehavior: .ordered, matching: .images)
+                      selectionBehavior: .ordered, matching: .any(of: [.images, .videos]))
         .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.data]) { result in
             Task { await sendFile(result) }
         }
@@ -1427,20 +1431,32 @@ struct RoomView: View {
 
     /// 시스템 선택 창에서 고른 사진(보관함 권한을 거절한 경우).
     private func sendPhotos(_ items: [PhotosPickerItem]) async {
-        await sendPhotoBatch(items) { try? await $0.loadTransferable(type: Data.self) }
+        await sendPhotoBatch(items, videos: items.contains { VideoPreparer.isVideo($0.supportedContentTypes) },
+                             video: { await VideoPreparer.prepare(picked: $0) },
+                             load: { try? await $0.loadTransferable(type: Data.self) })
     }
 
     /// 보관함 선택 창에서 고른 사진 — 원본(iCloud 에만 있으면 받는다)을 한 장씩 읽는다.
     private func sendAssets(_ assets: [PHAsset]) async {
-        await sendPhotoBatch(assets) { await PhotoLibraryLoader.data(for: $0) }
+        await sendPhotoBatch(assets, videos: assets.contains { $0.mediaType == .video },
+                             video: { await VideoPreparer.prepare(picked: $0) },
+                             load: { await PhotoLibraryLoader.data(for: $0) })
     }
 
     /// 고른 사진들을 고른 순서대로 한 장씩(`PhotoBatch`). 실패 안내는 다 보낸 뒤 한 번 — 한 장이면 종전 문구 그대로.
-    private func sendPhotoBatch<Item>(_ items: [Item], load: (Item) async -> Data?) async {
+    /// 동영상이 있으면 그동안 화면이 저절로 꺼지지 않게 한다 — 앱이 뒤로 가면 iOS 가 변환을 끊는다.
+    private func sendPhotoBatch<Item>(_ items: [Item], videos: Bool, video: (Item) async -> VideoPreparer.Outcome?,
+                                      load: (Item) async -> Data?) async {
         attachBusy = true
-        defer { attachBusy = false; photoBatchStep = nil }
+        sendingVideo = videos
+        if videos { UIApplication.shared.isIdleTimerDisabled = true }
+        defer {
+            attachBusy = false; photoBatchStep = nil; sendingVideo = false
+            if videos { UIApplication.shared.isIdleTimerDisabled = false }
+        }
         let report = await PhotoBatch.send(
             items,
+            video: video,
             load: load,
             prepare: { AttachmentPreparer.preparePhoto($0) },
             send: { _ = await model.sendAttachment(room: room, data: $0) },
@@ -1448,7 +1464,7 @@ struct RoomView: View {
         if let message = report.message { model.noteError(message) }
     }
 
-    /// 「사진 보내기」: 사진 보관함 권한으로 창을 고른다(`PhotoLibraryAccess`). 아직 묻지 않았으면 먼저 묻는다.
+    /// 「사진·동영상 보내기」: 사진 보관함 권한으로 창을 고른다(`PhotoLibraryAccess`). 아직 묻지 않았으면 먼저 묻는다.
     /// 시트가 뜨기 전에 키보드를 닫는다 — 키보드는 앱 화면보다 위 창이라 시트 아래쪽을 덮는다(「사진 찍기」 #974 와 같은 이유).
     private func openPhotos() {
         composerFocused = false
@@ -1837,7 +1853,7 @@ struct IndeterminateBar: View {
     }
 }
 
-/// 첨부: 본체는 보일 때 한 번 읽는다(#364 지연 로딩). 사진은 상자 없이 사진 그대로, 그 밖은 말풍선 안의 파일 줄(PDF 는 첫 장 미리보기 카드).
+/// 첨부: 본체는 보일 때 한 번 읽는다(#364 지연 로딩). 사진은 상자 없이 사진 그대로, 그 밖은 말풍선 안의 파일 줄(PDF 는 첫 장, 동영상은 첫 화면 미리보기 카드).
 /// #497: 준비물(축소 비트맵 + 공유 파일)은 `AttachmentPreviewCache` 에 행마다 한 번 — 꼬리↔LazyVStack 경계를 넘어 뷰가 새로 만들어져도
 /// 첫 프레임부터 실제 높이다. body 는 디코드·파일 쓰기를 하지 않는다.
 /// #647 ①: 사진 자리는 **최종 크기**로 시작한다 — 설명자 w/h 힌트 또는 이 기기가 전에 잰 크기(`AttachmentSizeMemory`)를
@@ -1861,7 +1877,7 @@ struct AttachmentBubble: View {
     /// `body` 가 읽지 않는 상태라, 누른 직후 `body` 가 다시 계산되지 않아 커버 클로저가 옛 값(nil)을 봤다 — 내용 없는 검은 커버가 뜨고
     /// 닫을 수단이 없었다(모델이 알려 `body` 가 다시 돌 때에야 사진이 들어왔다: 4초 폴링 때는 수 초, #763 뒤로는 최대 25초).
     @State private var viewer: ViewerPhoto?
-    /// PDF 탭 → QuickLook 전체 화면 보기(오너 요청 2026-11-06). nil = 닫힘.
+    /// PDF · 동영상 탭 → QuickLook 전체 화면(오너 요청 2026-11-06 · 2026-12-27). nil = 닫힘.
     @State private var quickLookURL: URL?
     /// 본체를 끝내 읽지 못했다(재시도 소진) — 「불러오는 중」에 영원히 머물지 않게.
     @State private var unreadable = false
@@ -1927,6 +1943,8 @@ struct AttachmentBubble: View {
                 }
             } else if preview == nil ? isPDFHint : pdfURL != nil {
                 pdfCard
+            } else if AttachmentFormat.isVideo(mime: preview?.mime ?? message.body) {
+                videoCard
             } else {
                 fileLine
             }
@@ -1936,6 +1954,7 @@ struct AttachmentBubble: View {
         .onChange(of: quickLookURL) { url in
             // 사진 보기와 같은 #497 규칙: 떠 있는 동안 밑의 방 화면이 "나갔다"로 보지 않게, 닫힌 뒤(다음 런루프)에 내린다.
             guard url == nil else { return }
+            VideoSound.end()
             DispatchQueue.main.async { PhotoViewerPresence.active = false }
         }
         .fullScreenCover(item: $viewer, onDismiss: {
@@ -2088,6 +2107,56 @@ struct AttachmentBubble: View {
         .modifier(BubbleBox(face: face, insetX: 0, insetY: 0))
     }
 
+    /// 동영상(받은 바이트를 sniff 한 결과): 첫 화면 위에 재생 표시, 아래에 이름 · 크기 · 공유. 누르면 QuickLook 이 재생한다.
+    /// PDF 카드와 같은 고정 틀 — 불러오는 동안에도 같은 높이다.
+    private var videoCard: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                Color.black
+                if let poster = preview?.videoPoster {
+                    Image(uiImage: poster).resizable().scaledToFit()
+                }
+                if videoURL != nil {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 20))
+                        .foregroundStyle(.white)
+                        .frame(width: 52, height: 52)
+                        .background(Circle().fill(.black.opacity(0.55)))
+                }
+            }
+            .frame(width: VideoPoster.cardWidth, height: VideoPoster.height)
+            .accessibilityHidden(true)
+            HStack(spacing: 4) {
+                texts(name, detail, lines: 1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel([videoURL == nil ? nil : Strings.attachmentVideoOpen, name, detail].compactMap { $0 }.joined(separator: ", "))
+                    .accessibilityAddTraits(videoURL == nil ? [] : .isButton)
+                    .accessibilityAction { openVideo() }
+                shareTool
+            }
+            .padding(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 4))
+            .frame(width: VideoPoster.cardWidth)
+        }
+        .clipShape(BubbleShape(face.shape))
+        .contentShape(Rectangle())
+        .onTapGesture { openVideo() }
+        .modifier(BubbleBox(face: face, insetX: 0, insetY: 0))
+    }
+
+    /// 준비물이 내용으로 동영상이라고 판별했고 공유 파일이 있으면 그 URL.
+    private var videoURL: URL? {
+        guard let preview, AttachmentFormat.isVideo(mime: preview.mime) else { return nil }
+        return preview.shareURL
+    }
+
+    private func openVideo() {
+        guard let url = videoURL, FileManager.default.fileExists(atPath: url.path) else { return }
+        VideoSound.begin()
+        PhotoViewerPresence.active = true
+        quickLookURL = url
+    }
+
     /// #647: 디코드해 잰 크기를 기억한다 — w/h 힌트 없는 구 사진이 다음 진입부터 처음부터 같은 크기로 잡히게.
     private func rememberSize() {
         guard let pixels = preview?.pixelSize else { return }
@@ -2115,6 +2184,23 @@ struct AttachmentBubble: View {
         let original = isV2 ? preview?.shareURL.flatMap { try? Data(contentsOf: $0) } : model.attachment(room: message.room, seq: message.seq)
         guard let data = original, let image = UIImage(data: data) else { return }
         viewer = ViewerPhoto(image: image, seq: message.seq, shareURL: preview?.shareURL)
+    }
+}
+
+/// 동영상을 보는 동안의 소리: 무음 스위치가 켜져 있어도 소리가 나게 하고(동영상을 직접 눌러 튼 것이다), 닫으면 되돌려 듣던 음악이 이어지게 한다.
+enum VideoSound {
+    private static var playing = false
+
+    static func begin() {
+        playing = (try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)) != nil
+    }
+
+    /// PDF 를 닫을 때도 불린다 — 동영상을 튼 적이 없으면 아무것도 하지 않는다.
+    static func end() {
+        guard playing else { return }
+        playing = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        try? AVAudioSession.sharedInstance().setCategory(.soloAmbient)
     }
 }
 

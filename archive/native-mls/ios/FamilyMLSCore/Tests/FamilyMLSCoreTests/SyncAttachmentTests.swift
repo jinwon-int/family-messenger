@@ -48,6 +48,26 @@ final class SyncAttachmentTests: XCTestCase {
         XCTAssertEqual(AttachmentFormat.fileExtension(mime: "x/y"), "bin")
     }
 
+    /// 동영상(오너 요청 2026-12-27)은 내용으로 가리고, 소리만 든 파일은 동영상이 아니다. 보내는 이름은 내용의 확장자를 따른다.
+    func testVideoIsDecidedByContentAndNamedForTheReceiver() {
+        func box(_ brand: String) -> Data { Data([0x00, 0x00, 0x00, 0x18]) + Data("ftyp\(brand)".utf8) + Data(count: 4) }
+        for brand in ["mp42", "isom", "qt  ", "M4V ", "3gp4"] {
+            XCTAssertTrue(AttachmentFormat.isVideo(mime: AttachmentFormat.sniffMime(box(brand))), brand)
+        }
+        XCTAssertEqual(AttachmentFormat.sendName(box("mp42")), "동영상.mp4")
+        XCTAssertEqual(AttachmentFormat.sendName(box("qt  ")), "동영상.mov")
+        XCTAssertEqual(AttachmentFormat.sendName((Data([9, 9, 9]) + box("qt  ")).dropFirst(3)), "동영상.mov", "a slice does not start at index 0")
+        for other in [box("M4A "), box("heic"), Self.jpegHead, Data("%PDF-1.7".utf8), Data()] {
+            XCTAssertFalse(AttachmentFormat.isVideo(mime: AttachmentFormat.sniffMime(other)))
+            XCTAssertNil(AttachmentFormat.sendName(other), "only videos are named")
+        }
+        XCTAssertEqual(AttachmentFormat.sniffMime(box("M4A ")), AttachmentFormat.audioMime)
+        XCTAssertEqual(AttachmentFormat.exportName(seq: 7, mime: AttachmentFormat.audioMime, nameHint: nil), "attachment-7.m4a")
+        for name in ["동영상.mp4", "동영상.mov"] {
+            XCTAssertEqual(AttachmentFormat.exportName(seq: 7, mime: AttachmentFormat.videoMime, nameHint: name), name)
+        }
+    }
+
     /// 오너 요청 2026-11-06: 앱은 내용 판별이 PDF 일 때만 QuickLook 으로 연다 — `.pdf` 이름·힌트만으로는 PDF 가 아니다.
     func testPDFIsDecidedByContent() {
         XCTAssertTrue(AttachmentFormat.isPDF(mime: AttachmentFormat.sniffMime(Data("%PDF-1.4\n%âãÏÓ".utf8))))

@@ -68,6 +68,8 @@ base64url 정규형: RFC 4648 §5 알파벳, `=` 패딩 없음, 다시 인코딩
      안드로이드 `FileV2.bubbleText`(받을 때 · 보낼 때) · `FileV2.relabel`(그 전에 자리 표시로 저장된 행을 읽을 때). 이름이 없으면 종류 · 크기만.
    - iOS(#851)는 내용으로 종류를 아는 파일의 저장 이름 확장자를 내용에 맞춘다 — 어긋나면 내용의 확장자를 덧붙인다(`계약서.html` + PDF 내용 →
      `계약서.html.pdf`). 앱 안 미리보기(QuickLook)가 파일 이름으로 종류를 정하기 때문이다. 내용으로 종류를 모르면(그냥 ZIP · 알 수 없는 바이트) 보낸 이름 그대로.
+   - 동영상: iOS 송신은 이름을 `동영상.mp4`(QuickTime 이면 `동영상.mov`)로 싣는다(`AttachmentFormat.sendName`) — 웹은 동영상을 내용으로 가리지 않아 이름이 없으면
+     `.bin` 으로 저장한다. `w`·`h` 는 싣지 않는다(웹이 크기 힌트가 있는 첨부를 사진으로 본다). iOS 수신은 `ftyp` 상자로 가려 첫 화면 카드로 보이고 누르면 재생한다.
    - pptx·docx·xlsx는 ZIP 컨테이너라 앞머리만으로는 ZIP이다. iOS는 ZIP 중앙 디렉터리의 항목 이름(`[Content_Types].xml` + 최상위 `ppt/`·`word/`·`xl/` 중 하나)만
      읽어 가린다(압축 해제·XML 파싱 없음, `AttachmentFormat.officeMime`). 이름 힌트가 없는 첨부(iOS가 보낸 것 · v1)도 제 확장자로 저장된다.
 

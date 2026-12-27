@@ -2480,6 +2480,7 @@ final class AppModel: ObservableObject {
         let descriptor = DescriptorBox()
         return await sendOwn(room: room, pending: pending, outgoing: enqueueOutgoing(pending), stored: { descriptor.value }) { engine in
             let sent = try await engine.send(fileV2: data, mime: mime == AttachmentFormat.fallbackMime ? nil : mime,
+                                             name: AttachmentFormat.sendName(data),
                                              width: pixels?.width, height: pixels?.height)
             descriptor.value = sent.descriptor
             return sent.outcome

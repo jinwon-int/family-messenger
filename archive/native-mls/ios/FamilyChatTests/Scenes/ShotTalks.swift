@@ -235,13 +235,14 @@ enum ShotTalks {
         ])
     }
 
-    /// 열 수 없는 사진 · 문서 · 파일 · 못 읽는 글. 보내지 못한 글과 보내는 중인 글은 장면이 실제로 보내서 만든다.
+    /// 열 수 없는 사진 · 문서 · 파일 · 동영상 · 못 읽는 글. 보내지 못한 글과 보내는 중인 글은 장면이 실제로 보내서 만든다.
     static func states() -> ShotRoom {
         ShotRoom(ShotCast.Room.family, ShotCast.family, [
             text(16, 30, ShotCast.mom, "사진 잘 받았어?"),
             file(16, 31, ShotCast.mom, ShotPictures.brokenPhoto),
             file(16, 33, ShotCast.dad, ShotPictures.document),
             file(16, 34, ShotCast.dad, ShotPictures.archive),
+            file(16, 35, ShotCast.dad, ShotPictures.video),
             ShotLine(at: ShotClock.at(16, 36), sender: ShotCast.mom, content: .unreadable),
             text(16, 40, ShotCast.me, "확인했어요"),
         ])
@@ -433,6 +434,9 @@ enum ShotPictures {
             }
         }
     }()
+
+    /// 3초짜리 동영상(`VideoTests` 와 같은 파일).
+    static let video: Data = Bundle(for: VideoTests.self).url(forResource: "sample-video", withExtension: "mov").flatMap { try? Data(contentsOf: $0) } ?? Data()
 
     /// 종류만 알 수 있는 파일(압축 파일 머리).
     static let archive = Data([0x50, 0x4B, 0x03, 0x04]) + Data(repeating: 0x20, count: 42_000)
