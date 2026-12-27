@@ -273,7 +273,17 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
     private val welcomeRetried = HashMap<String, Long>()
 
     private inner class Handle(val name: String) {
-        var halted: String? = null
+        /**
+         * 릴레이가 닫은 방(`room_closed`, #1261). `messages.db` 에 적어 두고 켤 때 읽는다(iOS 와 같다) — 적지 않으면 첫 poll 전의 저장된 목록(`Phase.Stored`)에
+         * 닫힌 방과 그 방의 옛 질문이 「내 차례」로 잠깐 보였다.
+         */
+        var halted: String? = db.haltedReason(name)
+            private set
+        fun markHalted(reason: String?) {
+            if (halted == reason) return
+            halted = reason
+            runCatching { db.setHalted(name, reason) }.onFailure { e -> Log.w(TAG, "$name: halted_reason: $e") }
+        }
         /** 이번 틱의 `poll` 이 성공했나(#616 재탐색은 참여한 방이 모두 최신일 때만). */
         var synced = false
         /** 그룹 명단 캐시(#616): 엔진 `members` 는 `MlsRoom.dispatch` 라 부를 때마다 상태를 다시 쓴다 — 명단은 epoch 가 바뀔 때만 움직이므로 epoch 로 맞춘다. */
@@ -504,10 +514,11 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
             try {
                 h.room.poll()
                 h.synced = true
+                h.markHalted(null) // 릴레이가 다시 받아 주는 방이면 닫힘 표시를 거둔다.
             } catch (e: RoomException) {
                 when {
                     e is RoomException.Relay && e.transient -> connecting = true
-                    e is RoomException.Relay && "room_closed" in e.reason -> h.halted = "room_closed"
+                    e is RoomException.Relay && "room_closed" in e.reason -> h.markHalted(RoomListSlot.CLOSED)
                     else -> { Log.w(TAG, "poll ${h.name}: $e"); classify(e)?.let { p -> _ui.update { it.copy(phase = p) } }; notice("${h.name}: ${e.message}") }
                 }
             }

@@ -40,6 +40,8 @@ import androidx.compose.ui.text.AnnotatedString
 import com.seoyoon_family.hande.MainActivity
 import com.seoyoon_family.hande.core.AttachmentThumbs
 import com.seoyoon_family.hande.core.HandeThemeMode
+import com.seoyoon_family.hande.core.MessageDb
+import com.seoyoon_family.hande.core.RoomListSlot
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -61,6 +63,7 @@ class ShotRunner : Instrumentation() {
             val set = ShotSet.valueOf(option("set", "phone").uppercase())
             val only = option("only", "").split(',').filter { it.isNotBlank() }
             val folder = File(targetContext.filesDir, "scenes").apply { mkdirs() }
+            runCatching(::remembersClosedRoom).onFailure { failed += "닫힌 방 기억(${it.message})" }
             val activity = startActivitySync(Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
             val shots = ShotScenes(targetContext).all.filter { set in it.sets && (only.isEmpty() || it.name in only) }
             for (mode in option("themes", "night").split(',').map { HandeThemeMode.fromKey(it) }) {
@@ -87,6 +90,15 @@ class ShotRunner : Instrumentation() {
         result.putString("shots", taken.toString())
         result.putString("failed", failed.joinToString(" · ").ifEmpty { "없음" })
         finish(if (failed.isEmpty() && taken > 0) Activity.RESULT_OK else Activity.RESULT_CANCELED, result)
+    }
+
+    /** 닫힌 방 표시(`MessageDb.setHalted`)가 앱을 껐다 켜도 남는가 — SQLite 는 JVM 시험에서 돌지 않아 여기서 본다. */
+    private fun remembersClosedRoom() {
+        val room = "shot-closed"
+        fun <T> opened(use: MessageDb.() -> T): T = MessageDb(targetContext) { null }.let { db -> try { db.use() } finally { db.close() } }
+        opened { upsertRoom(room); setHalted(room, RoomListSlot.CLOSED) }
+        opened { upsertRoom(room); check(haltedReason(room) == RoomListSlot.CLOSED) { "다시 여니 잊었다" }; setHalted(room, null) }
+        opened { check(haltedReason(room) == null) { "거둔 표시가 남았다" } }
     }
 
     private fun option(name: String, default: String): String = options.getString(name) ?: default
