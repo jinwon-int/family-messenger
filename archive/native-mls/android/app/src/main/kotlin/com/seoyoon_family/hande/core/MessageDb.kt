@@ -86,6 +86,11 @@ class MessageDb(context: Context, private val myDevice: () -> String?) : SQLiteO
         writableDatabase.execSQL("UPDATE rooms SET halted_reason = ? WHERE room = ?", arrayOf(reason, room))
     }
 
+    /** [setHalted] 로 적어 둔 사유. 없거나 모르는 방이면 null. */
+    fun haltedReason(room: String): String? = synchronized(lock) {
+        readableDatabase.rawQuery("SELECT halted_reason FROM rooms WHERE room = ?", arrayOf(room)).use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    }
+
     // ---- messages ----
 
     /** 같은 (room, seq) 는 한 번만 — 재시작·재동기화로 같은 글이 다시 와도 중복되지 않는다(iOS `insert` 의 PRIMARY KEY 규칙). */
