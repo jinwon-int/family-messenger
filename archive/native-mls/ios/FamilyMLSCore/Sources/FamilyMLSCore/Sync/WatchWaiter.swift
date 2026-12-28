@@ -6,6 +6,7 @@ import Foundation
 /// - #424 이전 릴레이(`watch` 가 `nil`): `reprobeInterval` 동안 고정 주기(`pollInterval`) 대기, 그 뒤 다시 확인.
 /// - 오류(망·인증·디코딩): 이번 바퀴는 고정 주기 대기, 다음 바퀴에 다시 시도.
 /// - 바퀴 사이 최소 `minGap` — typing 처럼 잦은 변화가 바퀴를 몰아치지 않게.
+/// - 응답의 `since` 는 다음 요청에 그대로 돌려준다 — 두 요청 사이에 다른 기기가 바꾼 typing·읽음·알림을 놓치지 않게(#755).
 /// 시계·대기는 주입(테스트). 웹 `watch-loop.js`·Android `DeviceHub.waitForChange` 와 같은 규칙.
 public final class WatchWaiter {
     public static let waitMilliseconds = 25_000
@@ -15,6 +16,7 @@ public final class WatchWaiter {
 
     public private(set) var watching = false
     private var unsupportedUntil = Date.distantPast
+    private var since: String?
     private let now: () -> Date
     private let sleep: (TimeInterval) async throws -> Void
 
@@ -37,7 +39,7 @@ public final class WatchWaiter {
         let response: WatchResponse?
         do {
             response = try await transport.watch(device: device, rooms: Array(rooms.prefix(Self.maxRooms)),
-                                                 waitMilliseconds: Self.waitMilliseconds)
+                                                 waitMilliseconds: Self.waitMilliseconds, since: since)
         } catch is CancellationError {
             throw CancellationError()
         } catch {
@@ -51,6 +53,7 @@ public final class WatchWaiter {
             try await sleep(pollInterval)
             return []
         }
+        since = response.since
         watching = true
         let spent = now().timeIntervalSince(started)
         if spent < Self.minGap { try await sleep(Self.minGap - spent) }
