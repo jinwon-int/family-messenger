@@ -7,12 +7,12 @@ final class WatchWaiterTests: XCTestCase {
     private final class Scripted: RelayTransport {
         enum Step { case answer(WatchResponse?, spend: TimeInterval), fail(Error) }
         var steps: [Step]
-        var calls: [(device: DeviceID, rooms: [(room: RoomID, after: Int64)], wait: Int)] = []
+        var calls: [(device: DeviceID, rooms: [(room: RoomID, after: Int64)], wait: Int, since: String?)] = []
         let clock: FakeClock
         init(_ steps: [Step], clock: FakeClock) { self.steps = steps; self.clock = clock }
 
-        func watch(device: DeviceID, rooms: [(room: RoomID, after: Int64)], waitMilliseconds: Int) async throws -> WatchResponse? {
-            calls.append((device: device, rooms: rooms, wait: waitMilliseconds))
+        func watch(device: DeviceID, rooms: [(room: RoomID, after: Int64)], waitMilliseconds: Int, since: String?) async throws -> WatchResponse? {
+            calls.append((device: device, rooms: rooms, wait: waitMilliseconds, since: since))
             switch steps.removeFirst() {
             case .answer(let response, let spend): clock.t += spend; return response
             case .fail(let error): throw error
@@ -88,6 +88,16 @@ final class WatchWaiterTests: XCTestCase {
         XCTAssertEqual(clock.sleeps, [4])
         _ = try await w.wait(transport: relay, device: "d", rooms: rooms, pollInterval: 4)
         XCTAssertTrue(w.watching, "다음 바퀴는 다시 시도")
+    }
+
+    /// #755: 받은 since 를 다음 요청에 돌려준다 — 오류가 끼어도 잃지 않고, 주지 않는 릴레이면 보내지 않는다.
+    func testSinceIsSentBack() async throws {
+        let clock = FakeClock()
+        let relay = Scripted([.answer(WatchResponse(since: "b.1"), spend: 25), .fail(RelayError.network("reset")),
+                              .answer(WatchResponse(), spend: 25), .answer(WatchResponse(), spend: 25)], clock: clock)
+        let w = waiter(clock)
+        for _ in 0..<4 { _ = try await w.wait(transport: relay, device: "d", rooms: rooms, pollInterval: 4) }
+        XCTAssertEqual(relay.calls.map { $0.since }, [nil, "b.1", "b.1", nil])
     }
 
     func testCancellationPropagates() async {

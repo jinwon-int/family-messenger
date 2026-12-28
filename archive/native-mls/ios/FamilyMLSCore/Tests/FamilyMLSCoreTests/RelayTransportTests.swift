@@ -376,6 +376,8 @@ final class RelayTransportTests: XCTestCase {
         XCTAssertEqual(r.value(forHTTPHeaderField: "Cookie"), "CF_Authorization=ck")
         let short = try transport(.accessCookie("ck"), timeout: 30).watchRequest(device: "d", rooms: [(room: "r", after: 1)], waitMilliseconds: 1000)
         XCTAssertEqual(short.timeoutInterval, 30, accuracy: 0.001)
+        let next = try t.watchRequest(device: "d", rooms: [(room: "r", after: 1)], waitMilliseconds: 1000, since: "b.1")
+        XCTAssertTrue(next.url?.query?.contains("since=b.1") == true, "\(String(describing: next.url))")
         XCTAssertThrowsError(try t.watchRequest(device: "d", rooms: [], waitMilliseconds: 1))
         let many = (0...64).map { (room: "r\($0)", after: Int64(0)) }
         XCTAssertThrowsError(try t.watchRequest(device: "d", rooms: many, waitMilliseconds: 1))
@@ -385,6 +387,7 @@ final class RelayTransportTests: XCTestCase {
         XCTAssertEqual(try URLSessionRelayTransport.watchResult(status: 200, data: body(#"{"changed":["family"],"errors":{"gone":"room_closed"}}"#)),
                        WatchResponse(changed: ["family"], errors: ["gone": "room_closed"]))
         XCTAssertEqual(try URLSessionRelayTransport.watchResult(status: 200, data: body(#"{"changed":[]}"#)), WatchResponse())
+        XCTAssertEqual(try URLSessionRelayTransport.watchResult(status: 200, data: body(#"{"changed":[],"since":"b.1"}"#)), WatchResponse(since: "b.1"))
         XCTAssertNil(try URLSessionRelayTransport.watchResult(status: 404, data: body("404 page not found\n")), "#424 이전 릴레이 = 미지원")
         XCTAssertThrowsError(try URLSessionRelayTransport.watchResult(status: 404, data: body(#"{"error":"no_such_room"}"#))) {
             XCTAssertEqual($0 as? RelayError, .refused(code: "no_such_room", status: 404))
@@ -409,7 +412,7 @@ final class RelayTransportTests: XCTestCase {
         }
         let legacy = Legacy()
         do {
-            let watched = try await legacy.watch(device: "me", rooms: [(room: "r", after: 1)], waitMilliseconds: 1000)
+            let watched = try await legacy.watch(device: "me", rooms: [(room: "r", after: 1)], waitMilliseconds: 1000, since: nil)
             XCTAssertNil(watched, "watch 를 구현하지 않은 전송 = 미지원(nil)")
         } catch {
             XCTFail("watch 기본 구현은 던지지 않는다: \(error)")

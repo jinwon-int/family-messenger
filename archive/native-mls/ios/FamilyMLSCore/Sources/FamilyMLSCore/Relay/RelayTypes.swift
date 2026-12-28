@@ -80,16 +80,20 @@ public struct EventsPage: Codable, Equatable {
 public struct WatchResponse: Codable, Equatable {
     public var changed: [RoomID]
     public var errors: [String: String]
+    /// 다음 요청에 그대로 돌려주는 값(#755, 해석하지 않는다). 주지 않는 옛 릴레이면 nil.
+    public var since: String?
 
-    public init(changed: [RoomID] = [], errors: [String: String] = [:]) {
+    public init(changed: [RoomID] = [], errors: [String: String] = [:], since: String? = nil) {
         self.changed = changed
         self.errors = errors
+        self.since = since
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         changed = try c.decodeIfPresent([RoomID].self, forKey: .changed) ?? []
         errors = try c.decodeIfPresent([String: String].self, forKey: .errors) ?? [:]
+        since = try c.decodeIfPresent(String.self, forKey: .since)
     }
 }
 
