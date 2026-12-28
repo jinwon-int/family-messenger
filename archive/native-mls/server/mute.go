@@ -69,7 +69,7 @@ func (s *relay) handlePostMute(w http.ResponseWriter, req *http.Request) {
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusOK, muteResponse{Muted: muted})
-		s.changes.notify(room) // #424: other devices of the actor see muted
+		s.changes.notify(room, post.Device) // #424: other devices of the actor see muted
 	default:
 		s.failCommon(w, "post mute", room, post.Device, err)
 	}

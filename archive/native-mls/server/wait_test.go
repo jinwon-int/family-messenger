@@ -4,8 +4,10 @@
 // rows answers at once, bad values are 400 and large ones clamp; /v2/watch
 // reports rooms that already have rows at once, else the first rooms that
 // change, keeps per-room refusals in "errors" without waiting on them, and
-// validates its room list; the hub loses no change that lands before the wait
-// and bounds waiting requests per device.
+// validates its room list; since brings back typing, read and mute changes that
+// landed between two watches, but not the device's own; a row the device cannot
+// see does not count; the hub loses no change that lands before the wait and
+// bounds waiting requests per device.
 package main
 
 import (
@@ -275,13 +277,13 @@ func TestChangeHubKeepsAChangeThatLandsBeforeTheWait(t *testing.T) {
 	var h changeHub
 	sub := h.subscribe([]string{"a", "b"})
 	defer h.unsubscribe(sub)
-	h.notify("b")
-	h.notify("zzz") // not watched
-	h.notify("a")
+	h.notify("b", "x")
+	h.notify("zzz", "x") // not watched
+	h.notify("a", "x")
 	if !h.await(context.Background(), sub, time.Second) {
 		t.Fatal("await missed a change recorded before it")
 	}
-	if got := h.take(sub); !equalStrings(got, []string{"a", "b"}) {
+	if got, _ := h.take(sub); !equalStrings(got, []string{"a", "b"}) {
 		t.Fatalf("take = %v", got)
 	}
 	if h.await(context.Background(), sub, 20*time.Millisecond) {
@@ -327,5 +329,122 @@ func TestEventsWaitPastCapAnswersAtOnce(t *testing.T) {
 	res := receive(t, getAsync(t, srv, "/v2/rooms/r/events?device=b1&after=1&wait=10000"), 2*time.Second)
 	if res.status != http.StatusOK || res.elapsed > time.Second {
 		t.Fatalf("over-cap request: status=%d after %v", res.status, res.elapsed)
+	}
+}
+
+// watchNow runs one /v2/watch of b1 on room r that may wait `wait` ms.
+func watchNow(t *testing.T, srv *httptest.Server, after, wait int, since string) (watchResponse, time.Duration) {
+	t.Helper()
+	res := receive(t, getAsync(t, srv, fmt.Sprintf("/v2/watch?device=b1&wait=%d&room=r:%d&since=%s", wait, after, since)), 6*time.Second)
+	if res.status != http.StatusOK {
+		t.Fatalf("watch: status=%d body=%s", res.status, res.raw)
+	}
+	w := decodeWatch(t, res.raw)
+	if w.Since == "" {
+		t.Fatalf("watch answer without since: %s", res.raw)
+	}
+	return w, res.elapsed
+}
+
+// The changes that leave no row, each made while nobody waits.
+func TestWatchSinceBringsBackChangesBetweenWatches(t *testing.T) {
+	_, srv := newTestRelay(t, testPolicy())
+	seedRoom(t, srv, "r")
+	first, _ := watchNow(t, srv, 1, 0, "")
+	postTyping(t, srv, "r", "a1", false)
+	postTyping(t, srv, "r", "a1", true)
+
+	if w, _ := watchNow(t, srv, 1, 50, ""); len(w.Changed) != 0 {
+		t.Fatalf("without since = %v, want the old behaviour (nothing)", w.Changed)
+	}
+	w, took := watchNow(t, srv, 1, 5000, first.Since)
+	if !equalStrings(w.Changed, []string{"r"}) || took > time.Second {
+		t.Fatalf("since: changed=%v after %v, want [r] at once", w.Changed, took)
+	}
+	if again, _ := watchNow(t, srv, 1, 50, w.Since); len(again.Changed) != 0 {
+		t.Fatalf("the same change came back: %v", again.Changed)
+	}
+}
+
+func TestWatchSinceCoversReadAndMuteOfAnotherDevice(t *testing.T) {
+	_, srv, st, _, first := newEnforcedRelay(t, testPolicy())
+	seedActors(t, srv, st, first)
+	ask := func(device, since string) watchResponse {
+		t.Helper()
+		_, raw := doJSON(t, srv, "GET", "/v2/watch?device="+device+"&wait=0&room=r:9&since="+since, nil)
+		return decodeWatch(t, raw)
+	}
+	for name, change := range map[string]func(){
+		"read": func() { postRead(t, srv, "r", "a1", 1) },
+		"mute": func() { postMute(t, srv, "r", "a1", true) },
+	} {
+		mine, theirs := ask("a1", "").Since, ask("a2", "").Since
+		change()
+		if got := ask("a2", theirs).Changed; !equalStrings(got, []string{"r"}) {
+			t.Fatalf("%s: the other device got %v, want [r]", name, got)
+		}
+		if got := ask("a1", mine).Changed; len(got) != 0 {
+			t.Fatalf("%s: the device was sent back for its own change: %v", name, got)
+		}
+	}
+}
+
+func TestWatchIgnoresAForeignSince(t *testing.T) {
+	_, srv := newTestRelay(t, testPolicy())
+	seedRoom(t, srv, "r")
+	first, _ := watchNow(t, srv, 1, 0, "")
+	postTyping(t, srv, "r", "a1", false)
+	_, at, _ := strings.Cut(first.Since, ".")
+	for _, since := range []string{"0011223344556677." + at, "." + at, at, "x.y", strings.Repeat("z", 500)} {
+		if w, _ := watchNow(t, srv, 1, 0, since); len(w.Changed) != 0 {
+			t.Fatalf("since=%q = %v, want nothing", since, w.Changed)
+		}
+	}
+}
+
+// A Welcome for another device is the newest row: b1 never gets it and stays
+// at 1, so it must not be what a watch reports; a visible row behind it is.
+func TestWatchWaitsPastAWelcomeForAnotherDevice(t *testing.T) {
+	_, srv := newTestRelay(t, testPolicy())
+	seedRoom(t, srv, "r")
+	welcome := func(id, target string) {
+		t.Helper()
+		if st, raw := doJSON(t, srv, "POST", "/v2/rooms/r/events",
+			postEventBody(t, "a1", id, "welcome", 0, nil, []string{target}, []byte(id))); st != http.StatusCreated {
+			t.Fatalf("welcome: status=%d body=%s", st, raw)
+		}
+	}
+	welcome("w2", "a2")
+	if w, took := watchNow(t, srv, 1, 200, ""); len(w.Changed) != 0 || took < 180*time.Millisecond {
+		t.Fatalf("changed=%v after %v, want an empty answer after the wait", w.Changed, took)
+	}
+	postApp(t, srv, "r", "a1", "m3")
+	if w, _ := watchNow(t, srv, 1, 0, ""); !equalStrings(w.Changed, []string{"r"}) {
+		t.Fatalf("row behind the Welcome: %v", w.Changed)
+	}
+	welcome("w4", "b1")
+	if w, _ := watchNow(t, srv, 3, 0, ""); !equalStrings(w.Changed, []string{"r"}) {
+		t.Fatalf("own Welcome: %v", w.Changed)
+	}
+}
+
+func TestChangeHubRemembersTheNewestChangeByAnotherDevice(t *testing.T) {
+	var h changeHub
+	sub := h.subscribe([]string{"r"})
+	defer h.unsubscribe(sub)
+	_, t0 := h.take(sub)
+	h.notify("r", "a")
+	_, t1 := h.take(sub)
+	h.notify("r", "b")
+	h.notify("r", "b")
+	h.take(sub)
+	for _, c := range []struct {
+		since, reader string
+		want          bool
+	}{{t0, "a", true}, {t0, "b", true}, {t0, "c", true}, {t1, "a", true}, {t1, "b", false}, {t1, "c", true}} {
+		h.replay(sub, c.since, c.reader)
+		if got, _ := h.take(sub); (len(got) == 1) != c.want {
+			t.Errorf("since=%s reader=%s: %v, want changed=%v", c.since, c.reader, got, c.want)
+		}
 	}
 }

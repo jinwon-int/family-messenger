@@ -152,7 +152,7 @@ func (s *relay) handlePostTyping(w http.ResponseWriter, req *http.Request) {
 			s.typing.set(room, post.Device, time.Now().Unix(), s.policy.TypingTTLSeconds)
 		}
 		w.WriteHeader(http.StatusNoContent)
-		s.changes.notify(room) // #424: typing shows without waiting out a long-poll
+		s.changes.notify(room, post.Device) // #424: typing shows without waiting out a long-poll
 	default:
 		s.failCommon(w, "post typing", room, post.Device, err)
 	}
