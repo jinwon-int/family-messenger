@@ -251,6 +251,8 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
     /** #755: 다음 `watch` 의 방별 커서(틱 끝에 잠금 안에서 찍는다) · 릴레이가 `/v2/watch` 를 모르면 참. */
     @Volatile private var watchTargets: List<MlsWatchRoom> = emptyList()
     @Volatile private var watchUnsupported = false
+    /** #755: 직전 `watch` 결과의 `since` — 다음 요청에 그대로 넘긴다(두 요청 사이에 다른 기기가 읽은 방을 놓치지 않게). 동기화 루프만 쓴다. */
+    private var watchSince: String? = null
     private var ticks = 0
     /** #766 E: 마지막 전 방 훑기 · 마지막 로비 쪽 일(초대·후보·재탐색) 시각(`elapsedRealtime`). null = 다음 틱에 바로. 허브 mutex 안에서만. */
     private var fullSweepAt: Long? = null
@@ -610,13 +612,14 @@ class DeviceHub(context: Context, val settings: Settings, private val sealer: En
         }
         val started = SystemClock.elapsedRealtime()
         val wake = try {
-            val r = l.watch(targets, WATCH_WAIT_MS.toUInt())
+            val r = l.watch(targets, WATCH_WAIT_MS.toUInt(), watchSince)
             if (!r.supported) {
                 Log.i(TAG, "watch: relay predates #424 — fixed ${POLL_MS} ms polling")
                 watchUnsupported = true
                 delay(POLL_MS)
                 return WatchPlan.Wake.Unknown
             }
+            watchSince = r.since
             WatchPlan.Wake.Watched(targets.map { it.room }.toSet(), r.changed, r.refused.map { it.room })
         } catch (e: RoomException) {
             Log.w(TAG, "watch: $e — ${POLL_MS} ms polling this round")
