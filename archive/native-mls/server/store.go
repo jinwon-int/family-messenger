@@ -1092,7 +1092,7 @@ func (s *relay) readEvents(room, device string, after int64, limit int, ack *int
 			rows.Close()
 			return eventsPage{}, err
 		}
-		visible := !(r.Kind == "welcome" && !targetedAt(targets.String, device))
+		visible := visibleTo(r.Kind, targets.String, device)
 		// Byte budget: a visible row that would push the page over the
 		// budget ends the page *before* it — nextAfter stays at the previous
 		// row so the next request starts exactly here, no gap, no repeat.
@@ -1150,6 +1150,44 @@ func (s *relay) readEvents(room, device string, after int64, limit int, ack *int
 		return eventsPage{}, err
 	}
 	return page, nil
+}
+
+// hasNews reports whether room holds a row after `after` that device may see.
+// A Welcome for another device does not count: GET …/events filters it out, so
+// a client that only moves past rows it was given would be sent back for it on
+// every watch (#755).
+func (s *relay) hasNews(room, device string, after int64) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	if _, err := openLiveRoom(tx, room); err != nil {
+		return false, err
+	}
+	rows, err := tx.Query(`SELECT kind, targets FROM mls_events WHERE room = ? AND seq > ? ORDER BY seq`, room, after)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind string
+		var targets sql.NullString
+		if err := rows.Scan(&kind, &targets); err != nil {
+			return false, err
+		}
+		if visibleTo(kind, targets.String, device) {
+			return true, nil
+		}
+	}
+	return false, rows.Err()
+}
+
+// visibleTo is the B4 filter: a Welcome is shown to its targets only.
+func visibleTo(kind, targets, device string) bool {
+	return kind != "welcome" || targetedAt(targets, device)
 }
 
 // badAck: ?ack= names a seq the room has not produced yet (400).

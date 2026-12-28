@@ -12,14 +12,24 @@ package main
 // the device like GET …/events and asks readEvents per room — it only reports
 // "this room has rows after your seq", which GET …/events already answers.
 //
+// A typing, read or mute change leaves no row, so a watch that only knows
+// "after" cannot tell that one landed between two of its requests. Each watch
+// answer therefore carries "since", an opaque token the client sends back with
+// its next request; rooms that changed after it are then reported at once
+// (#755). A request without since, or with one from before a restart, works as
+// it did before.
+//
 // The hub is memory-only. A restart drops waiting requests (the relay has no
 // graceful shutdown); clients retry like after any network error.
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -46,6 +56,29 @@ type changeHub struct {
 	mu      sync.Mutex
 	subs    map[*changeSub]struct{}
 	waiters map[string]int
+	// boot and clock make the since tokens (tick); last is each room's newest
+	// changes, one entry per room that changed since the start.
+	boot  string
+	start time.Time
+	clock int64
+	last  map[string]roomChange
+}
+
+// roomChange is when a room last changed and by which device, plus the newest
+// change by any other device — so a device is not sent back to a room for its
+// own read or typing signal.
+type roomChange struct {
+	at     int64
+	device string
+	other  int64
+}
+
+// by returns when the room last changed through a device other than reader.
+func (c roomChange) by(reader string) int64 {
+	if c.device == reader {
+		return c.other
+	}
+	return c.at
 }
 
 // changeSub is one waiting request. notify records the room in fired under the
@@ -79,10 +112,51 @@ func (h *changeHub) unsubscribe(sub *changeSub) {
 	h.mu.Unlock()
 }
 
-// notify marks room changed for every subscriber watching it. Never blocks.
-func (h *changeHub) notify(room string) {
+// tick returns the next instant, strictly after every earlier one. It follows
+// the clock rather than counting changes: a counter would tell every device how
+// busy the rooms it is not in are. Callers hold h.mu.
+func (h *changeHub) tick() int64 {
+	if h.boot == "" {
+		var id [8]byte
+		rand.Read(id[:]) // never fails (crypto/rand)
+		h.boot, h.start = hex.EncodeToString(id[:]), time.Now()
+	}
+	h.clock = max(h.clock+1, time.Since(h.start).Microseconds())
+	return h.clock
+}
+
+// replay marks the rooms of sub that another device changed after the since
+// token. A token that is empty, malformed or from an earlier start says nothing
+// and marks nothing. Call it after subscribe, so no change falls in between.
+func (h *changeHub) replay(sub *changeSub, since, device string) {
+	boot, raw, _ := strings.Cut(since, ".")
+	at, err := strconv.ParseInt(raw, 10, 64)
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if err != nil || h.boot == "" || boot != h.boot {
+		return
+	}
+	for room := range sub.rooms {
+		if c, ok := h.last[room]; ok && c.by(device) > at {
+			sub.fired[room] = struct{}{}
+		}
+	}
+}
+
+// notify marks room changed by device for every subscriber watching it, and
+// remembers it for later since tokens. Never blocks.
+func (h *changeHub) notify(room, device string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	c := h.last[room]
+	if c.device != device {
+		c.other = c.at
+	}
+	c.at, c.device = h.tick(), device
+	if h.last == nil {
+		h.last = map[string]roomChange{}
+	}
+	h.last[room] = c
 	for sub := range h.subs {
 		if _, ok := sub.rooms[room]; !ok {
 			continue
@@ -95,8 +169,10 @@ func (h *changeHub) notify(room string) {
 	}
 }
 
-// take returns (sorted) and clears the rooms that fired for sub.
-func (h *changeHub) take(sub *changeSub) []string {
+// take returns (sorted) and clears the rooms that fired for sub, with the since
+// token of that instant: under one lock, every change is either in the returned
+// rooms or after the token.
+func (h *changeHub) take(sub *changeSub) ([]string, string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	out := make([]string, 0, len(sub.fired))
@@ -111,7 +187,8 @@ func (h *changeHub) take(sub *changeSub) []string {
 	default:
 	}
 	sort.Strings(out)
-	return out
+	at := h.tick() // before h.boot is read: the first tick sets it
+	return out, h.boot + "." + strconv.FormatInt(at, 10)
 }
 
 func (h *changeHub) pending(sub *changeSub) bool {
@@ -224,12 +301,14 @@ func (s *relay) waitForEvents(req *http.Request, sub *changeSub, room, device st
 type watchResponse struct {
 	Changed []string          `json:"changed"`
 	Errors  map[string]string `json:"errors,omitempty"`
+	// Since is opaque: the client sends it back unchanged as ?since=.
+	Since string `json:"since"`
 }
 
-// handleWatch: GET /v2/watch?device=<d>&wait=<ms>&room=<name>:<after>[&room=…]
-// answers {"changed":[rooms with rows after their seq, or that changed while
-// waiting]} — at once when any room already has rows, else after the first
-// change or the wait. Per-room refusals (no_such_room, room_closed) go to
+// handleWatch: GET /v2/watch?device=<d>&wait=<ms>[&since=<token>]&room=<name>:<after>[&room=…]
+// answers {"changed":[rooms with rows for this device after their seq, or that
+// changed after since or while waiting],"since":<token>} — at once when there is
+// such a room, else after the first change or the wait. Per-room refusals (no_such_room, room_closed) go to
 // "errors" and are not waited on; the client handles them through GET …/events.
 func (s *relay) handleWatch(w http.ResponseWriter, req *http.Request) {
 	c, ok := s.authenticate(w, req)
@@ -285,13 +364,14 @@ func (s *relay) handleWatch(w http.ResponseWriter, req *http.Request) {
 	}
 	sub := s.changes.subscribe(names)
 	defer s.changes.unsubscribe(sub)
+	s.changes.replay(sub, q.Get("since"), device)
 	resp := watchResponse{Changed: []string{}}
 	live := make([]string, 0, len(names))
 	for _, name := range names {
-		page, err := s.readEvents(name, device, afters[name], 1, nil)
+		news, err := s.hasNews(name, device, afters[name])
 		switch {
 		case err == nil:
-			if len(page.rows) > 0 || page.nextAfter > afters[name] {
+			if news {
 				resp.Changed = append(resp.Changed, name)
 			} else {
 				live = append(live, name)
@@ -307,19 +387,18 @@ func (s *relay) handleWatch(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 	if len(resp.Changed) == 0 && len(live) > 0 && wait > 0 && s.changes.acquire(device) {
-		fired := false
 		func() {
 			defer s.changes.release(device)
-			fired = s.changes.await(req.Context(), sub, s.typingCap(live, device, wait))
+			s.changes.await(req.Context(), sub, s.typingCap(live, device, wait))
 		}()
-		if fired {
-			for _, name := range s.changes.take(sub) {
-				if _, refused := resp.Errors[name]; !refused {
-					resp.Changed = append(resp.Changed, name)
-				}
-			}
+	}
+	fired, since := s.changes.take(sub)
+	for _, name := range fired {
+		if _, refused := resp.Errors[name]; !refused && !slices.Contains(resp.Changed, name) {
+			resp.Changed = append(resp.Changed, name)
 		}
 	}
+	resp.Since = since
 	writeJSON(w, http.StatusOK, resp)
 }
 

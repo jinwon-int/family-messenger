@@ -1008,7 +1008,7 @@ func (s *relay) handlePostEvent(w http.ResponseWriter, req *http.Request) {
 			// After the commit and outside s.mu: a byte-equal replay already
 			// notified once, so only a fresh row pushes (#275 ②).
 			s.notifyEvent(room, ev.device, ev.kind, ev.clientID, stored.seq)
-			s.changes.notify(room) // #424 long-poll readers
+			s.changes.notify(room, ev.device) // #424 long-poll readers
 			// A fresh application event is what the typing signal announced;
 			// a replay changes nothing the reader has not already seen (#562).
 			if ev.kind == "application" {
@@ -1192,7 +1192,7 @@ func (s *relay) handleCloseRoom(w http.ResponseWriter, req *http.Request) {
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusOK, map[string]bool{"closed": true})
-		s.changes.notify(room) // #424: waiting readers re-read and get 410
+		s.changes.notify(room, device) // #424: waiting readers re-read and get 410
 	case errors.Is(err, errNotMember):
 		log.Printf("close room=%s device=%s: not a tracked member", room, device)
 		s.fail(w, http.StatusForbidden, apiError{Error: "not_a_member"})
