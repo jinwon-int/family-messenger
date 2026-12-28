@@ -322,7 +322,7 @@ impl Rooms {
             rows.push(MlsWatchRoom { room: name.to_string(), after: self.room(name)?.read.load(Ordering::SeqCst) });
         }
         if !rows.is_empty() {
-            let news = self.lobby.watch(rows, wait_ms)?;
+            let news = self.lobby.watch(rows, wait_ms, None)?;
             if news.supported && (news.refused.is_empty() || !news.changed.is_empty()) {
                 return Ok(());
             }

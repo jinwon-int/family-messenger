@@ -63,6 +63,8 @@ pub struct MlsWatchResult {
     pub supported: bool,
     pub changed: Vec<String>,
     pub refused: Vec<MlsWatchRefusal>,
+    /// 다음 `watch` 에 그대로 넘기는 값(#755, 해석하지 않는다). 주지 않는 옛 릴레이면 없음.
+    pub since: Option<String>,
 }
 
 #[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
@@ -602,18 +604,20 @@ impl MlsLobby {
     /// `GET /v2/watch`(#755 1단계): 여러 방을 요청 하나로 기다린다 — 이미 행이 있는 방이 있으면 즉시, 없으면 처음 바뀐 방들 또는
     /// `wait_ms` 뒤 빈 결과. **잠금을 잡지 않는다**(전용 `watcher`), 그래서 호스트가 작업 스레드를 여기 묶어 두어도 보내기·로비 조작은
     /// 그대로 간다. 대기는 호스트 HTTP 읽기 타임아웃보다 짧게(Android OkHttp read 15 s → 12 s). 릴레이가 #424 이전이면
-    /// `supported = false` 로 즉시 돌아온다.
-    pub fn watch(&self, rooms: Vec<MlsWatchRoom>, wait_ms: u32) -> Result<MlsWatchResult, RoomError> {
+    /// `supported = false` 로 즉시 돌아온다. `since` = 직전 결과의 값 — 그 뒤 다른 기기가 바꾼 방(typing·읽음·알림 — 행이 없어 `after` 로는
+    /// 모른다)도 즉시 돌아온다(#755).
+    pub fn watch(&self, rooms: Vec<MlsWatchRoom>, wait_ms: u32, since: Option<String>) -> Result<MlsWatchResult, RoomError> {
         let token = self.watch_token.lock().map_err(|_| RoomError::Host { reason: "watch token lock poisoned".into() })?.clone();
         let access = match token { Some(t) => Access::Static(t), None => Access::None };
         let client = Client::with_transport(&self.watch_base, access, Box::new(ForeignTransport(self.watch_transport.clone())));
         let pairs: Vec<(&str, i64)> = rooms.iter().map(|r| (r.room.as_str(), r.after)).collect();
-        match client.watch(&self.identity, &pairs, wait_ms).map_err(relay_err)? {
-            None => Ok(MlsWatchResult { supported: false, changed: Vec::new(), refused: Vec::new() }),
+        match client.watch(&self.identity, &pairs, wait_ms, since.as_deref()).map_err(relay_err)? {
+            None => Ok(MlsWatchResult { supported: false, changed: Vec::new(), refused: Vec::new(), since: None }),
             Some(w) => Ok(MlsWatchResult {
                 supported: true,
                 changed: w.changed,
                 refused: w.errors.into_iter().map(|(room, code)| MlsWatchRefusal { room, code }).collect(),
+                since: w.since,
             }),
         }
     }

@@ -250,7 +250,8 @@ impl RelayWatch {
         RelayWatch::spawn(move |targets| {
             let client = api::Client::with_transport(&base, access.clone(), Box::new(WatchTransport));
             let rooms: Vec<(&str, i64)> = targets.iter().map(|(room, after)| (room.as_str(), *after)).collect();
-            outcome(client.watch(&device, &rooms, WAIT_MS))
+            // No `since`: the bot has no use for typing, read or mute.
+            outcome(client.watch(&device, &rooms, WAIT_MS, None))
         })
     }
 

@@ -678,11 +678,13 @@ impl Relay {
         if self.no_watch.load(Ordering::SeqCst) { return Self::bare_404(); }
         let mut device = "";
         let mut wait = "";
+        let mut since = String::new();
         let mut asked: Vec<(String, i64)> = Vec::new();
         for (k, v) in query.split('&').filter_map(|kv| kv.split_once('=')) {
             match k {
                 "device" => device = v,
                 "wait" => wait = v,
+                "since" => since = format!(" since={v}"),
                 "room" => {
                     let (name, after) = v.split_once(':').expect("room=<name>:<after>");
                     asked.push((name.to_string(), after.parse().expect("after")));
@@ -690,7 +692,7 @@ impl Relay {
                 other => panic!("unexpected watch param {other}"),
             }
         }
-        self.trace.lock().unwrap().push(format!("WATCH {device} wait={wait} rooms={}", asked.len()));
+        self.trace.lock().unwrap().push(format!("WATCH {device} wait={wait} rooms={}{since}", asked.len()));
         let rooms = self.rooms.lock().unwrap();
         let mut changed = Vec::new();
         let mut errors = serde_json::Map::new();
@@ -702,7 +704,7 @@ impl Relay {
                 Some(_) => {}
             }
         }
-        Self::respond(200, serde_json::json!({ "changed": changed, "errors": errors }))
+        Self::respond(200, serde_json::json!({ "changed": changed, "errors": errors, "since": "b.7" }))
     }
 
     fn register_push(&self, body: &[u8]) -> Result<HttpResponse, RoomError> {
