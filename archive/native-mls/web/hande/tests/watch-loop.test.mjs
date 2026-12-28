@@ -8,11 +8,13 @@ import { createRelay } from '../relay.js';
 function harness({ results, rooms = [{ room: 'family', after: 7 }], device = 'owner-web-aaaaaa' }) {
   let t = 1_000_000;
   const calls = [];
+  const sinces = [];
   const sleeps = [];
   const changed = [];
   const modes = [];
   const relay = {
-    async watch(dev, list, waitMs) {
+    async watch(dev, list, waitMs, since) {
+      sinces.push(since);
       calls.push({ dev, list: list.map((r) => ({ ...r })), waitMs });
       const next = results.shift();
       if (next instanceof Error) throw next;
@@ -27,7 +29,7 @@ function harness({ results, rooms = [{ room: 'family', after: 7 }], device = 'ow
     sleep: async (ms) => { sleeps.push(ms); t += ms; },
     now: () => t,
   });
-  return { loop, calls, sleeps, changed, modes, advance: (ms) => { t += ms; } };
+  return { loop, calls, sinces, sleeps, changed, modes, advance: (ms) => { t += ms; } };
 }
 const ok = (changedRooms = [], spend = 0) => ({ result: { supported: true, changed: changedRooms, errors: {} }, spend });
 
@@ -81,6 +83,13 @@ test('기기·방이 아직 없으면 watch 를 부르지 않고 4초 쉰다 · 
   assert.equal(many.calls[0].list.length, 64);
 });
 
+test('#755 받은 since 를 다음 요청에 돌려주고, 오류 뒤에도 잃지 않는다', async () => {
+  const at = (since) => ({ result: { supported: true, changed: [], errors: {}, since }, spend: 25000 });
+  const h = harness({ results: [at('b.1'), new Error('net'), at('b.2'), ok([], 25000), ok([], 25000)] });
+  for (let i = 0; i < 5; i++) await h.loop.step();
+  assert.deepEqual(h.sinces, [null, 'b.1', 'b.1', 'b.2', null], '옛 릴레이로 바뀌어 since 가 없으면 보내지 않는다');
+});
+
 test('start/stop: stop 하면 루프가 멈춘다', async () => {
   let n = 0;
   const loop = createWatchLoop({
@@ -112,13 +121,20 @@ function recordingFetch(status, body) {
 test('relay.watch: 질의를 만들고 changed/errors 를 돌려준다', async () => {
   const f = recordingFetch(200, { changed: ['family', 7], errors: { gone: 'room_closed' } });
   const r = await createRelay({ fetch: f.fetch }).watch('owner-web-aaaaaa', [{ room: 'family', after: 12 }, { room: 'gone', after: 0 }], 25000);
-  assert.deepEqual(r, { supported: true, changed: ['family'], errors: { gone: 'room_closed' } });
+  assert.deepEqual(r, { supported: true, changed: ['family'], errors: { gone: 'room_closed' }, since: null });
   assert.deepEqual(f.seen, [{ path: '/v2/watch?device=owner-web-aaaaaa&wait=25000&room=family:12&room=gone:0', method: 'GET' }]);
+});
+
+test('relay.watch: since 를 싣고 응답의 since 를 돌려준다(#755)', async () => {
+  const f = recordingFetch(200, { changed: [], since: 'b.2' });
+  const relay = createRelay({ fetch: f.fetch });
+  assert.equal((await relay.watch('d', [{ room: 'family', after: 1 }], 1000, 'b.1')).since, 'b.2');
+  assert.equal(f.seen[0].path, '/v2/watch?device=d&wait=1000&since=b.1&room=family:1');
 });
 
 test('relay.watch: 봉투 없는 404 = 미지원, 봉투 있는 오류는 throw', async () => {
   assert.deepEqual(await createRelay({ fetch: recordingFetch(404, undefined).fetch }).watch('d', [{ room: 'family', after: 1 }], 1000),
-    { supported: false, changed: [], errors: {} });
+    { supported: false, changed: [], errors: {}, since: null });
   await assert.rejects(createRelay({ fetch: recordingFetch(400, { error: 'too_many_rooms' }).fetch }).watch('d', [{ room: 'family', after: 1 }], 1000), /too_many_rooms/);
   await assert.rejects(createRelay({ fetch: recordingFetch(502, undefined).fetch }).watch('d', [{ room: 'family', after: 1 }], 1000), /watch 502/);
 });
