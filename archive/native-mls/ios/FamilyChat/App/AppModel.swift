@@ -643,6 +643,7 @@ final class AppModel: ObservableObject {
         unconfirmed = [:]; seenCursors = [:]; lastFlush = [:]
         // #1047 A-2: 보내던 말풍선 — 남기면 다음 첫 동기화의 `resendUnsent` 가 지우기 전 평문을 새로 암호화해 보낸다.
         outgoing = [:]
+        turnCounts = [:]
         pendingInvites = []; inviteStates = [:]; notice = nil; lobbyLive = nil
         accepting = []; unadoptedWelcomes = []; dismissedInvites = []; diagnostics = []
         dismissedCandidates = []; siblingNotes = []
@@ -2706,6 +2707,28 @@ final class AppModel: ObservableObject {
     func resetTimelineWindow(room: RoomID) {
         timelineWindows[room] = nil
         timelineExhausted.remove(room)
+    }
+
+    // MARK: 답을 기다리는 질문
+
+    /// 방마다 마지막으로 센 열린 질문 수와 그때의 방 신호. 방 머리는 글자를 칠 때마다 다시 그려지므로 글이 바뀐 방만 다시 읽는다.
+    private var turnCounts: [RoomID: (revision: Int, count: Int)] = [:]
+
+    /// 방의 열린 질문(AGENT-CHOICES §10.6). `records` 는 그 방의 `messages(room:)` 이다. 플릿 알림 ok/hold 도 답할 카드다(§6.1).
+    func openTurns(room: RoomID, in records: [MessageRecord]) -> [AgentChoices.OpenTurn] {
+        let open = AgentChoices.openTurns(records, roster: agentRoster, myDevice: deviceId, serviceActors: Set(Strings.serviceNames.keys))
+        // 백그라운드에서 받은 것은 옛 글일 수 있어 적어 두지 않는다(#701).
+        if !suspended { turnCounts[room] = (roomRevision(room), open.count) }
+        return open
+    }
+
+    /// 이 방 말고 다른 방에서 답을 기다리는 질문 수 — 방 머리의 뒤로 단추 옆에 보인다. 목록의 「답변 필요」처럼 멈춘 방은 세지 않는다.
+    func turnsElsewhere(than room: RoomID) -> Int {
+        listedRooms.reduce(0) { sum, other in
+            guard other.room != room, other.haltedReason == nil else { return sum }
+            if let known = turnCounts[other.room], known.revision == roomRevision(other.room) { return sum + known.count }
+            return sum + openTurns(room: other.room, in: messages(room: other.room).map(\.record)).count
+        }
     }
 
     private func storedMessages(room: RoomID) -> [TimelineItem] {

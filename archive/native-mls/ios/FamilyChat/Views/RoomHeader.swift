@@ -6,6 +6,8 @@ import FamilyMLSCore
 
 /// 머리 한 줄. 높이는 누르는 자리의 최소인 44 다.
 struct RoomHead<Title: View, Tools: View>: View {
+    /// 다른 방에서 답을 기다리는 질문 수. 0 이면 뒤로 단추만 보인다.
+    var waiting = 0
     let back: () -> Void
     @ViewBuilder let title: () -> Title
     @ViewBuilder let tools: () -> Tools
@@ -13,11 +15,17 @@ struct RoomHead<Title: View, Tools: View>: View {
 
     var body: some View {
         RoomHeadLayout {
-            Button(action: back) { HandeLineIcon(.back, size: 24) }
-                .buttonStyle(HandeToolStyle())
-                .accessibilityLabel(Strings.roomBack)
-                .accessibilityShowsLargeContentViewer { Text(Strings.roomBack) }
-                .accessibilityIdentifier("room-back")
+            Button(action: back) {
+                HStack(spacing: 0) {
+                    HandeLineIcon(.back, size: 24).frame(width: 44)
+                    if waiting > 0 { TurnPill(text: Strings.roomWaitingCount(waiting), testID: "room-waiting").padding(.trailing, 6) }
+                }
+            }
+            .buttonStyle(HandeToolStyle(wide: true))
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .accessibilityLabel(Strings.roomBack(waiting: waiting))
+            .accessibilityShowsLargeContentViewer { Text(Strings.roomBack(waiting: waiting)) }
+            .accessibilityIdentifier("room-back")
             title()
             tools()
         }

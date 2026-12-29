@@ -90,8 +90,10 @@ struct HandeToolStyle: ButtonStyle {
     var color: Color?
     /// 꺼짐이 아니라 「이미 그렇게 되어 있음」을 뜻하는 단추(맨 위에 고정된 방의 핀)는 색을 그대로 둔다.
     var fades = true
+    /// 아이콘 옆에 글이 붙는 단추(방 머리의 뒤로) — 폭을 내용에 맞춘다.
+    var wide = false
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.modifier(HandeToolFace(color: color, fades: fades, pressed: configuration.isPressed))
+        configuration.label.modifier(HandeToolFace(color: color, fades: fades, pressed: configuration.isPressed, wide: wide))
     }
 }
 
@@ -101,6 +103,7 @@ struct HandeToolFace: ViewModifier {
     var fades = true
     var pressed = false
     var side: CGFloat = 44
+    var wide = false
     @Environment(\.hande) private var p
     @Environment(\.isEnabled) private var enabled
 
@@ -109,7 +112,7 @@ struct HandeToolFace: ViewModifier {
         let box = RoundedRectangle(cornerRadius: Hande.radiusS)
         return content
             .foregroundStyle(off ? p.disabledFg : color ?? p.onHead)
-            .frame(width: side, height: side)
+            .frame(width: wide ? nil : side, height: side)
             .background(box.fill(pressed ? p.press : Color.clear))
             .overlay(box.strokeBorder(off ? p.lineStrong : Color.clear, style: StrokeStyle(lineWidth: p.lineWidth, dash: [5, 4])))
             .contentShape(Rectangle())

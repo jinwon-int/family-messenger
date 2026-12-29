@@ -8,6 +8,9 @@ extension Strings {
     static let roomKindService = "알림만 오는 방"
     static func roomMembers(_ count: Int) -> String { "멤버 \(count)" }
     static let roomBack = "대화 목록으로"
+    /// 뒤로 단추 옆의 수 — 다른 방에서 답을 기다리는 질문.
+    static func roomWaitingCount(_ count: Int) -> String { count > 99 ? "99+" : "\(count)" }
+    static func roomBack(waiting: Int) -> String { waiting > 0 ? "\(roomBack), 다른 방 답변 필요 \(waiting)" : roomBack }
     static let membersInvite = "멤버와 초대"
     static let roomMore = "알림, 멤버, 초대"
 
