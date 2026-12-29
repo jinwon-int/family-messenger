@@ -491,10 +491,10 @@ struct RoomView: View {
     /// 이 방에서 가장 최근 내 말(없으면 nil — 버튼·패널 모두 없음).
     private var lastSent: LastSent? { LastSent.find(messages.map(\.record), myDevice: model.deviceId) }
 
-    /// 방 머리: 뒤로, 이름과 부제(누르면 멤버와 초대), 단추 둘. 입력 중(#562)은 리디자인 4차 1a(#954 ⑥)부터 머리가 아니라 타임라인 맨 아래
-    /// 활동 줄(「쩡이 입력 중」)에 있다.
+    /// 방 머리: 뒤로(와 다른 방에서 기다리는 질문 수, #1271), 이름과 부제(누르면 멤버와 초대), 단추 둘. 입력 중(#562)은 리디자인 4차
+    /// 1a(#954 ⑥)부터 머리가 아니라 타임라인 맨 아래 활동 줄(「쩡이 입력 중」)에 있다.
     private var roomHead: some View {
-        RoomHead(back: { navigator.backToList() }) {
+        RoomHead(waiting: model.turnsElsewhere(than: room), back: { navigator.backToList() }) {
             RoomTitle(name: model.personNames.roomLabel(room), subtitle: subtitle, kind: kind) {
                 showInvite = true
             }

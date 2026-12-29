@@ -304,14 +304,13 @@ extension RoomListView {
     fileprivate func reloadGlances() {
         var nextGlances: [RoomID: RoomGlance] = [:]
         var nextTurns: [RoomID: RoomTurn] = [:]
-        let services = Set(Strings.serviceNames.keys)   // 플릿 알림 ok/hold 도 답할 카드다(§6.1)
         for room in model.listedRooms {
             let records = model.messages(room: room.room).map(\.record)
             nextGlances[room.room] = RoomGlance.make(records, roster: model.agentRoster)
             // §10.6(#1039): 열린 질문이 여럿이면 미리보기는 **가장 오래된** 것(묻힌 것이 먼저 보이게), 알약은 「답변 필요 N」.
             // #1047 B-3: `records` 에는 보내는 글(음수 seq)도 있다 — 보내는 중 · 전송 실패한 내 답은 Core(`isStored`)가 건너뛰어
             // 방 화면(저장된 글만 넘김)과 같은 답이 된다.
-            let open = AgentChoices.openTurns(records, roster: model.agentRoster, myDevice: model.deviceId, serviceActors: services)
+            let open = model.openTurns(room: room.room, in: records)
             if let oldest = open.first {
                 nextTurns[room.room] = RoomTurn(preview: Strings.turnPreview(oldest.turn, in: records), count: open.count)
             }

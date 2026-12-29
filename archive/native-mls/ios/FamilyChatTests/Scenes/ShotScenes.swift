@@ -43,6 +43,8 @@ enum ShotScenes {
 
     private static let rooms: [Shot] = [
         room("work", large: true) { ShotTalks.work() },
+        // 다른 방에 답할 질문이 있을 때의 뒤로 단추.
+        room("waiting", large: true, others: { ShotTalks.busy().filter { $0.id != ShotCast.Room.haram } }) { ShotTalks.work() },
         // 보고서는 접힌 채로 오므로(`work`) 펼친 모습은 방 화면만 따로 그린다.
         openReport("report", after: { try scrollToTop($0) }),
         openReport("reportfull", height: 1_900),
@@ -180,12 +182,13 @@ enum ShotScenes {
     }
 
     /// 방 하나를 연 화면 — 앱 뿌리를 띄운 뒤 알림을 누른 것처럼 그 방으로 간다. `before` 는 띄우기 전, `after` 는 방이 열린 뒤.
-    private static func room(_ name: String, height: CGFloat? = nil, large: Bool = false, _ talk: @escaping @MainActor () -> ShotRoom,
+    private static func room(_ name: String, height: CGFloat? = nil, large: Bool = false,
+                             others: @escaping @MainActor () -> [ShotRoom] = { [] }, _ talk: @escaping @MainActor () -> ShotRoom,
                              before: (@MainActor (AppModel, InMemoryRelay, RoomID) async throws -> Void)? = nil,
                              after: (@MainActor (UIWindow) throws -> Void)? = nil) -> Shot {
         Shot(name: name, height: height, large: large) { _ in
             let room = talk()
-            let (model, relay) = try await ShotStage(rooms: [room]).open()
+            let (model, relay) = try await ShotStage(rooms: [room] + others()).open()
             if let before { try await before(model, relay, room.id) }
             return ShotScreen(view: AnyView(RootView().environmentObject(model)), then: { window in
                 model.requestOpen(room: room.id)
