@@ -855,6 +855,7 @@ export const strings = {
     dismissLabel: '답하지 않고 이 질문 닫기',
     dismissed: '— 답변 안 함',
     dockJump: '질문으로 가기',
+    dockMore: (n) => `외 ${n}건`,
     // #1039(§10.1 · §10.6): 질문 관리번호(릴레이 seq) · 7일 넘게 열린 질문 표시(자동으로 닫지 않는다).
     qLabel: (seq) => `Q${seq}`,
     stale: '오래됨',

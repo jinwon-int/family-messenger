@@ -72,6 +72,32 @@ object AlertRefs {
         return if (cut.isBlank()) text else cut
     }
 
+    // ---- 카드(AGENT-CHOICES-V1 §11, #1269 — 웹 alert-refs.js `alertCardId` · `alertReply` · `alertCloses`, 공유 벡터 `cardId` · `reply` · `closes`) ----
+
+    /** 글 끝의 ok/hold 선택지 블록이 가리키는 알림 번호, 블록이 없으면 null. 재통지는 원래 알림의 번호를 싣는다. */
+    fun cardId(text: String): String? = REPLY_BLOCK.find(text)?.groupValues?.get(1)
+
+    /** 알림 번호와 카드의 선택지 번호(1 ok · 2 hold). 「해결된 알림」은 번호 없이 닫는다(null). */
+    data class Answer(val id: String, val number: Int?)
+
+    /** 릴레이 회신 판정(ccc-node `fleet_alerts_reply.REPLY_RE`)과 같은 꼴 — 카드 답 `1. ok <번호>` 와 손으로 친 `ok <번호>`. */
+    private val REPLY = Regex(
+        "\\A[ \\t\\r\\n]*(?:[0-9]{1,2}[.)][ \\t]+)?(?:\\((?:권장|recommended)\\)[ \\t]+)?(ok|hold)[ \\t\\r\\n]+#?([0-9a-z]{6})[ \\t\\r\\n]*\\z",
+        RegexOption.IGNORE_CASE,
+    )
+
+    fun reply(text: String): Answer? = REPLY.find(text)?.let { Answer(it.groupValues[2].lowercase(), if (it.groupValues[1].lowercase() == "ok") 1 else 2) }
+
+    private val RECEIPT = Regex("\\A#[0-9a-z]{6} (?:✅|⏸) #([0-9a-z]{6}) (ok|hold) 접수 ")
+    private val RESOLVED = Regex("\\A해결된 알림: (#[0-9a-z]{6}(?:, #[0-9a-z]{6})*)\\z")
+
+    /** 알림 봇의 글이 닫는 알림들: 회신 접수 글(다른 곳에서 답한 것)과 「해결된 알림: #번호, #번호」 줄. 없으면 빈 목록. */
+    fun closes(text: String): List<Answer> {
+        RECEIPT.find(text)?.let { return listOf(Answer(it.groupValues[1], if (it.groupValues[2] == "ok") 1 else 2)) }
+        if ("해결된 알림: " !in text) return emptyList()
+        return text.split("\n").flatMap { line -> RESOLVED.find(line)?.groupValues?.get(1)?.split(", ").orEmpty() }.map { Answer(it.drop(1), null) }
+    }
+
     /** 이동 대상: messages(타임라인 순) 중 플릿 알림 봇 글로 자기 번호가 id 인 가장 최근 것의 index. 누른 글(fromIndex)은 뺀다. 없으면 -1. */
     fun targetIndex(messages: List<MessageUi>, id: String, fromIndex: Int = -1): Int {
         for (i in messages.indices.reversed()) {

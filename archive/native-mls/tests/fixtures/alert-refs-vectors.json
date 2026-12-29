@@ -207,5 +207,191 @@
    "text": "#69pgri ⏰ 재통지 1/3 #6c9kzj (action, 15분 전 알림, 회신 없음)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
    "expected": "#69pgri ⏰ 재통지 1/3 #6c9kzj (action, 15분 전 알림, 회신 없음)"
   }
+ ],
+ "cardId": [
+  {
+   "name": "node alert",
+   "text": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+   "expected": "6c9kzj"
+  },
+  {
+   "name": "re-notify carries the original id",
+   "text": "#69pgri ⏰ 재통지 1/3 #6c9kzj (action, 15분 전 알림, 회신 없음)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+   "expected": "6c9kzj"
+  },
+  {
+   "name": "trailing blank lines",
+   "text": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj \n\n",
+   "expected": "6c9kzj"
+  },
+  {
+   "name": "no block",
+   "text": "[노드] #6c9kzj 복구됨",
+   "expected": null
+  },
+  {
+   "name": "ids differ",
+   "text": "x\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 7d1abc",
+   "expected": null
+  },
+  {
+   "name": "text after the block",
+   "text": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj\n덧붙임",
+   "expected": null
+  },
+  {
+   "name": "hold first",
+   "text": "x\n\n[답변 필요] 하나만 선택\n1. hold 6c9kzj\n2. ok 6c9kzj",
+   "expected": null
+  }
+ ],
+ "reply": [
+  {
+   "text": "ok 6c9kzj",
+   "expected": {
+    "id": "6c9kzj",
+    "number": 1
+   }
+  },
+  {
+   "text": "hold 6c9kzj",
+   "expected": {
+    "id": "6c9kzj",
+    "number": 2
+   }
+  },
+  {
+   "text": "1. ok 6c9kzj",
+   "expected": {
+    "id": "6c9kzj",
+    "number": 1
+   }
+  },
+  {
+   "text": "2) hold 6c9kzj",
+   "expected": {
+    "id": "6c9kzj",
+    "number": 2
+   }
+  },
+  {
+   "text": "1. (권장) ok 6c9kzj",
+   "expected": {
+    "id": "6c9kzj",
+    "number": 1
+   }
+  },
+  {
+   "text": "(recommended) OK #6C9KZJ",
+   "expected": {
+    "id": "6c9kzj",
+    "number": 1
+   }
+  },
+  {
+   "text": "\n ok\t6c9kzj \r\n",
+   "expected": {
+    "id": "6c9kzj",
+    "number": 1
+   }
+  },
+  {
+   "text": "ok 6c9kzj 부탁",
+   "expected": null
+  },
+  {
+   "text": "ok 6c9kzjx",
+   "expected": null
+  },
+  {
+   "text": "ok 6c9kz",
+   "expected": null
+  },
+  {
+   "text": "ok",
+   "expected": null
+  },
+  {
+   "text": "1",
+   "expected": null
+  },
+  {
+   "text": "ok6c9kzj",
+   "expected": null
+  },
+  {
+   "text": "okay 6c9kzj",
+   "expected": null
+  },
+  {
+   "text": "",
+   "expected": null
+  }
+ ],
+ "closes": [
+  {
+   "name": "ok receipt",
+   "text": "#a1b2c3 ✅ #6c9kzj ok 접수 11:15 — owner (cli) · 재통지 중지",
+   "expected": [
+    {
+     "id": "6c9kzj",
+     "number": 1
+    }
+   ]
+  },
+  {
+   "name": "hold receipt",
+   "text": "#a1b2c3 ⏸ #6c9kzj hold 접수 11:15 — owner (cli) · 보류, 재통지 중지",
+   "expected": [
+    {
+     "id": "6c9kzj",
+     "number": 2
+    }
+   ]
+  },
+  {
+   "name": "already answered notice is not a receipt",
+   "text": "#a1b2c3 ℹ️ #6c9kzj: 이미 회신이 기록돼 있어 첫 회신을 유지합니다 (owner, cli)",
+   "expected": []
+  },
+  {
+   "name": "receipt quoted later in a text",
+   "text": "x\n#a1b2c3 ✅ #6c9kzj ok 접수 11:15",
+   "expected": []
+  },
+  {
+   "name": "resolved line",
+   "text": "[노드] #qq22bb 복구됨\n해결된 알림: #6c9kzj, #7d1abc\n끝",
+   "expected": [
+    {
+     "id": "6c9kzj",
+     "number": null
+    },
+    {
+     "id": "7d1abc",
+     "number": null
+    }
+   ]
+  },
+  {
+   "name": "resolved line with other words",
+   "text": "해결된 알림: #6c9kzj 확인",
+   "expected": []
+  },
+  {
+   "name": "indented resolved line",
+   "text": " 해결된 알림: #6c9kzj",
+   "expected": []
+  },
+  {
+   "name": "no close",
+   "text": "#69pgri ⏰ 재통지 1/3 #6c9kzj (action, 15분 전 알림, 회신 없음)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+   "expected": []
+  },
+  {
+   "name": "empty",
+   "text": "",
+   "expected": []
+  }
  ]
 }

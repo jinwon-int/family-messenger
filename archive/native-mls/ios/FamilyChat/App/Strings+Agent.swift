@@ -128,6 +128,7 @@ extension Strings {
     static let turnAskWrite = "답 쓰기"
     static let turnElsewhere = "다른 기기에서 보냄"
     static let turnDockJump = "질문으로 가기"
+    static func turnDockMore(_ count: Int) -> String { "외 \(count)건" }
     /// 카드 머리의 종류. 알림 봇의 질문은 고르는 법보다 알림이라는 것이 먼저다.
     static func turnKind(_ mode: AgentChoices.Mode, service: Bool) -> String {
         service ? turnAlertKind : mode == .one ? turnKindOne : turnKindMany

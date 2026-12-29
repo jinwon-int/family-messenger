@@ -42,6 +42,7 @@ class AgentChoicesMultiTest {
     // §10.7 — 공유 벡터 `multiSince`(2026-12-13 00:00 KST, 밀리초) · `multiStaleMs`(7일). `received_at`(초) → 밀리초 변환도 같은 경계를 지킨다.
     @Test fun constantsMatchVectors() {
         assertEquals(fixture["multiSince"] as Long, AgentChoicesMulti.MULTI_SINCE_MS)
+        assertEquals(fixture["alertSince"] as Long, AgentChoicesMulti.ALERT_SINCE_MS)
         assertEquals(fixture["multiStaleMs"] as Long, AgentChoicesMulti.STALE_MS)
         assertEquals(
             LocalDateTime.of(2026, 12, 13, 0, 0),
@@ -54,7 +55,7 @@ class AgentChoicesMultiTest {
 
     // §10.4 — 공유 벡터 `multiState`(웹 `questionStates` · iOS `multiStates`): §10 질문마다 {state, numbers?, by?}. 같은 판정이 카드(`cards`·`cardAt`)로도 나온다.
     @Test fun multiStateVectors() {
-        val all = cases("multiState", 40)
+        val all = cases("multiState", 40) + cases("alertState", 20) // §11(#1269)
         for (state in listOf("open", "answered", "dismissed", "superseded", "closed")) {
             assertTrue(all.any { c -> (c["expected"] as List<*>).any { (it as Map<*, *>)["state"] == state } }, "multiState has a $state case")
         }
@@ -91,7 +92,7 @@ class AgentChoicesMultiTest {
 
     // §10.6 — 공유 벡터 `multiRoomList`(웹 `roomQuestions` · iOS `openTurns(…).filter(multi)`): 열린 §10 질문, 오래된 것 먼저.
     @Test fun multiRoomListVectors() {
-        val all = cases("multiRoomList", 8)
+        val all = cases("multiRoomList", 8) + cases("alertRoomList", 1) // §11(#1269)
         assertTrue(all.any { c -> (c["expected"] as List<*>).any { (it as Map<*, *>)["stale"] == true } }, "multiRoomList has a stale case")
         for (c in all) {
             val name = c["name"] as String

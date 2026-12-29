@@ -52,6 +52,15 @@ class AlertRefsTest {
         }
     }
 
+    // 카드(AGENT-CHOICES-V1 §11, #1269): 카드의 알림 번호 · 회신 글 · 알림을 닫는 글.
+    @Test fun cardVectors() {
+        fun cases(key: String, atLeast: Int) = (fixture[key] as List<*>).map { it as Map<*, *> }.also { assertTrue(it.size >= atLeast, key) }
+        fun answer(raw: Any?) = (raw as Map<*, *>?)?.let { AlertRefs.Answer(it["id"] as String, (it["number"] as Long?)?.toInt()) }
+        for (c in cases("cardId", 7)) assertEquals(c["expected"] as String?, AlertRefs.cardId(c["text"] as String), c["name"] as String)
+        for (c in cases("reply", 15)) assertEquals(answer(c["expected"]), AlertRefs.reply(c["text"] as String), c["text"] as String)
+        for (c in cases("closes", 9)) assertEquals((c["expected"] as List<*>).map(::answer), AlertRefs.closes(c["text"] as String), c["name"] as String)
+    }
+
     @Test fun shareTextKeepsTheAlertIdAndEndsOnlyAtTheVeryEnd() {
         val alert = "[서서] #7pdo6k 테스트\n\n[답변 필요] 하나만 선택\n1. ok 7pdo6k\n2. hold 7pdo6k"
         assertEquals("7pdo6k", AlertRefs.parse(AlertRefs.shareText(alert)).self)

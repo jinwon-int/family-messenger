@@ -1782,6 +1782,7 @@ export function jumpToBubble(list, key) {
  * 처음엔 숨기고, syncTurnDock 이 그 카드가 타임라인 화면 밖인 줄만 보인다.
  * 「질문으로 가기」는 그 카드로 스크롤하고 첫 조작(행 · 답 쓰기 · 허락)에 포커스를 둔다.
  */
+const DOCK_ROWS = 3;   // 화면 밖 차례는 오래된 것 셋까지, 나머지는 「외 N건」(§11 — 알림이 몰린 방에서 도크가 대화를 덮지 않게)
 function turnDock(turns, timeline) {
   const list = Array.isArray(turns) ? turns.filter(Boolean) : [];
   if (list.length === 0) return null;
@@ -1801,6 +1802,7 @@ function turnDock(turns, timeline) {
       } }, t.dockJump));
     return row;
   });
+  if (rows.length > DOCK_ROWS) rows.push(el('div', { class: 'turn-dock-more', 'data-testid': 'turn-dock-more', hidden: true }));
   const dock = el('div', { class: 'turn-dock', 'data-part': 'dock', 'data-testid': 'turn-dock', 'data-turn-key': list[0].key, role: 'region', 'aria-label': t.turn, hidden: true },
     el('span', { class: 'turn-pill' }, t.turn),
     el('div', { class: 'turn-dock-rows' }, rows));
@@ -1819,7 +1821,7 @@ function syncTurnDock(screen) {
   if (!dock) return;
   const list = screen.querySelector('.timeline');
   const l = list ? list.getBoundingClientRect() : null;
-  let any = false;
+  let away = 0;
   for (const row of dock.querySelectorAll('.turn-dock-row')) {
     const card = turnCardOf(screen, row.dataset.turnKey);
     let hide = true;
@@ -1827,9 +1829,15 @@ function syncTurnDock(screen) {
       const r = card.getBoundingClientRect();
       hide = r.bottom > l.top + 8 && r.top < l.bottom - 8;
     }
+    if (!hide) hide = ++away > DOCK_ROWS;
     if (row.hidden !== hide) row.hidden = hide;
-    any ||= !hide;
   }
+  const more = dock.querySelector('.turn-dock-more');
+  if (more) {
+    more.hidden = away <= DOCK_ROWS;
+    more.textContent = more.hidden ? '' : strings.choices.dockMore(away - DOCK_ROWS);
+  }
+  const any = away > 0;
   if (dock.hidden !== !any) dock.hidden = !any;
 }
 

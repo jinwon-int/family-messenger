@@ -296,6 +296,7 @@ object Strings {
     /** 「답변 안 함」으로 닫은 질문 아래의 한 줄. */
     const val choiceDismissed = "— 답변 안 함"
     const val choiceDockJump = "질문으로 가기"
+    fun choiceDockMore(count: Int): String = "외 ${count}건"
     /** #1039(§10.1): 질문 관리번호 — 질문 글의 릴레이 seq(웹 strings.choices.qLabel · iOS Strings.questionNumber). 카드 머리·도크 줄. */
     fun questionNumber(seq: Long): String = "Q$seq"
     /** #1039(§10.6): 7일 넘게 열린 질문 — 도크에 표시만 한다(자동으로 닫지 않는다, 웹 strings.choices.stale · iOS Strings.turnStale). */

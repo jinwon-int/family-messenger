@@ -3,7 +3,7 @@
 //
 // 시작 시점(`multiSince`, 2026-12-13 00:00 KST) 이후의 에이전트 질문은 새 질문이 와도 닫히지 않고 여럿 열린다. 질문의 관리번호는 그 글의 릴레이 seq(`Q<seq>`)이고,
 // 답·「답변 안 함」은 답장 인용 v2(`> 이름 #seq: 요약` + 빈 줄, `ReplyQuote`)로 어느 질문의 것인지 싣는다. 번호 없는 답(손으로 친 `1`, 옛 앱)은 가장 최근에
-// 열린 질문의 답이다. 알림 전용 서비스 봇 질문은 지금처럼 새 질문이 대신한다. 그 전의 에이전트 질문은 §9(`AgentChoices.cardAt` 의 기존 판정) 그대로다.
+// 열린 질문의 답이다. 알림 전용 서비스 봇 질문은 새 질문이 대신하되, 플릿 알림 카드는 알림 번호마다 따로 열린다(§11, #1269). 그 전의 에이전트 질문은 §9(`AgentChoices.cardAt` 의 기존 판정) 그대로다.
 // 상태는 타임라인에서 계산하고 저장하지 않는다. 글 시각은 `MessageUi.receivedAtMs` — 동기화한 글은 릴레이 기록 시각이다(#1110, §9.6 · §10.7).
 // 위치(`index`·`by`)는 Android 타임라인(`messages` — 저장된 글·첨부, seq 순) 의 위치다(§9 `Card.by` 와 같다).
 package com.seoyoon_family.hande.core
@@ -13,6 +13,9 @@ object AgentChoicesMulti {
 
     /** §10.7 시작 시점(공유 벡터 `multiSince`, epoch 밀리초) — 2026-12-13 00:00 KST. 에이전트 질문 글의 시각이 이 값 이상이면 §10, 그 전이면 §9. */
     const val MULTI_SINCE_MS = 1_797_087_600_000L
+
+    /** §11 시작 시점(공유 벡터 `alertSince`, epoch 밀리초) — 2026-12-30 00:00 KST. 이 시각 이후의 플릿 알림 카드는 알림 번호마다 따로 열린다. */
+    const val ALERT_SINCE_MS = 1_798_556_400_000L
 
     /** §10.6 「오래됨」 문턱 — 7일(공유 벡터 `multiStaleMs`). 자동으로 닫지 않는다. */
     const val STALE_MS = 7L * 24 * 60 * 60 * 1000
@@ -158,8 +161,14 @@ object AgentChoicesMulti {
     /** `by` = 상태를 정한 글의 타임라인 위치(open 은 null). */
     data class MultiResult(val state: MultiState, val by: Int?)
 
-    /** 훑는 동안 열려 있는 질문 하나. `choices` 가 null 이면 직접 답변 질문. */
-    private class OpenRow(val index: Int, val seq: Long, val sender: String, val single: Boolean, val choices: AgentChoices?)
+    /** 훑는 동안 열려 있는 질문 하나. `choices` 가 null 이면 직접 답변 질문, `alert` = §11 카드의 알림 번호(알림 카드가 아니면 null). */
+    private class OpenRow(val index: Int, val seq: Long, val sender: String, val single: Boolean, val alert: String?, val choices: AgentChoices?)
+
+    /** §11 카드의 알림 번호: 시작 시점 이후 알림 봇 글의 ok/hold 블록. 아니면 null(하나 열림 질문). */
+    private fun alertId(m: MessageUi, service: Boolean, choices: AgentChoices?): String? {
+        if (!service || choices == null || m.receivedAtMs.let { it != null && it < ALERT_SINCE_MS }) return null
+        return AlertRefs.cardId(m.text)
+    }
 
     /**
      * §10 훑기에 드는 질문 글인가(§10.2): 시작 시점 이후 에이전트 질문 + 알림 봇 질문(§9.5 시작 시점 전 알림은 옛 §2 그대로).
@@ -194,27 +203,46 @@ object AgentChoicesMulti {
                     for (row in targets) finish(row, MultiState.Superseded, j)
                 }
             }
-            // 2. 새 질문 — 열린 알림 봇 질문(하나 열림)은 닫히고, §10 질문이면 목록 끝에(대체를 먼저 했으므로 `직전` 은 이 글 자신이 아니다).
+            // §11: 알림 봇의 회신 접수 글 · 「해결된 알림」 줄 — 같은 봇의 그 알림 카드만
+            if (!m.mine && text && service && open.any { it.alert != null }) {
+                for (close in AlertRefs.closes(m.text)) {
+                    val row = open.firstOrNull { it.alert == close.id && it.sender == m.sender } ?: continue
+                    finish(row, close.number?.let { MultiState.Answered(listOf(it)) } ?: MultiState.Closed, j)
+                }
+            }
+            // 2. 새 질문 — 하나 열림 질문과 같은 알림의 앞 카드(§11)는 닫히고, §10 질문이면 목록 끝에(대체를 먼저 했으므로 `직전` 은 이 글 자신이 아니다).
             if (!m.mine && AgentChoices.isQuestion(m)) {
-                for (row in open.filter { it.single }) finish(row, MultiState.Closed, j)
-                if (inMulti(m)) open += OpenRow(j, m.seq, m.sender, single = service, choices = AgentChoices.parse(m.text))
+                val choices = AgentChoices.parse(m.text)
+                val alert = alertId(m, service, choices)
+                for (row in open.filter { it.single || (alert != null && it.alert == alert && it.sender == m.sender) }) finish(row, MultiState.Closed, j)
+                if (inMulti(m)) open += OpenRow(j, m.seq, m.sender, single = service && alert == null, alert = alert, choices = choices)
                 continue
             }
             // 3. 내 글 — 가리킨 번호의 질문(목록에 없으면 대상 없음), 번호가 없으면(첨부 포함) 가장 최근에 열린 질문.
             if (!m.mine || open.isEmpty()) continue
             var body = ""
+            // 알림 카드는 번호가 든 답(아래)이나 「답변 안 함」만 받는다 — 릴레이가 `1` 을 회신으로 읽지 않는다(§11).
+            val plain = open.lastOrNull { it.alert == null }
+            val dismiss = text && AgentChoices.isDismiss(m.text)
             val target = if (text) {
                 val ref = quoteRef(m.text)
                 body = ref.body
-                if (ref.seq != null) open.firstOrNull { it.seq == ref.seq } else open.last()
+                val reply = AlertRefs.reply(body)
+                val alert = reply?.let { r -> open.firstOrNull { it.alert == r.id } }
+                if (alert != null) {
+                    finish(alert, MultiState.Answered(listOfNotNull(reply.number)), j)
+                    continue
+                }
+                if (ref.seq != null) open.firstOrNull { it.seq == ref.seq } else if (dismiss) open.last() else plain
             } else {
-                open.last()
+                plain
             }
             if (target == null) continue
-            if (text && AgentChoices.isDismiss(m.text)) {
+            if (dismiss) {
                 finish(target, MultiState.Dismissed, j)
                 continue
             }
+            if (target.alert != null) continue
             val choices = target.choices
             if (choices == null) {
                 finish(target, MultiState.Answered(null), j) // 직접 답변 — 내 글은 무엇이든 답(§9.3, 첨부 포함)

@@ -180,6 +180,7 @@ class StringsTest {
         assertEquals("답 쓰기", Strings.choiceAskWrite)
         assertEquals("다른 기기에서 보냄", Strings.choiceElsewhere)
         assertEquals("질문으로 가기", Strings.choiceDockJump)
+        assertEquals("외 2건", Strings.choiceDockMore(2))
     }
 
     /** #1009(규격 §9.2): 「답변 안 함」 — 웹 strings.js `choices.dismiss` · `dismissLabel` · `dismissed` 와 같은 말. 버튼이 보내는 글은 판정에 맞아야 한다. */

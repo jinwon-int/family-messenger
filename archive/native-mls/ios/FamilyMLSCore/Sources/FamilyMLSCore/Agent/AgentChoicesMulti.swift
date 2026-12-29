@@ -3,7 +3,7 @@
 //
 // 시작 시점(`multiSince`, 2026-12-13 00:00 KST) 이후의 에이전트 질문은 새 질문이 와도 닫히지 않고 여럿 열린다. 질문의 관리번호는
 // 그 글의 릴레이 seq(`Q<seq>`)이고, 답·「답변 안 함」은 답장 인용 v2(`> 이름 #seq: 요약` + 빈 줄, `ReplyQuote`)로 어느 질문의 것인지 싣는다.
-// 번호 없는 답(손으로 친 `1`, 옛 앱)은 가장 최근에 열린 질문의 답이다. 알림 전용 서비스 봇 질문은 지금처럼 새 질문이 대신한다.
+// 번호 없는 답(손으로 친 `1`, 옛 앱)은 가장 최근에 열린 질문의 답이다. 알림 전용 서비스 봇 질문은 새 질문이 대신하되, 플릿 알림 카드는 알림 번호마다 따로 열린다(§11, #1269).
 // 그 전의 에이전트 질문은 §9(`cards` 의 기존 판정) 그대로다. 상태는 타임라인에서 계산하고 저장하지 않는다.
 import Foundation
 
@@ -14,6 +14,8 @@ extension AgentChoices {
     public static let multiSinceMs: Int64 = 1_797_087_600_000
     /// 같은 시점의 `Date`. 에이전트 질문 글의 시각이 이 값 이상이면 §10, 그 전이면 §9. 시각을 모르는 글(0 이하)은 §10.
     public static let multiSince = Date(timeIntervalSince1970: 1_797_087_600)
+    /// §11 시작 시점(공유 벡터 `alertSince`, Unix **밀리초**) — 2026-12-30 00:00 KST. 이 시각 이후의 플릿 알림 카드는 알림 번호마다 따로 열린다.
+    public static let alertSinceMs: Int64 = 1_798_556_400_000
     /// §10.6 「오래됨」 문턱 — 7일(공유 벡터 `multiStaleMs`). 자동으로 닫지 않는다.
     public static let staleInterval: TimeInterval = 7 * 24 * 60 * 60
     /// §10.3 직접 답변 요약 상한 — 답장 인용(#728) 요약과 같다. 유니코드 스칼라(웹은 코드 포인트) 단위.
@@ -208,7 +210,16 @@ extension AgentChoices {
         let seq: Int64
         let sender: DeviceID
         let single: Bool
+        /// §11 카드의 알림 번호. nil 이면 알림 카드가 아니다.
+        let alert: String?
         let kind: QuestionKind
+    }
+
+    /// §11 카드의 알림 번호: 시작 시점 이후 알림 봇 글의 ok/hold 블록. 아니면 nil(하나 열림 질문).
+    static func alertID(_ record: MessageRecord, service: Bool, kind: QuestionKind) -> String? {
+        let time = record.receivedAt.timeIntervalSince1970
+        guard service, !(time > 0 && time * 1000 < Double(alertSinceMs)), case .choice = kind else { return nil }
+        return AlertRefs.cardID(record.body)
     }
 
     /// 묻는 쪽 글의 질문 종류 — 선택 카드가 먼저(§7.1), 없으면 직접 답변.
@@ -245,11 +256,22 @@ extension AgentChoices {
                 if sup.previous, let last = own.last, !targets.contains(where: { $0.index == last.index }) { targets.append(last) }
                 for row in targets { finish(row, .superseded, by: j) }
             }
-            // 2. 새 질문 — 열린 알림 봇 질문은 닫히고, §10 질문이면 목록 끝에
+            // §11: 알림 봇의 회신 접수 글 · 「해결된 알림」 줄 — 같은 봇의 그 알림 카드만
+            if !mine, record.kind == .text, service, open.contains(where: { $0.alert != nil }) {
+                for close in AlertRefs.closes(record.body) {
+                    guard let row = open.first(where: { $0.alert == close.id && $0.sender == record.senderDevice }) else { continue }
+                    finish(row, close.number.map { MultiState.answered([$0]) } ?? .closed, by: j)
+                }
+            }
+            // 2. 새 질문 — 하나 열림 질문과 같은 알림의 앞 카드(§11)는 닫히고, §10 질문이면 목록 끝에
             if !mine, askers.wrote(record), let kind = questionKind(record) {
-                for row in open where row.single { finish(row, .closed, by: j) }
+                let alert = alertID(record, service: service, kind: kind)
+                for row in open where row.single || (alert != nil && row.alert == alert && row.sender == record.senderDevice) {
+                    finish(row, .closed, by: j)
+                }
                 if inMulti(record, askers: askers) {
-                    open.append(OpenRow(index: j, seq: record.seq, sender: record.senderDevice, single: service, kind: kind))
+                    open.append(OpenRow(index: j, seq: record.seq, sender: record.senderDevice,
+                                        single: service && alert == nil, alert: alert, kind: kind))
                 }
                 continue
             }
@@ -257,15 +279,22 @@ extension AgentChoices {
             guard mine, !open.isEmpty else { continue }
             var target: OpenRow?
             var body = ""
+            // 알림 카드는 번호가 든 답(아래)이나 「답변 안 함」만 받는다 — 릴레이가 `1` 을 회신으로 읽지 않는다(§11)
+            let plain = open.last { $0.alert == nil }
             if record.kind == .text {
                 let ref = quoteRef(record.body)
                 body = ref.body
-                target = ref.seq.map { seq in open.first { $0.seq == seq } } ?? open.last
+                if let reply = AlertRefs.reply(body), let number = reply.number, let row = open.first(where: { $0.alert == reply.id }) {
+                    finish(row, .answered([number]), by: j)
+                    continue
+                }
+                let dismiss = isDismiss(record.body)
+                if let seq = ref.seq { target = open.first { $0.seq == seq } } else { target = dismiss ? open.last : plain }
+                if dismiss, let row = target { finish(row, .dismissed, by: j); continue }
             } else {
-                target = open.last
+                target = plain
             }
-            guard let row = target else { continue }
-            if record.kind == .text, isDismiss(record.body) { finish(row, .dismissed, by: j); continue }
+            guard let row = target, row.alert == nil else { continue }
             switch row.kind {
             case .ask:
                 finish(row, .answered(nil), by: j)

@@ -16,6 +16,8 @@ struct TurnDockRow: Equatable, Identifiable {
 }
 
 struct TurnDock: View {
+    /// 오래된 것부터 이만큼만 줄로 보이고 나머지는 「외 N건」(§11 — 알림이 몰린 방에서 도크가 대화를 덮지 않게).
+    static let limit = 3
     /// 화면 밖에 있는 열린 차례들 — 오래된 것 먼저.
     let rows: [TurnDockRow]
     /// 「질문으로 가기」: 그 질문 글의 seq.
@@ -31,7 +33,13 @@ struct TurnDock: View {
         place {
             TurnPill().padding(.top, large ? 0 : 10)
             VStack(alignment: .leading, spacing: large ? 12 : 4) {
-                ForEach(rows) { line($0) }
+                ForEach(rows.prefix(Self.limit)) { line($0) }
+                if rows.count > Self.limit {
+                    Text(Strings.turnDockMore(rows.count - Self.limit))
+                        .font(.footnote)
+                        .foregroundStyle(p.text2)
+                        .accessibilityIdentifier("turn-dock-more")
+                }
             }
         }
         .padding(EdgeInsets(top: large ? 12 : 6, leading: 14, bottom: large ? 14 : 6, trailing: large ? 14 : 6))
