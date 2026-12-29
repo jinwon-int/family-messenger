@@ -73,6 +73,7 @@ final class AgentStringsTests: XCTestCase {
         XCTAssertEqual(Strings.choiceDismissHint, "답하지 않고 이 질문 닫기")
         XCTAssertEqual(Strings.choiceDismissed, "— 답변 안 함")
         XCTAssertEqual(Strings.turnDockJump, "질문으로 가기")
+        XCTAssertEqual(Strings.turnDockMore(2), "외 2건")
     }
 
     /// 「답 쓰기」: `> 질문` 한 줄을 작성창 맨 앞에 — 같은 인용을 두 번 넣지 않는다(웹 app.js quoteIntoDraft).

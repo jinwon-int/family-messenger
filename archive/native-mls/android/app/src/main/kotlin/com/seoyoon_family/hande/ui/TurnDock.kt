@@ -35,6 +35,9 @@ import com.seoyoon_family.hande.ui.theme.LocalHandeColors
 /** 도크 한 줄: 질문 글의 자리(「질문으로 가기」) · 질문 · 관리번호(열린 차례가 여럿일 때만 — 하나뿐이면 부를 이름이 필요 없다) · 7일 넘게 열린 질문인가. */
 internal data class TurnDockRow(val index: Int, val question: String, val number: Long?, val stale: Boolean)
 
+/** 오래된 것부터 이만큼만 줄로 보이고 나머지는 「외 N건」(§11 — 알림이 몰린 방에서 도크가 대화를 덮지 않게). */
+private const val DOCK_ROWS = 3
+
 /** [rows] = 화면 밖에 있는 열린 차례들, 오래된 것 먼저. */
 @Composable
 internal fun TurnDock(rows: List<TurnDockRow>, onJump: (Int) -> Unit) {
@@ -49,13 +52,14 @@ internal fun TurnDock(rows: List<TurnDockRow>, onJump: (Int) -> Unit) {
         Column(box.padding(start = 14.dp, top = 12.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TurnPill()
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (row in rows) {
+                for (row in rows.take(DOCK_ROWS)) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         DockMarks(row, stacked = false)
                         DockQuestion(row.question, lines = 2)
                         DockJump(Modifier.fillMaxWidth()) { onJump(row.index) }
                     }
                 }
+                DockMore(rows.size - DOCK_ROWS)
             }
         }
     } else {
@@ -63,16 +67,22 @@ internal fun TurnDock(rows: List<TurnDockRow>, onJump: (Int) -> Unit) {
         Row(box.padding(start = 14.dp, top = 6.dp, end = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.padding(top = 10.dp)) { TurnPill() }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (row in rows) {
+                for (row in rows.take(DOCK_ROWS)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         DockMarks(row, stacked = several)
                         DockQuestion(row.question, lines = if (several) 2 else 1, Modifier.weight(1f))
                         DockJump { onJump(row.index) }
                     }
                 }
+                DockMore(rows.size - DOCK_ROWS)
             }
         }
     }
+}
+
+@Composable
+private fun DockMore(count: Int) {
+    if (count > 0) Text(Strings.choiceDockMore(count), color = LocalHandeColors.current.text2, fontSize = 13.sp, lineHeight = 18.sp)
 }
 
 @Composable

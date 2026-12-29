@@ -59,6 +59,31 @@ final class AlertRefsTests: XCTestCase {
         }
     }
 
+    // ---- 카드(AGENT-CHOICES-V1 §11, #1269): 카드의 알림 번호 · 회신 글 · 알림을 닫는 글 ----
+
+    private func answer(_ raw: Any?) throws -> AlertRefs.Answer {
+        let raw = try XCTUnwrap(raw as? [String: Any])
+        return AlertRefs.Answer(id: try XCTUnwrap(raw["id"] as? String), number: (raw["number"] as? NSNumber)?.intValue)
+    }
+
+    func testCardVectors() throws {
+        let ids = try fixture("cardId"), replies = try fixture("reply"), closes = try fixture("closes")
+        XCTAssertGreaterThanOrEqual(ids.count, 7)
+        for raw in ids {
+            XCTAssertEqual(AlertRefs.cardID(try XCTUnwrap(raw["text"] as? String)), raw["expected"] as? String, raw["name"] as? String ?? "?")
+        }
+        XCTAssertGreaterThanOrEqual(replies.count, 15)
+        for raw in replies {
+            let text = try XCTUnwrap(raw["text"] as? String)
+            XCTAssertEqual(AlertRefs.reply(text), raw["expected"] is NSNull ? nil : try answer(raw["expected"]), text)
+        }
+        XCTAssertGreaterThanOrEqual(closes.count, 9)
+        for raw in closes {
+            let want = try XCTUnwrap(raw["expected"] as? [Any]).map { try answer($0) }
+            XCTAssertEqual(AlertRefs.closes(try XCTUnwrap(raw["text"] as? String)), want, raw["name"] as? String ?? "?")
+        }
+    }
+
     /// 공유 벡터의 노드 알림: 판정과 공유 글이 서로 맞는다(웹 alert-refs.test.mjs 와 같은 확인).
     func testShareTextKeepsTheNodeAlertHead() throws {
         let original = try XCTUnwrap(try fixture().first { $0["name"] as? String == "original alert with sender label" })

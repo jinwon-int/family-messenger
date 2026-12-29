@@ -719,12 +719,14 @@ extension AgentChoicesTests {
         let root = try loadRoot()
         XCTAssertEqual((root["multiSince"] as? NSNumber)?.int64Value, AgentChoices.multiSinceMs)
         XCTAssertEqual(AgentChoices.multiSince.timeIntervalSince1970 * 1000, Double(AgentChoices.multiSinceMs))
+        XCTAssertEqual((root["alertSince"] as? NSNumber)?.int64Value, AgentChoices.alertSinceMs)
         XCTAssertEqual((root["multiStaleMs"] as? NSNumber)?.doubleValue, AgentChoices.staleInterval * 1000)
     }
 
     func testMultiStateVectors() throws {
         let root = try loadRoot()
         let vectors = try XCTUnwrap(root["multiState"] as? [[String: Any]], "fixture must have a multiState array")
+            + XCTUnwrap(root["alertState"] as? [[String: Any]], "fixture must have a alertState array")   // §11(#1269)
         XCTAssertGreaterThanOrEqual(vectors.count, 40)
         for raw in vectors {
             let name = (raw["name"] as? String) ?? "?"
@@ -763,6 +765,7 @@ extension AgentChoicesTests {
     func testMultiRoomListVectors() throws {
         let root = try loadRoot()
         let vectors = try XCTUnwrap(root["multiRoomList"] as? [[String: Any]], "fixture must have a multiRoomList array")
+            + XCTUnwrap(root["alertRoomList"] as? [[String: Any]], "fixture must have a alertRoomList array")   // §11(#1269)
         XCTAssertGreaterThanOrEqual(vectors.count, 8)
         for raw in vectors {
             let name = (raw["name"] as? String) ?? "?"

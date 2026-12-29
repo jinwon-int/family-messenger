@@ -559,7 +559,7 @@ test('열린 카드가 있으면 카드가 앞선다(호출 쪽 순서 — app.j
 });
 
 // ---- #1039 질문 관리번호 · 여러 질문 열림(규격 §10) — 공유 벡터 multiState · multiRoomList · quoteRef · quoteCompose · supersede ----
-import { questionStates, roomQuestions, quoteRef, composeQuoted, supersedeOf, MULTI_SINCE_MS, STALE_MS } from '../agent-choices.js';
+import { questionStates, roomQuestions, quoteRef, composeQuoted, supersedeOf, ALERT_SINCE_MS, MULTI_SINCE_MS, STALE_MS } from '../agent-choices.js';
 
 test('공유 벡터 §10 묶음이 실렸고 상수가 같다', () => {
   assert.equal(vectors.multiSince, MULTI_SINCE_MS);
@@ -597,6 +597,20 @@ for (const v of vectors.multiRoomList) {
     assert.deepEqual(roomQuestions(v.entries, v.now), v.expected);
   });
 }
+
+// ---- #1269 플릿 알림 카드: 알림 번호마다 따로 열림(규격 §11) — 공유 벡터 alertState · alertRoomList ----
+test('공유 벡터 §11 묶음이 실렸고 시작 시점이 같다', () => {
+  assert.equal(vectors.alertSince, ALERT_SINCE_MS);
+  assert.ok(vectors.alertState.length >= 20);
+});
+for (const v of vectors.alertState) {
+  test(`alertState: ${v.name}`, () => {
+    assert.deepEqual(questionStates(v.entries), v.expected);
+    const cards = choiceStatesOf(v.entries);
+    for (const s of v.expected) if (parseChoices(v.entries[s.index].body)) assert.equal(cards.get(s.index)?.state, s.state === 'closed' ? undefined : s.state);
+  });
+}
+for (const v of vectors.alertRoomList) test(`alertRoomList: ${v.name}`, () => assert.deepEqual(roomQuestions(v.entries, v.now), v.expected));
 
 for (const v of vectors.quoteRef) {
   test(`quoteRef: ${JSON.stringify(v.text)}`, () => {

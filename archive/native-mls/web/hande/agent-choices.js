@@ -11,6 +11,7 @@
 
 import {parseBlocks, splitSkills} from './agent-markdown.js';
 import {approvalLabel, approvalStatesOf} from './agent-approval.js';
+import {alertCardId, alertCloses, alertReply} from './alert-refs.js';
 
 const ITEM = /^ {0,3}([0-9]{1,2})[.)][ \t]+([^ \t\n][^\n]*)$/;
 const FENCE = /^[ \t]*```/;
@@ -634,6 +635,8 @@ export function openTurn(entries) {
  * 2026-12-13 00:00 KST 로 확정(오너 결정 2026-12-12, 규격·벡터 `multiSince` 와 같다). 이 시각보다 앞에 배포하면 새 규칙이 이 시각부터 켜진다.
  */
 export const MULTI_SINCE_MS = Date.UTC(2026, 11, 12, 15, 0, 0);
+/** §11 시작 시점: 이 시각 이후의 플릿 알림 카드는 알림 번호마다 따로 열린다. 2026-12-30 00:00 KST. */
+export const ALERT_SINCE_MS = Date.UTC(2026, 11, 29, 15, 0, 0);
 /** §10.6 「오래됨」 문턱 — 7일. 자동으로 닫지 않는다. */
 export const STALE_MS = 7 * 24 * 60 * 60 * 1000;
 /** §10.3 요약 상한 — 답장 인용(#728) 요약과 같다. 글자(코드 포인트) 단위. */
@@ -645,6 +648,12 @@ const isMultiEra = (e) => !(typeof e.ts === 'number' && e.ts < MULTI_SINCE_MS);
 function inMulti(e) {
   if (!isAskerText(e) || e.isMe) return false;
   return e.isService ? isSticky(e) : isMultiEra(e);
+}
+
+/** §11 카드의 알림 번호: 시작 시점 이후 알림 봇 글의 ok/hold 블록. 아니면 null(하나 열림 질문). */
+function alertIdOf(e) {
+  if (!e.isService || typeof e.ts === 'number' && e.ts < ALERT_SINCE_MS) return null;
+  return choicesOf(e) ? alertCardId(e.body) : null;
 }
 
 /** 질문 글의 종류: 선택 카드가 있으면 카드(§7.1 카드가 먼저), 아니면 직접 답변, 둘 다 없으면 null. */
@@ -765,7 +774,7 @@ export function supersedeOf(text) {
  */
 function simulate(entries, isMine) {
   const out = new Map();
-  const open = [];   // {index, seq, sender, single, kind, choices?, ask?}
+  const open = [];   // {index, seq, sender, single, alert, kind, choices?, ask?}
   const finish = (q, rec) => { out.set(q.index, rec); open.splice(open.indexOf(q), 1); };
   for (let j = 0; j < entries.length; j++) {
     const e = entries[j];
@@ -781,24 +790,38 @@ function simulate(entries, isMine) {
         for (const q of targets) finish(q, {state: 'superseded', by: j});
       }
     }
-    // 2. 새 질문 — 열린 알림 봇 질문(하나 열림)은 닫히고, §10 질문이면 목록 끝에
+    // §11: 알림 봇의 회신 접수 글 · 「해결된 알림」 줄 — 같은 봇의 그 알림 카드만
+    if (!mine && e.kind === 'text' && e.isService && open.some((q) => q.alert !== null)) {
+      for (const {id, number} of alertCloses(e.body)) {
+        const q = open.find((x) => x.alert === id && x.sender === (e.sender ?? ''));
+        if (q) finish(q, number === null ? {state: 'closed', by: j} : {state: 'answered', numbers: [number], by: j});
+      }
+    }
+    // 2. 새 질문 — 하나 열림 질문과 같은 알림의 앞 카드(§11)는 닫히고, §10 질문이면 목록 끝에
     if (!mine && isQuestion(e)) {
-      for (const q of open.filter((x) => x.single)) finish(q, {state: 'closed', by: j});
-      if (inMulti(e)) open.push({index: j, seq: seqOf(e), sender: e.sender ?? '', single: Boolean(e.isService), ...questionOf(e)});
+      const alert = alertIdOf(e), sender = e.sender ?? '';
+      for (const q of open.filter((x) => x.single || alert !== null && x.alert === alert && x.sender === sender)) finish(q, {state: 'closed', by: j});
+      if (inMulti(e)) open.push({index: j, seq: seqOf(e), sender, single: Boolean(e.isService) && alert === null, alert, ...questionOf(e)});
       continue;
     }
     // 3. 내 글 — 가리킨 번호의 질문, 번호가 없으면 가장 최근에 열린 질문
     if (!mine || open.length === 0) continue;
     let target, body = '';
+    // 알림 카드는 번호가 든 답(아래)이나 「답변 안 함」만 받는다 — 릴레이가 `1` 을 회신으로 읽지 않는다(§11)
+    const plain = open.filter((q) => q.alert === null).pop();
     if (e.kind === 'text') {
       const ref = quoteRef(e.body);
       body = ref.body;
-      target = ref.seq !== null ? open.find((q) => q.seq === ref.seq) : open[open.length - 1];
+      const reply = alertReply(body);
+      const alert = reply && open.find((q) => q.alert === reply.id);
+      if (alert) { finish(alert, {state: 'answered', numbers: [reply.number], by: j}); continue; }
+      const dismiss = isDismissReply(e.body);
+      target = ref.seq !== null ? open.find((q) => q.seq === ref.seq) : dismiss ? open[open.length - 1] : plain;
+      if (target && dismiss) { finish(target, {state: 'dismissed', by: j}); continue; }
     } else {
-      target = open[open.length - 1];
+      target = plain;
     }
-    if (!target) continue;
-    if (e.kind === 'text' && isDismissReply(e.body)) { finish(target, {state: 'dismissed', by: j}); continue; }
+    if (!target || target.alert !== null) continue;
     if (target.kind === 'ask') { finish(target, {state: 'answered', by: j}); continue; }
     if (e.kind !== 'text') continue;
     const numbers = choiceAnswer(target.choices, body);   // 맞지 않으면 다른 질문으로 넘기지 않는다

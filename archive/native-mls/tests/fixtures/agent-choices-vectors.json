@@ -6013,7 +6013,8 @@
      "isMe": false,
      "body": "#6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
      "seq": 5001,
-     "sender": "fleet-bot"
+     "sender": "fleet-bot",
+     "ts": 1797174000000
     },
     {
      "kind": "text",
@@ -6022,7 +6023,8 @@
      "isMe": false,
      "body": "#7d1abc 메모리 92% (critical)\n\n[답변 필요] 하나만 선택\n1. ok 7d1abc\n2. hold 7d1abc",
      "seq": 5002,
-     "sender": "fleet-bot"
+     "sender": "fleet-bot",
+     "ts": 1797174000000
     }
    ],
    "expected": [
@@ -6080,7 +6082,8 @@
      "isMe": false,
      "body": "#6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
      "seq": 4821,
-     "sender": "fleet-bot"
+     "sender": "fleet-bot",
+     "ts": 1797174000000
     },
     {
      "kind": "text",
@@ -6089,7 +6092,8 @@
      "isMe": false,
      "body": "결과를 정리했습니다.\n\n**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행\n3. 보류",
      "seq": 4822,
-     "sender": "agent-a"
+     "sender": "agent-a",
+     "ts": 1797174000000
     }
    ],
    "expected": [
@@ -6628,7 +6632,8 @@
      "isMe": false,
      "body": "#6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
      "seq": 5001,
-     "sender": "fleet-bot"
+     "sender": "fleet-bot",
+     "ts": 1797174000000
     },
     {
      "kind": "text",
@@ -6637,10 +6642,11 @@
      "isMe": false,
      "body": "#7d1abc 메모리 92% (critical)\n\n[답변 필요] 하나만 선택\n1. ok 7d1abc\n2. hold 7d1abc",
      "seq": 5002,
-     "sender": "fleet-bot"
+     "sender": "fleet-bot",
+     "ts": 1797174000000
     }
    ],
-   "now": 1800414000000,
+   "now": 1797260400000,
    "expected": [
     {
      "seq": 5002,
@@ -7431,6 +7437,1079 @@
     }
    ],
    "expected": "ok 6c9kzj"
+  }
+ ],
+ "alertSince": 1798556400000,
+ "alertState": [
+  {
+   "name": "different alerts stay open together",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 1,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #7d1abc 메모리 92% (critical)\n\n[답변 필요] 하나만 선택\n1. ok 7d1abc\n2. hold 7d1abc",
+     "seq": 2,
+     "sender": "fleet-bot"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "a re-notify replaces only the card of the same alert",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 1,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #7d1abc 메모리 92% (critical)\n\n[답변 필요] 하나만 선택\n1. ok 7d1abc\n2. hold 7d1abc",
+     "seq": 2,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "#69pgri ⏰ 재통지 1/3 #6c9kzj (action, 15분 전 알림, 회신 없음)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 3,
+     "sender": "fleet-bot"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "closed",
+     "by": 2
+    },
+    {
+     "index": 1,
+     "state": "open"
+    },
+    {
+     "index": 2,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "a card before the start time is closed by the next question; from the start time on it is kept",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 1,
+     "sender": "fleet-bot",
+     "ts": 1798556399999
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #7d1abc 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 7d1abc\n2. hold 7d1abc",
+     "seq": 2,
+     "sender": "fleet-bot",
+     "ts": 1798556400000
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #zz11aa 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok zz11aa\n2. hold zz11aa",
+     "seq": 3,
+     "sender": "fleet-bot",
+     "ts": 1798556400001
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "closed",
+     "by": 1
+    },
+    {
+     "index": 1,
+     "state": "open"
+    },
+    {
+     "index": 2,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "an agent question does not close an alert card",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 1,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행",
+     "seq": 2,
+     "sender": "agent-a"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "card answer with quote number",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 1,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #7d1abc 메모리 92% (critical)\n\n[답변 필요] 하나만 선택\n1. ok 7d1abc\n2. hold 7d1abc",
+     "seq": 2,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "> 플릿 알림 #1: [답변 필요] 하나만 선택 · 2개\n\n1. ok 6c9kzj",
+     "seq": 3,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "answered",
+     "numbers": [
+      1
+     ],
+     "by": 2
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "typed ok <id> answers that alert, not the latest",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 1,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #7d1abc 메모리 92% (critical)\n\n[답변 필요] 하나만 선택\n1. ok 7d1abc\n2. hold 7d1abc",
+     "seq": 2,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "ok 6c9kzj",
+     "seq": 3,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "answered",
+     "numbers": [
+      1
+     ],
+     "by": 2
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "typed HOLD #<id> with spaces",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 1,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #7d1abc 메모리 92% (critical)\n\n[답변 필요] 하나만 선택\n1. ok 7d1abc\n2. hold 7d1abc",
+     "seq": 2,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": " HOLD  #6c9kzj\n",
+     "seq": 3,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "answered",
+     "numbers": [
+      2
+     ],
+     "by": 2
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "the id in the body wins over the quoted card",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 1,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #7d1abc 메모리 92% (critical)\n\n[답변 필요] 하나만 선택\n1. ok 7d1abc\n2. hold 7d1abc",
+     "seq": 2,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "> 플릿 알림 #2: [답변 필요] 하나만 선택 · 2개\n\n2. hold 6c9kzj",
+     "seq": 3,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "answered",
+     "numbers": [
+      2
+     ],
+     "by": 2
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "an unknown id answers nothing",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 1,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #7d1abc 메모리 92% (critical)\n\n[답변 필요] 하나만 선택\n1. ok 7d1abc\n2. hold 7d1abc",
+     "seq": 2,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "1. ok zz11aa",
+     "seq": 3,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "a bare number is not an alert answer, quoted or not",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 1,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #7d1abc 메모리 92% (critical)\n\n[답변 필요] 하나만 선택\n1. ok 7d1abc\n2. hold 7d1abc",
+     "seq": 2,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "1",
+     "seq": 3,
+     "sender": "owner-phone"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "> 플릿 알림 #1: [답변 필요] 하나만 선택 · 2개\n\n1",
+     "seq": 4,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "a bare number goes past alert cards to the open agent question",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "**[답변 필요]** 하나만 선택\n1. (권장) A안으로 진행\n2. B안으로 진행",
+     "seq": 1,
+     "sender": "agent-a"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 2,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "2",
+     "seq": 3,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "answered",
+     "numbers": [
+      2
+     ],
+     "by": 2
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "an attachment goes past alert cards to the open direct question",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "**[직접 답변]** 영수증을 보내 주세요.",
+     "seq": 1,
+     "sender": "agent-a"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 2,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "attachment",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "",
+     "seq": 3,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "answered",
+     "by": 2
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "no answer closes the quoted alert only",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 1,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #7d1abc 메모리 92% (critical)\n\n[답변 필요] 하나만 선택\n1. ok 7d1abc\n2. hold 7d1abc",
+     "seq": 2,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "> 플릿 알림 #1: [답변 필요] 하나만 선택 · 2개\n\n답변 안 함",
+     "seq": 3,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "dismissed",
+     "by": 2
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "no answer without a number closes the latest card",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 1,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #7d1abc 메모리 92% (critical)\n\n[답변 필요] 하나만 선택\n1. ok 7d1abc\n2. hold 7d1abc",
+     "seq": 2,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "답변 안 함",
+     "seq": 3,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    },
+    {
+     "index": 1,
+     "state": "dismissed",
+     "by": 2
+    }
+   ]
+  },
+  {
+   "name": "a re-notify after no answer opens a new card",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 1,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "답변 안 함",
+     "seq": 2,
+     "sender": "owner-phone"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "#69pgri ⏰ 재통지 1/3 #6c9kzj (action, 15분 전 알림, 회신 없음)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 3,
+     "sender": "fleet-bot"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "dismissed",
+     "by": 1
+    },
+    {
+     "index": 2,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "reply receipt from elsewhere: ok",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 1,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #7d1abc 메모리 92% (critical)\n\n[답변 필요] 하나만 선택\n1. ok 7d1abc\n2. hold 7d1abc",
+     "seq": 2,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "#a1b2c3 ✅ #6c9kzj ok 접수 11:15 — owner (cli) · 재통지 중지",
+     "seq": 3,
+     "sender": "fleet-bot"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "answered",
+     "numbers": [
+      1
+     ],
+     "by": 2
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "reply receipt from elsewhere: hold",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 1,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #7d1abc 메모리 92% (critical)\n\n[답변 필요] 하나만 선택\n1. ok 7d1abc\n2. hold 7d1abc",
+     "seq": 2,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "#a1b2c3 ⏸ #7d1abc hold 접수 11:15 — owner (cli) · 보류, 재통지 중지",
+     "seq": 3,
+     "sender": "fleet-bot"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    },
+    {
+     "index": 1,
+     "state": "answered",
+     "numbers": [
+      2
+     ],
+     "by": 2
+    }
+   ]
+  },
+  {
+   "name": "resolved line closes the named alerts",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 1,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #7d1abc 메모리 92% (critical)\n\n[답변 필요] 하나만 선택\n1. ok 7d1abc\n2. hold 7d1abc",
+     "seq": 2,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #zz11aa 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok zz11aa\n2. hold zz11aa",
+     "seq": 3,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #qq22bb 복구됨\n해결된 알림: #6c9kzj, #7d1abc",
+     "seq": 4,
+     "sender": "fleet-bot"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "closed",
+     "by": 3
+    },
+    {
+     "index": 1,
+     "state": "closed",
+     "by": 3
+    },
+    {
+     "index": 2,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "resolved line in a message that asks its own question",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 1,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #7d1abc 복구됨\n해결된 알림: #6c9kzj\n\n[답변 필요] 하나만 선택\n1. ok 7d1abc\n2. hold 7d1abc",
+     "seq": 2,
+     "sender": "fleet-bot"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "closed",
+     "by": 1
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "only the same bot can close an alert card",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 1,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "해결된 알림: #6c9kzj",
+     "seq": 2,
+     "sender": "agent-a"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "해결된 알림: #6c9kzj",
+     "seq": 3,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "agent supersede line does not touch alert cards",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 1,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "대체: Q1, 직전",
+     "seq": 2,
+     "sender": "agent-a"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "a service question without the ok/hold block keeps the old rule",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "고를까요?\n\n[답변 필요] 하나만 선택\n1. 네\n2. 아니요",
+     "seq": 1,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 2,
+     "sender": "fleet-bot"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "closed",
+     "by": 1
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "two different ids in one block are not an alert card",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "고를까요?\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 7d1abc",
+     "seq": 1,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #7d1abc 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 7d1abc\n2. hold 7d1abc",
+     "seq": 2,
+     "sender": "fleet-bot"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "closed",
+     "by": 1
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  },
+  {
+   "name": "an agent quoting the block is an ordinary agent question",
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": true,
+     "isService": false,
+     "isMe": false,
+     "body": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 1,
+     "sender": "agent-a"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "#69pgri ⏰ 재통지 1/3 #6c9kzj (action, 15분 전 알림, 회신 없음)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 2,
+     "sender": "fleet-bot"
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": false,
+     "isMe": true,
+     "body": "1",
+     "seq": 3,
+     "sender": "owner-phone"
+    }
+   ],
+   "expected": [
+    {
+     "index": 0,
+     "state": "answered",
+     "numbers": [
+      1
+     ],
+     "by": 2
+    },
+    {
+     "index": 1,
+     "state": "open"
+    }
+   ]
+  }
+ ],
+ "alertRoomList": [
+  {
+   "name": "open alerts are listed oldest first with the 7-day mark",
+   "now": 1799334000000,
+   "entries": [
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #6c9kzj 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 6c9kzj\n2. hold 6c9kzj",
+     "seq": 1,
+     "sender": "fleet-bot",
+     "ts": 1798642800000
+    },
+    {
+     "kind": "text",
+     "isAgent": false,
+     "isService": true,
+     "isMe": false,
+     "body": "[노드] #7d1abc 디스크 85% (action)\n\n[답변 필요] 하나만 선택\n1. ok 7d1abc\n2. hold 7d1abc",
+     "seq": 2,
+     "sender": "fleet-bot",
+     "ts": 1799247600000
+    }
+   ],
+   "expected": [
+    {
+     "seq": 1,
+     "kind": "choice",
+     "mode": "one",
+     "count": 2,
+     "number": 1,
+     "label": "ok 6c9kzj",
+     "stale": true
+    },
+    {
+     "seq": 2,
+     "kind": "choice",
+     "mode": "one",
+     "count": 2,
+     "number": 1,
+     "label": "ok 7d1abc",
+     "stale": false
+    }
+   ]
   }
  ]
 }

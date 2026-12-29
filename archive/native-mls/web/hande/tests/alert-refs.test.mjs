@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseAlertRefs, isFleetDevice, isNodeAlert, alertShareText } from '../alert-refs.js';
+import { parseAlertRefs, isFleetDevice, isNodeAlert, alertShareText, alertCardId, alertReply, alertCloses } from '../alert-refs.js';
 
 const vectors = JSON.parse(readFileSync(new URL('../../../tests/fixtures/alert-refs-vectors.json', import.meta.url), 'utf8'));
 
@@ -72,3 +72,9 @@ test('공유 벡터가 실렸다: nodeAlert · shareText', () => {
 });
 for (const v of vectors.nodeAlert) test(`nodeAlert: ${v.name}`, () => assert.equal(isNodeAlert(v.text), v.expected));
 for (const v of vectors.shareText) test(`shareText: ${v.name}`, () => assert.equal(alertShareText(v.text), v.expected));
+
+// 카드(AGENT-CHOICES-V1 §11, #1269)
+test('공유 벡터 cardId · reply · closes 가 실렸다', () => assert.ok(vectors.cardId.length >= 7 && vectors.reply.length >= 15 && vectors.closes.length >= 9));
+for (const v of vectors.cardId) test(`cardId: ${v.name}`, () => assert.equal(alertCardId(v.text), v.expected));
+for (const v of vectors.reply) test(`reply: ${JSON.stringify(v.text)}`, () => assert.deepEqual(alertReply(v.text), v.expected));
+for (const v of vectors.closes) test(`closes: ${v.name}`, () => assert.deepEqual(alertCloses(v.text), v.expected));

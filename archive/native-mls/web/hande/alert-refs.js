@@ -66,3 +66,32 @@ export function alertShareText(text) {
   const cut = text.replace(REPLY_BLOCK, '');
   return cut.trim() === '' ? text : cut;
 }
+
+// ---- 카드(AGENT-CHOICES-V1 §11, #1269) — 공유 벡터 alert-refs-vectors.json `cardId` · `reply` · `closes` ----
+
+/** 글 끝의 ok/hold 선택지 블록이 가리키는 알림 번호, 블록이 없으면 null. 재통지는 원래 알림의 번호를 싣는다. */
+export function alertCardId(text) {
+  return typeof text === 'string' ? REPLY_BLOCK.exec(text)?.[1] ?? null : null;
+}
+
+/** 릴레이 회신 판정(ccc-node `fleet_alerts_reply.REPLY_RE`)과 같은 꼴 — 카드 답 `1. ok <번호>` 와 손으로 친 `ok <번호>`. */
+const REPLY = /^[ \t\r\n]*(?:[0-9]{1,2}[.)][ \t]+)?(?:\((?:권장|recommended)\)[ \t]+)?(ok|hold)[ \t\r\n]+#?([0-9a-z]{6})[ \t\r\n]*$/i;
+/** @returns {null | {id: string, number: 1|2}} number = 카드의 선택지 번호(1 ok · 2 hold) */
+export function alertReply(text) {
+  const m = typeof text === 'string' ? REPLY.exec(text) : null;
+  return m ? {id: m[2].toLowerCase(), number: m[1].toLowerCase() === 'ok' ? 1 : 2} : null;
+}
+
+const ACK = /^#[0-9a-z]{6} (?:✅|⏸) #([0-9a-z]{6}) (ok|hold) 접수 /;
+const RESOLVED = /^해결된 알림: (#[0-9a-z]{6}(?:, #[0-9a-z]{6})*)$/;
+/**
+ * 알림 봇의 글이 닫는 알림들: 회신 접수 글(다른 곳에서 답한 것 — number 1|2)과 「해결된 알림: #번호, #번호」 줄(number null). 없으면 빈 목록.
+ * @returns {{id: string, number: 1|2|null}[]}
+ */
+export function alertCloses(text) {
+  if (typeof text !== 'string') return [];
+  const ack = ACK.exec(text);
+  if (ack) return [{id: ack[1], number: ack[2] === 'ok' ? 1 : 2}];
+  if (!text.includes('해결된 알림: ')) return [];
+  return text.split('\n').flatMap((line) => RESOLVED.exec(line)?.[1].split(', ') ?? []).map((ref) => ({id: ref.slice(1), number: null}));
+}

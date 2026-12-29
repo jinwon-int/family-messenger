@@ -411,6 +411,19 @@ test('도크: 열린 질문이 여럿이면 줄마다 번호, 7일이 지나면 
   assert.deepEqual(texts(dock, '.turn-dock-text'), ['어느 것으로 할까요?', '도착 시각을 알려 주세요.', '오늘 할 일을 골라 주세요.']);
 });
 
+test('도크: 화면 밖 차례는 오래된 것 셋까지만 보이고 나머지는 「외 N건」', (t) => {
+  const keys = ['k301', 'k302', 'k303', 'k304', 'k305'];
+  place(Object.fromEntries(keys.map((key) => [key, -900])));
+  const find = draw(t, talk(...keys.map(() => ['haram', ONE])));
+  const dock = testid(find.root, 'turn-dock');
+  const shown = () => dock.querySelectorAll('.turn-dock-row').map((row) => !row.hidden);
+  const more = testid(dock, 'turn-dock-more');
+  assert.deepEqual([shown(), more.hidden, more.textContent], [[true, true, true, false, false], false, c.dockMore(2)]);
+  place({ k301: 300, k302: 300, k303: -900, k304: -900, k305: -900 });
+  find.show();
+  assert.deepEqual([shown(), more.hidden], [[false, false, true, true, true], true]);
+});
+
 test('도크의 「질문으로 가기」: 카드를 보이고 첫 선택지 · 답 쓰기 · 허락에 포커스를 둔다', (t) => {
   const moved = [];
   proto.scrollIntoView = function (how) { moved.push([this.closest('li').dataset.key, how.block]); };

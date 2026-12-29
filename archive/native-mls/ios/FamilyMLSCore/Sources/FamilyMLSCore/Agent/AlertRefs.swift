@@ -97,6 +97,51 @@ public enum AlertRefs {
         return cut.unicodeScalars.allSatisfy(isBlank) ? text : cut
     }
 
+    // MARK: 카드(AGENT-CHOICES-V1 §11, #1269 — 웹 alert-refs.js `alertCardId` · `alertReply` · `alertCloses`, 공유 벡터 `cardId` · `reply` · `closes`)
+
+    private static func groups(_ regex: NSRegularExpression, _ text: String) -> [String]? {
+        guard let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..<text.endIndex, in: text)) else { return nil }
+        let whole = NSString(string: text)
+        return (1..<match.numberOfRanges).map { whole.substring(with: match.range(at: $0)) }
+    }
+
+    /// 글 끝의 ok/hold 선택지 블록이 가리키는 알림 번호, 블록이 없으면 nil. 재통지는 원래 알림의 번호를 싣는다.
+    public static func cardID(_ text: String) -> String? { groups(replyBlock, text)?.first }
+
+    /// 알림 번호와 카드의 선택지 번호(1 ok · 2 hold). 「해결된 알림」은 번호 없이 닫는다(nil).
+    public struct Answer: Equatable {
+        public let id: String
+        public let number: Int?
+
+        public init(id: String, number: Int?) {
+            self.id = id
+            self.number = number
+        }
+    }
+
+    /// 릴레이 회신 판정(ccc-node `fleet_alerts_reply.REPLY_RE`)과 같은 꼴 — 카드 답 `1. ok <번호>` 와 손으로 친 `ok <번호>`.
+    private static let replyLine = try! NSRegularExpression(
+        pattern: "\\A[ \\t\\r\\n]*(?:[0-9]{1,2}[.)][ \\t]+)?(?:\\((?:권장|recommended)\\)[ \\t]+)?(ok|hold)[ \\t\\r\\n]+#?([0-9a-z]{6})[ \\t\\r\\n]*\\z",
+        options: [.caseInsensitive])
+
+    public static func reply(_ text: String) -> Answer? {
+        guard let found = groups(replyLine, text) else { return nil }
+        return Answer(id: found[1].lowercased(), number: found[0].lowercased() == "ok" ? 1 : 2)
+    }
+
+    private static let receipt = try! NSRegularExpression(pattern: "\\A#[0-9a-z]{6} (?:✅|⏸) #([0-9a-z]{6}) (ok|hold) 접수 ")
+    private static let resolved = try! NSRegularExpression(pattern: "\\A해결된 알림: (#[0-9a-z]{6}(?:, #[0-9a-z]{6})*)\\z")
+
+    /// 알림 봇의 글이 닫는 알림들: 회신 접수 글(다른 곳에서 답한 것)과 「해결된 알림: #번호, #번호」 줄. 없으면 빈 목록.
+    public static func closes(_ text: String) -> [Answer] {
+        if let found = groups(receipt, text) { return [Answer(id: found[0], number: found[1] == "ok" ? 1 : 2)] }
+        guard text.contains("해결된 알림: ") else { return [] }
+        return text.components(separatedBy: "\n").flatMap { line in
+            (groups(resolved, line)?.first ?? "").components(separatedBy: ", ").filter { !$0.isEmpty }
+                .map { Answer(id: String($0.dropFirst()), number: nil) }
+        }
+    }
+
     public static func url(for id: String) -> URL? { URL(string: "\(scheme)://\(id)") }
 
     /// `hande-alert://<번호>` → 번호(형식이 맞을 때만).
