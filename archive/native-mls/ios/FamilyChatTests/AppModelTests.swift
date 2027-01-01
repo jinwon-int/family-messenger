@@ -109,6 +109,8 @@ class InMemoryRelayWrapper: RelayTransport {
     func postDeviceApproval(_ evidence: DeviceApprovalEvidence) async throws -> DevicePolicyCommit { try await inner.postDeviceApproval(evidence) }
     func postDeviceRoles(_ evidence: DeviceRolesEvidence) async throws -> DevicePolicyCommit { try await inner.postDeviceRoles(evidence) }
     func me() async throws -> MeResponse { try await inner.me() }
+    /// 프로토콜 기본 구현과 같다(라우트 없는 릴레이). 여기 적어 두어야 하위 클래스가 덮을 수 있다.
+    func watch(device: DeviceID, rooms: [(room: RoomID, after: Int64)], waitMilliseconds: Int, since: String?) async throws -> WatchResponse? { nil }
 }
 
 /// #690 계약 v2: 사이트 목록만 정해진 결과로 답하는 전송(나머지 라우트는 쓰지 않는다). 프로토콜 기본 구현(404)을 대신하려면
