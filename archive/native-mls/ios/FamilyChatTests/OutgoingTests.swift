@@ -818,4 +818,23 @@ extension OutgoingTests {
         XCTAssertTrue(second.diagnosticsReport().contains("\nfamily: joined=unchecked "), "not fetched yet in this run: \(second.diagnosticsReport())")
         XCTAssertEqual(second.messages(room: "family").map(\.record.body), ["hi"], "the stored timeline is still there")
     }
+
+    /// 위의 예외: 마지막 글이 「새 글」로 보이는 방은 첫 바퀴에 한 번 GET 한다 — NSE 가 커서를 맞춰 두었어도, 다른 기기에서 이미 읽었는지는
+    /// GET 응답(`read_seq`)에만 있다. 한 번 받은 뒤에는 안 읽었어도 다시 건너뛴다.
+    func testFirstRoundAfterRestartFetchesARoomThatLooksUnread() async throws {
+        let stores = RestartableStores()
+        stores.relay.reportsLastSeq = true
+        let first = await readyModel(over: stores)
+        await sendFirstSoTheRoomIsListed(first)
+        let cursor = try stores.cursors.cursor(room: "family")
+        try stores.messageStore.insert(MessageRecord(room: "family", seq: cursor + 1_000, senderDevice: "dad-iphone-d4e5f6", clientId: "d1", kind: .text,
+                                                     body: "저녁?", attachment: nil, receivedAt: Date(), decryptedBy: .nse))
+        _ = try await stores.relay.postRead(room: "family", device: "mom-pc-9", seq: 1)   // 같은 사람의 PC 가 읽음
+
+        let second = await readyModel(over: stores)
+        XCTAssertEqual(second.relayReadSeq["family"], 1, "the read position of the same person's other device arrives on the first round")
+        let skipped = second.skippedRoomSyncs
+        await second.refresh()
+        XCTAssertEqual(second.skippedRoomSyncs, skipped + 1, "once fetched in this run, an unchanged room is skipped again even while unread")
+    }
 }

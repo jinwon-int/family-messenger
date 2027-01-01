@@ -112,6 +112,41 @@ final class WatchWaiterTests: XCTestCase {
         XCTAssertEqual(clock.sleeps, [], "취소면 대기하지 않는다")
     }
 
+    /// 실제 전송은 취소도 `RelayError.network` 로 바꿔 던진다 — 그래도 망 오류로 세지 않는다(폴백 대기 · 모드 변경 없음).
+    func testACancelledRequestReportedAsANetworkErrorIsStillACancellation() async {
+        let clock = FakeClock()
+        let relay = Scripted([.answer(WatchResponse(), spend: 25), .fail(RelayError.network("cancelled"))], clock: clock)
+        let w = waiter(clock), rooms = self.rooms
+        _ = try? await w.wait(transport: relay, device: "d", rooms: rooms, pollInterval: 4)
+        XCTAssertTrue(w.watching)
+        let task = Task { () -> Bool in
+            withUnsafeCurrentTask { $0?.cancel() }
+            do { _ = try await w.wait(transport: relay, device: "d", rooms: rooms, pollInterval: 4); return false }
+            catch { return error is CancellationError }
+        }
+        let cancelled = await task.value
+        XCTAssertTrue(cancelled)
+        XCTAssertTrue(w.watching, "the mode does not flip on a cancel")
+        XCTAssertEqual(clock.sleeps, [])
+    }
+
+    /// 답을 받은 뒤 최소 간격을 기다리다 취소돼도 바뀐 방을 돌려준다 — `since` 가 이미 앞으로 가서 릴레이는 다시 알려 주지 않는다.
+    func testChangedRoomsSurviveACancelDuringTheMinimumGap() async throws {
+        let clock = FakeClock()
+        let relay = Scripted([.answer(WatchResponse(changed: ["family"], since: "b.1"), spend: 0)], clock: clock)
+        let w = WatchWaiter(now: { clock.now }, sleep: { _ in throw CancellationError() })
+        let changed = try await w.wait(transport: relay, device: "d", rooms: rooms, pollInterval: 4)
+        XCTAssertEqual(changed, ["family"])
+    }
+
+    func testTheCallerCanAskForAShorterWait() async throws {
+        let clock = FakeClock()
+        let relay = Scripted([.answer(WatchResponse(), spend: 7)], clock: clock)
+        _ = try await waiter(clock).wait(transport: relay, device: "d", rooms: rooms, pollInterval: 4,
+                                         waitMilliseconds: WatchWaiter.typingWaitMilliseconds)
+        XCTAssertEqual(relay.calls.map { $0.wait }, [7_000])
+    }
+
     func testNoRoomsSleepsWithoutAskingAndRoomListIsCapped() async throws {
         let clock = FakeClock()
         let none = Scripted([], clock: clock)

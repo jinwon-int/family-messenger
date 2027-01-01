@@ -13,7 +13,7 @@
 | FLEET-WORKER 포트 (브리지 → 봇) | `{"type":"interim","turn_id":"t-12","text":"⏳ Working — 10s \| Bash: …","kind":"status"}` — `kind` 가 없으면 지금과 같은 일반 `interim`. 봇은 모르는 `kind` 를 일반 interim 으로 취급한다(옛 봇 호환: 그래서 브리지는 봇이 교체된 뒤에만 `status_frames` 를 켠다). |
 | FLEET-WORKER 포트 — turn 밖 (ccc-node#2590) | `{"type":"notice","room":"dungae","text":"⏳ 대기 중 · PR #603 CI","kind":"status"}` — 턴이 끝난 뒤 남은 백그라운드 대기 줄. 봇은 같은 `status-<uuid>` 메시지로 게시한다(아래 행). 브리지는 대기가 남은 동안 ≤2분마다 다시 보낸다(앱 5분 만료 전에). 모르는 `kind` 는 일반 notice(옛 봇 호환 → 봇 교체 뒤에 브리지 설정을 켠다). |
 | 릴레이 이벤트 (봇 → 앱) | application 이벤트, 바깥 `client_id` = **`status-<uuid v4 소문자>`** (`^status-[a-f0-9-]{36}$`; `file-v2-<uuid>` 와 같은 전례). 평문 = status 본문 UTF-8(그 자체가 사람이 읽는 한 줄). AAD/`client_id` 의 MLS 측 의미는 그대로(발신 기기 ID). |
-| 릴레이 푸시 | `status-` client_id 의 application 이벤트는 **푸시하지 않는다**(APNs/NSE 가 5초마다 깨지 않도록). 저장·커서·보존 규칙은 다른 이벤트와 같다(보존 만료로 회수). |
+| 릴레이 푸시 | `status-` client_id 의 application 이벤트는 **푸시하지 않는다**(APNs/NSE 가 5초마다 깨지 않도록). 답의 푸시로 깬 iOS NSE 는 그 답 뒤의 상태 줄을 풀지 않고 앱에 남긴다(`deferStatusAfter`). 저장·커서·보존 규칙은 다른 이벤트와 같다(보존 만료로 회수). |
 
 ## 2. 봇 (`native-mls-bot`)
 

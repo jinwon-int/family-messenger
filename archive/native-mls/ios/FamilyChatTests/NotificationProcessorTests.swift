@@ -89,6 +89,16 @@ final class NotificationProcessorTests: XCTestCase {
         XCTAssertTrue(actual.hasPrefix(reason), "reason \(actual) ≠ \(reason)", file: file, line: line)
     }
 
+    /// 알림의 글 뒤에 온 작업 상태 줄은 풀지 않는다 — 커서가 그 앞에 남아 앱이 풀고 화면에 보인다.
+    func testTheStatusAfterTheNotifiedMessageIsLeftForTheApp() async throws {
+        var status = PageTransport.application(seq: 8, from: "bangtong-bot")
+        status["client_id"] = "status-1f3c2a9b-1d2e-4f5a-8b6c-7d8e9fa0b1c2"
+        let env = environment(transport: PageTransport(events: [PageTransport.application(seq: 7, from: "bangtong-bot"), status]),
+                              factory: MemberFakeFactory())
+        _ = await NotificationProcessor(env).process(push(7))
+        XCTAssertEqual(try env.cursors.cursor(room: room), 7)
+    }
+
     /// 대체 문구는 앱 번들 NEW_MESSAGE(시스템이 NSE 없이 푸는 문구)와 같다.
     func testFallbackTextMatchesTheSystemLocKeyText() throws {
         XCTAssertEqual(Strings.pushFallbackBody, "새 메시지가 도착했습니다")

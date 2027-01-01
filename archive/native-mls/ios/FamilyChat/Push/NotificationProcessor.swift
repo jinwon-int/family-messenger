@@ -135,9 +135,12 @@ final class NotificationProcessor {
             }
             return seed
         }
+        // 알림의 글 뒤에 온 작업 상태 줄(「대기 중」 등)은 풀지 않고 앱에 남긴다 — 여기서 풀면 화면에 나올 길이 없다.
+        var configuration = env.configuration
+        configuration.deferStatusAfter = payload.seq
         let sync = try RoomSyncEngine(room: payload.room, identity: identity, engineFactory: factory, stateStore: store,
                                       outbox: env.outbox, cursors: env.cursors, messages: env.messages, transport: transport,
-                                      configuration: env.configuration)
+                                      configuration: configuration)
         if let halted = sync.haltedReason { return .fallback("halted: \(halted)") }
         let passes = try await sync.syncAll()
         if let halted = passes.last?.halted ?? sync.haltedReason { return .fallback("halted: \(halted)") }

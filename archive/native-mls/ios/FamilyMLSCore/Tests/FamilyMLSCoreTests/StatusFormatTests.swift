@@ -63,6 +63,32 @@ final class StatusFormatTests: XCTestCase {
         XCTAssertEqual(try h.cursors.cursor(room: h.room), max(bad, spoof))
     }
 
+    /// NSE 는 알림의 글까지만 처리하고 그 뒤의 상태 줄은 앱에 남긴다 — NSE 가 풀면 「대기 중」이 화면에 나올 길이 없다.
+    func testAStatusAfterTheNotifiedMessageIsLeftForTheApp() async throws {
+        let h = try joinedHarness()
+        func status(_ text: String, _ tail: String) -> Int64 {
+            h.relay.inject(device: bot, kind: .application, bytes: h.ciphertext(from: bot, clientId: bot, text: text),
+                           clientId: "status-1f3c2a9b-1d2e-4f5a-8b6c-7d8e9fa0b1\(tail)")
+        }
+        _ = status("⏳ Working — 10s", "c1")
+        let reply = h.relay.inject(device: bot, kind: .application, bytes: h.ciphertext(from: bot, clientId: bot, text: "답"))
+        let waiting = status("⏳ Waiting for results", "c2")
+
+        h.configuration.deferStatusAfter = reply
+        let nse = try h.restart()
+        let passes = try await nse.syncAll()
+        XCTAssertEqual(passes.count, 1, "syncAll stops at the deferral")
+        XCTAssertEqual(passes[0].inserted, [reply])
+        XCTAssertEqual(passes[0].deferredSeq, waiting)
+        XCTAssertEqual(try h.cursors.cursor(room: h.room), reply, "a status before the message does not stop the page")
+
+        h.configuration.deferStatusAfter = nil
+        let app = try h.restart()
+        let rest = try await app.syncAll()
+        XCTAssertEqual(rest.flatMap(\.statuses).map(\.text), ["⏳ Waiting for results"], "the app still decrypts it")
+        XCTAssertEqual(try h.cursors.cursor(room: h.room), waiting)
+    }
+
     // MARK: 말풍선 판정
 
     private func line(_ sender: DeviceID, _ text: String, _ seq: Int64, at: Date) -> AgentStatusLine {

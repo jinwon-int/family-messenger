@@ -373,6 +373,11 @@ final class AppModel: ObservableObject {
     private var transport: RelayTransport?
     /// #755 3단계: 바퀴 사이 `/v2/watch` 대기(모드·재확인 상태를 들고 있다).
     private let watchWaiter = WatchWaiter()
+    /// 지금 진행 중인 바퀴 사이 대기 — 백그라운드로 가면 끊는다(정지된 동안 죽은 연결을 복귀 뒤까지 기다리지 않게).
+    private var watchTask: Task<[RoomID], Error>?
+    /// `/v2/watch` 가 바뀌었다고 알렸지만 아직 GET 하지 않은 방. 읽음·알림·typing 변화는 행이 없어 `last_seq` 로는 모른다 —
+    /// 이 방은 「받을 것 없음」이어도 GET 을 건너뛰지 않는다(웹 `watch-loop.js` `onChanged` 와 같은 일).
+    private var changedRooms: Set<RoomID> = []
     private var syncEngines: [RoomID: RoomSyncEngine] = [:]
     /// 아직 서버 확인(seq)을 못 받은 내 메시지의 평문(clientId → 본문). MLS 는 자기 메시지를 복호화하지 못하므로
     /// 내 메시지는 서버가 seq 를 준 순간 여기서 MessageStore 에 쓴다. 앱이 그 전에 끝나면 평문은 사라지고
@@ -613,6 +618,7 @@ final class AppModel: ObservableObject {
         // `login` 은 비우지 않는다 — 세션이 없을 때만 불린다(시작의 `bootstrap` · 로그인 화면). 로그인 화면으로 오는 길이 이미 비웠다.
         if on(.logout, .expire, .wipe, .changeServer) {
             typing = [:]; relayReadSeq = [:]; relayMuted = [:]; relayDiverged = [:]
+            changedRooms = []
             agentStatuses = [:]; statusBoards = [:]
             unjoinedLeftovers = []   // #1180: 다음 로그인의 첫 방 목록이 다시 판정한다
         }
@@ -932,7 +938,8 @@ final class AppModel: ObservableObject {
             }
             await refresh()
             // #599: 송신에 양보한 바퀴 — 건너뛴 방·부가 작업을 기다리지 않고 다시(송신은 `serial` 에서 이 바퀴보다 먼저 처리된다).
-            if syncPreempted { continue }
+            // 바퀴 도중 백그라운드로 갔으면 대기로 들어가지 않는다(복귀 뒤 `pollInterval` 을 헛되이 기다리지 않게).
+            if syncPreempted || suspended { continue }
             await waitForChange()
         }
     }
@@ -941,10 +948,11 @@ final class AppModel: ObservableObject {
     /// (`WatchWaiter` — 미지원·오류면 지금처럼 `pollInterval`). 백그라운드·준비 전에는 그대로 `pollInterval` 대기. 모드가 바뀌면 진단 기록에 남긴다.
     private func waitForChange() async {
         let interval = deps.syncConfiguration.pollInterval
-        // 누군가 입력중으로 보이는 동안은 고정 주기 — 릴레이는 지금 기다리는 요청에만 알리므로, 바퀴 사이 빈틈에 온 typing 해제는
-        // 행이 생기지 않아 다음 watch 가 알려 주지 않는다(표시가 대기 상한 25 s 까지 남는다; 웹 #765 와 같은 이유).
+        // 누군가 입력중으로 보이는 동안은 짧게 기다린다 — typing 만료는 릴레이가 알리지 않는다. 고정 주기로 되돌리지 않는다: 에이전트는
+        // 일하는 내내 typing 을 보내므로, 그러면 상태가 가장 자주 바뀌는 동안 즉시 전달이 꺼진다(typing 해제는 `since` 가 놓치지 않는다, #755).
         let someoneTyping = typing.values.contains { !$0.isEmpty }
-        guard let transport, !suspended, phase == .ready, !deviceId.isEmpty, !someoneTyping else {
+        let waitMilliseconds = someoneTyping ? WatchWaiter.typingWaitMilliseconds : WatchWaiter.waitMilliseconds
+        guard let transport, !suspended, phase == .ready, !deviceId.isEmpty else {
             try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
             return
         }
@@ -952,7 +960,15 @@ final class AppModel: ObservableObject {
             (room: record.room, after: max((try? deps.cursors.cursor(room: record.room)) ?? 0, 0))
         }
         let before = watchWaiter.watching
-        _ = try? await watchWaiter.wait(transport: transport, device: deviceId, rooms: targets, pollInterval: interval)
+        let device = deviceId
+        let task = Task { [watchWaiter] in
+            try await watchWaiter.wait(transport: transport, device: device, rooms: targets, pollInterval: interval,
+                                       waitMilliseconds: waitMilliseconds)
+        }
+        watchTask = task
+        let changed = await withTaskCancellationHandler { (try? await task.value) ?? [] } onCancel: { task.cancel() }
+        watchTask = nil
+        changedRooms.formUnion(changed)
         if watchWaiter.watching != before {
             record(watchWaiter.watching ? "watch: 즉시 전달(/v2/watch) 사용" : "watch: 고정 주기 폴링(\(Int(interval)) s)")
         }
@@ -970,6 +986,20 @@ final class AppModel: ObservableObject {
         guard sendsWaiting > 0 else { return false }
         syncPreempted = true
         return true
+    }
+
+    /// #659: 이 바퀴에 그 방의 GET 을 건너뛰어도 되는가 — 보이지 않고, 릴레이가 바뀌었다고 알리지 않았고(`changed`), 받을 이벤트가 없다.
+    /// 예외: 이 실행에서 아직 GET 하지 않은 방의 마지막 글이 「새 글」이면 한 번은 GET 한다 — 커서는 NSE 가 맞춰 두었어도, 그 글을 다른
+    /// 기기에서 이미 읽었는지(`read_seq`)는 GET 응답에만 실려 온다.
+    private func canSkipGet(_ room: RoomID, _ sync: RoomSyncEngine, changed: Set<RoomID>) -> Bool {
+        guard room != visibleRoom, !changed.contains(room), sync.relayHasNothingNew() else { return false }
+        return sync.joinedChecked || !looksUnread(room)
+    }
+
+    private func looksUnread(_ room: RoomID) -> Bool {
+        guard let loading = deps.messageStore as? AttachmentLoading else { return false }
+        let last = (try? loading.messageHeadsTail(room: room, limit: 1))?.last?.record
+        return Unread.isUnread(last: last, myDevice: deviceId, readSeq: max(localPrefs.readSeq[room] ?? 0, relayReadSeq[room] ?? 0))
     }
 
     // MARK: - 동기화
@@ -1003,6 +1033,11 @@ final class AppModel: ObservableObject {
             publish(\.settled, true)
             if roundIssue != .cancelled { endFirstRound(roundIssue) }
         }
+        // 이 바퀴가 GET 해야 할 「바뀐 방」. GET 을 보내기 전에 꺼내 두므로 바퀴 도중 새로 알려 온 변화는 다음 바퀴 몫으로 남고,
+        // 양보·오류로 돌지 못한 방은 되돌려 놓는다.
+        var changed = changedRooms
+        changedRooms = []
+        defer { changedRooms.formUnion(changed) }
         // #659: 이 바퀴의 방 목록이 알려 준 `last_seq`(옛 릴레이·목록 실패 = 없음). 방 루프가 엔진 힌트로 넘긴다.
         var listedLastSeq: [RoomID: Int64] = [:]
         var listedAt = Date()
@@ -1041,7 +1076,7 @@ final class AppModel: ObservableObject {
                 for record in roomRecords {
                     let sync = try syncEngine(record.room)
                     sync.noteRelayLastSeq(listedLastSeq[record.room], at: listedAt, listedMember: listedMembers.contains(record.room))
-                    if record.room != visibleRoom, sync.relayHasNothingNew() { continue }
+                    if canSkipGet(record.room, sync, changed: changed) { continue }
                     if let request = try sync.nextPageRequest() { requests.append((record.room, request)) }
                 }
                 let fetchStarted = deps.uptime()
@@ -1072,12 +1107,13 @@ final class AppModel: ObservableObject {
                 sync.noteRelayLastSeq(listedLastSeq[record.room], at: listedAt, listedMember: listedMembers.contains(record.room))
                 let passes: [SyncPass]
                 syncStarted = deps.uptime()
-                if record.room != visibleRoom, sync.relayHasNothingNew() {
+                if canSkipGet(record.room, sync, changed: changed) {
                     passes = []
                     skippedRoomSyncs += 1
                     roomSkipped = true
                 } else {
                     passes = try await sync.syncAll(firstPage: prefetched.removeValue(forKey: record.room))
+                    changed.remove(record.room)
                 }
                 syncEnded = deps.uptime()
                 roomPasses = passes
@@ -1657,6 +1693,7 @@ final class AppModel: ObservableObject {
     func backgrounded() async {
         suspended = true
         suspendGeneration &+= 1
+        watchTask?.cancel()   // 복귀하면 `runForeground` 가 곧바로 새로 기다린다
         try? await serial.run {}
     }
 

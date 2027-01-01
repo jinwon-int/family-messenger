@@ -95,7 +95,8 @@ public struct SyncPass: Equatable {
     public var registrationPending: Bool = false
     /// 같은 페이지 크기만큼 받았다 — 더 있을 수 있다.
     public var hasMore: Bool = false
-    /// `Configuration.maxApplicationBytes` 를 넘는 application 이벤트에서 멈췄다(커서는 그 앞). 제한 없는 호출자(앱)가 처리한다.
+    /// `Configuration.maxApplicationBytes` 를 넘는 application 이벤트, 또는 `deferStatusAfter` 뒤의 작업 상태 줄에서 멈췄다(커서는 그 앞).
+    /// 제한 없는 호출자(앱)가 처리한다.
     public var deferredSeq: Int64? = nil
     /// #562: 이 페이지의 `typing` — 지금 글을 쓰는 다른 기기(릴레이가 요청 기기를 뺀다). 옛 릴레이·거부·정지 패스는 빈 배열.
     public var typing: [DeviceID] = []
@@ -139,6 +140,9 @@ public final class RoomSyncEngine {
         /// 이 크기(암호문 바이트)를 넘는 application 이벤트는 처리하지 않고 **그 앞에서 페이지를 끝낸다**(`SyncPass.deferredSeq`,
         /// 커서는 그 앞에 머문다). NSE(24 MB 예산)가 5 MiB 첨부(#364)를 피하고 앱에 넘기는 장치. nil = 제한 없음(앱).
         public var maxApplicationBytes: Int? = nil
+        /// 이 seq 뒤의 첫 작업 상태 줄(status-v1) 앞에서 페이지를 끝낸다(`SyncPass.deferredSeq`). NSE 가 알림의 seq 를 넣는다: 상태 줄은
+        /// 저장되지 않고 MLS 는 두 번 풀지 못하므로, NSE 가 풀면 앱은 그 「대기 중」·「작업 중」을 영영 보지 못한다. nil = 제한 없음(앱).
+        public var deferStatusAfter: Int64? = nil
         public init() {}
     }
 
@@ -574,6 +578,11 @@ public final class RoomSyncEngine {
             case .application where joinedNow && configuration.maxApplicationBytes.map({ ev.bytes.count > $0 }) == true:
                 // 큰 첨부(#364): 이 프로세스의 예산을 넘는다 — 커서를 여기 앞에 두고 페이지를 끝낸다. 제한 없는 앱이 이어서 처리한다.
                 pass.deferredSeq = ev.seq
+                pass.joined = joinedNow
+                return pass
+            case .application where joinedNow && StatusFormat.isClientId(ev.clientId)
+                && configuration.deferStatusAfter.map({ ev.seq > $0 }) == true:
+                pass.deferredSeq = ev.seq   // 화면이 있는 앱이 풀게 남긴다
                 pass.joined = joinedNow
                 return pass
             case .application where joinedNow:
